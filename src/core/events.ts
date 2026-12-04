@@ -122,9 +122,11 @@ export interface Settings {
  * - `starting`: the process runs, `Ready` has not come.
  * - `idle`: waiting for a prompt.
  * - `running`: a turn runs.
+ * - `approval`: the turn waits for the user to approve or deny a tool call.
+ * - `question`: the turn waits for the user to answer the agent's questions.
  * - `crashed`: the process ended on its own.
  */
-export type Status = 'stopped' | 'starting' | 'idle' | 'running' | 'crashed'
+export type Status = 'stopped' | 'starting' | 'idle' | 'running' | 'approval' | 'question' | 'crashed'
 
 export interface Numbered {
   seq: number
@@ -132,6 +134,9 @@ export interface Numbered {
   at: number
   event: SessionEvent
 }
+
+/** An answer to one of the agent's questions (`ask`). */
+export type Answers = Record<string, Answer>
 
 /** What the window knows of a session besides its events. */
 export interface SessionInfo {

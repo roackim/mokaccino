@@ -4,7 +4,7 @@
  * same ones). `fold` mutates: the window runs it inside a Solid store's
  * `produce`, tests on a plain object.
  */
-import type { Numbered, ToolOutcome } from '../../core/events'
+import type { Answer, Numbered, Question, ToolOutcome } from '../../core/events'
 
 export interface Thinking {
   kind: 'thinking'
@@ -38,7 +38,16 @@ export interface Tool {
   diff: string
 }
 
-export type Part = Thinking | Text | Tool
+/** The agent's questions (one form for adjacent `ask` calls), and their answers. */
+export interface Questions {
+  kind: 'questions'
+  items: Question[]
+  /** By question id; null when answered with nothing. */
+  answers: Record<string, Answer | null>
+  state: 'waiting' | 'answered' | 'dismissed' | 'closed'
+}
+
+export type Part = Thinking | Text | Tool | Questions
 
 export type Item =
   | { kind: 'user'; seq: number; text: string }
@@ -115,8 +124,17 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     case 'ToolResult': {
       const tool = toolPart(transcript, seq, at, event.id)
       Object.assign(tool, { state: 'done', outcome: event.outcome, output: event.output })
+      const form = questionsWith(transcript, event.id)
+      if (form) {
+        form.answers[event.id] = event.answer
+        if (event.outcome === 'cancelled') form.state = 'dismissed'
+        else if (form.items.every((item) => item.id in form.answers)) form.state = 'answered'
+      }
       return
     }
+    case 'Questions':
+      assistant(transcript, seq, at).push({ kind: 'questions', items: event.items, answers: {}, state: 'waiting' })
+      return
     case 'Error':
     case 'Failure':
       items.push({ kind: 'notice', seq, level: 'error', text: event.message })
@@ -146,9 +164,10 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     }
     case 'TurnEnded':
       endThinking(transcript, at)
+      closeWaiting(transcript)
       if (event.outcome === 'stopped') items.push({ kind: 'notice', seq, level: 'info', text: 'stopped' })
       return
-    // Questions come with phase 4; Steered, Usage, Done and Ready draw nothing.
+    // Steered, Usage, Done and Ready draw nothing.
     default:
       return
   }
@@ -199,6 +218,38 @@ function toolPart(transcript: Transcript, seq: number, at: number, id: string): 
   }
   parts.push(tool)
   return tool
+}
+
+/** The questions form holding question `id`, in the running reply. */
+function questionsWith(transcript: Transcript, id: string): Questions | undefined {
+  const last = transcript.items.at(-1)
+  if (last?.kind !== 'assistant') return undefined
+  return last.parts.findLast(
+    (part): part is Questions => part.kind === 'questions' && part.items.some((item) => item.id === id),
+  )
+}
+
+/** A turn that ends leaves nothing waiting: what still waited was stopped. */
+function closeWaiting(transcript: Transcript): void {
+  const last = transcript.items.at(-1)
+  if (last?.kind !== 'assistant') return
+  for (const part of last.parts) {
+    if (part.kind === 'tool' && part.state !== 'done') Object.assign(part, { state: 'done', outcome: 'stopped' })
+    if (part.kind === 'questions' && part.state === 'waiting') part.state = 'closed'
+  }
+}
+
+/** What waits for the user: a tool call to approve, or questions to answer. */
+export type Waiting = { kind: 'approval'; tool: Tool } | { kind: 'questions'; form: Questions }
+
+export function waiting(transcript: Transcript): Waiting | undefined {
+  const last = transcript.items.at(-1)
+  if (last?.kind !== 'assistant') return undefined
+  for (const part of last.parts) {
+    if (part.kind === 'questions' && part.state === 'waiting') return { kind: 'questions', form: part }
+    if (part.kind === 'tool' && part.state === 'waiting') return { kind: 'approval', tool: part }
+  }
+  return undefined
 }
 
 /** "thought for 12s", or null while it thinks. */

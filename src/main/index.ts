@@ -76,6 +76,9 @@ function serve(): void {
     return core.prompt(String(id), text)
   })
   handle('core:stop', (id) => core.stop(String(id)))
+  handle('core:approve', (id, call) => core.approve(String(id), String(call)))
+  handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
+  handle('core:answer', (id, answers) => core.answer(String(id), answers))
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
   core.on('status', (info) => window?.webContents.send('core:status', info))
 }

@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { SessionInfo } from './events'
+import type { Answers, SessionInfo } from './events'
 import type { Moka } from './moka'
 import { Session, type Numbered, type Settings } from './session'
 
@@ -67,10 +67,25 @@ export class Core extends EventEmitter<CoreEvents> {
     await session.prompt(text)
   }
 
-  /** Stops the session's running turn, if any. */
+  /** Stops the session's running turn, if any (also while it waits for the user). */
   async stop(id: string): Promise<void> {
     const { session } = this.entry(id)
-    if (session.status === 'running') await session.stop()
+    if (['running', 'approval', 'question'].includes(session.status)) await session.stop()
+  }
+
+  /** Approves a tool call that waits for approval. */
+  async approve(id: string, call: string): Promise<void> {
+    await this.entry(id).session.approve(text(call, 'tool call id'))
+  }
+
+  /** Denies a tool call that waits for approval; `reason` reaches the model. */
+  async deny(id: string, call: string, reason = ''): Promise<void> {
+    await this.entry(id).session.deny(text(call, 'tool call id'), text(reason, 'reason', true))
+  }
+
+  /** Answers the waiting questions; null dismisses them. */
+  async answer(id: string, answers: unknown): Promise<void> {
+    await this.entry(id).session.answer(checkAnswers(answers))
   }
 
   /** Closes every moka: each stops, saves and exits. */
@@ -87,4 +102,26 @@ export class Core extends EventEmitter<CoreEvents> {
   private info(id: string, { session, project }: Entry): SessionInfo {
     return { id, project, status: session.status, lastOutcome: session.lastOutcome }
   }
+}
+
+function text(value: unknown, what: string, empty = false): string {
+  if (typeof value !== 'string' || (!empty && !value) || value.length > MAX_PROMPT) {
+    throw new Error(`bad ${what}`)
+  }
+  return value
+}
+
+/** Answers as moka takes them: `{ id: { choices: string[], text: string } }`, or null. */
+function checkAnswers(value: unknown): Answers | null {
+  if (value === null) return null
+  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('bad answers')
+  const answers: Answers = {}
+  for (const [id, answer] of Object.entries(value as Record<string, unknown>)) {
+    const { choices, text: written } = (answer ?? {}) as { choices?: unknown; text?: unknown }
+    if (!Array.isArray(choices) || !choices.every((choice) => typeof choice === 'string')) {
+      throw new Error('bad answers')
+    }
+    answers[id] = { choices: choices as string[], text: text(written ?? '', 'answer', true) }
+  }
+  return answers
 }

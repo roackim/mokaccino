@@ -1,7 +1,7 @@
 /** The transcript folded from events: live and replayed alike. */
 import { describe, expect, it } from 'vitest'
 import type { Numbered, SessionEvent } from '../src/core/events'
-import { emptyTranscript, fold, thoughtFor, type Transcript } from '../src/renderer/src/transcript'
+import { emptyTranscript, fold, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
 import { callSummary, resultStatus } from '../src/renderer/src/tools'
 
 type Without<E> = E extends unknown ? Omit<E, 'v'> : never
@@ -86,6 +86,45 @@ describe('the transcript', () => {
     const transcript = transcriptOf({ type: 'User', text: 'once' })
     fold(transcript, { seq: 1, at: 0, event: { v: 1, type: 'User', text: 'once' } })
     expect(transcript.items).toHaveLength(1)
+  })
+})
+
+describe('what waits for the user', () => {
+  const ask = { type: 'PermissionRequest', id: 'c1', name: 'bash', args: '{"command": "rm x"}', prompt: '', auto: false, diff: '', rule: '' } as const
+  const questions = {
+    type: 'Questions',
+    items: [
+      { id: 'q1', question: 'Which?', options: ['a', 'b'], multiple: false, label: '' },
+      { id: 'q2', question: 'Why?', options: [], multiple: false, label: '' },
+    ],
+  } as const
+  const start = { type: 'Start', role: 'assistant', message_id: 'a1' } as const
+
+  it('is a tool call to approve, until it runs', () => {
+    const transcript = transcriptOf(start, { type: 'ToolCall', id: 'c1', name: 'bash', args: '{}' }, ask)
+    expect(waiting(transcript)).toMatchObject({ kind: 'approval', tool: { id: 'c1', state: 'waiting' } })
+    fold(transcript, { seq: 4, at: 0, event: { v: 1, type: 'ToolStarted', id: 'c1', name: 'bash' } })
+    expect(waiting(transcript)).toBeUndefined()
+  })
+
+  it('is the questions, until every one has its answer', () => {
+    const transcript = transcriptOf(start, questions)
+    expect(waiting(transcript)).toMatchObject({ kind: 'questions', form: { state: 'waiting' } })
+    const result = (id: string, answer: { choices: string[]; text: string }) =>
+      ({ v: 1, type: 'ToolResult', id, name: 'ask', outcome: 'completed', output: '', answer, rule: '', message: '' }) as const
+    fold(transcript, { seq: 3, at: 0, event: result('q1', { choices: ['b'], text: '' }) })
+    expect(waiting(transcript)).toBeDefined()
+    fold(transcript, { seq: 4, at: 0, event: result('q2', { choices: [], text: 'because' }) })
+    expect(waiting(transcript)).toBeUndefined()
+    const form = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts.find((part) => part.kind === 'questions') : undefined
+    expect(form).toMatchObject({ state: 'answered', answers: { q1: { choices: ['b'] }, q2: { text: 'because' } } })
+  })
+
+  it('is nothing once the turn ended', () => {
+    const transcript = transcriptOf(start, ask, questions, { type: 'TurnEnded', outcome: 'stopped' })
+    expect(waiting(transcript)).toBeUndefined()
+    const parts = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts : []
+    expect(parts).toMatchObject([{ kind: 'tool', outcome: 'stopped' }, { kind: 'questions', state: 'closed' }])
   })
 })
 

@@ -1,6 +1,7 @@
 import { For, Match, Switch } from 'solid-js'
 import type { Item, Part, Transcript as Model } from '../transcript'
 import { Markdown } from './Markdown'
+import { QuestionsRecord } from './QuestionsRecord'
 import { ThinkingLine } from './ThinkingLine'
 import { ToolLine } from './ToolLine'
 
@@ -63,7 +64,11 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
                 </div>
               )}
             </Match>
-            <Match when={part.kind === 'tool' && part}>{(tool) => <ToolLine tool={tool()} />}</Match>
+            {/* An ask call is drawn by its questions. */}
+            <Match when={part.kind === 'tool' && part.name !== 'ask' && part}>
+              {(tool) => <ToolLine tool={tool()} />}
+            </Match>
+            <Match when={part.kind === 'questions' && part}>{(form) => <QuestionsRecord form={form()} />}</Match>
           </Switch>
         )}
       </For>

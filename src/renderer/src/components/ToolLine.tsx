@@ -1,10 +1,17 @@
 import { createSignal, Show } from 'solid-js'
 import { callSummary, prettyArgs, resultStatus } from '../tools'
 import type { Tool } from '../transcript'
+import { Diff } from './Diff'
 
-/** `[bash] pytest -x → exit 1`, which expands to the arguments and the output. */
+/**
+ * `[bash] pytest -x → exit 1`, which expands to the arguments and the
+ * output. An edit shows its diff inline, open once it is decided.
+ */
 export function ToolLine(props: { tool: Tool }) {
-  const [open, setOpen] = createSignal(false)
+  const [closed, setClosed] = createSignal<boolean>()
+  // While it waits, its diff is in the approval panel: no need to show it twice.
+  const open = () => !(closed() ?? (!props.tool.diff || props.tool.state === 'waiting'))
+  const setOpen = (value: boolean) => setClosed(!value)
   const result = () =>
     props.tool.outcome ? resultStatus(props.tool.outcome, props.tool.output) : { status: '', output: props.tool.output }
   const status = () => {
@@ -38,7 +45,12 @@ export function ToolLine(props: { tool: Tool }) {
       </button>
       <Show when={open()}>
         <div class="mt-1 mb-2 ml-1 border-l border-line pl-3">
-          <pre class="overflow-x-auto whitespace-pre-wrap text-muted">{prettyArgs(props.tool.args)}</pre>
+          <Show
+            when={props.tool.diff}
+            fallback={<pre class="overflow-x-auto whitespace-pre-wrap text-muted">{prettyArgs(props.tool.args)}</pre>}
+          >
+            <Diff diff={props.tool.diff} />
+          </Show>
           <Show when={result().output}>
             <pre class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap">{result().output}</pre>
           </Show>

@@ -2,15 +2,19 @@ import { createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce } from 'solid-js/store'
 import type { Numbered, SessionInfo } from '../../core/events'
 import { Input } from './components/Input'
+import { Pending } from './components/Pending'
 import { Transcript } from './components/Transcript'
-import { emptyTranscript, fold } from './transcript'
+import { emptyTranscript, fold, waiting } from './transcript'
 
 const api = window.mokaccino
 
 export function App() {
   const [session, setSession] = createSignal<SessionInfo>()
   const [transcript, setTranscript] = createStore(emptyTranscript())
-  const running = () => ['starting', 'running'].includes(session()?.status ?? '')
+  const running = () => ['starting', 'running', 'approval', 'question'].includes(session()?.status ?? '')
+  const pending = () => waiting(transcript)
+  const [draft, setDraft] = createSignal('')
+  let input!: HTMLTextAreaElement
   const apply = (numbered: Numbered) => setTranscript(produce((draft) => fold(draft, numbered)))
 
   let scroller!: HTMLDivElement
@@ -78,7 +82,28 @@ export function App() {
             </Show>
           </div>
         </div>
+        <Show when={pending()}>
+          {(current) => (
+            <Pending
+              waiting={current()}
+              draft={!!draft().trim()}
+              onApprove={(call) => void api.approve(session()!.id, call)}
+              onDeny={(call, reason) => void api.deny(session()!.id, call, reason)}
+              onAnswer={(answers) => void api.answer(session()!.id, answers)}
+              onDone={() => input.focus()}
+            />
+          )}
+        </Show>
         <Input
+          ref={(area) => (input = area)}
+          text={draft()}
+          onText={setDraft}
+          onTab={() => {
+            const panel = document.getElementById('pending')
+            if (!panel) return false
+            ;(panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus()
+            return true
+          }}
           running={running()}
           onSend={(text) => {
             const current = session()

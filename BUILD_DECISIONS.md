@@ -188,3 +188,60 @@ Decisions made while building, phase by phase, that `design_base.md`,
   - Enter is ignored during IME composition.
   - Esc stops the turn from anywhere in the window.
   - The stop button is shown only while a turn runs.
+
+## Phase 4 — approvals and questions
+
+- **Two new statuses:** `approval` and `question`. During a turn the status
+  is `question` if questions wait, else `approval` if a tool call waits,
+  else `running`.
+- **What waits:**
+  - The session tracks the tool calls waiting for approval (from
+    `PermissionRequest` with `auto: false`) and the questions waiting (from
+    `Questions`, one form at a time).
+  - A call stops waiting on `ToolStarted`, on `ToolResult`, or once moka
+    accepts its decision. A double click can't approve twice.
+  - Nothing waits after `TurnEnded`, or after moka exits.
+- **The core refuses before asking moka:**
+  - a call or question that isn't waiting;
+  - answers that are not `{id: {choices: string[], text: string}}` or null;
+  - a reason or answer over 1 MiB.
+- **Stop:** `stop` also works while a turn waits on the user.
+- **IPC:** `core:approve`, `core:deny` (with a reason) and `core:answer`
+  (null dismisses).
+- **The transcript:**
+  - Questions are a part of the reply, marked where they were asked
+    (`QuestionsRecord`): each question, then its answer, "dismissed" or
+    "not answered".
+  - `ask` tool lines are hidden: the questions show them.
+  - A turn that ends turns a still-waiting call into `stopped` and
+    still-waiting questions into `closed`.
+  - What waits is read from the transcript (`waiting()`), so the window
+    stays a pure view of the events.
+- **The panel:**
+  - It is pinned above the input, with an `attention` border.
+  - An approval shows: the command for `bash`, the diff for an edit, the
+    arguments otherwise. Then Approve (`y`), Deny (`n`), and an optional
+    reason the agent reads (Enter denies with it).
+  - A question form shows each question's options as toggle buttons (radio,
+    or checkboxes when `multiple`), plus a free-text field. Then Send and
+    Dismiss.
+- **Focus:**
+  - The panel takes focus (its first control) when something new waits,
+    unless the input holds a draft. Tab in the input then moves focus to the
+    panel.
+  - `y` / `n` act unless a text field has focus.
+  - After a decision, focus returns to the input.
+  - The input's draft is kept by the app, so the panel can see it.
+- **Diffs:**
+  - diff2html, line by line, dark scheme, with no file list. Its HTML has no
+    inline styles and is sanitized again.
+  - Removed and added lines use the `failed` and `done` colours instead of
+    diff2html's brown and green.
+  - An edit's diff is open in the transcript once it is decided, and closed
+    while it waits: the panel shows it then.
+- **Test config:** the test roles are written into the config: `chat` (no
+  tools), and `asker`, where `read` is yes, `write` / `edit` / `bash` ask,
+  and `ask` is allowed. moka seeds its built-in roles only into an empty
+  roles folder, so the tests don't rely on that seeding.
+- **Controls:** `.button`, `.button-primary` and `.field` classes in
+  `@layer components`, with keyboard hints in `<kbd>`.

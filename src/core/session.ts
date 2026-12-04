@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   PROTOCOL,
+  type Answers,
   type EventOf,
   type MokaEvent,
   type Numbered,
@@ -64,6 +65,10 @@ export class Session extends EventEmitter<SessionEvents> {
   private rpc?: RpcConnection
   private stderr = ''
   private exited?: Promise<number | null>
+  /** The tool calls waiting for approval, by id. */
+  private readonly approvals = new Set<string>()
+  /** The ids of the questions waiting for answers (one form at a time). */
+  private questions?: string[]
 
   constructor(private readonly options: SessionOptions) {
     super()
@@ -81,6 +86,11 @@ export class Session extends EventEmitter<SessionEvents> {
   /** How the last turn ended. */
   get lastOutcome(): TurnOutcome | undefined {
     return this._lastOutcome
+  }
+
+  /** What waits for the user: tool calls to approve, questions to answer. */
+  get waiting(): { approvals: string[]; questions: string[] } {
+    return { approvals: [...this.approvals], questions: [...(this.questions ?? [])] }
   }
 
   /** The kept events numbered above `seq` (all of them for 0). */
@@ -124,6 +134,7 @@ export class Session extends EventEmitter<SessionEvents> {
       if (this.child !== child) return
       this.child = undefined
       this.rpc = undefined
+      this.clearWaiting()
       if (this._status === 'stopped' || this._status === 'starting') return
       const last = this.stderr.trim().split('\n').at(-1)
       this.push({ v: 1, type: 'Failure', message: `moka exited (${signal ?? code})${last ? `: ${last}` : ''}` })
@@ -167,6 +178,32 @@ export class Session extends EventEmitter<SessionEvents> {
   /** Stops the running turn. `stopped` is false when none ran. */
   async stop(): Promise<{ stopped: boolean }> {
     return this.connection().request('stop')
+  }
+
+  /** Approves a tool call that waits for approval. */
+  async approve(id: string): Promise<void> {
+    if (!this.approvals.has(id)) throw new Error('no such tool call waits for approval')
+    await this.connection().request('approve', { id })
+    this.decided(id)
+  }
+
+  /** Denies a tool call that waits for approval; `reason` reaches the model. */
+  async deny(id: string, reason = ''): Promise<void> {
+    if (!this.approvals.has(id)) throw new Error('no such tool call waits for approval')
+    await this.connection().request('deny', { id, reason })
+    this.decided(id)
+  }
+
+  /** Answers the waiting questions, by question id; null dismisses them. */
+  async answer(answers: Answers | null): Promise<void> {
+    const waiting = this.questions
+    if (!waiting) throw new Error('no question waits for an answer')
+    if (answers && Object.keys(answers).some((id) => !waiting.includes(id))) {
+      throw new Error('no such question waits for an answer')
+    }
+    await this.connection().request('answer', { answers })
+    this.questions = undefined
+    this.updateWaiting()
   }
 
   /** The files and folders moka's `@` picker lists. */
@@ -230,11 +267,44 @@ export class Session extends EventEmitter<SessionEvents> {
         // A turn can start without a prompt: a background command ended.
         if (this._status === 'idle') this.setStatus('running')
         break
+      case 'PermissionRequest':
+        if (!event.auto) {
+          this.approvals.add(event.id)
+          this.updateWaiting()
+        }
+        break
+      case 'Questions':
+        this.questions = event.items.map((item) => item.id)
+        this.updateWaiting()
+        break
+      case 'ToolStarted':
+      case 'ToolResult':
+        this.decided(event.id)
+        break
       case 'TurnEnded':
         this._lastOutcome = event.outcome
+        this.clearWaiting()
         this.setStatus('idle')
         break
     }
+  }
+
+  /** A tool call is no longer waiting (approved, denied, answered or run). */
+  private decided(id: string): void {
+    this.approvals.delete(id)
+    if (this.questions?.includes(id)) this.questions = undefined
+    this.updateWaiting()
+  }
+
+  private clearWaiting(): void {
+    this.approvals.clear()
+    this.questions = undefined
+  }
+
+  /** During a turn: a question first, then an approval, else running. */
+  private updateWaiting(): void {
+    if (!['running', 'approval', 'question'].includes(this._status)) return
+    this.setStatus(this.questions ? 'question' : this.approvals.size ? 'approval' : 'running')
   }
 
   private setStatus(status: Status): void {

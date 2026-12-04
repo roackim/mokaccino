@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Numbered, SessionInfo } from '../core/events'
+import type { Answers, Numbered, SessionInfo } from '../core/events'
 
 type Unsubscribe = () => void
 
@@ -20,6 +20,13 @@ const api = {
   /** Sends a message: starts a turn, or steers the running one. */
   prompt: (id: string, text: string): Promise<void> => ipcRenderer.invoke('core:prompt', id, text),
   stop: (id: string): Promise<void> => ipcRenderer.invoke('core:stop', id),
+  /** Approves the tool call `call`, which waits for approval. */
+  approve: (id: string, call: string): Promise<void> => ipcRenderer.invoke('core:approve', id, call),
+  /** Denies it; `reason` reaches the model. */
+  deny: (id: string, call: string, reason: string): Promise<void> =>
+    ipcRenderer.invoke('core:deny', id, call, reason),
+  /** Answers the waiting questions by question id; null dismisses them. */
+  answer: (id: string, answers: Answers | null): Promise<void> => ipcRenderer.invoke('core:answer', id, answers),
   onEvent: (listener: (id: string, numbered: Numbered) => void): Unsubscribe =>
     subscribe('core:event', listener),
   onStatus: (listener: (info: SessionInfo) => void): Unsubscribe => subscribe('core:status', listener),

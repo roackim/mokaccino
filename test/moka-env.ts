@@ -37,6 +37,17 @@ export async function mokaEnv(): Promise<MokaEnv> {
     join(config, 'servers.toml'),
     `[servers.fake]\ntype = "openai-compatible"\nbase_url = "${url}"\nretry_attempts = 1\nretry_delay = 0.1\n`,
   )
+  // The test roles, written here: moka seeds its own only into an empty folder.
+  // chat: no tools. asker: tools ask first (approvals), and the agent may ask questions.
+  mkdirSync(join(config, 'roles'))
+  writeFileSync(
+    join(config, 'roles', 'chat.toml'),
+    'description = "test"\nprompt = "test"\n\n[tools]\nread = "no"\nwrite = "no"\nedit = "no"\nbash = "no"\nask = "no"\n',
+  )
+  writeFileSync(
+    join(config, 'roles', 'asker.toml'),
+    'description = "test"\nprompt = "test"\n\n[tools]\nread = "yes"\nwrite = "ask"\nedit = "ask"\nbash = "ask"\nask = "yes"\n',
+  )
   const moka = new Moka({
     command: process.env['MOKA'] ? [process.env['MOKA']] : undefined,
     env: {
