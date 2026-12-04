@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js",
+    "tsBuildInfoFile": "./node_modules/.tsbuildinfo/web"
+  },
+  "include": ["src/renderer/src", "src/preload/index.ts"]
+}

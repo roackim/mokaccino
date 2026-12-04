@@ -1,0 +1,241 @@
+/**
+ * One conversation: one `moka serve` process, its status and its events.
+ *
+ * Every event moka sends is numbered (`seq`, from 1) and kept in memory while
+ * the process runs, so a reloaded window asks for what follows the last
+ * number it has and loses nothing (design_base.md, Architecture).
+ */
+import { EventEmitter } from 'node:events'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { PROTOCOL, type EventOf, type MokaEvent, type TurnOutcome } from './events'
+import type { Moka } from './moka'
+import { RpcConnection } from './rpc'
+
+/** What moka runs with. A missing value lets moka choose (its last one). */
+export interface Settings {
+  server?: string
+  model?: string
+  effort?: string
+  role?: string
+  /** A sandbox name, or null to run tools on the host. */
+  sandbox?: string | null
+}
+
+export interface SessionOptions {
+  moka: Moka
+  /** The project folder moka works in. */
+  cwd: string
+  settings?: Settings
+  /** The conversation file moka starts from (`--load`). */
+  load?: string
+  /** The conversation file moka writes after every turn (`--save`). */
+  save?: string
+}
+
+/**
+ * - `stopped`: no process (not started yet, or closed).
+ * - `starting`: the process runs, `Ready` has not come.
+ * - `idle`: waiting for a prompt.
+ * - `running`: a turn runs.
+ * - `crashed`: the process ended on its own.
+ */
+export type Status = 'stopped' | 'starting' | 'idle' | 'running' | 'crashed'
+
+export interface Numbered {
+  seq: number
+  event: MokaEvent
+}
+
+/** moka refused to start (exit code 2: a bad name; 1: a server down; ...). */
+export class StartError extends Error {
+  constructor(
+    readonly exitCode: number | null,
+    readonly stderr: string,
+  ) {
+    super(stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '') || `moka exited (${exitCode})`)
+    this.name = 'StartError'
+  }
+}
+
+/** How long moka gets to save and exit once its input is closed. */
+const CLOSE_GRACE_MS = 10_000
+/** The stderr kept for error messages. */
+const STDERR_KEEP = 16 * 1024
+
+export interface SessionEvents {
+  event: [Numbered]
+  status: [Status]
+}
+
+export class Session extends EventEmitter<SessionEvents> {
+  private _status: Status = 'stopped'
+  private _ready?: EventOf<'Ready'>
+  private _lastOutcome?: TurnOutcome
+  private readonly buffer: Numbered[] = []
+  private seq = 0
+  private child?: ChildProcessWithoutNullStreams
+  private rpc?: RpcConnection
+  private stderr = ''
+  private exited?: Promise<number | null>
+
+  constructor(private readonly options: SessionOptions) {
+    super()
+  }
+
+  get status(): Status {
+    return this._status
+  }
+
+  /** What moka said it runs with (the `Ready` event), once started. */
+  get ready(): EventOf<'Ready'> | undefined {
+    return this._ready
+  }
+
+  /** How the last turn ended. */
+  get lastOutcome(): TurnOutcome | undefined {
+    return this._lastOutcome
+  }
+
+  /** The kept events numbered above `seq` (all of them for 0). */
+  since(seq = 0): Numbered[] {
+    return this.buffer.filter((numbered) => numbered.seq > seq)
+  }
+
+  /** Starts moka and waits for its `Ready`. Rejects with a StartError if moka refuses. */
+  async start(): Promise<EventOf<'Ready'>> {
+    if (this._status !== 'stopped' && this._status !== 'crashed') {
+      throw new Error(`session is ${this._status}`)
+    }
+    const { moka, cwd } = this.options
+    this.stderr = ''
+    this._ready = undefined
+    const child = moka.spawn(['serve', ...this.flags()], cwd)
+    this.child = child
+    this.setStatus('starting')
+
+    const ready = new Promise<EventOf<'Ready'>>((resolve, reject) => {
+      const onEvent = ({ event }: Numbered) => {
+        if (event.type !== 'Ready') return
+        this.off('event', onEvent)
+        resolve(event)
+      }
+      this.on('event', onEvent)
+      // Kept for the process's life: an unheard 'error' would throw.
+      child.on('error', (error) => reject(new StartError(null, error.message)))
+      child.once('close', (code) => {
+        this.off('event', onEvent)
+        reject(new StartError(code, this.stderr))
+      })
+    })
+
+    child.stderr.setEncoding('utf8')
+    child.stderr.on('data', (text: string) => {
+      this.stderr = (this.stderr + text).slice(-STDERR_KEEP)
+    })
+    this.exited = new Promise((resolve) => child.once('close', (code) => resolve(code)))
+    child.once('close', () => {
+      if (this.child !== child) return
+      this.child = undefined
+      this.rpc = undefined
+      if (this._status !== 'stopped') this.setStatus('crashed')
+    })
+    this.rpc = new RpcConnection(child, (method, params) => {
+      if (method === 'event') this.receive(params as MokaEvent)
+    })
+
+    let event: EventOf<'Ready'>
+    try {
+      event = await ready
+    } catch (error) {
+      this.setStatus('crashed')
+      throw error
+    }
+    if (event.protocol !== PROTOCOL) {
+      await this.close()
+      throw new StartError(null, `moka ${event.moka} speaks protocol ${event.protocol}, mokaccino ${PROTOCOL}`)
+    }
+    return event
+  }
+
+  /** Starts a turn, or steers the running one. */
+  async prompt(text: string): Promise<{ steered: boolean }> {
+    const result = await this.connection().request<{ steered: boolean }>('prompt', { text })
+    if (!result.steered) this.setStatus('running')
+    return result
+  }
+
+  /** Stops the running turn. `stopped` is false when none ran. */
+  async stop(): Promise<{ stopped: boolean }> {
+    return this.connection().request('stop')
+  }
+
+  /** The files and folders moka's `@` picker lists. */
+  async files(): Promise<string[]> {
+    const { files } = await this.connection().request<{ files: string[] }>('files')
+    return files
+  }
+
+  /**
+   * Closes moka's input: moka stops the turn, saves and exits. Killed if it
+   * has not exited after a grace period. Resolves with its exit code.
+   */
+  async close(): Promise<number | null> {
+    const child = this.child
+    if (!child || !this.exited) return null
+    this.setStatus('stopped')
+    this.rpc?.end()
+    const timer = setTimeout(() => child.kill('SIGTERM'), CLOSE_GRACE_MS)
+    try {
+      return await this.exited
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private flags(): string[] {
+    const { settings = {}, load, save } = this.options
+    const flags: string[] = []
+    if (load) flags.push('--load', load)
+    if (save) flags.push('--save', save)
+    if (settings.server) flags.push('--server', settings.server)
+    if (settings.model) flags.push('--model', settings.model)
+    if (settings.effort) flags.push('--effort', settings.effort)
+    if (settings.role) flags.push('--role', settings.role)
+    if (settings.sandbox === null) flags.push('--no-sandbox')
+    else if (settings.sandbox) flags.push('--sandbox', settings.sandbox)
+    return flags
+  }
+
+  private connection(): RpcConnection {
+    if (!this.rpc || this._status === 'starting') throw new Error('moka is not running')
+    return this.rpc
+  }
+
+  private receive(event: MokaEvent): void {
+    const numbered = { seq: ++this.seq, event }
+    this.buffer.push(numbered)
+    this.emit('event', numbered)
+    // The status changes after the event that caused it is out.
+    switch (event.type) {
+      case 'Ready':
+        this._ready = event
+        this.setStatus('idle')
+        break
+      case 'Start':
+      case 'BackgroundDone':
+        // A turn can start without a prompt: a background command ended.
+        if (this._status === 'idle') this.setStatus('running')
+        break
+      case 'TurnEnded':
+        this._lastOutcome = event.outcome
+        this.setStatus('idle')
+        break
+    }
+  }
+
+  private setStatus(status: Status): void {
+    if (status === this._status) return
+    this._status = status
+    this.emit('status', status)
+  }
+}

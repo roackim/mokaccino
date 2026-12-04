@@ -1,0 +1,9 @@
+# Packaging targets come in phase 9; the fuses are part of the security baseline.
+appId: dev.mokaccino.app
+productName: mokaccino
+files:
+  - out/**
+electronFuses:
+  runAsNode: false
+  enableNodeCliInspectArguments: false
+  enableNodeOptionsEnvironmentVariable: false

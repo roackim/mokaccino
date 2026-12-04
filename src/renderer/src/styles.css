@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+/* The tokens of STYLE.md. Nothing hardcodes a value that has a token. */
+@theme {
+  --color-*: initial;
+  --color-bg: #0c0c0d;
+  --color-panel: #121214;
+  --color-raised: #1a1a1d;
+  --color-line: #242428;
+  --color-text: #e8e4df;
+  --color-muted: #8d877f;
+  --color-accent: #c9a27c;
+  --color-running: var(--color-accent);
+  --color-attention: #e0b05a;
+  --color-done: #7fb77e;
+  --color-failed: #e06c6c;
+
+  /* Inter and Cascadia Mono get bundled with the transcript (phase 3). */
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', ui-monospace, monospace;
+
+  --radius-DEFAULT: 6px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 1px;
+}

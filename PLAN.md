@@ -1,0 +1,25 @@
+# mokaccino — Build plan
+
+Phases toward v1 (see `design_base.md`). Each phase is a working, tested
+slice and builds on the previous one.
+
+| # | Phase | Done when |
+|---|---|---|
+| 0 | **moka changes**: the `files` method in `moka serve`, `plans/serve.md` updated (no driver log) | moka's tests cover it; released in lockstep |
+| 1 | **Scaffold**: electron-vite, Solid, TypeScript, Tailwind 4, eslint-plugin-solid; folders `core/` (plain Node), `main/`, `preload/`, `renderer/`; security baseline (CSP, navigation blocked, narrow preload, fuses) | an empty, locked-down window opens; lint and tests run |
+| 2 | **Core with one session**: the fake model server, spawning `moka serve`, the JSON-RPC client, the event stream, `prompt` / `stop` | plain-Node tests drive a real moka against the fake model |
+| 3 | **Live transcript**: events folded into the transcript, streamed text, sanitized markdown, Shiki, the thinking line, collapsible tool lines; input, stop, steer | chat with one session and watch it stream |
+| 4 | **Approvals and questions**: the panel pinned above the input, edit diffs (diff2html), answers | the agent asks and waits; the user answers in the UI |
+| 5 | **Projects and sessions**: `projects.json`, the sidebar, parallel sessions, `session.json`, titles and renaming, past sessions via the conversation reader, lazy start with `--load`, the in-memory buffer for window reloads | quit, reopen and resume anything |
+| 6 | **Settings bar**: the bottom bar, pickers from `moka list`, restart with `--load` between turns, `ctx` | model, effort, mode and sandbox change per session |
+| 7 | **Attention**: status dots, the app icon badge, desktop notifications | a session needing the user is impossible to miss |
+| 8 | **`@file`**: the fuzzy picker fed by `files` | |
+| 9 | **Release**: electron-builder (.deb, which installs the AppArmor profile the sandbox needs on Ubuntu 24+; no AppImage: it cannot install one), fuses checked, a few Playwright end-to-end tests | **v1 done** |
+
+## Why this order
+
+- moka first (lockstep): mokaccino builds against the real protocol from day
+  one.
+- The core before any UI: the hardest part (processes, protocol, state) is
+  tested without Electron.
+- Each later phase adds one visible capability.

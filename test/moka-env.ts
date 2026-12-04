@@ -1,0 +1,108 @@
+/**
+ * A real moka against the fake model, in temporary folders: its config
+ * (`MOKA_CONFIG_DIR`), state and cache, and a project folder to work in.
+ *
+ * Which moka: `$MOKA` (a path), else `moka` on the PATH. It must match this
+ * build of mokaccino (lockstep).
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Moka } from '../src/core/moka'
+import { Session, type Numbered, type SessionOptions } from '../src/core/session'
+import type { EventOf, EventType } from '../src/core/events'
+import { FakeModel, MODEL } from './fake-model'
+
+export interface MokaEnv {
+  model: FakeModel
+  moka: Moka
+  /** The project folder. */
+  project: string
+  root: string
+  /** A session on the fake model, tools on the host. */
+  session(options?: Partial<SessionOptions>): Session
+  dispose(): Promise<void>
+}
+
+export async function mokaEnv(): Promise<MokaEnv> {
+  const model = new FakeModel()
+  const url = await model.start()
+  const root = mkdtempSync(join(tmpdir(), 'mokaccino-test-'))
+  const config = join(root, 'config')
+  const project = join(root, 'project')
+  mkdirSync(config)
+  mkdirSync(project)
+  // One attempt: moka reads retry_attempts as the number of attempts.
+  writeFileSync(
+    join(config, 'servers.toml'),
+    `[servers.fake]\ntype = "openai-compatible"\nbase_url = "${url}"\nretry_attempts = 1\nretry_delay = 0.1\n`,
+  )
+  const moka = new Moka({
+    command: process.env['MOKA'] ? [process.env['MOKA']] : undefined,
+    env: {
+      ...process.env,
+      MOKA_CONFIG_DIR: config,
+      XDG_STATE_HOME: join(root, 'state'),
+      XDG_CACHE_HOME: join(root, 'cache'),
+    },
+  })
+  const sessions: Session[] = []
+  return {
+    model,
+    moka,
+    project,
+    root,
+    session(options = {}) {
+      const session = new Session({
+        moka,
+        cwd: project,
+        ...options,
+        settings: { server: 'fake', model: MODEL, role: 'chat', sandbox: null, ...options.settings },
+      })
+      sessions.push(session)
+      return session
+    },
+    async dispose() {
+      await Promise.all(sessions.map((session) => session.close()))
+      await model.close()
+      rmSync(root, { recursive: true, force: true })
+    },
+  }
+}
+
+/** Resolves with the first event of `type` numbered above `after`, kept or to come. */
+export function next<T extends EventType>(
+  session: Session,
+  type: T,
+  after = 0,
+  timeoutMs = 15_000,
+): Promise<EventOf<T> & { seq: number }> {
+  const match = ({ seq, event }: Numbered) =>
+    seq > after && event.type === type ? { ...(event as EventOf<T>), seq } : undefined
+  for (const numbered of session.since(after)) {
+    const found = match(numbered)
+    if (found) return Promise.resolve(found)
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      session.off('event', listener)
+      reject(new Error(`no ${type} after event ${after} within ${timeoutMs} ms`))
+    }, timeoutMs)
+    const listener = (numbered: Numbered) => {
+      const found = match(numbered)
+      if (!found) return
+      clearTimeout(timer)
+      session.off('event', listener)
+      resolve(found)
+    }
+    session.on('event', listener)
+  })
+}
+
+/** The text of the `Token` events numbered above `after`. */
+export function tokens(session: Session, after = 0): string {
+  return session
+    .since(after)
+    .flatMap(({ event }) => (event.type === 'Token' ? [event.text] : []))
+    .join('')
+}
