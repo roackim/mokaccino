@@ -31,12 +31,12 @@ export function Pending(props: PendingProps) {
   )
 
   return (
-    <div class="px-4 pt-3">
+    <div class="px-4 pb-2">
       <div
         ref={panel}
         id="pending"
         tabIndex={-1}
-        class="mx-auto max-w-[860px] rounded-ui border border-attention bg-panel p-3 shadow-lg shadow-black/40"
+        class="mx-auto max-w-[860px] rounded-box border border-attention/70 bg-panel p-4 shadow-xl shadow-black"
       >
         <Switch>
           <Match when={props.waiting.kind === 'approval' && props.waiting.tool}>
@@ -85,7 +85,7 @@ function Approval(props: PendingProps & { tool: Tool }) {
       <Show
         when={props.tool.diff}
         fallback={
-          <pre class="max-h-64 overflow-auto rounded-ui bg-bg p-2 font-mono text-[13px] whitespace-pre-wrap">
+          <pre class="max-h-64 overflow-auto rounded-ui border border-line bg-bg p-3 font-mono text-[13px] whitespace-pre-wrap">
             {props.tool.name === 'bash' ? callSummary('bash', props.tool.args) : prettyArgs(props.tool.args)}
           </pre>
         }

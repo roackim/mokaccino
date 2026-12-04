@@ -1,11 +1,11 @@
-import { ChevronUp } from 'lucide-solid'
+import { ChevronDown } from 'lucide-solid'
 import { createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
 import { short } from '../format'
 
 export type Change = Partial<Record<keyof Settings, string | null>>
 
-export interface BottomBarProps {
+export interface SettingsRowProps {
   session: SessionInfo
   /** The lists moka gave, undefined while loading. */
   models?: ModelChoice[]
@@ -21,8 +21,11 @@ export interface BottomBarProps {
   onChange: (change: Change) => void
 }
 
-/** The session's settings: model:effort, mode, ctx, sandbox. Each opens its picker upward. */
-export function BottomBar(props: BottomBarProps) {
+/**
+ * The session's settings, in the composer under the text: model:effort, mode,
+ * sandbox, then ctx on the right. Each opens its picker upward.
+ */
+export function SettingsRow(props: SettingsRowProps) {
   const settings = () => props.session.settings
   const model = () =>
     props.models?.find((item) => item.server === settings().server && item.name === settings().model) ??
@@ -34,7 +37,7 @@ export function BottomBar(props: BottomBarProps) {
   const disabled = () => props.busy
 
   return (
-    <div class="flex h-7 items-center gap-1 border-t border-line bg-panel px-3 font-mono text-[12px] text-muted">
+    <div class="flex min-w-0 flex-1 items-center gap-0.5 text-[12.5px] text-muted">
       <Picker
         label="Model"
         disabled={disabled()}
@@ -58,7 +61,6 @@ export function BottomBar(props: BottomBarProps) {
         }}
       />
       <Show when={efforts().length || settings().effort}>
-        <span>:</span>
         <Picker
           label="Effort"
           disabled={disabled()}
@@ -70,7 +72,6 @@ export function BottomBar(props: BottomBarProps) {
           onPick={(key) => props.onChange({ effort: key || null })}
         />
       </Show>
-      <Separator />
       <Picker
         label="Mode"
         disabled={disabled()}
@@ -85,9 +86,6 @@ export function BottomBar(props: BottomBarProps) {
         empty={props.roles ? 'No modes' : 'Loading…'}
         onPick={(key) => props.onChange({ role: key })}
       />
-      <Separator />
-      <Context used={props.context} window={model()?.context_window ?? null} />
-      <Separator />
       <Picker
         label="Sandbox"
         disabled={disabled()}
@@ -104,15 +102,9 @@ export function BottomBar(props: BottomBarProps) {
         ]}
         onPick={(key) => props.onChange({ sandbox: key || null })}
       />
-      <Show when={props.busy}>
-        <span class="ml-auto font-ui">settings change between turns</span>
-      </Show>
+      <Context used={props.context} window={model()?.context_window ?? null} />
     </div>
   )
-}
-
-function Separator() {
-  return <span class="px-1 text-line">│</span>
 }
 
 /** `ctx 12.3k/32k` and a thin bar; the bar turns `attention` past 80 %. */
@@ -120,13 +112,13 @@ function Context(props: { used: number | null; window: number | null }) {
   const share = () => (props.used !== null && props.window ? Math.min(1, props.used / props.window) : null)
   return (
     <span
-      class="flex items-center gap-1.5 px-1"
+      class="ml-auto flex shrink-0 items-center gap-2 px-2 font-mono text-[11.5px]"
       title={props.used === null ? 'Known after the next reply' : `${props.used} tokens in the context`}
     >
       ctx {props.used === null ? '–' : short(props.used)}
       <Show when={props.window}>/{short(props.window!)}</Show>
       <Show when={share() !== null}>
-        <span class="h-1 w-12 overflow-hidden rounded-full bg-line">
+        <span class="h-1 w-10 overflow-hidden rounded-full bg-hover">
           <span
             class={`block h-full ${share()! > 0.8 ? 'bg-attention' : 'bg-muted'}`}
             ref={(element) => element.style.setProperty('width', `${share()! * 100}%`)}
@@ -213,7 +205,7 @@ function Picker(props: {
     >
       <button
         type="button"
-        class="flex h-6 items-center gap-1 rounded-ui px-1.5 enabled:hover:bg-raised enabled:hover:text-text disabled:opacity-60"
+        class="flex h-7 min-w-0 items-center gap-1 rounded-ui px-2 enabled:hover:bg-hover enabled:hover:text-text disabled:opacity-50 aria-expanded:bg-hover aria-expanded:text-text"
         title={props.disabled ? `${props.label}: settings change between turns` : props.label}
         aria-label={`${props.label}: ${props.value}`}
         aria-haspopup="listbox"
@@ -221,26 +213,26 @@ function Picker(props: {
         disabled={props.disabled}
         onClick={() => (open() ? close() : show())}
       >
-        <span class={props.value.startsWith('no ') ? '' : 'text-text'}>{props.value}</span>
-        <ChevronUp size={12} />
+        <span class="truncate">{props.value}</span>
+        <ChevronDown size={12} class="shrink-0 opacity-60" />
       </button>
       <Show when={open()}>
         <div
           ref={list}
           role="listbox"
           aria-label={props.label}
-          class="absolute bottom-full left-0 z-10 mb-1 max-h-[50vh] min-w-56 overflow-y-auto rounded-ui border border-line bg-raised py-1 font-ui text-[13px] text-text shadow-lg"
+          class="absolute bottom-full left-0 z-10 mb-2 max-h-[50vh] min-w-64 overflow-y-auto rounded-box border border-edge bg-panel p-1 text-[13px] text-text shadow-xl shadow-black"
         >
           <Show when={props.error}>
-            <div class="px-3 py-1 text-[12px] text-failed">{props.error}</div>
+            <div class="px-2.5 py-1.5 text-[12px] text-failed">{props.error}</div>
           </Show>
-          <Show when={props.options.length} fallback={<div class="px-3 py-1 text-muted">{props.empty}</div>}>
+          <Show when={props.options.length} fallback={<div class="px-2.5 py-1.5 text-muted">{props.empty}</div>}>
             {/* Index: a refreshed list updates its rows in place, keeping the focus. */}
             <Index each={groups()}>
               {(group) => (
                 <>
                   <Show when={group().name}>
-                    <div class="px-3 pt-1.5 pb-0.5 text-[11px] text-muted uppercase">{group().name}</div>
+                    <div class="px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">{group().name}</div>
                   </Show>
                   <Index each={group().options}>
                     {(option) => (
@@ -263,10 +255,10 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
       type="button"
       role="option"
       aria-selected={props.option.selected}
-      class="flex w-full items-baseline gap-3 px-3 py-1 text-left hover:bg-line focus:bg-line focus:outline-none"
+      class="flex w-full items-baseline gap-3 rounded-ui px-2.5 py-1.5 text-left hover:bg-hover focus:bg-hover focus:outline-none"
       onClick={() => props.onPick()}
     >
-      <span class={props.option.selected ? 'text-accent' : ''}>{props.option.label}</span>
+      <span class={props.option.selected ? 'text-accent' : 'text-bright'}>{props.option.label}</span>
       <Show when={props.option.detail}>
         <span class="ml-auto truncate pl-2 text-[12px] text-muted">{props.option.detail}</span>
       </Show>

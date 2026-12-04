@@ -1,7 +1,7 @@
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import type { ModelChoice, NamedChoice, Numbered, Project, SessionInfo } from '../../core/events'
-import { BottomBar, type Change } from './components/BottomBar'
+import { SettingsRow, type Change } from './components/SettingsRow'
 import { Input } from './components/Input'
 import { Pending } from './components/Pending'
 import { Sidebar } from './components/Sidebar'
@@ -228,14 +228,16 @@ export function App() {
                 running={running()}
                 onSend={(text) => void api.prompt(session.id, text)}
                 onStop={stop}
-              />
-              <BottomBar
-                session={current()!}
-                {...lists[session.project.path]}
-                context={view()?.transcript.context ?? null}
-                busy={running()}
-                onOpen={() => loadLists(session.id)}
-                onChange={(change) => configure(session.id, change)}
+                footer={
+                  <SettingsRow
+                    session={current()!}
+                    {...lists[session.project.path]}
+                    context={view()?.transcript.context ?? null}
+                    busy={running()}
+                    onOpen={() => loadLists(session.id)}
+                    onChange={(change) => configure(session.id, change)}
+                  />
+                }
               />
             </>
           )}

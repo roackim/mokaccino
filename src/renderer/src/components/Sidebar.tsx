@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, FolderPlus, Plus, X } from 'lucide-solid'
+import { ChevronDown, ChevronRight, Folder, FolderPlus, Plus, X } from 'lucide-solid'
 import { createSignal, For, Show } from 'solid-js'
 import type { Project, SessionInfo } from '../../../core/events'
 
@@ -20,8 +20,20 @@ export interface SidebarProps {
 /** Projects, each with its sessions, newest first; "+ open project" at the bottom. */
 export function Sidebar(props: SidebarProps) {
   return (
-    <aside class="flex w-60 shrink-0 flex-col border-r border-line bg-panel text-[13px]">
-      <nav class="flex-1 overflow-y-auto py-2" aria-label="Projects and sessions">
+    <aside class="flex w-64 shrink-0 flex-col border-r border-line bg-bg text-[13px]">
+      <div class="flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
+        <span class="text-[13px] text-text">Projects</span>
+        <button
+          type="button"
+          class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
+          title="Open a project folder"
+          aria-label="Open project"
+          onClick={() => props.onOpenProject()}
+        >
+          <FolderPlus size={15} />
+        </button>
+      </div>
+      <nav class="flex-1 overflow-y-auto px-2 pb-2" aria-label="Projects and sessions">
         <For each={props.projects}>
           {(project) => (
             <ProjectGroup
@@ -32,13 +44,6 @@ export function Sidebar(props: SidebarProps) {
           )}
         </For>
       </nav>
-      <button
-        type="button"
-        class="flex h-9 items-center gap-2 border-t border-line px-3 text-muted hover:bg-raised hover:text-text"
-        onClick={() => props.onOpenProject()}
-      >
-        <FolderPlus size={14} /> open project
-      </button>
     </aside>
   )
 }
@@ -50,8 +55,8 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
   const name = () => props.project.path.split('/').filter(Boolean).at(-1) ?? props.project.path
 
   return (
-    <div class="mb-1">
-      <div class="group flex h-7 items-center gap-1 px-2 hover:bg-raised">
+    <div class="mb-2">
+      <div class="group flex h-7 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
         <button
           type="button"
           class="flex min-w-0 flex-1 items-center gap-1 text-left"
@@ -60,11 +65,12 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
           onClick={() => setCollapsed(!collapsed())}
         >
           <span class="text-muted">{collapsed() ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</span>
-          <span class="truncate font-medium">{name()}</span>
+          <Folder size={14} class="shrink-0 text-muted" />
+          <span class="ml-1 truncate text-bright">{name()}</span>
         </button>
         <button
           type="button"
-          class="hidden rounded-ui p-0.5 text-muted group-hover:block hover:text-text"
+          class="hidden size-6 items-center justify-center rounded-ui text-muted group-hover:flex hover:bg-hover hover:text-bright"
           title="Remove from the sidebar (its sessions stay on disk)"
           aria-label={`Remove ${name()} from the sidebar`}
           onClick={() => props.onRemoveProject(props.project)}
@@ -73,7 +79,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
         </button>
         <button
           type="button"
-          class="rounded-ui p-0.5 text-muted hover:text-text"
+          class="flex size-6 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
           title="New session"
           aria-label={`New session in ${name()}`}
           onClick={() => props.onCreate(props.project)}
@@ -84,7 +90,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
       <Show when={!collapsed()}>
         <For each={shown()}>{(session) => <SessionRow {...props} session={session} />}</For>
         <Show when={props.sessions.length > FEW}>
-          <button type="button" class="h-6 w-full pl-8 text-left text-muted hover:text-text" onClick={() => setAll(!all())}>
+          <button type="button" class="h-7 w-full rounded-ui pl-9 text-left text-[12px] text-muted hover:text-text" onClick={() => setAll(!all())}>
             {all() ? 'fewer' : `more… (${props.sessions.length - FEW})`}
           </button>
         </Show>
@@ -102,14 +108,14 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
   }
 
   return (
-    <div class={`flex h-7 items-center gap-2 pr-2 pl-6 ${active() ? 'bg-raised' : 'hover:bg-raised'}`}>
+    <div class={`flex h-7 items-center gap-2.5 rounded-ui pr-2 pl-4 ${active() ? 'bg-hover' : 'hover:bg-raised'}`}>
       <StatusDot session={props.session} />
       <Show
         when={editing()}
         fallback={
           <button
             type="button"
-            class={`min-w-0 flex-1 truncate text-left ${active() ? 'text-accent' : ''}`}
+            class={`min-w-0 flex-1 truncate text-left ${active() ? 'text-bright' : 'text-text'}`}
             title={`${props.session.title || 'New session'} (double-click to rename)`}
             aria-current={active() ? 'page' : undefined}
             onClick={() => props.onSelect(props.session.id)}
@@ -143,9 +149,9 @@ export function StatusDot(props: { session: SessionInfo }) {
     attention: 'bg-attention',
     done: 'bg-done',
     failed: 'bg-failed',
-    none: 'border border-muted',
+    none: 'border border-edge',
   }
-  return <span class={`size-2 shrink-0 rounded-full ${color[state()]}`} title={state() === 'none' ? 'not run yet' : state()} />
+  return <span class={`size-1.5 shrink-0 rounded-full ${color[state()]}`} title={state() === 'none' ? 'not run yet' : state()} />
 }
 
 /** running, attention (waits for you), done, failed, or none. */

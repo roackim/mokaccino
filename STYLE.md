@@ -1,9 +1,9 @@
 # mokaccino — Style
 
 How mokaccino looks and behaves. Layout borrowed from moka, look of its own:
-dark, flat and compact, in the spirit of Godot's black editor theme, with
-visible delimiters. The colors are a first pass, to be tuned once the app
-runs.
+black, flat and compact, in the spirit of Godot's black editor theme. Areas
+are set apart by space and a few faint lines, never by boxes inside boxes;
+controls are outlined or softly filled, with rounded corners.
 
 ## Principles
 
@@ -23,12 +23,15 @@ that has a token.
 
 | Token | Value | Use |
 |---|---|---|
-| `bg` | `#0c0c0d` | the window and the transcript (near-black: pure black hides borders) |
-| `panel` | `#121214` | sidebar, bottom bar, input |
-| `raised` | `#1a1a1d` | the user's message block, hovered rows, pickers, dialogs |
-| `line` | `#242428` | 1 px separators |
-| `text` | `#e8e4df` | main text |
-| `muted` | `#8d877f` | metadata, the thinking line, hints, disabled items |
+| `bg` | `#000000` | the window, the sidebar and the transcript |
+| `panel` | `#0a0a0a` | the composer, the pending panel, pickers, code blocks, expanded tool output |
+| `raised` | `#141414` | the user's messages, hovered rows |
+| `hover` | `#1c1c1c` | the active session, hovered controls and options |
+| `line` | `#1c1c1c` | 1 px separators and frames |
+| `edge` | `#333333` | outlines of controls (the composer, fields, buttons) |
+| `text` | `#d9d9d9` | main text |
+| `bright` | `#f2f2f2` | what is typed, titles, the active row |
+| `muted` | `#808080` | metadata, the thinking line, hints, disabled items |
 | `accent` | `#c9a27c` | focus, the active session, links |
 | `running` | = `accent` | a turn is running |
 | `attention` | `#e0b05a` | waiting on an approval or a question |
@@ -56,7 +59,9 @@ meets WCAG AA contrast on `bg` and `panel`.
 ### Space, shape, motion
 
 - Spacing: Tailwind's 4 px grid.
-- Corners: 6 px. Borders: 1 px, `line`.
+- Corners: 6 px for controls and rows (`rounded-ui`), 10 px for boxes: the
+  composer, panels, pickers, code blocks (`rounded-box`). Borders: 1 px.
+- Scrollbars: thin, `#393939` on no track.
 - Shadows only on floating elements (pickers, dialogs).
 - Panels are separated by one line, never boxes inside boxes.
 - Motion: a streaming caret; expand / collapse under 150 ms. Nothing else.
@@ -73,27 +78,34 @@ they show a state. Few icons; a text label when an icon is unclear.
 │ sidebar       │            transcript (centered)         │
 │ (panel)       │                                          │
 │               │  approvals / questions (pinned)          │
-│               │  input                              [■]  │
-│               │  bottom bar: model:effort mode ctx sandbox│
+│               │ ╭──────────────────────────────────────╮ │
+│               │ │ message                              │ │
+│               │ │ model ▾ effort ▾ mode ▾ sandbox ▾ ctx (↑)│
+│               │ ╰──────────────────────────────────────╯ │
 └───────────────┴──────────────────────────────────────────┘
 ```
 
-- **Sidebar:** projects, each with its sessions, running and past, newest
-  first (a few, then "more…"). Compact rows, 24–28 px: chevron, status dot,
-  label. "+ open project" at the bottom.
+- **Sidebar:** a "Projects" header with the open-project button, then the
+  projects, each with its sessions, running and past, newest first (a few,
+  then "more…"). Compact rounded rows, 28 px: chevron, folder, name; then
+  status dot and title.
 - **Transcript:** a centered column, at most about 860 px; code blocks and
   diffs may be wider. One session on screen at a time.
-- **No top bar.** The bottom bar holds the session's settings; each item
-  opens its picker upward and is disabled while a turn runs.
+- **No top bar, no bottom bar.** The composer is one rounded box: the
+  message, then a row with the session's settings (each opens its picker
+  upward and is disabled while a turn runs), ctx, and a round send button
+  that becomes stop while a turn runs and the message is empty.
 
 ## Transcript
 
-- The user's message: a `raised` block.
+- The user's message: a `raised` bubble on the right.
+- Replies: no bullets; space separates turns, not reply blocks.
 - Thinking: one `muted` line, "thought for 12s", expands on click.
 - Replies: rendered markdown in `font-ui`; code in `font-mono`, highlighted
   with Shiki.
-- Tool calls: one `font-mono` line, `[bash] pytest -x → exit 1`, expands on
-  click to the command and its output. An edit shows its diff inline.
+- Tool calls: one `font-mono` line, `› bash pytest -x → exit 1`, expands on
+  click to the command and its output, in a framed `panel` box. An edit
+  shows its diff inline.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
 

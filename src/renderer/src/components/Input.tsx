@@ -1,5 +1,5 @@
-import { Square } from 'lucide-solid'
-import { createEffect, Show } from 'solid-js'
+import { ArrowUp, Square } from 'lucide-solid'
+import { createEffect, Show, type JSX } from 'solid-js'
 
 export interface InputProps {
   running: boolean
@@ -11,6 +11,8 @@ export interface InputProps {
   /** Tab: moves the focus to the pending panel, if there is one (true when it did). */
   onTab: () => boolean
   ref?: (area: HTMLTextAreaElement) => void
+  /** Under the text, left of the send button: the session's settings. */
+  footer?: JSX.Element
 }
 
 /**
@@ -41,16 +43,27 @@ export function Input(props: InputProps) {
     queueMicrotask(fit)
   })
 
+  const empty = () => !text().trim()
+
   return (
-    <div class="border-t border-line bg-panel px-4 py-3">
-      <div class="mx-auto flex max-w-[860px] items-end gap-2">
+    <div class="px-4 pb-4">
+      <div
+        class="mx-auto flex max-w-[860px] cursor-text flex-col rounded-box border border-edge bg-panel transition-colors focus-within:border-muted"
+        onMouseDown={(event) => {
+          // A click on the box's empty space focuses the text, not nothing.
+          if (event.target === event.currentTarget) {
+            event.preventDefault()
+            area.focus()
+          }
+        }}
+      >
         <textarea
           ref={(element) => {
             area = element
             props.ref?.(element)
           }}
           rows={1}
-          class="max-h-[40vh] min-h-9 flex-1 resize-none overflow-hidden rounded-ui border border-line bg-bg px-3 py-2 text-[15px] placeholder:text-muted focus:border-accent focus:outline-none"
+          class="max-h-[40vh] min-h-11 resize-none overflow-hidden bg-transparent px-4 pt-3 pb-1 text-[15px] text-bright placeholder:text-muted focus:outline-none focus-visible:outline-none"
           placeholder={props.running ? 'Steer the running turn' : 'Message moka'}
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
@@ -65,17 +78,34 @@ export function Input(props: InputProps) {
             }
           }}
         />
-        <Show when={props.running}>
-          <button
-            type="button"
-            title="Stop (Esc)"
-            aria-label="Stop the running turn"
-            class="flex size-9 shrink-0 items-center justify-center rounded-ui border border-line text-running hover:bg-raised"
-            onClick={() => props.onStop()}
+        <div class="flex min-h-10 items-center gap-1 pr-2 pb-2 pl-2">
+          <div class="flex min-w-0 flex-1 items-center">{props.footer}</div>
+          <Show
+            when={props.running && empty()}
+            fallback={
+              <button
+                type="button"
+                title={props.running ? 'Steer (Enter)' : 'Send (Enter)'}
+                aria-label={props.running ? 'Steer the running turn' : 'Send'}
+                disabled={empty()}
+                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-bg transition-opacity disabled:opacity-25"
+                onClick={send}
+              >
+                <ArrowUp size={16} stroke-width={2.5} />
+              </button>
+            }
           >
-            <Square size={14} fill="currentColor" />
-          </button>
-        </Show>
+            <button
+              type="button"
+              title="Stop (Esc)"
+              aria-label="Stop the running turn"
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-bright text-bg hover:bg-text"
+              onClick={() => props.onStop()}
+            >
+              <Square size={11} fill="currentColor" />
+            </button>
+          </Show>
+        </div>
       </div>
     </div>
   )

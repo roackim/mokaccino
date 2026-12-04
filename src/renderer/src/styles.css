@@ -5,12 +5,15 @@
 /* The tokens of STYLE.md. Nothing hardcodes a value that has a token. */
 @theme {
   --color-*: initial;
-  --color-bg: #0c0c0d;
-  --color-panel: #121214;
-  --color-raised: #1a1a1d;
-  --color-line: #242428;
-  --color-text: #e8e4df;
-  --color-muted: #8d877f;
+  --color-bg: #000000;
+  --color-panel: #0a0a0a;
+  --color-raised: #141414;
+  --color-hover: #1c1c1c;
+  --color-line: #1c1c1c;
+  --color-edge: #333333;
+  --color-text: #d9d9d9;
+  --color-bright: #f2f2f2;
+  --color-muted: #808080;
   --color-accent: #c9a27c;
   --color-running: var(--color-accent);
   --color-attention: #e0b05a;
@@ -22,6 +25,7 @@
   --font-mono: 'Cascadia Mono Variable', ui-monospace, monospace;
 
   --radius-ui: 6px;
+  --radius-box: 10px;
 }
 
 html,
@@ -44,6 +48,15 @@ body {
     outline: 1px solid var(--color-accent);
     outline-offset: 1px;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+}
+
+/* Thin scrollbars on the black, as in Godot. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #393939 transparent;
 }
 
 /* -- replies: rendered markdown -- */
@@ -106,8 +119,8 @@ body {
 }
 .markdown pre {
   background: var(--color-panel);
+  border-radius: var(--radius-box);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-ui);
   padding: 0.75em 1em;
   overflow-x: auto;
   line-height: 1.45;
@@ -151,20 +164,22 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-edge);
     border-radius: var(--radius-ui);
-    padding: 0.3rem 0.75rem;
-    font-size: 14px;
+    padding: 0.25rem 0.75rem;
+    font-size: 13px;
   }
   .button:hover {
-    background: var(--color-raised);
+    background: var(--color-hover);
   }
   .button-primary {
-    border-color: var(--color-accent);
-    color: var(--color-accent);
+    border-color: transparent;
+    background: var(--color-accent);
+    color: var(--color-bg);
+    font-weight: 500;
   }
   .button-primary:hover {
-    background: var(--color-raised);
+    background: color-mix(in srgb, var(--color-accent) 85%, white);
   }
   .button kbd,
   .button-primary kbd {
@@ -172,12 +187,15 @@ body {
     font-size: 12px;
     color: var(--color-muted);
   }
+  .button-primary kbd {
+    color: color-mix(in srgb, var(--color-bg) 60%, transparent);
+  }
   .field {
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-edge);
     border-radius: var(--radius-ui);
     background: var(--color-bg);
-    padding: 0.3rem 0.6rem;
-    font-size: 14px;
+    padding: 0.25rem 0.6rem;
+    font-size: 13px;
   }
   .field::placeholder {
     color: var(--color-muted);
@@ -196,7 +214,8 @@ body {
 }
 .diff .d2h-file-wrapper {
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-ui);
+  border-radius: var(--radius-box);
+  overflow: hidden;
   margin: 0;
   background: var(--color-bg);
 }

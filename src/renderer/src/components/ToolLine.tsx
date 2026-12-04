@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-solid'
 import { createSignal, Show } from 'solid-js'
 import { callSummary, prettyArgs, resultStatus } from '../tools'
 import type { Tool } from '../transcript'
@@ -33,18 +34,19 @@ export function ToolLine(props: { tool: Tool }) {
     <div class="font-mono text-[13px]">
       <button
         type="button"
-        class="flex w-full min-w-0 items-baseline gap-2 rounded-ui px-1 text-left hover:bg-raised"
+        class="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-0.5 text-left hover:bg-raised"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
-        <span class="shrink-0 text-muted">[{props.tool.name || '…'}]</span>
+        <ChevronRight size={13} class={`shrink-0 text-muted transition-transform ${open() ? 'rotate-90' : ''}`} />
+        <span class="shrink-0 text-muted">{props.tool.name || '…'}</span>
         <span class="min-w-0 truncate">{callSummary(props.tool.name, props.tool.args)}</span>
         <Show when={status()}>
           <span class={`shrink-0 ${tone()}`}>→ {status()}</span>
         </Show>
       </button>
       <Show when={open()}>
-        <div class="mt-1 mb-2 ml-1 border-l border-line pl-3">
+        <div class="mt-1 mb-2 rounded-box border border-line bg-panel p-3">
           <Show
             when={props.tool.diff}
             fallback={<pre class="overflow-x-auto whitespace-pre-wrap text-muted">{prettyArgs(props.tool.args)}</pre>}

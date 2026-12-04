@@ -9,7 +9,7 @@ import { ToolLine } from './ToolLine'
 export function Transcript(props: { transcript: Model; running: boolean }) {
   const last = () => props.transcript.items.at(-1)
   return (
-    <div class="mx-auto flex max-w-[860px] flex-col gap-4 px-6 py-6">
+    <div class="mx-auto flex max-w-[860px] flex-col gap-1.5 px-6 pt-8 pb-6">
       <For each={props.transcript.items}>
         {(item) => <Entry item={item} streaming={props.running && item === last()} />}
       </For>
@@ -22,7 +22,9 @@ function Entry(props: { item: Item; streaming: boolean }) {
     <Switch>
       <Match when={props.item.kind === 'user' && props.item}>
         {(item) => (
-          <div class="rounded-ui bg-raised px-4 py-3 text-[15px] whitespace-pre-wrap">{item().text}</div>
+          <div class="mt-6 mb-3 ml-auto max-w-[85%] rounded-box bg-raised first:mt-0 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-bright">
+            {item().text}
+          </div>
         )}
       </Match>
       <Match when={props.item.kind === 'assistant' && props.item}>
@@ -47,19 +49,18 @@ function Entry(props: { item: Item; streaming: boolean }) {
   )
 }
 
-/** A reply: its thinking, text and tool calls, in order, as bullets. */
+/** A reply: its thinking, text and tool calls, in order. */
 function Reply(props: { parts: Part[]; streaming: boolean }) {
   const lastPart = () => props.parts.at(-1)
   return (
-    <div class="flex flex-col gap-1">
+    <div class="flex flex-col gap-1.5">
       <For each={props.parts}>
         {(part) => (
           <Switch>
             <Match when={part.kind === 'thinking' && part}>{(thinking) => <ThinkingLine part={thinking()} />}</Match>
             <Match when={part.kind === 'text' && part}>
               {(text) => (
-                <div class="relative pl-5 text-[15px]">
-                  <span class="absolute top-[0.6em] left-1 size-1.5 rounded-full bg-muted" />
+                <div class="text-[15px]">
                   <Markdown text={text().text} streaming={props.streaming && part === lastPart()} />
                 </div>
               )}
