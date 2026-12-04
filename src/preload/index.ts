@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Answers, Numbered, Project, SessionInfo } from '../core/events'
+import type { Answers, ChoiceKind, Choices, Numbered, Project, SessionInfo, Settings } from '../core/events'
 
 type Unsubscribe = () => void
 
@@ -23,6 +23,11 @@ const api = {
   create: (path: string): Promise<SessionInfo> => ipcRenderer.invoke('core:create', path),
   /** Renames a session; an empty title goes back to the first message. */
   rename: (id: string, title: string): Promise<void> => ipcRenderer.invoke('core:rename', id, title),
+  /** What moka offers for the session: servers, models, roles (modes) or sandboxes. */
+  choices: (id: string, what: ChoiceKind): Promise<Choices> => ipcRenderer.invoke('core:choices', id, what),
+  /** Changes settings between turns; a running moka restarts with them. */
+  configure: (id: string, change: Partial<Record<keyof Settings, string | null>>): Promise<void> =>
+    ipcRenderer.invoke('core:configure', id, change),
   /** The session's events numbered above `after`. */
   since: (id: string, after: number): Promise<Numbered[]> => ipcRenderer.invoke('core:since', id, after),
   /** Sends a message: starts a turn, or steers the running one. */

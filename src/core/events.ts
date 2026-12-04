@@ -135,6 +135,31 @@ export interface Numbered {
   event: SessionEvent
 }
 
+/** What can be chosen for a session (`moka list <what> --json`). */
+export type ChoiceKind = 'servers' | 'models' | 'roles' | 'sandboxes'
+
+/** A list of choices; `error` when moka could not list everything (a server down). */
+export interface Choices {
+  items: unknown[]
+  error?: string
+}
+
+/** One model, as `moka list models --json` lists it. */
+export interface ModelChoice {
+  name: string
+  server: string
+  context_window: number | null
+  efforts: string[]
+  default: boolean
+}
+
+/** A role (shown as a "mode") or a sandbox, as `moka list` lists it. */
+export interface NamedChoice {
+  name: string
+  description?: string | null
+  default: boolean
+}
+
 /** An answer to one of the agent's questions (`ask`). */
 export type Answers = Record<string, Answer>
 
@@ -155,6 +180,8 @@ export interface SessionInfo {
   title: string
   status: Status
   lastOutcome?: TurnOutcome
+  /** What moka runs with (as it said in `Ready`), or will run with on its next start. */
+  settings: Settings
   /** ISO dates. */
   created: string
   updated: string

@@ -60,10 +60,12 @@ export interface Transcript {
   items: Item[]
   /** The last event folded in. */
   last: number
+  /** The tokens the context holds after the last reply (moka's `context_tokens`), when known. */
+  context: number | null
 }
 
 export function emptyTranscript(): Transcript {
-  return { items: [], last: 0 }
+  return { items: [], last: 0, context: null }
 }
 
 /** Folds one event in; an event already folded (seq ≤ last) is skipped. */
@@ -167,7 +169,11 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       closeWaiting(transcript)
       if (event.outcome === 'stopped') items.push({ kind: 'notice', seq, level: 'info', text: 'stopped' })
       return
-    // Steered, Usage, Done and Ready draw nothing.
+    case 'Usage':
+      // What the server held after the reply: the request plus the answer.
+      if (event.prompt_tokens !== null) transcript.context = event.prompt_tokens + (event.completion_tokens ?? 0)
+      return
+    // Steered, Done and Ready draw nothing.
     default:
       return
   }

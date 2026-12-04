@@ -5,5 +5,6 @@
     "types": ["node"],
     "tsBuildInfoFile": "./node_modules/.tsbuildinfo/node"
   },
-  "include": ["src/core", "src/main", "src/preload", "src/renderer/src/transcript.ts", "src/renderer/src/tools.ts", "test", "*.config.ts"]
+  "include": ["src/core", "src/main", "src/preload", "src/renderer/src/transcript.ts", "src/renderer/src/tools.ts",
+    "src/renderer/src/format.ts", "test", "*.config.ts"]
 }

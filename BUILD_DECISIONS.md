@@ -333,3 +333,50 @@ Decisions made while building, phase by phase, that `design_base.md`,
 - **Keys:** Ctrl+1…9 select the sidebar's sessions in order, newest first.
 - **The input** has no `autofocus` attribute: the app focuses it when a
   session is selected.
+
+## Phase 6 — the settings bar
+
+### Choices
+
+- **Where they come from:** `moka list <servers|models|roles|sandboxes> --json`,
+  run in the session's project, through `Moka.list`. When moka exits with an
+  error, what it did list is still shown, and its last stderr line comes with
+  it (a server down shows in red at the top of the model picker).
+- **When they are loaded:** once per project, when one of its sessions is
+  first selected, and again each time a picker opens (servers come and go).
+- **Efforts** come from the model's `efforts` in the model list; no separate
+  `moka list efforts`.
+
+### Changing a setting
+
+- **Only between turns.** Every picker is disabled while a turn runs (also
+  while starting, or waiting on an approval or a question); the core refuses
+  it too.
+- **How it applies:** moka's settings are fixed per process. An idle moka is
+  closed (it saves) and started again with `--load` and the new flags, right
+  away: a bad choice fails now, as a `Failure` in the transcript, not on the
+  next message. Background commands die with the old process. A session
+  that is stopped or crashed keeps the change for its next start.
+- **Rules:**
+  - a model is always sent with its server;
+  - an effort the new model does not have goes back to moka's choice
+    ("default");
+  - `null` means moka's choice for server, model, effort and mode; for the
+    sandbox it means none (`--no-sandbox`, tools run on this machine).
+- **No mark in the transcript** for a change: the conversation file would not
+  have it, and past and live sessions must draw the same.
+
+### The bar
+
+- `model : effort │ mode │ ctx │ sandbox`, in `font-mono` 12 px, 28 px high,
+  under the input. Before moka has said what it uses, each item shows the
+  list's default.
+- **Pickers** open upward. Arrows move, Enter picks, Esc closes (without
+  stopping anything). They close when the focus moves elsewhere or on a click
+  outside. Models are grouped by server, with their context window; modes
+  and sandboxes show moka's description.
+- **ctx:** the tokens the server held after the last reply (prompt plus
+  answer, moka's `context_tokens`) over the model's context window, with a
+  thin bar that turns `attention` past 80 %. "–" until the first reply of a
+  run: a past session's file has no usage.
+- **Numbers:** 950, 12.3k, 32.8k, 200k, 1M (`format.ts`).

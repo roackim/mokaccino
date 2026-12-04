@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Numbered, SessionEvent } from '../src/core/events'
 import { emptyTranscript, fold, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
+import { short } from '../src/renderer/src/format'
 import { callSummary, resultStatus } from '../src/renderer/src/tools'
 
 type Without<E> = E extends unknown ? Omit<E, 'v'> : never
@@ -141,5 +142,24 @@ describe('tool lines', () => {
     expect(resultStatus('completed', 'fail\n[exit:1]')).toEqual({ status: 'exit 1', output: 'fail' })
     expect(resultStatus('completed', 'done')).toEqual({ status: 'ok', output: 'done' })
     expect(resultStatus('denied', 'no')).toEqual({ status: 'denied', output: 'no' })
+  })
+})
+
+describe('the context count', () => {
+  it('is what the server held after the last reply: the request plus the answer', () => {
+    const usage = { tokens: 0, tokens_per_second: 0, ttft_ms: null, duration_ms: null, total_tokens: null, reasoning_tokens: null }
+    expect(transcriptOf({ type: 'User', text: 'hi' }).context).toBeNull()
+    expect(
+      transcriptOf(
+        { type: 'Usage', ...usage, prompt_tokens: 100, completion_tokens: 10 },
+        { type: 'Usage', ...usage, prompt_tokens: 5000, completion_tokens: null },
+        // Live usage while streaming says nothing of the prompt: the count stays.
+        { type: 'Usage', ...usage, prompt_tokens: null, completion_tokens: 3 },
+      ).context,
+    ).toBe(5000)
+  })
+
+  it('is written short', () => {
+    expect([950, 12_345, 32_768, 200_000, 1_048_576].map(short)).toEqual(['950', '12.3k', '32.8k', '200k', '1M'])
   })
 })

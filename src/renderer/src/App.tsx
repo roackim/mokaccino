@@ -1,6 +1,7 @@
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import type { Numbered, Project, SessionInfo } from '../../core/events'
+import type { ModelChoice, NamedChoice, Numbered, Project, SessionInfo } from '../../core/events'
+import { BottomBar, type Change } from './components/BottomBar'
 import { Input } from './components/Input'
 import { Pending } from './components/Pending'
 import { Sidebar } from './components/Sidebar'
@@ -8,6 +9,14 @@ import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
 
 const api = window.mokaccino
+
+/** What moka offers in a project (`moka list`), for the bottom bar. */
+interface Lists {
+  models?: ModelChoice[]
+  roles?: NamedChoice[]
+  sandboxes?: NamedChoice[]
+  error?: string
+}
 
 /** A session's transcript, built from its events once it is first opened, then kept live. */
 interface View {
@@ -22,6 +31,7 @@ export function App() {
   const [sessions, setSessions] = createStore<Record<string, SessionInfo>>({})
   const [active, setActive] = createSignal<string>()
   const [drafts, setDrafts] = createStore<Record<string, string>>({})
+  const [lists, setLists] = createStore<Record<string, Lists>>({})
   const views = new Map<string, View>()
 
   /** Newest first. */
@@ -55,7 +65,23 @@ export function App() {
   let input!: HTMLTextAreaElement
   let stick = true
 
+  /** Asks moka for the project's lists; again each time a picker opens (servers come and go). */
+  const loadLists = (id: string) => {
+    const path = sessions[id]?.project.path
+    if (!path) return
+    void api.choices(id, 'models').then(({ items, error }) =>
+      setLists(path, { models: items as ModelChoice[], error }),
+    )
+    void api.choices(id, 'roles').then(({ items }) => setLists(path, { roles: items as NamedChoice[] }))
+    void api.choices(id, 'sandboxes').then(({ items }) => setLists(path, { sandboxes: items as NamedChoice[] }))
+  }
+  const configure = (id: string, change: Change) => {
+    // A refused change (a turn started meanwhile) changes nothing; a failed restart is in the events.
+    void api.configure(id, change).catch(() => {})
+  }
+
   const select = (id: string) => {
+    if (!lists[sessions[id]?.project.path ?? '']) loadLists(id)
     setActive(id)
     stick = true
     queueMicrotask(() => input?.focus())
@@ -202,6 +228,14 @@ export function App() {
                 running={running()}
                 onSend={(text) => void api.prompt(session.id, text)}
                 onStop={stop}
+              />
+              <BottomBar
+                session={current()!}
+                {...lists[session.project.path]}
+                context={view()?.transcript.context ?? null}
+                busy={running()}
+                onOpen={() => loadLists(session.id)}
+                onChange={(change) => configure(session.id, change)}
               />
             </>
           )}

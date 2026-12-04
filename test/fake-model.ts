@@ -61,7 +61,7 @@ export class FakeModel {
     if (req.method === 'GET' && req.url === '/v1/models') {
       return json(res, 200, {
         object: 'list',
-        data: [{ id: MODEL, object: 'model', owned_by: 'test', context_length: CONTEXT_WINDOW }],
+        data: [{ id: MODEL, object: 'model', owned_by: 'test', context_length: CONTEXT_WINDOW, reasoning: { supported_efforts: ["low", "medium", "high"] } }],
       })
     }
     if (req.method === 'POST' && req.url === '/v1/chat/completions') {

@@ -36,6 +36,32 @@ export class Moka {
     }
   }
 
+  /**
+   * Runs `moka list <args> --json` in `cwd`: the choices moka offers. moka
+   * may list what it could and still fail (a server down): `error` says why.
+   */
+  async list(args: string[], cwd: string): Promise<{ items: unknown[]; error?: string }> {
+    const child = this.spawn(['list', ...args, '--json'], cwd)
+    child.stdin.end()
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text))
+    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text))
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('close', resolve)
+    })
+    let items: unknown[] = []
+    try {
+      const parsed: unknown = JSON.parse(stdout)
+      if (Array.isArray(parsed)) items = parsed
+    } catch {
+      // nothing listed
+    }
+    const last = stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '')
+    return code === 0 ? { items } : { items, error: last || `moka list exited (${code})` }
+  }
+
   /** Starts `moka <args>` in `cwd`, with its three standard streams piped. */
   spawn(args: string[], cwd: string): ChildProcessWithoutNullStreams {
     const [executable, ...prefix] = this.command

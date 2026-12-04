@@ -88,6 +88,8 @@ function serve(): void {
   handle('core:removeProject', (path) => core.removeProject(String(path)))
   handle('core:create', (path) => core.create(String(path)))
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
+  handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
+  handle('core:configure', (id, change) => core.configure(String(id), change))
   handle('core:since', (id, after) => core.since(String(id), Number(after) || 0))
   handle('core:prompt', (id, text) => {
     if (typeof text !== 'string') throw new Error('a message is text')

@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { isAbsolute } from 'node:path'
-import type { Answers, Project, SessionInfo, Settings } from './events'
+import type { Answers, ChoiceKind, Choices, Project, SessionInfo, Settings } from './events'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { Session, type Numbered } from './session'
@@ -152,6 +152,33 @@ export class Core extends EventEmitter<CoreEvents> {
     await session.prompt(message)
   }
 
+  /** What moka offers for this session (`moka list <what> --json`, in its project). */
+  async choices(id: string, what: ChoiceKind): Promise<Choices> {
+    const { meta } = this.entry(id)
+    if (!['servers', 'models', 'roles', 'sandboxes'].includes(what)) throw new Error('bad choice')
+    return this.moka.list([what], meta.project.path)
+  }
+
+  /**
+   * Changes a session's settings, between turns only. A running moka is
+   * restarted at once with `--load` and the new flags (moka's settings are
+   * fixed per process; its background commands die with it). A failed
+   * restart is in the session's events (a Failure).
+   */
+  async configure(id: string, change: unknown): Promise<void> {
+    const entry = this.entry(id)
+    const settings = checkSettings(change)
+    if (!['stopped', 'idle', 'crashed'].includes(entry.session.status)) {
+      throw new Error('settings change between turns')
+    }
+    Object.assign(entry.meta.settings, settings)
+    await this.save(entry)
+    if (entry.session.status !== 'idle') return
+    await entry.session.close()
+    entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
+    await entry.starting.catch(() => {})
+  }
+
   /** Stops the session's running turn, if any (also while it waits for the user). */
   async stop(id: string): Promise<void> {
     const { session } = this.entry(id)
@@ -261,6 +288,7 @@ export class Core extends EventEmitter<CoreEvents> {
       title: meta.title ?? '',
       status: session.status,
       lastOutcome: session.lastOutcome ?? meta.lastOutcome,
+      settings: { ...meta.settings },
       created: meta.created,
       updated: meta.updated,
     }
@@ -285,6 +313,25 @@ function text(value: unknown, what: string, empty = false): string {
     throw new Error(`bad ${what}`)
   }
   return value
+}
+
+/**
+ * A settings change: any of server, model, effort, role (a name, or null for
+ * moka's choice) and sandbox (a name, or null for none: tools on the host).
+ */
+function checkSettings(value: unknown): Settings {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('bad settings')
+  const change: Settings = {}
+  for (const [key, setting] of Object.entries(value as Record<string, unknown>)) {
+    if (!['server', 'model', 'effort', 'role', 'sandbox'].includes(key)) throw new Error(`unknown setting ${key}`)
+    if (setting !== null && (typeof setting !== 'string' || !setting.trim() || setting.length > 200)) {
+      throw new Error(`bad ${key}`)
+    }
+    if (key === 'sandbox') change.sandbox = setting as string | null
+    else change[key as 'server'] = (setting as string | null) ?? undefined
+  }
+  if (change.model !== undefined && change.server === undefined) throw new Error('a model belongs to a server')
+  return change
 }
 
 /** Answers as moka takes them: `{ id: { choices: string[], text: string } }`, or null. */
