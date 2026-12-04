@@ -1,63 +1,176 @@
-/** The core: sessions created idle, moka started on the first message. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+/** The core: projects, sessions on disk, moka started on the first message, quit and resume. */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Core } from '../src/core/core'
-import type { Numbered, SessionInfo } from '../src/core/events'
+import type { Numbered, Status } from '../src/core/events'
 import { MODEL } from './fake-model'
 import { mokaEnv, type MokaEnv } from './moka-env'
 
 let env: MokaEnv
-let core: Core
+let cores: Core[]
 
 beforeEach(async () => {
   env = await mokaEnv()
-  core = new Core(env.moka)
+  cores = []
 })
 
 afterEach(async () => {
-  await core.close()
+  await Promise.all(cores.map((core) => core.close()))
   await env.dispose()
 })
 
 const settings = { server: 'fake', model: MODEL, role: 'chat', sandbox: null }
 
-function turnEnded(id: string): Promise<void> {
+/** A core on the test's state folder, loaded from disk (a new one = the app reopened). */
+async function open(): Promise<Core> {
+  const core = new Core({ moka: env.moka, stateDir: join(env.root, 'mokaccino') })
+  cores.push(core)
+  await core.load()
+  return core
+}
+
+function turnEnded(core: Core, id: string): Promise<void> {
   return new Promise((resolve) =>
     core.on('event', (from, { event }) => from === id && event.type === 'TurnEnded' && resolve()),
   )
 }
 
-describe('the core', () => {
-  it('starts moka on the first message and numbers the message first', async () => {
-    env.model.script([{ text: 'hello' }])
-    const { id, status } = core.create(env.project, settings)
-    expect(status).toBe('stopped')
-    const statuses: SessionInfo['status'][] = []
-    core.on('status', (info) => statuses.push(info.status))
+describe('projects', () => {
+  it('are kept, once each, until removed', async () => {
+    const core = await open()
+    await expect(core.addProject('relative/path')).rejects.toThrow('absolute')
+    await core.addProject(env.project)
+    await core.addProject(env.project)
+    expect(core.projects()).toEqual([{ host: 'local', path: env.project }])
+    expect((await open()).projects()).toEqual([{ host: 'local', path: env.project }])
 
-    const ended = turnEnded(id)
-    await core.prompt(id, 'hi')
+    await core.removeProject(env.project)
+    expect((await open()).projects()).toEqual([])
+  })
+})
+
+describe('sessions', () => {
+  it('start moka on the first message, which is numbered first and names the session', async () => {
+    env.model.script([{ text: 'hello' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const { id, status } = await core.create(env.project, settings)
+    expect(status).toBe('stopped')
+    const statuses: Status[] = []
+    core.on('session', (info) => info.id === id && statuses.at(-1) !== info.status && statuses.push(info.status))
+
+    const ended = turnEnded(core, id)
+    await core.prompt(id, 'Fix the flaky login test\nIt fails on CI')
     await ended
-    const types = core.since(id, 0).map(({ event }) => event.type)
+    const types = (await core.since(id, 0)).map(({ event }) => event.type)
     expect(types.slice(0, 2)).toEqual(['Ready', 'User'])
-    expect(types.indexOf('User')).toBeLessThan(types.indexOf('Start'))
     expect(statuses).toEqual(['starting', 'idle', 'running', 'idle'])
-    expect(core.list()).toEqual([{ id, project: env.project, status: 'idle', lastOutcome: 'done' }])
+    expect(core.list()).toMatchObject([
+      { id, project: { host: 'local', path: env.project }, title: 'Fix the flaky login test', status: 'idle', lastOutcome: 'done' },
+    ])
+    // Saved just after the turn ends.
+    await vi.waitFor(() => {
+      const meta = JSON.parse(readFileSync(join(env.root, 'mokaccino', 'sessions', id, 'session.json'), 'utf8'))
+      expect(meta).toMatchObject({ title: 'Fix the flaky login test', lastOutcome: 'done', settings: { model: MODEL } })
+    })
   })
 
-  it('puts a failed start in the session events', async () => {
-    const { id } = core.create(env.project, { ...settings, model: 'missing' })
+  it('survive quitting: reopen, read the past, resume with --load', async () => {
+    env.model.script([{ reasoning: 'hmm' }, { text: 'The answer is 42.' }], [{ text: 'You asked about 42.' }])
+    const first = await open()
+    await first.addProject(env.project)
+    const { id } = await first.create(env.project, settings)
+    const ended = turnEnded(first, id)
+    await first.prompt(id, 'What is the answer?')
+    await ended
+    await first.rename(id, 'The answer')
+    await first.close()
+    expect(existsSync(first.conversation(id))).toBe(true)
+
+    // The app reopens: the session is there, its moka is not running.
+    const second = await open()
+    expect(second.list()).toMatchObject([{ id, title: 'The answer', status: 'stopped', lastOutcome: 'done' }])
+    const past = await second.since(id, 0)
+    expect(past.map(({ event }) => event.type)).toEqual(['User', 'Start', 'Reasoning', 'Token', 'TurnEnded'])
+    expect(past[3]?.event).toMatchObject({ type: 'Token', text: 'The answer is 42.' })
+
+    const resumed = turnEnded(second, id)
+    await second.prompt(id, 'And what did I ask?')
+    await resumed
+    const contents = env.model.requests.at(-1)!.messages.map((message) => message.content)
+    expect(contents).toEqual(expect.arrayContaining(['What is the answer?', 'The answer is 42.', 'And what did I ask?']))
+    const live = await second.since(id, past.at(-1)!.seq)
+    expect(live[0]?.event.type).toBe('Ready')
+    expect(second.list()[0]?.title).toBe('The answer')
+  })
+
+  it('run in parallel, in different projects', async () => {
+    const other = join(env.root, 'other')
+    ;(await import('node:fs')).mkdirSync(other)
+    env.model.script([{ text: 'slow ' }, { wait: 3000 }, { text: 'done' }], [{ text: 'quick' }])
+    const core = await open()
+    await core.addProject(env.project)
+    await core.addProject(other)
+    const slow = await core.create(env.project, settings)
+    const quick = await core.create(other, settings)
+
+    const slowEnded = turnEnded(core, slow.id)
+    await core.prompt(slow.id, 'take your time')
+    await vi.waitFor(() => expect(core.list().find((info) => info.id === slow.id)?.status).toBe('running'))
+    const quickEnded = turnEnded(core, quick.id)
+    await core.prompt(quick.id, 'be fast')
+    await quickEnded
+    // The quick one finished while the slow one still runs.
+    expect(core.list().find((info) => info.id === slow.id)?.status).toBe('running')
+    await slowEnded
+    expect(core.list().map((info) => info.lastOutcome)).toEqual(['done', 'done'])
+  })
+
+  it('go back to the first message when the title is cleared', async () => {
+    env.model.script([{ text: 'ok' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    const ended = turnEnded(core, id)
+    await core.prompt(id, 'first words')
+    await ended
+    await core.rename(id, 'named')
+    await core.rename(id, '  ')
+    expect(core.list()[0]?.title).toBe('first words')
+  })
+
+  it('of a removed project are hidden and stopped, and come back with it', async () => {
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    await core.removeProject(env.project)
+    expect(core.list()).toEqual([])
+    await core.addProject(env.project)
+    expect(core.list().map((info) => info.id)).toEqual([id])
+  })
+
+  it('put a failed start in their events', async () => {
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, { ...settings, model: 'missing' })
     const events: Numbered[] = []
     core.on('event', (_id, numbered) => events.push(numbered))
     await core.prompt(id, 'hi')
     expect(events.map(({ event }) => event.type)).toEqual(['Failure'])
     expect(core.list()[0]?.status).toBe('crashed')
   })
+})
 
+describe('the core', () => {
   it('refuses what it cannot check', async () => {
-    const { id } = core.create(env.project, settings)
+    const core = await open()
+    await expect(core.create(env.project, settings)).rejects.toThrow('no such project')
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
     await expect(core.prompt('nope', 'hi')).rejects.toThrow('no such session')
     await expect(core.prompt(id, '  ')).rejects.toThrow('empty message')
-    expect(() => core.since('nope', 0)).toThrow('no such session')
+    await expect(core.since('nope', 0)).rejects.toThrow('no such session')
     await expect(core.approve(id, 'c1')).rejects.toThrow('no such tool call')
     await expect(core.answer(id, { q1: { choices: 'b' } })).rejects.toThrow('bad answers')
     await expect(core.answer(id, ['b'])).rejects.toThrow('bad answers')

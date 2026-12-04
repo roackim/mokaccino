@@ -132,10 +132,9 @@ Decisions made while building, phase by phase, that `design_base.md`,
   - Pushed by main: `core:event` and `core:status`.
   - Only the app window's top frame is answered. Every argument is checked
     again in main and in the core.
-- **Until phase 5:**
-  - The window shows a single session, in `$MOKACCINO_PROJECT` or the
-    current folder.
-  - `$MOKA` chooses the moka binary.
+- **Until phase 5:** the window showed a single session, in
+  `$MOKACCINO_PROJECT` or the current folder (both gone in phase 5).
+  `$MOKA` still chooses the moka binary.
 - **Quitting:** `before-quit` waits until every moka has saved and exited.
 
 ### Window
@@ -245,3 +244,92 @@ Decisions made while building, phase by phase, that `design_base.md`,
   roles folder, so the tests don't rely on that seeding.
 - **Controls:** `.button`, `.button-primary` and `.field` classes in
   `@layer components`, with keyboard hints in `<kbd>`.
+
+## Phase 5 — projects and sessions
+
+### On disk
+
+- **`projects.json`:** `{ "projects": [{ "host": "local", "path": … }] }`,
+  in the order the projects were added.
+- **`sessions/<id>/session.json`:** `project`, `settings`, `title` (absent
+  before any message), `created` and `updated` (ISO), `lastOutcome`.
+- **Writes:** every file goes to a temporary file first, then replaces the
+  old one. An unreadable `session.json` is skipped when loading.
+- **The state folder:** `$XDG_STATE_HOME/mokaccino`, else
+  `~/.local/state/mokaccino`.
+
+### Projects
+
+- A project is an absolute path, added once. The path is never checked on
+  disk: it belongs to its host.
+- Removing a project stops its sessions (they save) and hides them; they stay
+  on disk. Opening the folder again brings them back.
+- Opening a project uses the native folder dialog, in main. A new session
+  starts right away in the folder just opened.
+
+### Sessions
+
+- **Ids:** random UUIDs.
+- **Settings:** after `Ready`, a session's settings become what moka actually
+  chose (server, model, effort, role, sandbox). A later restart uses them,
+  even if moka's own defaults have changed since.
+- **Titles:**
+  - The first line of the first message, cut at a word before 80
+    characters, with "…".
+  - A rename trims and collapses spaces, at most 200 characters. An empty
+    title goes back to the first message.
+- **Dates and order:** `updated` moves on each message sent and each turn
+  ended. The sidebar shows sessions newest-`updated` first.
+- **`--save`, `--load`:** `--save` is always the session's
+  `conversation.json`. `--load` is added only when that file exists. The core
+  checks through `Moka.readFile`, the same place that runs moka.
+
+### The conversation reader
+
+- **Mirroring moka's TUI:**
+  - user messages become `User`;
+  - a background note becomes `BackgroundDone`;
+  - a system entry becomes `Notice`;
+  - a compaction marker becomes `CompactionStarted`, `CompactionText` (the
+    summary) and `Compacted`, placed at the marker;
+  - an assistant entry becomes what `turn_events` sends;
+  - images that a `read` returned are skipped.
+- **`ask` calls:** a run of answered `ask` calls gives the same order as
+  live: the first call, `Questions`, then each call and its result. A call
+  with no result is left out (moka quit while it waited).
+- **`TurnEnded {done}`:** the reader adds one at the end of each turn. It
+  closes thinkings that have no saved duration, and turns a call that never
+  got a result into "stopped".
+- **Broken input:** an unknown or broken entry is skipped. A file that
+  can't be read gives a `Failure` event.
+- **When it runs:** a past session's file is read once, when the window
+  first asks for its events. They are numbered first, and live events follow
+  them.
+- **Tested against moka:** a session folded from its live events and the
+  same session read back from its file draw the same transcript
+  (`test/reader.test.ts`).
+
+### Window
+
+- **One view per session:** built when the session is first opened, then
+  kept live. Events of sessions never opened are ignored: the core keeps
+  them, and the window asks for them when needed.
+- **Drafts:** one per session, kept while switching.
+- **The sidebar:**
+  - Each project shows its name (the last folder of its path, with the full
+    path on hover), a "+" for a new session, and a "×" on hover to remove it
+    (with a confirmation).
+  - 5 sessions are shown, then "more… (n)".
+  - Rows are 28 px.
+  - Double-click a title to rename it: Enter or leaving the field saves,
+    Esc cancels.
+- **Status dots:**
+  - `running` (accent) while starting or running;
+  - `attention` while waiting on an approval or a question;
+  - `failed` when crashed or the last turn failed;
+  - `done` when the last turn finished;
+  - a hollow muted dot when the session has never run, or was stopped.
+- **On start:** the most recently updated session opens.
+- **Keys:** Ctrl+1…9 select the sidebar's sessions in order, newest first.
+- **The input** has no `autofocus` attribute: the app focuses it when a
+  session is selected.

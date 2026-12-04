@@ -1,0 +1,188 @@
+/**
+ * Reads a moka conversation file (`--save`) into the events a live session
+ * sends, so the window draws past and live sessions with one code path.
+ *
+ * It follows moka's own redraw (moka `sessions.turn_events` and the TUI's
+ * `_rebuild_ui_from_history`): one event per saved message, whole text. The
+ * file format is shared with moka, in lockstep. Unknown or broken entries
+ * are skipped, never fatal.
+ */
+import type { Answer, Question, SessionEvent } from './events'
+
+type Entry = Record<string, unknown>
+
+const COMPACTION_MARKER = '[COMPACTION_SUMMARY]'
+const ASK = 'ask'
+
+/** The events of a conversation file's text. Throws when it is not one. */
+export function readConversation(text: string): SessionEvent[] {
+  const data: unknown = JSON.parse(text)
+  const history = Array.isArray(data) ? data : isEntry(data) ? data['history'] : undefined
+  if (!Array.isArray(history)) throw new Error('not a conversation file: no history')
+  return historyEvents(history.filter(isEntry))
+}
+
+export function historyEvents(history: Entry[]): SessionEvent[] {
+  const results = new Map<string, Entry>()
+  for (const entry of history) {
+    if (entry['role'] === 'tool' && typeof entry['tool_call_id'] === 'string') results.set(entry['tool_call_id'], entry)
+  }
+
+  const events: SessionEvent[] = []
+  const push = (event: DistributiveOmit<SessionEvent, 'v'>) => events.push({ v: 1, ...event } as SessionEvent)
+  let inTurn = false
+  const endTurn = () => {
+    if (inTurn) push({ type: 'TurnEnded', outcome: 'done' })
+    inTurn = false
+  }
+
+  for (const entry of history) {
+    const role = entry['role']
+    const content = typeof entry['content'] === 'string' ? entry['content'] : ''
+    const id = typeof entry['id'] === 'string' ? entry['id'] : ''
+
+    if (role === 'user' && entry['source'] === 'tool') continue // images a read returned
+    if (role === 'user' && entry['source'] === 'background') {
+      push({ type: 'BackgroundDone', message_id: id, label: str(entry['label']) || 'background command ended' })
+      inTurn = true
+      continue
+    }
+    if (role === 'assistant' && content.startsWith(COMPACTION_MARKER)) {
+      push({ type: 'CompactionStarted' })
+      push({ type: 'CompactionText', text: content.split('\n\n').slice(1).join('\n\n') })
+      push({ type: 'Compacted', marker_id: id })
+      continue
+    }
+    if (role === 'assistant') {
+      for (const event of assistantEvents(entry, results)) push(event)
+      inTurn = true
+      continue
+    }
+    if (role === 'user') {
+      endTurn()
+      push({ type: 'User', text: content })
+      inTurn = true
+      continue
+    }
+    if (role === 'system' && content) push({ type: 'Notice', message: content, level: 'info' })
+  }
+  endTurn()
+  return events
+}
+
+/** One saved reply, as the events that drew it live (moka `turn_events`). */
+function assistantEvents(entry: Entry, results: Map<string, Entry>): DistributiveOmit<SessionEvent, 'v'>[] {
+  const events: DistributiveOmit<SessionEvent, 'v'>[] = [
+    { type: 'Start', message_id: str(entry['id']), role: 'assistant' },
+  ]
+  const reasoning = str(entry['reasoning'])
+  if (reasoning) {
+    const seconds = entry['thought_seconds']
+    events.push({ type: 'Reasoning', text: reasoning, seconds: typeof seconds === 'number' ? seconds : null })
+  }
+  const content = str(entry['content'])
+  if (content) events.push({ type: 'Token', text: content })
+
+  const calls = (Array.isArray(entry['tool_calls']) ? entry['tool_calls'] : []).filter(isEntry)
+  for (let index = 0; index < calls.length; index++) {
+    const call = calls[index]!
+    const fn = isEntry(call['function']) ? call['function'] : undefined
+    if (!fn) continue
+    const id = str(call['id'])
+    const name = str(fn['name']) || 'unknown'
+    const args = str(fn['arguments']) || '{}'
+    const result = results.get(id)
+
+    if (name === ASK) {
+      // A run of adjacent answered asks is one form, as it was live.
+      const run: { question: Question; args: string; result: Entry }[] = []
+      for (; index < calls.length; index++) {
+        const next = calls[index]!
+        const nextFn = isEntry(next['function']) ? next['function'] : undefined
+        if (str(nextFn?.['name']) !== ASK) break
+        const nextResult = results.get(str(next['id']))
+        const question = parseQuestion(str(next['id']), str(nextFn?.['arguments']))
+        if (question && nextResult && nextResult['outcome'] !== 'error') {
+          run.push({ question, args: str(nextFn?.['arguments']), result: nextResult })
+        }
+      }
+      index--
+      if (!run.length) continue
+      // As live: the first call, the form, then each call and its answer.
+      run.forEach(({ question, args: asked, result: answered }, position) => {
+        events.push({ type: 'ToolCall', id: question.id, name: ASK, args: asked })
+        if (position === 0) events.push({ type: 'Questions', items: run.map((asking) => asking.question) })
+        events.push(toolResult(question.id, ASK, answered))
+      })
+      continue
+    }
+
+    events.push({ type: 'ToolCall', id, name, args })
+    if (!result) continue // moka quit while it waited for approval
+    events.push({
+      type: 'PermissionRequest',
+      id,
+      name,
+      args,
+      prompt: '',
+      auto: true,
+      diff: str(result['diff']),
+      rule: str(result['rule']),
+    })
+    events.push(toolResult(id, name, result))
+  }
+  return events
+}
+
+function toolResult(id: string, name: string, result: Entry): Extract<DistributiveOmit<SessionEvent, 'v'>, { type: 'ToolResult' }> {
+  const answer = isEntry(result['answer']) ? result['answer'] : undefined
+  return {
+    type: 'ToolResult',
+    id,
+    name,
+    outcome: (str(result['outcome']) || 'unknown') as 'completed',
+    output: str(result['output']) || str(result['content']),
+    answer: answer
+      ? {
+          choices: Array.isArray(answer['choices']) ? answer['choices'].filter((c) => typeof c === 'string') : [],
+          text: str(answer['text']),
+        } satisfies Answer
+      : null,
+    rule: str(result['rule']),
+    message: str(result['message']),
+  }
+}
+
+/** An `ask` call's question, or undefined when its arguments are invalid (moka `ask.parse`). */
+function parseQuestion(id: string, args: string): Question | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(args)
+  } catch {
+    return undefined
+  }
+  if (!isEntry(parsed)) return undefined
+  const question = parsed['question']
+  if (typeof question !== 'string' || !question.trim()) return undefined
+  const options = parsed['options'] ?? []
+  if (!Array.isArray(options) || !options.every((option) => typeof option === 'string' && option.trim())) {
+    return undefined
+  }
+  return {
+    id,
+    question: question.trim(),
+    options: (options as string[]).map((option) => option.trim()),
+    multiple: parsed['multiple'] === true,
+    label: str(parsed['label']).trim(),
+  }
+}
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+function isEntry(value: unknown): value is Entry {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}

@@ -98,15 +98,28 @@ export class Session extends EventEmitter<SessionEvents> {
     return this.buffer.filter((numbered) => numbered.seq > seq)
   }
 
-  /** Starts moka and waits for its `Ready`. Rejects with a StartError if moka refuses. */
-  async start(): Promise<EventOf<'Ready'>> {
+  /**
+   * The events of a past conversation (the conversation reader's), numbered
+   * first: only into an empty stream.
+   */
+  restore(events: SessionEvent[]): void {
+    if (this.seq) throw new Error('the session already has events')
+    for (const event of events) this.push(event)
+  }
+
+  /**
+   * Starts moka and waits for its `Ready`. Rejects with a StartError if moka
+   * refuses. `load`: the conversation file to start from (default: the
+   * `load` option).
+   */
+  async start(load = this.options.load): Promise<EventOf<'Ready'>> {
     if (this._status !== 'stopped' && this._status !== 'crashed') {
       throw new Error(`session is ${this._status}`)
     }
     const { moka, cwd } = this.options
     this.stderr = ''
     this._ready = undefined
-    const child = moka.spawn(['serve', ...this.flags()], cwd)
+    const child = moka.spawn(['serve', ...this.flags(load)], cwd)
     this.child = child
     this.setStatus('starting')
 
@@ -229,8 +242,8 @@ export class Session extends EventEmitter<SessionEvents> {
     }
   }
 
-  private flags(): string[] {
-    const { settings = {}, load, save } = this.options
+  private flags(load: string | undefined): string[] {
+    const { settings = {}, save } = this.options
     const flags: string[] = []
     if (load) flags.push('--load', load)
     if (save) flags.push('--save', save)

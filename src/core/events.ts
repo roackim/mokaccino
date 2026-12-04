@@ -138,11 +138,25 @@ export interface Numbered {
 /** An answer to one of the agent's questions (`ask`). */
 export type Answers = Record<string, Answer>
 
+/**
+ * A project: a folder on a host. v1 has one host, this machine; the path
+ * belongs to the host and is never resolved here.
+ */
+export interface Project {
+  host: 'local'
+  path: string
+}
+
 /** What the window knows of a session besides its events. */
 export interface SessionInfo {
   id: string
-  project: string
+  project: Project
+  /** Given by the user, else the first message; empty before any. */
+  title: string
   status: Status
   lastOutcome?: TurnOutcome
+  /** ISO dates. */
+  created: string
+  updated: string
 }
 

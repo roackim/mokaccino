@@ -1,0 +1,102 @@
+/**
+ * mokaccino's files, under `XDG_STATE_HOME/mokaccino/` (design_base.md):
+ *
+ *     projects.json              the projects in the sidebar
+ *     sessions/<id>/
+ *       session.json             project, settings, title, dates, last outcome
+ *       conversation.json        moka's --save / --load file
+ *
+ * Every write goes to a temporary file first, then replaces the old one: a
+ * crash never leaves half a file.
+ */
+import { randomUUID } from 'node:crypto'
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Project, Settings, TurnOutcome } from './events'
+
+export interface SessionMeta {
+  project: Project
+  settings: Settings
+  /** Given by the user, else the first message; absent before any. */
+  title?: string
+  /** ISO dates. */
+  created: string
+  updated: string
+  lastOutcome?: TurnOutcome
+}
+
+export class Store {
+  constructor(readonly dir: string) {}
+
+  async projects(): Promise<Project[]> {
+    const data = await this.readJson(join(this.dir, 'projects.json'))
+    const list = isObject(data) && Array.isArray(data['projects']) ? data['projects'] : []
+    return list.filter(isProject)
+  }
+
+  async saveProjects(projects: Project[]): Promise<void> {
+    await this.writeJson(join(this.dir, 'projects.json'), { projects })
+  }
+
+  /** Every readable session, by id (a broken one is skipped). */
+  async sessions(): Promise<Map<string, SessionMeta>> {
+    const found = new Map<string, SessionMeta>()
+    let ids: string[]
+    try {
+      ids = await readdir(join(this.dir, 'sessions'))
+    } catch {
+      return found
+    }
+    for (const id of ids) {
+      const meta = await this.readJson(this.sessionFile(id))
+      if (isMeta(meta)) found.set(id, meta)
+    }
+    return found
+  }
+
+  async saveSession(id: string, meta: SessionMeta): Promise<void> {
+    await this.writeJson(this.sessionFile(id), meta)
+  }
+
+  /** The conversation file of session `id` (moka writes it). */
+  conversation(id: string): string {
+    return join(this.dir, 'sessions', id, 'conversation.json')
+  }
+
+  private sessionFile(id: string): string {
+    return join(this.dir, 'sessions', id, 'session.json')
+  }
+
+  private async readJson(path: string): Promise<unknown> {
+    try {
+      return JSON.parse(await readFile(path, 'utf8'))
+    } catch {
+      return undefined
+    }
+  }
+
+  private async writeJson(path: string, value: unknown): Promise<void> {
+    await mkdir(join(path, '..'), { recursive: true })
+    const temporary = `${path}.${randomUUID()}.tmp`
+    await writeFile(temporary, JSON.stringify(value, null, 2) + '\n', 'utf8')
+    await rename(temporary, path)
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isProject(value: unknown): value is Project {
+  return isObject(value) && value['host'] === 'local' && typeof value['path'] === 'string'
+}
+
+function isMeta(value: unknown): value is SessionMeta {
+  return (
+    isObject(value) &&
+    isProject(value['project']) &&
+    isObject(value['settings']) &&
+    typeof value['created'] === 'string' &&
+    typeof value['updated'] === 'string'
+  )
+}

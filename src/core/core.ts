@@ -1,70 +1,155 @@
 /**
- * The core: every session, and the intents the window sends, checked before
- * they reach moka. A session's moka starts on its first message.
+ * The core: the projects, every session and its files, and the intents the
+ * window sends, checked before they reach moka.
+ *
+ * A session's moka starts on its first message (with `--load` when the
+ * session has a conversation), never before: a past session opens without it.
+ * A past session's events come from its conversation file, read once, the
+ * first time the window asks for them.
  */
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { Answers, SessionInfo } from './events'
+import { isAbsolute } from 'node:path'
+import type { Answers, Project, SessionInfo, Settings } from './events'
 import type { Moka } from './moka'
-import { Session, type Numbered, type Settings } from './session'
+import { readConversation } from './reader'
+import { Session, type Numbered } from './session'
+import { Store, type SessionMeta } from './store'
 
 export type { SessionInfo }
 
 /** The longest message accepted from the window. */
 export const MAX_PROMPT = 1024 * 1024
+/** The longest title kept from a first message. */
+const TITLE = 80
 
 export interface CoreEvents {
   event: [string, Numbered]
-  status: [SessionInfo]
+  /** A session was created or changed (status, title, outcome, dates). */
+  session: [SessionInfo]
+  /** The project list changed. */
+  projects: [Project[]]
 }
 
 interface Entry {
+  id: string
   session: Session
-  project: string
+  meta: SessionMeta
+  /** The conversation file has been read into the session's events. */
+  restored?: Promise<void>
   starting?: Promise<unknown>
 }
 
+export interface CoreOptions {
+  moka: Moka
+  /** `XDG_STATE_HOME/mokaccino`. */
+  stateDir: string
+}
+
 export class Core extends EventEmitter<CoreEvents> {
-  private readonly sessions = new Map<string, Entry>()
+  private readonly moka: Moka
+  private readonly store: Store
+  private readonly entries = new Map<string, Entry>()
+  private projectList: Project[] = []
 
-  constructor(private readonly moka: Moka) {
+  constructor(options: CoreOptions) {
     super()
+    this.moka = options.moka
+    this.store = new Store(options.stateDir)
   }
 
-  /** A new session in `project`; moka starts on its first message. */
-  create(project: string, settings: Settings = {}): SessionInfo {
-    const id = randomUUID()
-    const session = new Session({ moka: this.moka, cwd: project, settings })
-    const entry: Entry = { session, project }
-    this.sessions.set(id, entry)
-    session.on('event', (numbered) => this.emit('event', id, numbered))
-    session.on('status', () => this.emit('status', this.info(id, entry)))
-    return this.info(id, entry)
+  /** Reads the projects and the sessions from disk. */
+  async load(): Promise<void> {
+    this.projectList = await this.store.projects()
+    for (const [id, meta] of await this.store.sessions()) {
+      if (!this.entries.has(id)) this.add(id, meta)
+    }
   }
 
+  projects(): Project[] {
+    return [...this.projectList]
+  }
+
+  /** Adds a project to the sidebar (once). */
+  async addProject(path: string): Promise<Project> {
+    if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('a project is an absolute path')
+    const project: Project = { host: 'local', path }
+    if (!this.projectList.some((known) => same(known, project))) {
+      this.projectList = [...this.projectList, project]
+      await this.store.saveProjects(this.projectList)
+      this.emit('projects', this.projects())
+    }
+    return project
+  }
+
+  /**
+   * Removes a project from the sidebar. Its sessions stop (saving) and stay
+   * on disk: opening the project again brings them back.
+   */
+  async removeProject(path: string): Promise<void> {
+    const project: Project = { host: 'local', path }
+    await Promise.all(
+      [...this.entries.values()]
+        .filter(({ meta }) => same(meta.project, project))
+        .map(({ session }) => session.close()),
+    )
+    this.projectList = this.projectList.filter((known) => !same(known, project))
+    await this.store.saveProjects(this.projectList)
+    this.emit('projects', this.projects())
+  }
+
+  /** The sessions of the projects in the sidebar. */
   list(): SessionInfo[] {
-    return [...this.sessions].map(([id, entry]) => this.info(id, entry))
+    return [...this.entries.values()]
+      .filter(({ meta }) => this.projectList.some((project) => same(project, meta.project)))
+      .map((entry) => this.info(entry))
   }
 
-  /** The session's events numbered above `after`. */
-  since(id: string, after: number): Numbered[] {
-    return this.entry(id).session.since(after)
+  /** A new session in a project of the sidebar; moka starts on its first message. */
+  async create(path: string, settings: Settings = {}): Promise<SessionInfo> {
+    const project = this.projectList.find((known) => known.path === path)
+    if (!project) throw new Error('no such project')
+    const now = new Date().toISOString()
+    const id = randomUUID()
+    const meta: SessionMeta = { project, settings: { ...settings }, created: now, updated: now }
+    await this.store.saveSession(id, meta)
+    const entry = this.add(id, meta)
+    entry.restored = Promise.resolve() // nothing to read yet
+    this.emit('session', this.info(entry))
+    return this.info(entry)
   }
 
-  /** Sends a message: starts a turn, or steers the running one. */
-  async prompt(id: string, text: string): Promise<void> {
+  /** The session's events numbered above `after`; a past one's come from its file. */
+  async since(id: string, after: number): Promise<Numbered[]> {
     const entry = this.entry(id)
-    if (!text.trim()) throw new Error('empty message')
-    if (text.length > MAX_PROMPT) throw new Error('message too long')
-    const { session } = entry
+    await this.restore(entry)
+    return entry.session.since(after)
+  }
+
+  /** Renames a session; an empty title goes back to the first message. */
+  async rename(id: string, title: string): Promise<void> {
+    const entry = this.entry(id)
+    entry.meta.title = text(title, 'title', true).replace(/\s+/g, ' ').trim().slice(0, 200) || undefined
+    if (!entry.meta.title) await this.titleFromConversation(entry)
+    await this.save(entry)
+  }
+
+  /** Sends a message: starts a turn (starting moka if needed), or steers the running one. */
+  async prompt(id: string, message: string): Promise<void> {
+    const entry = this.entry(id)
+    if (typeof message !== 'string' || !message.trim()) throw new Error('empty message')
+    if (message.length > MAX_PROMPT) throw new Error('message too long')
+    const { session, meta } = entry
+    await this.restore(entry)
     if (session.status === 'stopped' || session.status === 'crashed') {
-      entry.starting ??= session.start().finally(() => (entry.starting = undefined))
+      entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
     }
-    if (entry.starting) {
-      // A failed start is in the session's events (a Failure).
-      if (!(await entry.starting.then(() => true, () => false))) return
-    }
-    await session.prompt(text)
+    // A failed start is in the session's events (a Failure).
+    if (entry.starting && !(await entry.starting.then(() => true, () => false))) return
+    if (!meta.title) meta.title = titleOf(message)
+    meta.updated = new Date().toISOString()
+    await this.save(entry)
+    await session.prompt(message)
   }
 
   /** Stops the session's running turn, if any (also while it waits for the user). */
@@ -90,18 +175,109 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** Closes every moka: each stops, saves and exits. */
   async close(): Promise<void> {
-    await Promise.all([...this.sessions.values()].map(({ session }) => session.close()))
+    await Promise.all([...this.entries.values()].map(({ session }) => session.close()))
+  }
+
+  /** Where session `id`'s conversation is (moka writes it). */
+  conversation(id: string): string {
+    return this.store.conversation(this.entry(id).id)
+  }
+
+  private add(id: string, meta: SessionMeta): Entry {
+    const session = new Session({
+      moka: this.moka,
+      cwd: meta.project.path,
+      settings: meta.settings,
+      save: this.store.conversation(id),
+    })
+    const entry: Entry = { id, session, meta }
+    this.entries.set(id, entry)
+    session.on('event', (numbered) => {
+      this.emit('event', id, numbered)
+      const { event } = numbered
+      if (event.type === 'Ready') {
+        // A restart keeps what moka chose, even if moka's defaults change since.
+        Object.assign(meta.settings, {
+          server: event.server,
+          model: event.model,
+          effort: event.effort ?? undefined,
+          role: event.role,
+          sandbox: event.sandbox,
+        } satisfies Settings)
+        void this.save(entry)
+      } else if (event.type === 'TurnEnded') {
+        meta.lastOutcome = event.outcome
+        meta.updated = new Date().toISOString()
+        void this.save(entry)
+      }
+    })
+    session.on('status', () => this.emit('session', this.info(entry)))
+    return entry
+  }
+
+  private async start(entry: Entry): Promise<void> {
+    const file = this.store.conversation(entry.id)
+    const exists = (await this.moka.readFile(file)) !== undefined
+    await entry.session.start(exists ? file : undefined)
+  }
+
+  /** Reads the conversation file into the session's events, once. */
+  private restore(entry: Entry): Promise<void> {
+    entry.restored ??= (async () => {
+      const text = await this.moka.readFile(this.store.conversation(entry.id))
+      if (text === undefined) return
+      try {
+        entry.session.restore(readConversation(text))
+      } catch (error) {
+        entry.session.restore([
+          { v: 1, type: 'Failure', message: `could not read the conversation: ${(error as Error).message}` },
+        ])
+      }
+    })()
+    return entry.restored
+  }
+
+  private async titleFromConversation(entry: Entry): Promise<void> {
+    await this.restore(entry)
+    const first = entry.session.since().find(({ event }) => event.type === 'User')
+    if (first?.event.type === 'User') entry.meta.title = titleOf(first.event.text)
+  }
+
+  private async save(entry: Entry): Promise<void> {
+    await this.store.saveSession(entry.id, entry.meta)
+    this.emit('session', this.info(entry))
   }
 
   private entry(id: string): Entry {
-    const entry = typeof id === 'string' ? this.sessions.get(id) : undefined
+    const entry = typeof id === 'string' ? this.entries.get(id) : undefined
     if (!entry) throw new Error('no such session')
     return entry
   }
 
-  private info(id: string, { session, project }: Entry): SessionInfo {
-    return { id, project, status: session.status, lastOutcome: session.lastOutcome }
+  private info({ id, session, meta }: Entry): SessionInfo {
+    return {
+      id,
+      project: meta.project,
+      title: meta.title ?? '',
+      status: session.status,
+      lastOutcome: session.lastOutcome ?? meta.lastOutcome,
+      created: meta.created,
+      updated: meta.updated,
+    }
   }
+}
+
+function same(a: Project, b: Project): boolean {
+  return a.host === b.host && a.path === b.path
+}
+
+/** A title from a message: its first line, cut at a word. */
+function titleOf(message: string): string {
+  const line = message.trim().split('\n')[0]!.replace(/\s+/g, ' ')
+  if (line.length <= TITLE) return line
+  const cut = line.slice(0, TITLE)
+  const space = cut.lastIndexOf(' ')
+  return `${space > 40 ? cut.slice(0, space) : cut}…`
 }
 
 function text(value: unknown, what: string, empty = false): string {

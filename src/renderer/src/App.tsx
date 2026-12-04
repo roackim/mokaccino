@@ -1,116 +1,211 @@
-import { createSignal, onCleanup, onMount, Show } from 'solid-js'
-import { createStore, produce } from 'solid-js/store'
-import type { Numbered, SessionInfo } from '../../core/events'
+import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createStore, produce, reconcile } from 'solid-js/store'
+import type { Numbered, Project, SessionInfo } from '../../core/events'
 import { Input } from './components/Input'
 import { Pending } from './components/Pending'
+import { Sidebar } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
-import { emptyTranscript, fold, waiting } from './transcript'
+import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
 
 const api = window.mokaccino
 
-export function App() {
-  const [session, setSession] = createSignal<SessionInfo>()
-  const [transcript, setTranscript] = createStore(emptyTranscript())
-  const running = () => ['starting', 'running', 'approval', 'question'].includes(session()?.status ?? '')
-  const pending = () => waiting(transcript)
-  const [draft, setDraft] = createSignal('')
-  let input!: HTMLTextAreaElement
-  const apply = (numbered: Numbered) => setTranscript(produce((draft) => fold(draft, numbered)))
+/** A session's transcript, built from its events once it is first opened, then kept live. */
+interface View {
+  transcript: Model
+  apply: (numbered: Numbered) => void
+  /** Live events held while the past ones load (fold skips what it has). */
+  held: Numbered[] | undefined
+}
 
-  let scroller!: HTMLDivElement
+export function App() {
+  const [projects, setProjects] = createSignal<Project[]>([])
+  const [sessions, setSessions] = createStore<Record<string, SessionInfo>>({})
+  const [active, setActive] = createSignal<string>()
+  const [drafts, setDrafts] = createStore<Record<string, string>>({})
+  const views = new Map<string, View>()
+
+  /** Newest first. */
+  const ordered = createMemo(() => Object.values(sessions).sort((a, b) => b.updated.localeCompare(a.updated)))
+  const current = () => (active() ? sessions[active()!] : undefined)
+  const running = () => ['starting', 'running', 'approval', 'question'].includes(current()?.status ?? '')
+
+  const viewOf = (id: string): View => {
+    let view = views.get(id)
+    if (!view) {
+      const [transcript, setTranscript] = createStore(emptyTranscript())
+      const created: View = {
+        transcript,
+        apply: (numbered) => setTranscript(produce((draft) => fold(draft, numbered))),
+        held: [],
+      }
+      views.set(id, created)
+      void api.since(id, 0).then((past) => {
+        past.forEach(created.apply)
+        created.held?.forEach(created.apply)
+        created.held = undefined
+      })
+      view = created
+    }
+    return view
+  }
+  const view = createMemo(() => (active() ? viewOf(active()!) : undefined))
+  const pending = () => (view() ? waiting(view()!.transcript) : undefined)
+
+  let scroller: HTMLDivElement | undefined
+  let input!: HTMLTextAreaElement
   let stick = true
 
+  const select = (id: string) => {
+    setActive(id)
+    stick = true
+    queueMicrotask(() => input?.focus())
+  }
+
   onMount(async () => {
-    // One session until the sidebar comes (phase 5).
-    const [first] = await api.sessions()
-    if (!first) return
-    setSession(first)
-    // Live events wait while the past ones load; fold skips what it has.
-    const waiting: Numbered[] = []
-    let synced = false
     const offEvent = api.onEvent((id, numbered) => {
-      if (id !== first.id) return
-      if (synced) apply(numbered)
-      else waiting.push(numbered)
+      const known = views.get(id)
+      if (!known) return
+      if (known.held) known.held.push(numbered)
+      else known.apply(numbered)
     })
-    const offStatus = api.onStatus((info) => info.id === first.id && setSession(info))
+    const offSession = api.onSession((info) => setSessions(info.id, reconcile(info)))
+    const offProjects = api.onProjects((list) => {
+      setProjects(list)
+      // The sessions of a project shown again come back.
+      void api.sessions().then((all) => setSessions(reconcile(Object.fromEntries(all.map((info) => [info.id, info])))))
+    })
     onCleanup(() => {
       offEvent()
-      offStatus()
+      offSession()
+      offProjects()
     })
-    for (const numbered of await api.since(first.id, 0)) apply(numbered)
-    synced = true
-    waiting.forEach(apply)
+    const [list, all] = await Promise.all([api.projects(), api.sessions()])
+    setProjects(list)
+    setSessions(Object.fromEntries(all.map((info) => [info.id, info])))
+    const newest = ordered()[0]
+    if (newest) select(newest.id)
   })
 
-  // Follow the stream while the view is at the bottom.
-  onMount(() => {
-    const observer = new ResizeObserver(() => {
-      if (stick) scroller.scrollTop = scroller.scrollHeight
-    })
-    observer.observe(scroller.firstElementChild!)
-    onCleanup(() => observer.disconnect())
-  })
-
-  const stop = () => {
-    const current = session()
-    if (current && running()) void api.stop(current.id)
+  const create = async (project: Project) => {
+    const info = await api.create(project.path)
+    setSessions(info.id, info)
+    select(info.id)
   }
+  const openProject = async () => {
+    const project = await api.openProject()
+    if (project) await create(project)
+  }
+  const removeProject = async (project: Project) => {
+    const name = project.path.split('/').filter(Boolean).at(-1)
+    if (!confirm(`Remove ${name} from the sidebar? Its sessions stop and stay on disk.`)) return
+    await api.removeProject(project.path)
+    if (current()?.project.path === project.path) setActive(undefined)
+  }
+  const stop = () => {
+    const id = active()
+    if (id && running()) void api.stop(id)
+  }
+
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'Escape') stop()
+    // Ctrl+1 … 9: the sidebar's sessions, in order.
+    if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
+      const target = ordered()[Number(event.key) - 1]
+      if (target) {
+        event.preventDefault()
+        select(target.id)
+      }
+    }
   }
   window.addEventListener('keydown', onKey)
   onCleanup(() => window.removeEventListener('keydown', onKey))
 
   return (
     <div class="flex h-full">
-      <aside class="w-60 shrink-0 border-r border-line bg-panel" />
+      <Sidebar
+        projects={projects()}
+        sessions={ordered()}
+        active={active()}
+        onSelect={select}
+        onCreate={(project) => void create(project)}
+        onOpenProject={() => void openProject()}
+        onRemoveProject={(project) => void removeProject(project)}
+        onRename={(id, title) => void api.rename(id, title)}
+      />
       <main class="flex min-w-0 flex-1 flex-col">
-        <div
-          ref={scroller}
-          class="flex-1 overflow-y-auto"
-          onScroll={() => {
-            stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
-          }}
+        <Show
+          when={current()}
+          keyed
+          fallback={
+            <div class="flex flex-1 flex-col items-center justify-center gap-3 text-muted">
+              <Show when={!projects().length} fallback={<span>Choose a session, or start one with + next to a project.</span>}>
+                <span>Open a project folder to start.</span>
+                <button type="button" class="button-primary" onClick={() => void openProject()}>
+                  Open a project
+                </button>
+              </Show>
+            </div>
+          }
         >
-          <div>
-            <Show
-              when={transcript.items.length}
-              fallback={<div class="pt-[30vh] text-center text-muted">{session()?.project}</div>}
-            >
-              <Transcript transcript={transcript} running={running()} />
-            </Show>
-          </div>
-        </div>
-        <Show when={pending()}>
-          {(current) => (
-            <Pending
-              waiting={current()}
-              draft={!!draft().trim()}
-              onApprove={(call) => void api.approve(session()!.id, call)}
-              onDeny={(call, reason) => void api.deny(session()!.id, call, reason)}
-              onAnswer={(answers) => void api.answer(session()!.id, answers)}
-              onDone={() => input.focus()}
-            />
+          {(session) => (
+            <>
+              <div
+                ref={(element) => {
+                  scroller = element
+                  const observer = new ResizeObserver(() => {
+                    if (stick) element.scrollTop = element.scrollHeight
+                  })
+                  queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
+                  onCleanup(() => observer.disconnect())
+                }}
+                class="flex-1 overflow-y-auto"
+                onScroll={() => {
+                  if (scroller) stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
+                }}
+              >
+                <div>
+                  <Show
+                    when={view()?.transcript.items.length}
+                    fallback={
+                      <div class="pt-[30vh] text-center text-muted">
+                        <div class="text-text">{session.title || 'New session'}</div>
+                        <div class="font-mono text-[12px]">{session.project.path}</div>
+                      </div>
+                    }
+                  >
+                    <Transcript transcript={view()!.transcript} running={running()} />
+                  </Show>
+                </div>
+              </div>
+              <Show when={pending()}>
+                {(now) => (
+                  <Pending
+                    waiting={now()}
+                    draft={!!drafts[session.id]?.trim()}
+                    onApprove={(call) => void api.approve(session.id, call)}
+                    onDeny={(call, reason) => void api.deny(session.id, call, reason)}
+                    onAnswer={(answers) => void api.answer(session.id, answers)}
+                    onDone={() => input.focus()}
+                  />
+                )}
+              </Show>
+              <Input
+                ref={(area) => (input = area)}
+                text={drafts[session.id] ?? ''}
+                onText={(text) => setDrafts(session.id, text)}
+                onTab={() => {
+                  const panel = document.getElementById('pending')
+                  if (!panel) return false
+                  ;(panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus()
+                  return true
+                }}
+                running={running()}
+                onSend={(text) => void api.prompt(session.id, text)}
+                onStop={stop}
+              />
+            </>
           )}
         </Show>
-        <Input
-          ref={(area) => (input = area)}
-          text={draft()}
-          onText={setDraft}
-          onTab={() => {
-            const panel = document.getElementById('pending')
-            if (!panel) return false
-            ;(panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus()
-            return true
-          }}
-          running={running()}
-          onSend={(text) => {
-            const current = session()
-            if (current) void api.prompt(current.id, text)
-          }}
-          onStop={stop}
-        />
       </main>
     </div>
   )

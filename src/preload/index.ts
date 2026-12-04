@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Answers, Numbered, SessionInfo } from '../core/events'
+import type { Answers, Numbered, Project, SessionInfo } from '../core/events'
 
 type Unsubscribe = () => void
 
@@ -15,6 +15,14 @@ function subscribe<A extends unknown[]>(channel: string, listener: (...args: A) 
 
 const api = {
   sessions: (): Promise<SessionInfo[]> => ipcRenderer.invoke('core:list'),
+  projects: (): Promise<Project[]> => ipcRenderer.invoke('core:projects'),
+  /** Asks for a folder and adds it to the sidebar; null when none was picked. */
+  openProject: (): Promise<Project | null> => ipcRenderer.invoke('core:openProject'),
+  removeProject: (path: string): Promise<void> => ipcRenderer.invoke('core:removeProject', path),
+  /** A new session in a project; moka starts on its first message. */
+  create: (path: string): Promise<SessionInfo> => ipcRenderer.invoke('core:create', path),
+  /** Renames a session; an empty title goes back to the first message. */
+  rename: (id: string, title: string): Promise<void> => ipcRenderer.invoke('core:rename', id, title),
   /** The session's events numbered above `after`. */
   since: (id: string, after: number): Promise<Numbered[]> => ipcRenderer.invoke('core:since', id, after),
   /** Sends a message: starts a turn, or steers the running one. */
@@ -29,7 +37,9 @@ const api = {
   answer: (id: string, answers: Answers | null): Promise<void> => ipcRenderer.invoke('core:answer', id, answers),
   onEvent: (listener: (id: string, numbered: Numbered) => void): Unsubscribe =>
     subscribe('core:event', listener),
-  onStatus: (listener: (info: SessionInfo) => void): Unsubscribe => subscribe('core:status', listener),
+  /** A session was created or changed. */
+  onSession: (listener: (info: SessionInfo) => void): Unsubscribe => subscribe('core:session', listener),
+  onProjects: (listener: (projects: Project[]) => void): Unsubscribe => subscribe('core:projects', listener),
 }
 
 export type MokaccinoApi = typeof api

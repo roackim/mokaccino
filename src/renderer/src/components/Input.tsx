@@ -50,7 +50,6 @@ export function Input(props: InputProps) {
             props.ref?.(element)
           }}
           rows={1}
-          autofocus
           class="max-h-[40vh] min-h-9 flex-1 resize-none overflow-hidden rounded-ui border border-line bg-bg px-3 py-2 text-[15px] placeholder:text-muted focus:border-accent focus:outline-none"
           placeholder={props.running ? 'Steer the running turn' : 'Message moka'}
           value={text()}

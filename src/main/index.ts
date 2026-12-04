@@ -2,14 +2,20 @@
  * Electron's main process: a thin shell around the core (window, menu,
  * notifications, badge, IPC). Everything that matters lives in ../core.
  */
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, session, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, type IpcMainInvokeEvent } from 'electron'
 import { Core, Moka } from '../core'
 
 // Every renderer runs sandboxed, whatever its own options say.
 app.enableSandbox()
 
-const core = new Core(new Moka({ command: process.env['MOKA'] ? [process.env['MOKA']] : undefined }))
+/** `XDG_STATE_HOME/mokaccino`, as moka keeps its own state. */
+const stateDir = join(process.env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state'), 'mokaccino')
+const core = new Core({
+  moka: new Moka({ command: process.env['MOKA'] ? [process.env['MOKA']] : undefined }),
+  stateDir,
+})
 let window: BrowserWindow | undefined
 
 function createWindow(): BrowserWindow {
@@ -70,6 +76,18 @@ function handle(channel: string, listener: (...args: unknown[]) => unknown): voi
 
 function serve(): void {
   handle('core:list', () => core.list())
+  handle('core:projects', () => core.projects())
+  handle('core:openProject', async () => {
+    const picked = await dialog.showOpenDialog(window!, {
+      title: 'Open a project',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    const [path] = picked.filePaths
+    return picked.canceled || !path ? null : core.addProject(path)
+  })
+  handle('core:removeProject', (path) => core.removeProject(String(path)))
+  handle('core:create', (path) => core.create(String(path)))
+  handle('core:rename', (id, title) => core.rename(String(id), String(title)))
   handle('core:since', (id, after) => core.since(String(id), Number(after) || 0))
   handle('core:prompt', (id, text) => {
     if (typeof text !== 'string') throw new Error('a message is text')
@@ -80,14 +98,14 @@ function serve(): void {
   handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
   handle('core:answer', (id, answers) => core.answer(String(id), answers))
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
-  core.on('status', (info) => window?.webContents.send('core:status', info))
+  core.on('session', (info) => window?.webContents.send('core:session', info))
+  core.on('projects', (projects) => window?.webContents.send('core:projects', projects))
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   lockDown()
   serve()
-  // One session until the sidebar comes (phase 5).
-  core.create(process.env['MOKACCINO_PROJECT'] ?? process.cwd())
+  await core.load()
   window = createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) window = createWindow()
