@@ -4,6 +4,7 @@ import type { Answers, Question } from '../../../core/events'
 import { callSummary, prettyArgs } from '../tools'
 import type { Questions, Tool, Waiting } from '../transcript'
 import { Diff } from './Diff'
+import { ToolIcon } from './ToolLine'
 
 export interface PendingProps {
   waiting: Waiting
@@ -80,7 +81,10 @@ function Approval(props: PendingProps & { tool: Tool }) {
     >
       <div class="mb-2 flex items-baseline gap-2 text-[14px]">
         <span class="text-attention">Approve this tool call?</span>
-        <span class="font-mono text-[13px] text-muted">[{props.tool.name}]</span>
+        <span class="flex items-center gap-1.5 self-center font-mono text-[13px] text-accent">
+          <ToolIcon name={props.tool.name} class="text-muted" />
+          {props.tool.name}
+        </span>
       </div>
       <Show
         when={props.tool.diff}

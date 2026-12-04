@@ -1,12 +1,27 @@
-import { ChevronRight } from 'lucide-solid'
-import { createSignal, Show } from 'solid-js'
+import { Check, FilePen, FilePlus, FileText, LoaderCircle, MessageCircleQuestion, SquareTerminal, Wrench, X } from 'lucide-solid'
+import { createSignal, Match, Show, Switch, type JSX } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { callSummary, prettyArgs, resultStatus } from '../tools'
 import type { Tool } from '../transcript'
 import { Diff } from './Diff'
 
+const ICONS: Record<string, (props: { size: number; class: string }) => JSX.Element> = {
+  bash: SquareTerminal,
+  read: FileText,
+  write: FilePlus,
+  edit: FilePen,
+  ask: MessageCircleQuestion,
+}
+
+/** The tool's icon (a wrench for any other, MCP tools included). */
+export function ToolIcon(props: { name: string; class?: string }) {
+  return <Dynamic component={ICONS[props.name] ?? Wrench} size={14} class={`shrink-0 ${props.class ?? ''}`} />
+}
+
 /**
- * `[bash] pytest -x → exit 1`, which expands to the arguments and the
- * output. An edit shows its diff inline, open once it is decided.
+ * `▣ bash pytest -x ✗ exit 1`: the tool in the accent, what it does muted, how
+ * it ended as a small mark. Expands to the arguments and the output; an edit
+ * shows its diff inline, open once it is decided.
  */
 export function ToolLine(props: { tool: Tool }) {
   const [closed, setClosed] = createSignal<boolean>()
@@ -15,35 +30,43 @@ export function ToolLine(props: { tool: Tool }) {
   const setOpen = (value: boolean) => setClosed(!value)
   const result = () =>
     props.tool.outcome ? resultStatus(props.tool.outcome, props.tool.output) : { status: '', output: props.tool.output }
-  const status = () => {
-    const { state } = props.tool
-    if (state === 'done') return result().status
-    if (state === 'waiting') return 'waiting'
-    if (state === 'running') return 'running'
-    return ''
-  }
-  const tone = () => {
-    const shown = status()
-    if (props.tool.state === 'waiting') return 'text-attention'
-    if (props.tool.state === 'running') return 'text-running'
-    if (shown === 'ok' || shown === 'exit 0') return 'text-muted'
-    return shown ? 'text-failed' : 'text-muted'
+  const failed = () => {
+    const status = result().status
+    if (status === 'exit 0') return ''
+    return status.startsWith('exit ') ? status : status === 'error' ? 'failed' : ''
   }
 
   return (
     <div class="font-mono text-[13px]">
       <button
         type="button"
-        class="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-0.5 text-left hover:bg-raised"
+        class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-0.5 text-left hover:bg-raised"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
-        <ChevronRight size={13} class={`shrink-0 text-muted transition-transform ${open() ? 'rotate-90' : ''}`} />
-        <span class="shrink-0 text-muted">{props.tool.name || '…'}</span>
-        <span class="min-w-0 truncate">{callSummary(props.tool.name, props.tool.args)}</span>
-        <Show when={status()}>
-          <span class={`shrink-0 ${tone()}`}>→ {status()}</span>
-        </Show>
+        <ToolIcon name={props.tool.name} class="text-muted" />
+        <span class="shrink-0 text-accent">{props.tool.name || '…'}</span>
+        <span class="min-w-0 truncate text-muted">{callSummary(props.tool.name, props.tool.args)}</span>
+        <span class="ml-auto flex shrink-0 items-center gap-1 pl-2 font-ui text-[12px]">
+          <Switch>
+            <Match when={props.tool.state === 'waiting'}>
+              <span class="text-attention">waiting for you</span>
+            </Match>
+            <Match when={props.tool.state === 'running' || props.tool.state === 'called'}>
+              <LoaderCircle size={13} class="animate-spin text-muted" />
+            </Match>
+            <Match when={props.tool.state === 'done' && failed()}>
+              <X size={13} class="text-failed" />
+              <span class="text-failed">{failed()}</span>
+            </Match>
+            <Match when={props.tool.state === 'done' && ['denied', 'stopped', 'cancelled'].includes(result().status)}>
+              <span class="text-muted">{result().status}</span>
+            </Match>
+            <Match when={props.tool.state === 'done'}>
+              <Check size={13} class="text-done" />
+            </Match>
+          </Switch>
+        </span>
       </button>
       <Show when={open()}>
         <div class="mt-1 mb-2 rounded-box border border-line bg-panel p-3">

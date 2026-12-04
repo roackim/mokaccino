@@ -32,11 +32,11 @@ that has a token.
 | `text` | `#d9d9d9` | main text |
 | `bright` | `#f2f2f2` | what is typed, titles, the active row |
 | `muted` | `#808080` | metadata, the thinking line, hints, disabled items |
-| `accent` | `#c9a27c` | focus, the active session, links |
+| `accent` | `#70baf8` | focus, the active session, links |
 | `running` | = `accent` | a turn is running |
-| `attention` | `#e0b05a` | waiting on an approval or a question |
-| `done` | `#7fb77e` | the last turn finished |
-| `failed` | `#e06c6c` | the last turn failed |
+| `attention` | `#f5c84c` | waiting on an approval or a question |
+| `done` | `#5fd38a` | the last turn finished |
+| `failed` | `#ff6464` | the last turn failed |
 
 A state has one color everywhere it appears: dot, panel border, icon. Text
 meets WCAG AA contrast on `bg` and `panel`.
@@ -64,7 +64,8 @@ meets WCAG AA contrast on `bg` and `panel`.
 - Scrollbars: thin, `#393939` on no track.
 - Shadows only on floating elements (pickers, dialogs).
 - Panels are separated by one line, never boxes inside boxes.
-- Motion: a streaming caret; expand / collapse under 150 ms. Nothing else.
+- Motion: a streaming caret, a running tool's spinner; color and expand /
+  collapse transitions under 150 ms. Nothing else.
 
 ### Icons
 
@@ -79,9 +80,9 @@ they show a state. Few icons; a text label when an icon is unclear.
 │ (panel)       │                                          │
 │               │  approvals / questions (pinned)          │
 │               │ ╭──────────────────────────────────────╮ │
-│               │ │ message                              │ │
-│               │ │ model ▾ effort ▾ mode ▾ sandbox ▾ ctx (↑)│
+│               │ │ Message                            ↵ │ │
 │               │ ╰──────────────────────────────────────╯ │
+│               │  ctx ▬      model ▾ effort ▾ mode ▾ sandbox ▾ │
 └───────────────┴──────────────────────────────────────────┘
 ```
 
@@ -91,21 +92,27 @@ they show a state. Few icons; a text label when an icon is unclear.
   status dot and title.
 - **Transcript:** a centered column, at most about 860 px; code blocks and
   diffs may be wider. One session on screen at a time.
-- **No top bar, no bottom bar.** The composer is one rounded box: the
-  message, then a row with the session's settings (each opens its picker
-  upward and is disabled while a turn runs), ctx, and a round send button
-  that becomes stop while a turn runs and the message is empty.
+- **No top bar, no bottom bar.** The composer is one rounded box with the
+  message and a send button (↵), which becomes stop (■) while a turn runs
+  and the message is empty. Unfocused, its text is muted; focused, it is
+  `bright` and the box's border is the accent. Under the box: ctx on the
+  left, the session's settings on the right; each opens its picker upward
+  and is disabled while a turn runs.
 
 ## Transcript
 
 - The user's message: a `raised` bubble on the right.
 - Replies: no bullets; space separates turns, not reply blocks.
-- Thinking: one `muted` line, "thought for 12s", expands on click.
+- Thinking: one `muted` line, a brain icon and "Thought for 12s", expands on
+  click. A thinking with no text is not drawn once it is over.
 - Replies: rendered markdown in `font-ui`; code in `font-mono`, highlighted
   with Shiki.
-- Tool calls: one `font-mono` line, `› bash pytest -x → exit 1`, expands on
-  click to the command and its output, in a framed `panel` box. An edit
-  shows its diff inline.
+- Tool calls: one `font-mono` line: the tool's icon (`muted`), its name in
+  the accent, what it does `muted`, and at the right end how it went: a
+  `done` check, a `failed` cross with "exit 1" or "failed", "denied" or
+  "stopped" `muted`, "waiting for you" in `attention`, a spinner while it
+  runs. Expands on click to the arguments and the output, in a framed
+  `panel` box. An edit shows its diff inline.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
 

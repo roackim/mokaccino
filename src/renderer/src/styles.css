@@ -14,11 +14,11 @@
   --color-text: #d9d9d9;
   --color-bright: #f2f2f2;
   --color-muted: #808080;
-  --color-accent: #c9a27c;
+  --color-accent: #70baf8;
   --color-running: var(--color-accent);
-  --color-attention: #e0b05a;
-  --color-done: #7fb77e;
-  --color-failed: #e06c6c;
+  --color-attention: #f5c84c;
+  --color-done: #5fd38a;
+  --color-failed: #ff6464;
 
   /* Bundled (OFL 1.1): the app looks the same on every machine. */
   --font-ui: 'Inter Variable', system-ui, sans-serif;

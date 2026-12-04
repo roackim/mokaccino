@@ -1,5 +1,5 @@
 import { For, Match, Switch } from 'solid-js'
-import type { Item, Part, Transcript as Model } from '../transcript'
+import { thoughtFor, type Item, type Part, type Transcript as Model } from '../transcript'
 import { Markdown } from './Markdown'
 import { QuestionsRecord } from './QuestionsRecord'
 import { ThinkingLine } from './ThinkingLine'
@@ -57,7 +57,10 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
       <For each={props.parts}>
         {(part) => (
           <Switch>
-            <Match when={part.kind === 'thinking' && part}>{(thinking) => <ThinkingLine part={thinking()} />}</Match>
+            {/* A thinking with nothing to read (a model that only says it thought) is not drawn, once over. */}
+            <Match when={part.kind === 'thinking' && (!!part.text.trim() || thoughtFor(part) === null) && part}>
+              {(thinking) => <ThinkingLine part={thinking()} />}
+            </Match>
             <Match when={part.kind === 'text' && part}>
               {(text) => (
                 <div class="text-[15px]">

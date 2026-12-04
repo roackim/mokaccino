@@ -37,7 +37,9 @@ export function SettingsRow(props: SettingsRowProps) {
   const disabled = () => props.busy
 
   return (
-    <div class="flex min-w-0 flex-1 items-center gap-0.5 text-[12.5px] text-muted">
+    <div class="flex min-w-0 flex-1 items-center gap-0.5 text-[13px] text-muted">
+      <Context used={props.context} window={model()?.context_window ?? null} />
+      <span class="flex-1" />
       <Picker
         label="Model"
         disabled={disabled()}
@@ -102,7 +104,6 @@ export function SettingsRow(props: SettingsRowProps) {
         ]}
         onPick={(key) => props.onChange({ sandbox: key || null })}
       />
-      <Context used={props.context} window={model()?.context_window ?? null} />
     </div>
   )
 }
@@ -112,7 +113,7 @@ function Context(props: { used: number | null; window: number | null }) {
   const share = () => (props.used !== null && props.window ? Math.min(1, props.used / props.window) : null)
   return (
     <span
-      class="ml-auto flex shrink-0 items-center gap-2 px-2 font-mono text-[11.5px]"
+      class="flex shrink-0 items-center gap-2 px-2 font-mono text-[11.5px]"
       title={props.used === null ? 'Known after the next reply' : `${props.used} tokens in the context`}
     >
       ctx {props.used === null ? '–' : short(props.used)}
@@ -205,7 +206,7 @@ function Picker(props: {
     >
       <button
         type="button"
-        class="flex h-7 min-w-0 items-center gap-1 rounded-ui px-2 enabled:hover:bg-hover enabled:hover:text-text disabled:opacity-50 aria-expanded:bg-hover aria-expanded:text-text"
+        class="flex h-7 min-w-0 items-center gap-1 rounded-ui px-2 text-text enabled:hover:bg-hover enabled:hover:text-bright disabled:opacity-40 aria-expanded:bg-hover aria-expanded:text-bright"
         title={props.disabled ? `${props.label}: settings change between turns` : props.label}
         aria-label={`${props.label}: ${props.value}`}
         aria-haspopup="listbox"
@@ -214,14 +215,14 @@ function Picker(props: {
         onClick={() => (open() ? close() : show())}
       >
         <span class="truncate">{props.value}</span>
-        <ChevronDown size={12} class="shrink-0 opacity-60" />
+        <ChevronDown size={12} class="shrink-0 text-muted" />
       </button>
       <Show when={open()}>
         <div
           ref={list}
           role="listbox"
           aria-label={props.label}
-          class="absolute bottom-full left-0 z-10 mb-2 max-h-[50vh] min-w-64 overflow-y-auto rounded-box border border-edge bg-panel p-1 text-[13px] text-text shadow-xl shadow-black"
+          class="absolute right-0 bottom-full z-10 mb-2 max-h-[50vh] min-w-64 overflow-y-auto rounded-box border border-edge bg-panel p-1 text-[13px] text-text shadow-xl shadow-black"
         >
           <Show when={props.error}>
             <div class="px-2.5 py-1.5 text-[12px] text-failed">{props.error}</div>

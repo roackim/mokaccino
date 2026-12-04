@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from 'lucide-solid'
+import { CornerDownLeft, Square } from 'lucide-solid'
 import { createEffect, Show, type JSX } from 'solid-js'
 
 export interface InputProps {
@@ -11,7 +11,7 @@ export interface InputProps {
   /** Tab: moves the focus to the pending panel, if there is one (true when it did). */
   onTab: () => boolean
   ref?: (area: HTMLTextAreaElement) => void
-  /** Under the text, left of the send button: the session's settings. */
+  /** Under the box: the session's settings. */
   footer?: JSX.Element
 }
 
@@ -46,40 +46,39 @@ export function Input(props: InputProps) {
   const empty = () => !text().trim()
 
   return (
-    <div class="px-4 pb-4">
-      <div
-        class="mx-auto flex max-w-[860px] cursor-text flex-col rounded-box border border-edge bg-panel transition-colors focus-within:border-muted"
-        onMouseDown={(event) => {
-          // A click on the box's empty space focuses the text, not nothing.
-          if (event.target === event.currentTarget) {
-            event.preventDefault()
-            area.focus()
-          }
-        }}
-      >
-        <textarea
-          ref={(element) => {
-            area = element
-            props.ref?.(element)
-          }}
-          rows={1}
-          class="max-h-[40vh] min-h-11 resize-none overflow-hidden bg-transparent px-4 pt-3 pb-1 text-[15px] text-bright placeholder:text-muted focus:outline-none focus-visible:outline-none"
-          placeholder={props.running ? 'Steer the running turn' : 'Message moka'}
-          value={text()}
-          onInput={(event) => setText(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Tab' && !event.shiftKey && props.onTab()) {
+    <div class="px-4 pb-3">
+      <div class="mx-auto max-w-[860px]">
+        <div
+          class="group flex cursor-text items-end rounded-box border border-line bg-panel transition-colors focus-within:border-accent/60 focus-within:bg-raised hover:border-edge"
+          onMouseDown={(event) => {
+            // A click on the box's empty space focuses the text, not nothing.
+            if (event.target === event.currentTarget) {
               event.preventDefault()
-              return
-            }
-            if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-              event.preventDefault()
-              send()
+              area.focus()
             }
           }}
-        />
-        <div class="flex min-h-10 items-center gap-1 pr-2 pb-2 pl-2">
-          <div class="flex min-w-0 flex-1 items-center">{props.footer}</div>
+        >
+          <textarea
+            ref={(element) => {
+              area = element
+              props.ref?.(element)
+            }}
+            rows={1}
+            class="max-h-[40vh] min-h-12 flex-1 resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none focus-visible:outline-none"
+            placeholder={props.running ? 'Steer' : 'Message'}
+            value={text()}
+            onInput={(event) => setText(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Tab' && !event.shiftKey && props.onTab()) {
+                event.preventDefault()
+                return
+              }
+              if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                event.preventDefault()
+                send()
+              }
+            }}
+          />
           <Show
             when={props.running && empty()}
             fallback={
@@ -88,10 +87,10 @@ export function Input(props: InputProps) {
                 title={props.running ? 'Steer (Enter)' : 'Send (Enter)'}
                 aria-label={props.running ? 'Steer the running turn' : 'Send'}
                 disabled={empty()}
-                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-bg transition-opacity disabled:opacity-25"
+                class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-muted transition-colors enabled:text-bright enabled:hover:bg-hover disabled:opacity-60"
                 onClick={send}
               >
-                <ArrowUp size={16} stroke-width={2.5} />
+                <CornerDownLeft size={18} />
               </button>
             }
           >
@@ -99,13 +98,14 @@ export function Input(props: InputProps) {
               type="button"
               title="Stop (Esc)"
               aria-label="Stop the running turn"
-              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-bright text-bg hover:bg-text"
+              class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-bright hover:bg-hover"
               onClick={() => props.onStop()}
             >
-              <Square size={11} fill="currentColor" />
+              <Square size={13} fill="currentColor" />
             </button>
           </Show>
         </div>
+        <div class="flex h-9 items-center pt-1">{props.footer}</div>
       </div>
     </div>
   )

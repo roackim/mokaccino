@@ -31,7 +31,7 @@ describe('the transcript', () => {
     expect(items.map((item) => item.kind)).toEqual(['user', 'assistant'])
     const [thinking, text] = items[1]!.kind === 'assistant' ? items[1]!.parts : []
     expect(thinking).toMatchObject({ kind: 'thinking', text: 'let me think', startedAt: 3000, endedAt: 5000 })
-    expect(thoughtFor(thinking as never)).toBe('thought for 2s')
+    expect(thoughtFor(thinking as never)).toBe('Thought for 2s')
     expect(text).toEqual({ kind: 'text', text: 'Hello there' })
   })
 
@@ -67,7 +67,7 @@ describe('the transcript', () => {
       { type: 'Token', text: 'ok' },
     )
     const part = items[0]!.kind === 'assistant' ? items[0]!.parts[0] : undefined
-    expect(thoughtFor(part as never)).toBe('thought for 12s')
+    expect(thoughtFor(part as never)).toBe('Thought for 12s')
   })
 
   it('shows errors, failures and a stopped turn as notices', () => {

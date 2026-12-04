@@ -262,5 +262,5 @@ export function waiting(transcript: Transcript): Waiting | undefined {
 export function thoughtFor(part: Thinking): string | null {
   const seconds = part.seconds ?? (part.endedAt === null ? null : (part.endedAt - part.startedAt) / 1000)
   if (seconds === null) return null
-  return `thought for ${Math.max(1, Math.round(seconds))}s`
+  return `Thought for ${Math.max(1, Math.round(seconds))}s`
 }
