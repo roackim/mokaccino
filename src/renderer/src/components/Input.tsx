@@ -49,7 +49,7 @@ export function Input(props: InputProps) {
     <div class="px-4 pb-3">
       <div class="mx-auto max-w-[860px]">
         <div
-          class="group flex cursor-text items-end rounded-box border border-line bg-panel transition-colors focus-within:border-accent/60 focus-within:bg-raised hover:border-edge"
+          class="flex cursor-text items-end rounded-box border border-line bg-panel transition-colors not-focus-within:hover:border-edge focus-within:border-accent focus-within:bg-raised in-[.away]:border-line! in-[.away]:bg-panel!"
           onMouseDown={(event) => {
             // A click on the box's empty space focuses the text, not nothing.
             if (event.target === event.currentTarget) {
@@ -64,7 +64,7 @@ export function Input(props: InputProps) {
               props.ref?.(element)
             }}
             rows={1}
-            class="max-h-[40vh] min-h-12 flex-1 resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none focus-visible:outline-none"
+            class="max-h-[40vh] min-h-12 flex-1 resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
             placeholder={props.running ? 'Steer' : 'Message'}
             value={text()}
             onInput={(event) => setText(event.currentTarget.value)}

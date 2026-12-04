@@ -19,8 +19,8 @@ export function ToolIcon(props: { name: string; class?: string }) {
 }
 
 /**
- * `▣ bash pytest -x ✗ exit 1`: the tool in the accent, what it does muted, how
- * it ended as a small mark. Expands to the arguments and the output; an edit
+ * `▣ bash pytest -x ✗ exit 1`: the tool colored by its state, what it does
+ * muted, how it ended as a small mark. Expands to the arguments and the output; an edit
  * shows its diff inline, open once it is decided.
  */
 export function ToolLine(props: { tool: Tool }) {
@@ -36,16 +36,26 @@ export function ToolLine(props: { tool: Tool }) {
     return status.startsWith('exit ') ? status : status === 'error' ? 'failed' : ''
   }
 
+  /** moka's rule: doing is orange, done ok green, done not ok red. */
+  const tone = () => {
+    if (props.tool.state !== 'done') return 'text-doing'
+    if (failed()) return 'text-failed'
+    if (['denied', 'stopped', 'cancelled'].includes(result().status)) return 'text-muted'
+    return 'text-done'
+  }
+
   return (
-    <div class="font-mono text-[13px]">
+    <div class="trail font-mono text-[13px]">
       <button
         type="button"
-        class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-0.5 text-left hover:bg-raised"
+        class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
-        <ToolIcon name={props.tool.name} class="text-muted" />
-        <span class="shrink-0 text-accent">{props.tool.name || '…'}</span>
+        <span class="trail-icon">
+          <ToolIcon name={props.tool.name} class={tone()} />
+        </span>
+        <span class={`shrink-0 ${tone()}`}>{props.tool.name || '…'}</span>
         <span class="min-w-0 truncate text-muted">{callSummary(props.tool.name, props.tool.args)}</span>
         <span class="ml-auto flex shrink-0 items-center gap-1 pl-2 font-ui text-[12px]">
           <Switch>
@@ -53,7 +63,7 @@ export function ToolLine(props: { tool: Tool }) {
               <span class="text-attention">waiting for you</span>
             </Match>
             <Match when={props.tool.state === 'running' || props.tool.state === 'called'}>
-              <LoaderCircle size={13} class="animate-spin text-muted" />
+              <LoaderCircle size={13} class="animate-spin text-doing" />
             </Match>
             <Match when={props.tool.state === 'done' && failed()}>
               <X size={13} class="text-failed" />
@@ -69,7 +79,7 @@ export function ToolLine(props: { tool: Tool }) {
         </span>
       </button>
       <Show when={open()}>
-        <div class="mt-1 mb-2 rounded-box border border-line bg-panel p-3">
+        <div class="mt-1 mb-2 ml-6 rounded-box border border-line bg-panel p-3">
           <Show
             when={props.tool.diff}
             fallback={<pre class="overflow-x-auto whitespace-pre-wrap text-muted">{prettyArgs(props.tool.args)}</pre>}

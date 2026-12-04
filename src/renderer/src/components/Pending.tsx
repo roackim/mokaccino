@@ -81,7 +81,7 @@ function Approval(props: PendingProps & { tool: Tool }) {
     >
       <div class="mb-2 flex items-baseline gap-2 text-[14px]">
         <span class="text-attention">Approve this tool call?</span>
-        <span class="flex items-center gap-1.5 self-center font-mono text-[13px] text-accent">
+        <span class="flex items-center gap-1.5 self-center font-mono text-[13px] text-doing">
           <ToolIcon name={props.tool.name} class="text-muted" />
           {props.tool.name}
         </span>

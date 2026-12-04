@@ -14,10 +14,11 @@
   --color-text: #d9d9d9;
   --color-bright: #f2f2f2;
   --color-muted: #808080;
-  --color-accent: #70baf8;
-  --color-running: var(--color-accent);
-  --color-attention: #f5c84c;
   --color-done: #5fd38a;
+  --color-accent: var(--color-done);
+  --color-doing: #ff9f43;
+  --color-running: var(--color-doing);
+  --color-attention: #f5c84c;
   --color-failed: #ff6464;
 
   /* Bundled (OFL 1.1): the app looks the same on every machine. */
@@ -138,6 +139,42 @@ body {
 .markdown th {
   background: var(--color-panel);
   font-weight: 600;
+}
+
+/*
+ * The trail: consecutive thinking and tool lines are joined by a thin line
+ * through their icons, as a timeline. Each line draws the half above its
+ * icon when a line comes before it, and the part below when one follows
+ * (through its expanded details too). The row's icon center is 13px down.
+ * The window-wide `.away` class (the window has lost the focus) dims what
+ * only looks active while you are here: the composer.
+ */
+.trail {
+  position: relative;
+}
+.trail-icon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  background: var(--color-bg);
+  padding: 2px 0;
+}
+.trail + .trail::before,
+.trail:has(+ .trail)::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-edge);
+}
+.trail + .trail::before {
+  top: -2px;
+  height: 15px;
+}
+.trail:has(+ .trail)::after {
+  top: 13px;
+  bottom: -2px;
 }
 
 /* The streaming caret: the only motion besides expanding. */

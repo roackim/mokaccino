@@ -32,8 +32,9 @@ that has a token.
 | `text` | `#d9d9d9` | main text |
 | `bright` | `#f2f2f2` | what is typed, titles, the active row |
 | `muted` | `#808080` | metadata, the thinking line, hints, disabled items |
-| `accent` | `#70baf8` | focus, the active session, links |
-| `running` | = `accent` | a turn is running |
+| `accent` | = `done` (green) | focus, the active session, links |
+| `running` | = `doing` | a turn is running |
+| `doing` | `#ff9f43` | a tool call not finished yet (moka's rule) |
 | `attention` | `#f5c84c` | waiting on an approval or a question |
 | `done` | `#5fd38a` | the last turn finished |
 | `failed` | `#ff6464` | the last turn failed |
@@ -86,7 +87,9 @@ they show a state. Few icons; a text label when an icon is unclear.
 └───────────────┴──────────────────────────────────────────┘
 ```
 
-- **Sidebar:** a "Projects" header with the open-project button, then the
+- **Sidebar:** resizable by its right edge (180–480 px, kept between runs;
+  double-click the edge for the default 256 px). A "Projects" header with
+  the open-project button, then the
   projects, each with its sessions, running and past, newest first (a few,
   then "more…"). Compact rounded rows, 28 px: chevron, folder, name; then
   status dot and title.
@@ -95,23 +98,27 @@ they show a state. Few icons; a text label when an icon is unclear.
 - **No top bar, no bottom bar.** The composer is one rounded box with the
   message and a send button (↵), which becomes stop (■) while a turn runs
   and the message is empty. Unfocused, its text is muted; focused, it is
-  `bright` and the box's border is the accent. Under the box: ctx on the
-  left, the session's settings on the right; each opens its picker upward
+  `bright` and the box has a 1 px accent border. The whole composer dims
+  again while another app has the focus. Under the box: ctx on the
+  left (a ring that fills, `attention` past 80 %), the session's settings
+  on the right, each with its icon (model, effort, mode, sandbox); each opens its picker upward
   and is disabled while a turn runs.
 
 ## Transcript
 
 - The user's message: a `raised` bubble on the right.
-- Replies: no bullets; space separates turns, not reply blocks.
+- Replies: no bullets. Thinking and tool lines sit close together, joined
+  by a thin `edge` line through their icons (a trail, across model
+  requests, 2 px); prose stands apart from them; more space separates turns.
 - Thinking: one `muted` line, a brain icon and "Thought for 12s", expands on
   click. A thinking with no text is not drawn once it is over.
 - Replies: rendered markdown in `font-ui`; code in `font-mono`, highlighted
   with Shiki.
-- Tool calls: one `font-mono` line: the tool's icon (`muted`), its name in
-  the accent, what it does `muted`, and at the right end how it went: a
-  `done` check, a `failed` cross with "exit 1" or "failed", "denied" or
-  "stopped" `muted`, "waiting for you" in `attention`, a spinner while it
-  runs. Expands on click to the arguments and the output, in a framed
+- Tool calls: one `font-mono` line: the tool's icon and its name, both
+  colored by moka's rule (doing `doing`, done ok `done`, done not ok
+  `failed`; denied or stopped `muted`), what it does `muted`, and at the
+  right end how it went: a check, a cross with "exit 1" or "failed",
+  "waiting for you" in `attention`, a spinner while it runs. Expands on click to the arguments and the output, in a framed
   `panel` box. An edit shows its diff inline.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.

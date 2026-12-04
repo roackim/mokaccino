@@ -9,7 +9,7 @@ import { ToolLine } from './ToolLine'
 export function Transcript(props: { transcript: Model; running: boolean }) {
   const last = () => props.transcript.items.at(-1)
   return (
-    <div class="mx-auto flex max-w-[860px] flex-col gap-1.5 px-6 pt-8 pb-6">
+    <div class="mx-auto flex max-w-[860px] flex-col gap-0.5 px-6 pt-8 pb-6">
       <For each={props.transcript.items}>
         {(item) => <Entry item={item} streaming={props.running && item === last()} />}
       </For>
@@ -49,12 +49,15 @@ function Entry(props: { item: Item; streaming: boolean }) {
   )
 }
 
-/** A reply: its thinking, text and tool calls, in order. */
+/**
+ * A reply: its thinking, text and tool calls, in order; the prose stands apart
+ * from the lines around it. Its parts are drawn directly in the transcript's
+ * column, no wrapper: a run of lines joins into one trail across replies.
+ */
 function Reply(props: { parts: Part[]; streaming: boolean }) {
   const lastPart = () => props.parts.at(-1)
   return (
-    <div class="flex flex-col gap-1.5">
-      <For each={props.parts}>
+    <For each={props.parts}>
         {(part) => (
           <Switch>
             {/* A thinking with nothing to read (a model that only says it thought) is not drawn, once over. */}
@@ -63,7 +66,7 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
             </Match>
             <Match when={part.kind === 'text' && part}>
               {(text) => (
-                <div class="text-[15px]">
+                <div class="my-3 text-[15px]">
                   <Markdown text={text().text} streaming={props.streaming && part === lastPart()} />
                 </div>
               )}
@@ -75,7 +78,6 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
             <Match when={part.kind === 'questions' && part}>{(form) => <QuestionsRecord form={form()} />}</Match>
           </Switch>
         )}
-      </For>
-    </div>
+    </For>
   )
 }

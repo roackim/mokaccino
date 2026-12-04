@@ -146,9 +146,38 @@ export function App() {
   window.addEventListener('keydown', onKey)
   onCleanup(() => window.removeEventListener('keydown', onKey))
 
+  // Another app has the focus: the composer dims, though its text keeps the focus.
+  const [away, setAway] = createSignal(!document.hasFocus())
+  const onBlur = () => setAway(true)
+  const onFocus = () => setAway(false)
+  window.addEventListener('blur', onBlur)
+  window.addEventListener('focus', onFocus)
+  onCleanup(() => {
+    window.removeEventListener('blur', onBlur)
+    window.removeEventListener('focus', onFocus)
+  })
+
+  // The sidebar's width, dragged by its edge, kept between runs.
+  const [width, setWidth] = createSignal(Number(localStorage.getItem('sidebar-width')) || 256)
+  const resize = (event: PointerEvent) => {
+    event.preventDefault()
+    const handle = event.currentTarget as HTMLElement
+    handle.setPointerCapture(event.pointerId)
+    const move = (moved: PointerEvent) => setWidth(Math.round(Math.min(480, Math.max(180, moved.clientX))))
+    const done = () => {
+      handle.removeEventListener('pointermove', move)
+      localStorage.setItem('sidebar-width', String(width()))
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', done, { once: true })
+  }
+
   return (
-    <div class="flex h-full">
+    <div class={`flex h-full ${away() ? 'away' : ''}`}>
       <Sidebar
+        width={width()}
+        onResize={resize}
+        onResetWidth={() => (setWidth(256), localStorage.removeItem('sidebar-width'))}
         projects={projects()}
         sessions={ordered()}
         active={active()}

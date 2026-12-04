@@ -1,5 +1,6 @@
-import { ChevronDown } from 'lucide-solid'
+import { Bot, ChevronDown, Cpu, Gauge, Shield, ShieldOff } from 'lucide-solid'
 import { createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
 import { short } from '../format'
 
@@ -42,6 +43,7 @@ export function SettingsRow(props: SettingsRowProps) {
       <span class="flex-1" />
       <Picker
         label="Model"
+        icon={Cpu}
         disabled={disabled()}
         onOpen={props.onOpen}
         value={settings().model ?? model()?.name ?? 'model'}
@@ -65,6 +67,7 @@ export function SettingsRow(props: SettingsRowProps) {
       <Show when={efforts().length || settings().effort}>
         <Picker
           label="Effort"
+          icon={Gauge}
           disabled={disabled()}
           value={settings().effort ?? 'default'}
           options={[
@@ -76,6 +79,7 @@ export function SettingsRow(props: SettingsRowProps) {
       </Show>
       <Picker
         label="Mode"
+        icon={Bot}
         disabled={disabled()}
         onOpen={props.onOpen}
         value={role() ?? 'mode'}
@@ -90,6 +94,7 @@ export function SettingsRow(props: SettingsRowProps) {
       />
       <Picker
         label="Sandbox"
+        icon={sandbox() === null ? ShieldOff : Shield}
         disabled={disabled()}
         onOpen={props.onOpen}
         value={sandbox() ?? 'no sandbox'}
@@ -111,20 +116,36 @@ export function SettingsRow(props: SettingsRowProps) {
 /** `ctx 12.3k/32k` and a thin bar; the bar turns `attention` past 80 %. */
 function Context(props: { used: number | null; window: number | null }) {
   const share = () => (props.used !== null && props.window ? Math.min(1, props.used / props.window) : null)
+  // A ring that fills as the context does; `attention` past 80 %.
+  const RADIUS = 5.5
+  const round = 2 * Math.PI * RADIUS
   return (
     <span
-      class="flex shrink-0 items-center gap-2 px-2 font-mono text-[11.5px]"
-      title={props.used === null ? 'Known after the next reply' : `${props.used} tokens in the context`}
+      class="flex shrink-0 items-center gap-1.5 px-2 font-mono text-[11.5px]"
+      title={
+        props.used === null
+          ? 'Context: known after the next reply'
+          : `Context: ${props.used} tokens${props.window ? ` of ${props.window}` : ''}`
+      }
     >
-      ctx {props.used === null ? '–' : short(props.used)}
-      <Show when={props.window}>/{short(props.window!)}</Show>
-      <Show when={share() !== null}>
-        <span class="h-1 w-10 overflow-hidden rounded-full bg-hover">
-          <span
-            class={`block h-full ${share()! > 0.8 ? 'bg-attention' : 'bg-muted'}`}
-            ref={(element) => element.style.setProperty('width', `${share()! * 100}%`)}
+      <svg viewBox="0 0 14 14" class="size-3.5 -rotate-90" aria-hidden="true">
+        <circle cx="7" cy="7" r={RADIUS} fill="none" stroke="var(--color-hover)" stroke-width="2" />
+        <Show when={share() !== null}>
+          <circle
+            cx="7"
+            cy="7"
+            r={RADIUS}
+            fill="none"
+            stroke={share()! > 0.8 ? 'var(--color-attention)' : 'var(--color-muted)'}
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-dasharray={`${Math.max(0.5, share()! * round)} ${round}`}
           />
-        </span>
+        </Show>
+      </svg>
+      {props.used === null ? '–' : short(props.used)}
+      <Show when={props.window}>
+        <span class="text-muted/60">/ {short(props.window!)}</span>
       </Show>
     </span>
   )
@@ -141,6 +162,7 @@ interface Option {
 /** A bar item: shows its value, opens a list upward; arrows, Enter and Esc work in it. */
 function Picker(props: {
   label: string
+  icon: (props: { size: number; class: string }) => JSX.Element
   value: string
   options: Option[]
   disabled: boolean
@@ -214,6 +236,7 @@ function Picker(props: {
         disabled={props.disabled}
         onClick={() => (open() ? close() : show())}
       >
+        <Dynamic component={props.icon} size={13} class="shrink-0 text-muted" />
         <span class="truncate">{props.value}</span>
         <ChevronDown size={12} class="shrink-0 text-muted" />
       </button>

@@ -1,11 +1,15 @@
 import { ChevronDown, ChevronRight, Folder, FolderPlus, Plus, X } from 'lucide-solid'
-import { createSignal, For, Show } from 'solid-js'
+import { createEffect, createSignal, For, Show } from 'solid-js'
 import type { Project, SessionInfo } from '../../../core/events'
 
 /** Sessions shown per project before "more…". */
 const FEW = 5
 
 export interface SidebarProps {
+  /** In px; the right edge drags it (double-click: back to the default). */
+  width: number
+  onResize: (event: PointerEvent) => void
+  onResetWidth: () => void
   projects: Project[]
   /** Every session, newest first. */
   sessions: SessionInfo[]
@@ -20,7 +24,18 @@ export interface SidebarProps {
 /** Projects, each with its sessions, newest first; "+ open project" at the bottom. */
 export function Sidebar(props: SidebarProps) {
   return (
-    <aside class="flex w-64 shrink-0 flex-col border-r border-line bg-bg text-[13px]">
+    <aside
+      class="relative flex shrink-0 flex-col border-r border-line bg-bg text-[13px]"
+      ref={(element) => createEffect(() => element.style.setProperty('width', `${props.width}px`))}
+    >
+      <div
+        class="absolute top-0 -right-1 bottom-0 z-10 w-2 cursor-col-resize transition-colors hover:bg-accent/40"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the sidebar"
+        onPointerDown={(event) => props.onResize(event)}
+        onDblClick={() => props.onResetWidth()}
+      />
       <div class="flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
         <span class="text-[13px] text-text">Projects</span>
         <button
