@@ -90,5 +90,54 @@ export type MokaEvent =
     })
   | (Base<'TurnEnded'> & { outcome: TurnOutcome })
 
-export type EventType = MokaEvent['type']
-export type EventOf<T extends EventType> = Extract<MokaEvent, { type: T }>
+export type EventType = SessionEvent['type']
+export type EventOf<T extends EventType> = Extract<SessionEvent, { type: T }>
+
+/**
+ * mokaccino's own events, numbered in the same stream as moka's. The
+ * conversation reader (phase 5) sends the same ones for a past session.
+ */
+export type CoreEvent =
+  /** A message the user sent: a new turn, or a steer into the running one. */
+  | (Base<'User'> & { text: string })
+  /** Something went wrong outside a turn: moka could not start, or died. */
+  | (Base<'Failure'> & { message: string })
+
+export type SessionEvent = MokaEvent | CoreEvent
+
+// -- what the core tells the window (no Node types: the window reads them too)
+
+/** What moka runs with. A missing value lets moka choose (its last one). */
+export interface Settings {
+  server?: string
+  model?: string
+  effort?: string
+  role?: string
+  /** A sandbox name, or null to run tools on the host. */
+  sandbox?: string | null
+}
+
+/**
+ * - `stopped`: no process (not started yet, or closed).
+ * - `starting`: the process runs, `Ready` has not come.
+ * - `idle`: waiting for a prompt.
+ * - `running`: a turn runs.
+ * - `crashed`: the process ended on its own.
+ */
+export type Status = 'stopped' | 'starting' | 'idle' | 'running' | 'crashed'
+
+export interface Numbered {
+  seq: number
+  /** When the core received it (ms since the epoch). */
+  at: number
+  event: SessionEvent
+}
+
+/** What the window knows of a session besides its events. */
+export interface SessionInfo {
+  id: string
+  project: string
+  status: Status
+  lastOutcome?: TurnOutcome
+}
+

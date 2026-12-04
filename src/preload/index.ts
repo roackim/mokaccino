@@ -2,9 +2,28 @@
  * The window's only door to the rest of the app. It stays narrow: each entry
  * is one intent or one subscription, checked again by the core.
  */
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { Numbered, SessionInfo } from '../core/events'
 
-const api = {}
+type Unsubscribe = () => void
+
+function subscribe<A extends unknown[]>(channel: string, listener: (...args: A) => void): Unsubscribe {
+  const wrapped = (_event: IpcRendererEvent, ...args: unknown[]) => listener(...(args as A))
+  ipcRenderer.on(channel, wrapped)
+  return () => void ipcRenderer.off(channel, wrapped)
+}
+
+const api = {
+  sessions: (): Promise<SessionInfo[]> => ipcRenderer.invoke('core:list'),
+  /** The session's events numbered above `after`. */
+  since: (id: string, after: number): Promise<Numbered[]> => ipcRenderer.invoke('core:since', id, after),
+  /** Sends a message: starts a turn, or steers the running one. */
+  prompt: (id: string, text: string): Promise<void> => ipcRenderer.invoke('core:prompt', id, text),
+  stop: (id: string): Promise<void> => ipcRenderer.invoke('core:stop', id),
+  onEvent: (listener: (id: string, numbered: Numbered) => void): Unsubscribe =>
+    subscribe('core:event', listener),
+  onStatus: (listener: (info: SessionInfo) => void): Unsubscribe => subscribe('core:status', listener),
+}
 
 export type MokaccinoApi = typeof api
 

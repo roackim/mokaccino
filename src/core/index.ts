@@ -14,3 +14,4 @@ export {
   type Settings,
   type Status,
 } from './session'
+export { Core, MAX_PROMPT, type SessionInfo } from './core'

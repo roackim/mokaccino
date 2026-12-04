@@ -1,0 +1,106 @@
+/** The transcript folded from events: live and replayed alike. */
+import { describe, expect, it } from 'vitest'
+import type { Numbered, SessionEvent } from '../src/core/events'
+import { emptyTranscript, fold, thoughtFor, type Transcript } from '../src/renderer/src/transcript'
+import { callSummary, resultStatus } from '../src/renderer/src/tools'
+
+type Without<E> = E extends unknown ? Omit<E, 'v'> : never
+
+/** Folds events numbered from 1, one second apart. */
+function transcriptOf(...events: Without<SessionEvent>[]): Transcript {
+  const transcript = emptyTranscript()
+  events.forEach((event, index) =>
+    fold(transcript, { seq: index + 1, at: index * 1000, event: { v: 1, ...event } as SessionEvent } as Numbered),
+  )
+  return transcript
+}
+
+describe('the transcript', () => {
+  it('draws a turn: the message, the thinking, the reply', () => {
+    const { items } = transcriptOf(
+      { type: 'User', text: 'hi' },
+      { type: 'Start', role: 'user', message_id: 'u1' },
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'Reasoning', text: 'let me ', seconds: null },
+      { type: 'Reasoning', text: 'think', seconds: null },
+      { type: 'Token', text: 'Hello ' },
+      { type: 'Token', text: 'there' },
+      { type: 'TurnEnded', outcome: 'done' },
+    )
+    expect(items.map((item) => item.kind)).toEqual(['user', 'assistant'])
+    const [thinking, text] = items[1]!.kind === 'assistant' ? items[1]!.parts : []
+    expect(thinking).toMatchObject({ kind: 'thinking', text: 'let me think', startedAt: 3000, endedAt: 5000 })
+    expect(thoughtFor(thinking as never)).toBe('thought for 2s')
+    expect(text).toEqual({ kind: 'text', text: 'Hello there' })
+  })
+
+  it('follows a tool call from its draft to its result', () => {
+    const { items } = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'ToolCallDraft', id: '', name: 'bash', args: '{"comm' },
+      { type: 'ToolCallDraft', id: 'c1', name: 'bash', args: '{"command": "ls"}' },
+      { type: 'ToolCall', id: 'c1', name: 'bash', args: '{"command": "ls"}' },
+      { type: 'PermissionRequest', id: 'c1', name: 'bash', args: '{}', prompt: '', auto: true, diff: '', rule: '' },
+      { type: 'ToolStarted', id: 'c1', name: 'bash' },
+      { type: 'ToolOutput', id: 'c1', name: 'bash', stream: 'stdout', data: 'a\n' },
+      { type: 'ToolResult', id: 'c1', name: 'bash', outcome: 'completed', output: 'a\nb\n[exit:0]', answer: null, rule: '', message: '' },
+    )
+    const parts = items[0]!.kind === 'assistant' ? items[0]!.parts : []
+    expect(parts).toHaveLength(1)
+    expect(parts[0]).toMatchObject({ kind: 'tool', id: 'c1', state: 'done', auto: true, outcome: 'completed' })
+  })
+
+  it('keeps a thinking still running open', () => {
+    const { items } = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'Reasoning', text: 'hmm', seconds: null },
+    )
+    const part = items[0]!.kind === 'assistant' ? items[0]!.parts[0] : undefined
+    expect(thoughtFor(part as never)).toBeNull()
+  })
+
+  it('uses the saved duration of a past thinking', () => {
+    const { items } = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'Reasoning', text: 'hmm', seconds: 12.4 },
+      { type: 'Token', text: 'ok' },
+    )
+    const part = items[0]!.kind === 'assistant' ? items[0]!.parts[0] : undefined
+    expect(thoughtFor(part as never)).toBe('thought for 12s')
+  })
+
+  it('shows errors, failures and a stopped turn as notices', () => {
+    const { items } = transcriptOf(
+      { type: 'Failure', message: 'moka could not start: no server' },
+      { type: 'Error', message: 'HTTP 500' },
+      { type: 'TurnEnded', outcome: 'stopped' },
+    )
+    expect(items).toMatchObject([
+      { kind: 'notice', level: 'error', text: 'moka could not start: no server' },
+      { kind: 'notice', level: 'error', text: 'HTTP 500' },
+      { kind: 'notice', level: 'info', text: 'stopped' },
+    ])
+  })
+
+  it('skips an event it already has (a window catching up)', () => {
+    const transcript = transcriptOf({ type: 'User', text: 'once' })
+    fold(transcript, { seq: 1, at: 0, event: { v: 1, type: 'User', text: 'once' } })
+    expect(transcript.items).toHaveLength(1)
+  })
+})
+
+describe('tool lines', () => {
+  it('shows the main argument of a known tool', () => {
+    expect(callSummary('bash', '{"command": "pytest -x"}')).toBe('pytest -x')
+    expect(callSummary('bash', '{"command": "make", "background": true}')).toBe('make  (background)')
+    expect(callSummary('read', '{"path": "src/a.ts"}')).toBe('src/a.ts')
+    expect(callSummary('grep', '{"pattern": "x"}')).toBe('{"pattern":"x"}')
+    expect(callSummary('bash', '{"comm')).toBe('{"comm')
+  })
+
+  it('reads the exit code out of the output', () => {
+    expect(resultStatus('completed', 'fail\n[exit:1]')).toEqual({ status: 'exit 1', output: 'fail' })
+    expect(resultStatus('completed', 'done')).toEqual({ status: 'ok', output: 'done' })
+    expect(resultStatus('denied', 'no')).toEqual({ status: 'denied', output: 'no' })
+  })
+})

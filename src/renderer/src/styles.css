@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/cascadia-mono';
 
 /* The tokens of STYLE.md. Nothing hardcodes a value that has a token. */
 @theme {
@@ -15,11 +17,11 @@
   --color-done: #7fb77e;
   --color-failed: #e06c6c;
 
-  /* Inter and Cascadia Mono get bundled with the transcript (phase 3). */
-  --font-ui: Inter, system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', ui-monospace, monospace;
+  /* Bundled (OFL 1.1): the app looks the same on every machine. */
+  --font-ui: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono Variable', ui-monospace, monospace;
 
-  --radius-DEFAULT: 6px;
+  --radius-ui: 6px;
 }
 
 html,
@@ -33,10 +35,110 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-ui);
+  line-height: 1.55;
   font-size: 14px;
 }
 
-:focus-visible {
-  outline: 1px solid var(--color-accent);
-  outline-offset: 1px;
+@layer base {
+  :focus-visible {
+    outline: 1px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+}
+
+/* -- replies: rendered markdown -- */
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0.6em 0;
+}
+.markdown :is(h1, h2) {
+  margin: 1em 0 0.4em;
+  font-size: 20px;
+  font-weight: 600;
+}
+.markdown :is(h3, h4, h5, h6) {
+  margin: 1em 0 0.4em;
+  font-size: 18px;
+  font-weight: 600;
+}
+.markdown ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.markdown ol {
+  list-style: decimal;
+  padding-left: 1.6em;
+}
+.markdown li + li {
+  margin-top: 0.2em;
+}
+.markdown a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown strong {
+  font-weight: 600;
+}
+.markdown blockquote {
+  border-left: 2px solid var(--color-line);
+  padding-left: 0.9em;
+  color: var(--color-muted);
+}
+.markdown hr {
+  border-color: var(--color-line);
+  margin: 1em 0;
+}
+.markdown code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.markdown :not(pre) > code {
+  background: var(--color-raised);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+.markdown pre {
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-ui);
+  padding: 0.75em 1em;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+.markdown table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+.markdown :is(th, td) {
+  border: 1px solid var(--color-line);
+  padding: 0.3em 0.7em;
+  text-align: left;
+}
+.markdown th {
+  background: var(--color-panel);
+  font-weight: 600;
+}
+
+/* The streaming caret: the only motion besides expanding. */
+.caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1.1em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: var(--color-accent);
+  animation: caret 1s steps(1) infinite;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
 }

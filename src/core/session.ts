@@ -7,19 +7,20 @@
  */
 import { EventEmitter } from 'node:events'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { PROTOCOL, type EventOf, type MokaEvent, type TurnOutcome } from './events'
+import {
+  PROTOCOL,
+  type EventOf,
+  type MokaEvent,
+  type Numbered,
+  type SessionEvent,
+  type Settings,
+  type Status,
+  type TurnOutcome,
+} from './events'
+
+export type { Numbered, Settings, Status }
 import type { Moka } from './moka'
 import { RpcConnection } from './rpc'
-
-/** What moka runs with. A missing value lets moka choose (its last one). */
-export interface Settings {
-  server?: string
-  model?: string
-  effort?: string
-  role?: string
-  /** A sandbox name, or null to run tools on the host. */
-  sandbox?: string | null
-}
 
 export interface SessionOptions {
   moka: Moka
@@ -30,20 +31,6 @@ export interface SessionOptions {
   load?: string
   /** The conversation file moka writes after every turn (`--save`). */
   save?: string
-}
-
-/**
- * - `stopped`: no process (not started yet, or closed).
- * - `starting`: the process runs, `Ready` has not come.
- * - `idle`: waiting for a prompt.
- * - `running`: a turn runs.
- * - `crashed`: the process ended on its own.
- */
-export type Status = 'stopped' | 'starting' | 'idle' | 'running' | 'crashed'
-
-export interface Numbered {
-  seq: number
-  event: MokaEvent
 }
 
 /** moka refused to start (exit code 2: a bad name; 1: a server down; ...). */
@@ -133,11 +120,14 @@ export class Session extends EventEmitter<SessionEvents> {
       this.stderr = (this.stderr + text).slice(-STDERR_KEEP)
     })
     this.exited = new Promise((resolve) => child.once('close', (code) => resolve(code)))
-    child.once('close', () => {
+    child.once('close', (code, signal) => {
       if (this.child !== child) return
       this.child = undefined
       this.rpc = undefined
-      if (this._status !== 'stopped') this.setStatus('crashed')
+      if (this._status === 'stopped' || this._status === 'starting') return
+      const last = this.stderr.trim().split('\n').at(-1)
+      this.push({ v: 1, type: 'Failure', message: `moka exited (${signal ?? code})${last ? `: ${last}` : ''}` })
+      this.setStatus('crashed')
     })
     this.rpc = new RpcConnection(child, (method, params) => {
       if (method === 'event') this.receive(params as MokaEvent)
@@ -148,6 +138,7 @@ export class Session extends EventEmitter<SessionEvents> {
       event = await ready
     } catch (error) {
       this.setStatus('crashed')
+      this.push({ v: 1, type: 'Failure', message: `moka could not start: ${(error as Error).message}` })
       throw error
     }
     if (event.protocol !== PROTOCOL) {
@@ -159,7 +150,16 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /** Starts a turn, or steers the running one. */
   async prompt(text: string): Promise<{ steered: boolean }> {
-    const result = await this.connection().request<{ steered: boolean }>('prompt', { text })
+    const rpc = this.connection()
+    // Numbered before moka's answer, so it comes before the turn's events.
+    this.push({ v: 1, type: 'User', text })
+    let result: { steered: boolean }
+    try {
+      result = await rpc.request<{ steered: boolean }>('prompt', { text })
+    } catch (error) {
+      this.push({ v: 1, type: 'Failure', message: `not sent: ${(error as Error).message}` })
+      throw error
+    }
     if (!result.steered) this.setStatus('running')
     return result
   }
@@ -211,10 +211,14 @@ export class Session extends EventEmitter<SessionEvents> {
     return this.rpc
   }
 
-  private receive(event: MokaEvent): void {
-    const numbered = { seq: ++this.seq, event }
+  private push(event: SessionEvent): void {
+    const numbered = { seq: ++this.seq, at: Date.now(), event }
     this.buffer.push(numbered)
     this.emit('event', numbered)
+  }
+
+  private receive(event: MokaEvent): void {
+    this.push(event)
     // The status changes after the event that caused it is out.
     switch (event.type) {
       case 'Ready':
