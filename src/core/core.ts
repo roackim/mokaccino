@@ -204,6 +204,33 @@ export class Core extends EventEmitter<CoreEvents> {
     return entry.session.files()
   }
 
+  /**
+   * Edits a message the user sent, between turns: moka's history is cut from
+   * it on (what followed goes), then `text` is sent in its place.
+   */
+  async edit(id: string, message: string, text: string): Promise<void> {
+    const entry = this.entry(id)
+    this.between(entry)
+    if (typeof text !== 'string' || !text.trim()) throw new Error('empty message')
+    if (!(await this.running(entry))) return
+    await entry.session.rewind({ id: checked(message, 'message id') })
+    await this.reread(entry)
+    await this.prompt(id, text)
+  }
+
+  /**
+   * Asks the agent's questions again, between turns: the answer to the ask
+   * call `call` and everything after go, and the turn resumes from the call.
+   */
+  async redo(id: string, call: string): Promise<void> {
+    const entry = this.entry(id)
+    this.between(entry)
+    if (!(await this.running(entry))) return
+    await entry.session.rewind({ call: checked(call, 'tool call id') })
+    await this.reread(entry)
+    await entry.session.resume()
+  }
+
   /** What moka offers for this session (`moka list <what> --json`, in its project). */
   async choices(id: string, what: ChoiceKind): Promise<Choices> {
     const { meta } = this.entry(id)
@@ -355,6 +382,24 @@ export class Core extends EventEmitter<CoreEvents> {
     await entry.session.start(exists ? file : undefined)
   }
 
+  /** History changes between turns only. */
+  private between(entry: Entry): void {
+    if (!['stopped', 'idle', 'crashed'].includes(entry.session.status)) {
+      throw new Error('the conversation changes between turns')
+    }
+  }
+
+  /** The cut conversation, read back from the file moka just saved, replaces the session's events. */
+  private async reread(entry: Entry): Promise<void> {
+    const text = (await this.moka.readFile(this.store.conversation(entry.id))) ?? ''
+    entry.replaying = true
+    try {
+      entry.session.reset(text ? readConversation(text) : [])
+    } finally {
+      entry.replaying = false
+    }
+  }
+
   /** Reads the conversation file into the session's events, once. */
   private restore(entry: Entry): Promise<void> {
     entry.restored ??= (async () => {
@@ -448,6 +493,11 @@ function titleOf(message: string): string {
   const cut = line.slice(0, TITLE)
   const space = cut.lastIndexOf(' ')
   return `${space > 40 ? cut.slice(0, space) : cut}…`
+}
+
+function checked(value: unknown, what: string): string {
+  if (typeof value !== 'string' || !value || value.length > 200) throw new Error(`bad ${what}`)
+  return value
 }
 
 function text(value: unknown, what: string, empty = false): string {

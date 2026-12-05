@@ -92,8 +92,17 @@ describe('sessions', () => {
     const second = await open()
     expect(second.list()).toMatchObject([{ id, title: 'The answer', status: 'stopped', lastOutcome: 'done' }])
     const past = await second.since(id, 0)
-    expect(past.map(({ event }) => event.type)).toEqual(['User', 'Start', 'Reasoning', 'Token', 'TurnEnded', 'ContextEstimate'])
-    expect(past[3]?.event).toMatchObject({ type: 'Token', text: 'The answer is 42.' })
+    expect(past.map(({ event }) => event.type)).toEqual([
+      'User',
+      'Start', // the user message's id, as moka sends it live
+      'Start',
+      'Reasoning',
+      'Token',
+      'TurnEnded',
+      'ContextEstimate',
+    ])
+    expect(past[1]?.event).toMatchObject({ type: 'Start', role: 'user' })
+    expect(past[4]?.event).toMatchObject({ type: 'Token', text: 'The answer is 42.' })
 
     const resumed = turnEnded(second, id)
     await second.prompt(id, 'And what did I ask?')
@@ -322,5 +331,60 @@ describe('a past session read back', () => {
     expect(calls).toEqual([])
     expect(reopened.list()[0]!.updated).toBe(updated)
     expect(reopened.list()[0]!.unseen).toBe(false)
+  })
+})
+
+describe('editing', () => {
+  it('a sent message cuts what followed and sends the new text', async () => {
+    env.model.script([{ text: 'one' }], [{ text: 'two' }], [{ text: 'two again' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    for (const message of ['first', 'second']) {
+      const ended = turnEnded(core, id)
+      await core.prompt(id, message)
+      await ended
+    }
+    const second = (await core.since(id, 0)).filter(({ event }) => event.type === 'Start' && event.role === 'user')[1]!
+    const messageId = (second.event as { message_id: string }).message_id
+    await core.edit(id, messageId, 'second, edited')
+    // The cut conversation read back has its own TurnEnded: wait for the session itself.
+    await vi.waitFor(() => expect(core.list()[0]!.status).toBe('idle'))
+    const events = (await core.since(id, 0)).map(({ event }) => event)
+    expect(events[0]).toMatchObject({ type: 'Reset' })
+    const said = events.flatMap((event) => (event.type === 'User' || event.type === 'Token' ? [event.text] : []))
+    expect(said).toEqual(['first', 'one', 'second, edited', 'two again'])
+    expect(env.model.requests.at(-1)!.messages.filter((m) => m.role === 'user').map((m) => m.content)).toEqual([
+      'first',
+      'second, edited',
+    ])
+  })
+
+  it('a form asked again: the answer and what followed go, the questions come back', async () => {
+    env.model.script(
+      [{ tool: 'ask', args: { question: 'Which?', options: ['a', 'b'] }, id: 'q1' }],
+      [{ text: 'took it' }],
+      [{ text: 'took it again' }],
+    )
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, { ...settings, role: 'asker' })
+    const asked = () =>
+      new Promise<void>((resolve) => core.on('session', (info) => info.id === id && info.status === 'question' && resolve()))
+    let waiting = asked()
+    const ended = turnEnded(core, id)
+    await core.prompt(id, 'go')
+    await waiting
+    await core.answer(id, { q1: { choices: ['a'], text: '' } })
+    await ended
+    await expect(core.redo(id, 'nope')).rejects.toThrow()
+
+    waiting = asked()
+    await core.redo(id, 'q1')
+    await waiting
+    await core.answer(id, { q1: { choices: ['b'], text: '' } })
+    await vi.waitFor(() => expect(core.list()[0]!.status).toBe('idle'))
+    const tokens = (await core.since(id, 0)).flatMap(({ event }) => (event.type === 'Token' ? [event.text] : []))
+    expect(tokens).toEqual(['took it again'])
   })
 })

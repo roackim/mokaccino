@@ -1,11 +1,29 @@
-import { For } from 'solid-js'
+import { RotateCcw } from 'lucide-solid'
+import { For, Show } from 'solid-js'
 import type { Answer } from '../../../core/events'
 import type { Questions } from '../transcript'
+import { ActionButton, useActions } from './Actions'
 
-/** The agent's questions at their place in the transcript, with the answers given. */
+/**
+ * The agent's questions at their place in the transcript, with the answers
+ * given. Answered, between turns: "ask again" on hover (the answer and what
+ * followed go; the form comes back).
+ */
 export function QuestionsRecord(props: { form: Questions }) {
+  const actions = useActions()
+  const canRedo = () => !!actions && !actions.busy() && props.form.state !== 'waiting' && !!props.form.items[0]
   return (
-    <div class={`rounded-ui border px-3 py-2 text-[14px] ${props.form.state === 'waiting' ? 'border-attention' : 'border-line'}`}>
+    <div class={`group/form relative rounded-ui border px-3 py-2 pr-10 text-[14px] ${props.form.state === 'waiting' ? 'border-attention' : 'border-line'}`}>
+      <Show when={canRedo()}>
+        <div class="absolute top-1 right-1 hidden group-hover/form:flex">
+          <ActionButton
+            label="Ask again: this answer and what followed go"
+            onClick={() => actions!.redo(props.form.items[0]!.id)}
+          >
+            <RotateCcw size={14} />
+          </ActionButton>
+        </div>
+      </Show>
       <For each={props.form.items}>
         {(item) => (
           <div class="flex flex-wrap gap-x-2">

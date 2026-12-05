@@ -50,8 +50,9 @@ export interface Questions {
 export type Part = Thinking | Text | Tool | Questions
 
 export type Item =
-  | { kind: 'user'; seq: number; text: string }
-  | { kind: 'assistant'; seq: number; parts: Part[] }
+  /** `id`: moka's history entry, once moka has said it (an edit cuts from it). */
+  | { kind: 'user'; seq: number; text: string; id?: string }
+  | { kind: 'assistant'; seq: number; parts: Part[]; id?: string }
   | { kind: 'notice'; seq: number; level: 'info' | 'error'; text: string }
   | { kind: 'background'; seq: number; label: string }
   | { kind: 'compaction'; seq: number; state: 'running' | 'done' | 'failed'; text: string }
@@ -81,7 +82,18 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       items.push({ kind: 'user', seq, text: event.text })
       return
     case 'Start':
-      if (event.role === 'assistant') items.push({ kind: 'assistant', seq, parts: [] })
+      if (event.role === 'assistant') items.push({ kind: 'assistant', seq, parts: [], id: event.message_id })
+      else {
+        // The user's message just sent (or read back) gets its id.
+        const sent = items.findLast((item) => item.kind === 'user')
+        if (sent?.kind === 'user' && !sent.id) sent.id = event.message_id
+      }
+      return
+    case 'Reset':
+      // The conversation was cut back: what follows is the whole of it.
+      items.length = 0
+      transcript.context = null
+      transcript.estimated = false
       return
     case 'Reasoning': {
       const parts = assistant(transcript, seq)

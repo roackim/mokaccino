@@ -99,6 +99,11 @@ function serve(): void {
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
   handle('core:delete', (id) => core.delete(String(id)))
   handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))
+  handle('core:edit', (id, message, text) => {
+    if (typeof text !== 'string') throw new Error('a message is text')
+    return core.edit(String(id), String(message), text)
+  })
+  handle('core:redo', (id, call) => core.redo(String(id), String(call)))
   handle('core:files', (id) => core.files(String(id)))
   handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
   handle('core:configure', (id, change) => core.configure(String(id), change))

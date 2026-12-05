@@ -92,6 +92,8 @@ function replay(history: Entry[]): SessionEvent[] {
     if (role === 'user') {
       endTurn()
       push({ type: 'User', text: content })
+      // Its id, as moka sends it live (an edit cuts from it).
+      if (id) push({ type: 'Start', message_id: id, role: 'user' })
       inTurn = true
       continue
     }

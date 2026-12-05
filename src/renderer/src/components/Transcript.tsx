@@ -1,5 +1,7 @@
-import { For, Match, Switch } from 'solid-js'
+import { Pencil } from 'lucide-solid'
+import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { thoughtFor, type Item, type Part, type Transcript as Model } from '../transcript'
+import { ActionButton, CopyAction, useActions } from './Actions'
 import { Markdown } from './Markdown'
 import { QuestionsRecord } from './QuestionsRecord'
 import { ThinkingLine } from './ThinkingLine'
@@ -11,21 +13,24 @@ export function Transcript(props: { transcript: Model; running: boolean }) {
   return (
     <div class="mx-auto flex max-w-[860px] flex-col gap-0.5 px-6 pt-8 pb-6">
       <For each={props.transcript.items}>
-        {(item) => <Entry item={item} streaming={props.running && item === last()} />}
+        {(item, index) => (
+          <Entry
+            item={item}
+            streaming={props.running && item === last()}
+            // Editing a message before a compaction drops the summary: the edit asks first.
+            compactedAfter={() => props.transcript.items.slice(index() + 1).some((later) => later.kind === 'compaction')}
+          />
+        )}
       </For>
     </div>
   )
 }
 
-function Entry(props: { item: Item; streaming: boolean }) {
+function Entry(props: { item: Item; streaming: boolean; compactedAfter: () => boolean }) {
   return (
     <Switch>
       <Match when={props.item.kind === 'user' && props.item}>
-        {(item) => (
-          <div class="mt-6 mb-3 ml-auto max-w-[85%] rounded-box bg-raised first:mt-0 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-bright">
-            {item().text}
-          </div>
-        )}
+        {(item) => <UserMessage text={item().text} id={item().id} compactedAfter={props.compactedAfter} />}
       </Match>
       <Match when={props.item.kind === 'assistant' && props.item}>
         {(item) => <Reply parts={item().parts} streaming={props.streaming} />}
@@ -66,8 +71,14 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
             </Match>
             <Match when={part.kind === 'text' && part}>
               {(text) => (
-                <div class="my-3 text-[15px]">
+                <div class="group/reply relative my-3 text-[15px]">
                   <Markdown text={text().text} streaming={props.streaming && part === lastPart()} />
+                  {/* Under the text, on hover, without moving what follows. */}
+                  <Show when={!(props.streaming && part === lastPart())}>
+                    <div class="absolute -bottom-7 -left-1.5 z-10 hidden group-hover/reply:flex">
+                      <CopyAction text={() => text().text} label="Copy the reply (markdown)" />
+                    </div>
+                  </Show>
                 </div>
               )}
             </Match>
@@ -79,5 +90,100 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
           </Switch>
         )}
     </For>
+  )
+}
+
+/**
+ * A message the user sent, on the right. On hover: copy, and edit (between
+ * turns, once moka has its id): the bubble becomes an editor; sending cuts
+ * the conversation back to it (what followed goes) and sends the new text.
+ */
+function UserMessage(props: { text: string; id?: string; compactedAfter: () => boolean }) {
+  const actions = useActions()
+  const [editing, setEditing] = createSignal(false)
+  const [draft, setDraft] = createSignal('')
+  let area: HTMLTextAreaElement | undefined
+  const canEdit = () => !!actions && !!props.id && !actions.busy()
+
+  const open = () => {
+    setDraft(props.text)
+    setEditing(true)
+    queueMicrotask(() => {
+      area?.focus()
+      area?.setSelectionRange(area.value.length, area.value.length)
+    })
+  }
+  const send = () => {
+    const text = draft()
+    if (!text.trim() || !props.id || !actions || actions.busy()) return
+    if (props.compactedAfter() && !confirm('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.')) return
+    setEditing(false)
+    if (text !== props.text) actions.edit(props.id, text)
+  }
+  // The editor fits its text.
+  createEffect(() => {
+    draft()
+    if (!area) return
+    area.style.height = 'auto'
+    area.style.height = `${Math.min(area.scrollHeight, window.innerHeight * 0.5)}px`
+  })
+
+  return (
+    <Show
+      when={editing()}
+      fallback={
+        <div class="group/user mt-6 mb-3 flex flex-col items-end first:mt-0">
+          <div class="max-w-[85%] rounded-box bg-raised px-4 py-2.5 text-[15px] whitespace-pre-wrap text-bright">{props.text}</div>
+          <div class="invisible mt-0.5 -mr-1.5 flex group-hover/user:visible group-focus-within/user:visible">
+            <CopyAction text={() => props.text} label="Copy the message" />
+            <Show when={canEdit()}>
+              <ActionButton label="Edit: what follows goes, the new text is sent" onClick={open}>
+                <Pencil size={14} />
+              </ActionButton>
+            </Show>
+          </div>
+        </div>
+      }
+    >
+      <div class="mt-6 mb-3 ml-auto flex w-[85%] flex-col gap-2 rounded-box border border-accent bg-raised p-3 first:mt-0">
+        <textarea
+          ref={(element) => (area = element)}
+          aria-label="Edit the message"
+          class="max-h-[50vh] w-full resize-none bg-transparent text-[15px] text-bright focus:outline-none"
+          value={draft()}
+          onInput={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              setEditing(false)
+              return
+            }
+            if (event.key !== 'Enter' || event.isComposing) return
+            const mode = actions?.send() ?? 'enter'
+            if (mode === 'alt-enter' && event.altKey) {
+              event.preventDefault()
+              document.execCommand('insertText', false, '\n')
+              return
+            }
+            const sends = mode === 'ctrl-enter' ? event.ctrlKey || event.metaKey : !event.shiftKey
+            if (sends) {
+              event.preventDefault()
+              send()
+            }
+          }}
+        />
+        <div class="flex items-center gap-2 text-[12px]">
+          <span class="text-muted">Sending drops everything after this message.</span>
+          <span class="flex-1" />
+          <button type="button" class="button" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+          <button type="button" class="button-primary" disabled={!draft().trim()} onClick={send}>
+            Send
+          </button>
+        </div>
+      </div>
+    </Show>
   )
 }

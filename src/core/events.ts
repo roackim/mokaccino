@@ -107,6 +107,11 @@ export type CoreEvent =
    * `--load` (characters / 3, from the last compaction): files keep no usage.
    */
   | (Base<'ContextEstimate'> & { tokens: number })
+  /**
+   * The conversation was cut back (an edit, a form redone): the events that
+   * follow, read back from its file, replace the transcript.
+   */
+  | Base<'Reset'>
 
 export type SessionEvent = MokaEvent | CoreEvent
 

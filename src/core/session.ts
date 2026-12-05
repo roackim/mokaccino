@@ -219,6 +219,30 @@ export class Session extends EventEmitter<SessionEvents> {
     this.updateWaiting()
   }
 
+  /**
+   * Cuts moka's history back, between turns: from the entry `id` on, or from
+   * the result of tool call `call` on. moka saves the file at once.
+   */
+  async rewind(target: { id: string } | { call: string }): Promise<void> {
+    await this.connection().request('rewind', target)
+  }
+
+  /** Starts a turn that carries on from the history (its unanswered calls run again). */
+  async resume(): Promise<void> {
+    await this.connection().request('resume')
+    this.setStatus('running')
+  }
+
+  /**
+   * The transcript starts over: `Reset`, then `events` (the cut conversation,
+   * read back). The kept events before it go.
+   */
+  reset(events: SessionEvent[]): void {
+    this.buffer.length = 0
+    this.push({ v: 1, type: 'Reset' })
+    for (const event of events) this.push(event)
+  }
+
   /** The files and folders moka's `@` picker lists. */
   async files(): Promise<string[]> {
     const { files } = await this.connection().request<{ files: string[] }>('files')

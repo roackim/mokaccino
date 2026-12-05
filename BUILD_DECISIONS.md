@@ -530,3 +530,26 @@ Decisions made while building, phase by phase, that `design_base.md`,
   field; the picker recolors live through `--color-accent` without saving,
   and saves when let go. Any color is allowed: the preview shows what it
   does.
+
+## Message actions
+
+- **moka gets `rewind` and `resume`** (the user's choice, over mokaccino
+  rewriting moka's file): `rewind {id}` cuts the history from an entry
+  (moka's own `truncate_history`, as the TUI's edit), `rewind {call}` from
+  a tool call's result; both between turns only, saved at once. `resume`
+  runs a turn from the history as it is (`harness.resume`: unanswered
+  calls again, then the loop). Tested in moka's `test_serve.py`.
+- **Editing a sent message:** rewind to it, then the new text is sent as
+  any prompt. Asking a form again: rewind to its first ask's result, then
+  resume (moka asks again).
+- **The transcript after a cut:** mokaccino reads the file moka just saved
+  back (the reader it has) and the session starts over: a `Reset` event,
+  then the read-back events (`replaying`: no calls, no dates). One code
+  path for every cut, and the window cannot drift from moka's history.
+- **User message ids:** moka says them live (`Start` role `user`); the
+  reader now sends the same `Start` after each `User`. A message without
+  an id (a steer) cannot be edited.
+- **Between turns only:** edit and ask again are hidden while a turn runs
+  (moka refuses then too).
+- **Editing a thought:** next, after checking how the user's servers
+  continue from a given thought (DeepSeek, llama.cpp).

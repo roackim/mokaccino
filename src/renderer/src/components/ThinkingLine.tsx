@@ -3,6 +3,7 @@ import { createSignal, Show } from 'solid-js'
 import { thoughtFor, type Thinking } from '../transcript'
 import { Markdown } from './Markdown'
 import { Fold } from './ToolLine'
+import { CopyAction } from './Actions'
 
 /** "Thought for 12s" with a brain, which expands to the thinking. */
 export function ThinkingLine(props: { part: Thinking }) {
@@ -23,8 +24,11 @@ export function ThinkingLine(props: { part: Thinking }) {
       <Show when={open()}>
         <Fold onFold={() => setOpen(false)} />
         {/* Along the trail, quieter than the reply: no box. */}
-        <div class="thinking mt-1 mb-3 ml-6 text-[14px] text-muted">
+        <div class="group/thought thinking relative mt-1 mb-3 ml-6 pr-8 text-[14px] text-muted">
           <Markdown text={props.part.text} />
+          <div class="absolute top-0 right-0 hidden group-hover/thought:flex">
+            <CopyAction text={() => props.part.text} label="Copy the thinking" />
+          </div>
         </div>
       </Show>
     </div>

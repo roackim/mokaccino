@@ -4,6 +4,7 @@ import { accentColor, DEFAULT_PREFS, type ModelChoice, type NamedChoice, type Nu
 import { SettingsRow, type Change } from './components/SettingsRow'
 import { Home } from './components/Home'
 import { SettingsPage } from './components/SettingsPage'
+import { ActionsProvider } from './components/Actions'
 import { Input } from './components/Input'
 import { Pending } from './components/Pending'
 import { Sidebar } from './components/Sidebar'
@@ -284,7 +285,19 @@ export function App() {
                         </div>
                       }
                     >
-                      <Transcript transcript={view()!.transcript} running={running()} />
+                      <ActionsProvider
+                        value={{
+                          busy: running,
+                          send: () => prefs().send,
+                          edit: (message, text) => {
+                            stick = true
+                            void api.edit(session.id, message, text)
+                          },
+                          redo: (call) => void api.redo(session.id, call),
+                        }}
+                      >
+                        <Transcript transcript={view()!.transcript} running={running()} />
+                      </ActionsProvider>
                     </Show>
                   </div>
                 </div>

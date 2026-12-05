@@ -160,6 +160,21 @@ they show a state. Few icons; a text label when an icon is unclear.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
 
+## Message actions
+
+On hover, small icon buttons (muted, brighter on hover), never shifting
+the layout:
+
+- **Your message:** copy, and edit (between turns). Edit turns the bubble
+  into an editor with an `accent` border, "Sending drops everything after
+  this message.", Cancel and Send (the composer's send keys; Esc cancels).
+  Before a compaction, it asks first (the summary goes).
+- **A reply's text:** copy (markdown), under the text.
+- **A thinking, expanded:** copy, top right.
+- **An answered form:** ask again (between turns), top right: its answer
+  and what followed go, the form comes back.
+- Tool calls: no edit; their expanded details have copy buttons.
+
 ## Settings
 
 A page in place of home or a session: the gear in the sidebar header
