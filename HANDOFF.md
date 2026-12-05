@@ -1,0 +1,100 @@
+# mokaccino — handoff
+
+Where the build stands and how to carry on. Read this first, then the docs
+it points to.
+
+## Where things stand (2026-12-05)
+
+- **Done:** phases 0–6 of `PLAN.md` (core, live transcript, approvals and
+  questions, projects and sessions, settings bar), then a long UI pass with
+  the user: black theme, the composer, tool and thinking lines on a trail,
+  moka's color rule, activity icons in the sidebar, a home page.
+- **Next:** phase 7 (the app icon badge, desktop notifications; the status
+  icons are already done), phase 8 (`@file` picker), phase 9 (the `.deb`).
+- **Not checked yet:** the native "open project" folder dialog (it cannot be
+  driven headless): the user's first real use tests it.
+- **The user's own list:** `small.todo` (not committed): feedback gathered
+  while testing. Read it; do not edit it. The logo is the user's task, not
+  an agent's.
+
+## The documents
+
+| File | What |
+|---|---|
+| `design_base.md` | the architecture and its rules (remote hosts, the core, security) |
+| `PLAN.md` | the phases and when each is done |
+| `STYLE.md` | how it looks and behaves; kept in step with the code |
+| `BUILD_DECISIONS.md` | every decision, per phase: add to it as you go |
+| `MOKA_ISSUES.md` | moka bugs met while building: add to it as you go |
+
+## Working with the user
+
+- **Commits:** on `dev`, a small subject line, a short body if useful, and
+  **never a Co-Authored-By line**. Commit when the user says so; they review
+  first.
+- **Stay in this repo.** moka's repo (`~/Projects/moka-chat`) and anything
+  else: ask first, every time.
+- **Never open a visible window:** the user may be playing. Use the
+  headless driver below.
+- **Plain words.** Explain what a thing does for the user, without jargon.
+- After a change to the core, main or preload, tell the user to **restart**
+  `npm run dev`: it only hot-reloads the window, and a window ahead of its
+  preload breaks (an empty sidebar, last time).
+
+## Running and checking
+
+```sh
+MOKA=~/Projects/moka-chat/.venv/bin/moka npm run dev     # the user runs this
+MOKA=~/Projects/moka-chat/.venv/bin/moka npm run check   # typecheck, lint, tests
+```
+
+- `MOKA` points to moka's repo build: the `moka` on the PATH is an older
+  install.
+- The tests run the real moka against a fake OpenAI-compatible server
+  (`test/fake-model.ts`, scripted replies), each in a temporary config
+  (`test/moka-env.ts`: roles `chat` and `asker`).
+
+### Seeing the app (headless)
+
+`scripts/headless.ts` starts the built app with no window on screen,
+drives it over the Chrome DevTools Protocol, and takes screenshots. The
+usage is at the top of the file. Build first (`npx electron-vite build`).
+Look at the screenshots before saying something works.
+
+- `ui.click(selector, text)` clicks the first match whose aria-label or text
+  contains `text`: `Mode` also matches `Model: …`; use `Mode:`.
+- Typing goes through `Input.insertText`, keys through `ui.key`.
+- `run.launch()` again on the same `run` = the app reopened (quit first).
+
+## Gotchas met so far
+
+- **CSP:** inline `style` attributes are blocked. Set styles through the
+  CSSOM (`element.style.setProperty`) or SVG attributes.
+- **Tailwind:** `hover:` is redefined as plain `:hover` in `styles.css`
+  (by default it needs the system to report a mouse). `rounded-ui` (6 px)
+  and `rounded-box` (10 px) replace the bare `rounded`.
+- **No prettier config:** the code is single quotes, no semicolons, about
+  120 columns, by hand. Running prettier with its defaults rewrites files.
+- **Solid:** keep reactive reads in JSX or tracked scopes (the lint says
+  so); a refreshed list keeps its focus only with `Index`, not `For`.
+- **Sessions:** written to disk only after their first message. Writes of
+  one session run one at a time (a delete waits for them).
+- **moka:** `retry_attempts = 0` sends nothing; `TurnEnded` comes before
+  the save (see `MOKA_ISSUES.md`).
+
+## Map of the code
+
+- `src/core/`: plain Node, no Electron.
+  - `core.ts`: projects, sessions, intents.
+  - `session.ts`: one moka process.
+  - `moka.ts`: the one place moka is run or its files are read.
+  - `reader.ts`: conversation files read back into events.
+  - `store.ts`: mokaccino's own files.
+  - `events.ts`: every type the window shares.
+- `src/main/`: the Electron shell (IPC, dialog, CSP, clipboard).
+- `src/preload/`: the narrow API the window gets (`window.mokaccino`).
+- `src/renderer/src/`: the window (Solid, Tailwind).
+  - `transcript.ts`: folds events into what is drawn.
+  - `components/`: `App` wires the parts; `Sidebar`, `Home`, `Transcript`,
+    `ToolLine`, `ThinkingLine`, `Pending`, `Input`, `SettingsRow`.
+- `scripts/headless.ts`: the headless driver.
