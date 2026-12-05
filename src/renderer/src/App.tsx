@@ -2,6 +2,7 @@ import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import type { ModelChoice, NamedChoice, Numbered, Project, SessionInfo } from '../../core/events'
 import { SettingsRow, type Change } from './components/SettingsRow'
+import { Home } from './components/Home'
 import { Input } from './components/Input'
 import { Pending } from './components/Pending'
 import { Sidebar } from './components/Sidebar'
@@ -98,12 +99,8 @@ export function App() {
       views.delete(id)
       setDrafts(id, undefined!)
       setSessions(id, undefined!)
-      // The deleted session was on screen: the newest one takes its place.
-      if (active() === id) {
-        const next = ordered()[0]
-        if (next) select(next.id)
-        else setActive(undefined)
-      }
+      // The deleted session was on screen: back home.
+      if (active() === id) setActive(undefined)
     })
     const offProjects = api.onProjects((list) => {
       setProjects(list)
@@ -119,8 +116,7 @@ export function App() {
     const [list, all] = await Promise.all([api.projects(), api.sessions()])
     setProjects(list)
     setSessions(Object.fromEntries(all.map((info) => [info.id, info])))
-    const newest = ordered()[0]
-    if (newest) select(newest.id)
+    // No session opens by itself: the window starts on the home page.
   })
 
   const create = async (project: Project) => {
@@ -145,6 +141,11 @@ export function App() {
 
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'Escape') stop()
+    // Ctrl+0: home.
+    if (event.ctrlKey && event.key === '0') {
+      event.preventDefault()
+      setActive(undefined)
+    }
     // Ctrl+1 … 9: the sidebar's sessions, in order.
     if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
       const target = ordered()[Number(event.key) - 1]
@@ -198,6 +199,7 @@ export function App() {
         onRemoveProject={(project) => void removeProject(project)}
         onRename={(id, title) => void api.rename(id, title)}
         onDelete={(id) => void api.remove(id)}
+        onHome={() => setActive(undefined)}
         drafted={(id) => !!drafts[id]?.trim()}
       />
       <main class="flex min-w-0 flex-1 flex-col">
@@ -205,17 +207,14 @@ export function App() {
           when={current()}
           keyed
           fallback={
-            <div class="flex flex-1 flex-col items-center justify-center gap-3 text-muted">
-              <Show
-                when={!projects().length}
-                fallback={<span>Choose a session, or start one with + next to a project.</span>}
-              >
-                <span>Open a project folder to start.</span>
-                <button type="button" class="button-primary" onClick={() => void openProject()}>
-                  Open a project
-                </button>
-              </Show>
-            </div>
+            <Home
+              projects={projects()}
+              sessions={ordered()}
+              drafted={(id) => !!drafts[id]?.trim()}
+              onSelect={select}
+              onCreate={(project) => void create(project)}
+              onOpenProject={() => void openProject()}
+            />
           }
         >
           {(session) => (

@@ -22,6 +22,8 @@
   --color-doing: #ff9f43;
   --color-running: var(--color-doing);
   --color-attention: #f5c84c;
+  /* The cup of moka's banner. */
+  --color-coffee: #c8956a;
   --color-failed: #ff6464;
 
   /* Bundled (OFL 1.1): the app looks the same on every machine. */

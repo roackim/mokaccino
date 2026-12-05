@@ -1,6 +1,7 @@
 import {
   Brain,
   ChevronDown,
+  Coffee,
   ChevronRight,
   Folder,
   FolderPlus,
@@ -36,6 +37,8 @@ export interface SidebarProps {
   onRemoveProject: (project: Project) => void
   onRename: (id: string, title: string) => void
   onDelete: (id: string) => void
+  /** Shows the home page. */
+  onHome: () => void
   /** Whether the session's input holds a draft. */
   drafted: (id: string) => boolean
 }
@@ -59,7 +62,17 @@ export function Sidebar(props: SidebarProps) {
         <div class="mx-auto h-full w-0.5 transition-colors duration-150 group-hover/edge:bg-accent group-hover/edge:delay-200 group-active/edge:bg-accent group-active/edge:delay-0" />
       </div>
       <div class="flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
-        <span class="text-[13px] text-text">Projects</span>
+        <button
+          type="button"
+          class={`-ml-2 flex h-7 items-center gap-2 rounded-ui px-2 hover:bg-raised ${props.active ? 'text-text' : 'text-bright'}`}
+          title="Home (Ctrl+0)"
+          aria-label="Home"
+          aria-current={props.active ? undefined : 'page'}
+          onClick={() => props.onHome()}
+        >
+          <Coffee size={14} class="text-coffee" />
+          <span class="font-medium">mokaccino</span>
+        </button>
         <button
           type="button"
           class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"

@@ -87,6 +87,14 @@ they show a state. Few icons; a text label when an icon is unclear.
 └───────────────┴──────────────────────────────────────────┘
 ```
 
+- **Home page:** what the window shows on launch and with no session open
+  (nothing opens by itself). moka's banner (from moka `ui/banner.py`),
+  drawn as SVG shapes so its blocks touch: letters `bright` with their
+  shade in `edge`, the cup in `coffee` (`#c8956a`). Then the recent
+  sessions (6, with state icon, project, "5 min ago"), and a "New session"
+  button per project with "Open a project". With no project, only "Open a
+  project". The sidebar header ("mokaccino" with a cup) and Ctrl+0 go
+  home.
 - **Sidebar:** resizable by its right edge (180–480 px, kept between runs;
   double-click the edge for the default 256 px). A "Projects" header with
   the open-project button, then the
@@ -148,6 +156,7 @@ they show a state. Few icons; a text label when an icon is unclear.
 | Enter / Shift+Enter | send / new line |
 | Esc | stop the running turn |
 | `y` / `n` (approval panel focused) | approve / deny |
+| Ctrl+0 | home |
 | Ctrl+1 … 9 | switch session |
 | `@` (input) | file picker |
 

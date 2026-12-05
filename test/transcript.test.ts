@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Numbered, SessionEvent } from '../src/core/events'
 import { emptyTranscript, fold, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
-import { short } from '../src/renderer/src/format'
+import { ago, short } from '../src/renderer/src/format'
 import { callSummary, resultStatus, streams } from '../src/renderer/src/tools'
 
 type Without<E> = E extends unknown ? Omit<E, 'v'> : never
@@ -172,5 +172,19 @@ describe('bash output streams', () => {
     ])
     expect(streams('plain')).toEqual([{ name: '', text: 'plain' }])
     expect(streams('[stdout]\n\n[stderr]\nonly errors')).toEqual([{ name: 'stderr', text: 'only errors' }])
+  })
+})
+
+describe('times', () => {
+  it('are written relative, then as a date', () => {
+    const now = Date.parse('2026-12-05T12:00:00Z')
+    const before = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+    expect([0.5, 5, 180, 60 * 49].map((minutes) => ago(before(minutes), now))).toEqual([
+      'just now',
+      '5 min ago',
+      '3 h ago',
+      '2 d ago',
+    ])
+    expect(ago(before(60 * 24 * 30), now)).toBe(new Date(before(60 * 24 * 30)).toLocaleDateString())
   })
 })
