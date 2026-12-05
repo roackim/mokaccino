@@ -124,6 +124,14 @@ they show a state. Few icons; a text label when an icon is unclear.
   effort, a person with a cog for the mode, a shield for the sandbox:
   `doing` with no sandbox, `done` with one, in its list too); each opens its picker upward
   and is disabled while a turn runs.
+- **Pickers:** 320 px wide, a small uppercase title ("Model", "Reasoning
+  effort", "Mode", "Sandbox"), a short fade and rise on opening. A row:
+  a check (`accent`) on the current choice, in a slot every row keeps so
+  labels align; an icon when the choice is a state (the sandbox shields);
+  the name on one line, its description under it (`muted`, two lines at
+  most); a model's context size on the right in mono. Models are grouped
+  by server (the server name in mono, a line between groups). moka's
+  default counts as chosen until the session has its own.
 
 ## Transcript
 
@@ -131,6 +139,8 @@ they show a state. Few icons; a text label when an icon is unclear.
 - Replies: no bullets. Thinking and tool lines sit close together, joined
   by a thin `edge` line through their icons (a trail, across model
   requests, 2 px); prose stands apart from them; more space separates turns.
+  An expanded line draws its trail down beside its details; a click on
+  that stretch folds it (brighter on hover).
 - Thinking: one `muted` line, a brain icon and "Thought for 12s", expands on
   click to its markdown, muted, along the trail, without a box. A thinking
   with no text is not drawn once it is over.

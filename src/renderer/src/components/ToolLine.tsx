@@ -91,6 +91,7 @@ export function ToolLine(props: { tool: Tool }) {
         </span>
       </button>
       <Show when={open()}>
+        <Fold onFold={() => setOpen(false)} />
         <ToolDetails tool={props.tool} output={result().output} />
       </Show>
     </div>
@@ -168,6 +169,11 @@ function ToolDetails(props: { tool: Tool; output: string }) {
       </Show>
     </div>
   )
+}
+
+/** The trail beside expanded details: a click folds them. */
+export function Fold(props: { onFold: () => void }) {
+  return <button type="button" class="trail-fold" title="Collapse" aria-label="Collapse" onClick={() => props.onFold()} />
 }
 
 /** Copies `text`; a check for a moment once done. Shown on hover of its group. */

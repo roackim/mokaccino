@@ -467,3 +467,18 @@ Decisions made while building, phase by phase, that `design_base.md`,
 - **The focus stays in the text** (the list is not focusable): typing
   goes on filtering while arrows move the highlight. Esc in the list does
   not stop the running turn.
+
+## small.todo — first pass
+
+- **Expanding stays inline** (the user chose it over popups or a side
+  panel); the trail beside expanded details is a button that folds them.
+  It is drawn even when nothing follows, so there is always something to
+  click.
+- **Pickers polished** (the user found them unpolished): see `STYLE.md`.
+  A sandbox with no description from moka reads "Tools run inside the
+  sandbox": sandboxes are the user's own (podman, docker, bubblewrap),
+  so nothing more can be claimed.
+- **Rounded window corners: skipped** for now (the user's choice). They
+  need a frameless window and a title bar of our own.
+- **Settings screen:** mokaccino's own keys first (`CONFIG_KEYS.md`),
+  moka's config later.

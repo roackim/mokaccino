@@ -17,3 +17,11 @@ name or the loop is wrong; `0` should mean one attempt, no retry.
 `--save`). A driver reading the conversation file right after `TurnEnded` can
 see the previous turn. Saving first would make `TurnEnded` mean "the turn is
 over and on disk".
+
+## `MOKA_CONFIG_DIR` pointing to a missing folder crashes
+
+`MOKA_CONFIG_DIR=/nonexistent moka list sandboxes --json` ends in a Python
+traceback (`FileNotFoundError: '/nonexistent/roles'`): `startup.prepare`
+creates `roles/` with a plain `mkdir`, without the parents. Expected: create
+the config folder (`parents=True`), or a one-line error. Met while checking
+the sandbox list (2026-12-05); mokaccino never sets a missing folder itself.
