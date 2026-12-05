@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { isAbsolute } from 'node:path'
-import type { Activity, Answers, SessionEvent, ChoiceKind, Choices, Project, SessionInfo, Settings } from './events'
+import type { Activity, Answers, Attention, SessionEvent, ChoiceKind, Choices, Project, SessionInfo, Settings } from './events'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { Session, type Numbered } from './session'
@@ -31,6 +31,8 @@ export interface CoreEvents {
   projects: [Project[]]
   /** A session was deleted. */
   removed: [string]
+  /** A session the user is not looking at now needs them (each time it starts to). */
+  attention: [SessionInfo, Attention]
 }
 
 interface Entry {
@@ -48,6 +50,10 @@ interface Entry {
   writing?: Promise<void>
   /** What the running turn is doing (sent with the session's info). */
   activity: Activity | null
+  /** A turn ended (or moka died) while the user was not looking at the session. */
+  unseen: boolean
+  /** The status last told, to see what changed. */
+  status: SessionInfo['status']
 }
 
 export interface CoreOptions {
@@ -61,6 +67,8 @@ export class Core extends EventEmitter<CoreEvents> {
   private readonly store: Store
   private readonly entries = new Map<string, Entry>()
   private projectList: Project[] = []
+  /** The session on screen in a focused window, if any. */
+  private viewing: string | null = null
 
   constructor(options: CoreOptions) {
     super()
@@ -159,6 +167,7 @@ export class Core extends EventEmitter<CoreEvents> {
   async delete(id: string): Promise<void> {
     const entry = this.entry(id)
     entry.deleted = true
+    if (this.viewing === id) this.viewing = null
     this.entries.delete(id)
     await entry.starting?.catch(() => {})
     await entry.session.close()
@@ -235,6 +244,24 @@ export class Core extends EventEmitter<CoreEvents> {
     await this.entry(id).session.answer(checkAnswers(answers))
   }
 
+  /**
+   * The session the user is looking at (on screen, the window focused), or
+   * null. It is seen: no attention is called for it while it stays so.
+   */
+  view(id: string | null): void {
+    this.viewing = typeof id === 'string' && this.entries.has(id) ? id : null
+    const entry = this.viewing ? this.entries.get(this.viewing) : undefined
+    if (entry?.unseen) {
+      entry.unseen = false
+      this.emit('session', this.info(entry))
+    }
+  }
+
+  /** The sessions that need the user: waiting for them, or ended unseen. */
+  needsYou(): SessionInfo[] {
+    return this.list().filter((info) => info.unseen || info.status === 'approval' || info.status === 'question')
+  }
+
   /** Closes every moka: each stops, saves and exits. */
   async close(): Promise<void> {
     await Promise.all([...this.entries.values()].map(({ session }) => session.close()))
@@ -252,7 +279,7 @@ export class Core extends EventEmitter<CoreEvents> {
       settings: meta.settings,
       save: this.store.conversation(id),
     })
-    const entry: Entry = { id, session, meta, activity: null }
+    const entry: Entry = { id, session, meta, activity: null, unseen: false, status: session.status }
     this.entries.set(id, entry)
     session.on('event', (numbered) => {
       this.emit('event', id, numbered)
@@ -271,11 +298,29 @@ export class Core extends EventEmitter<CoreEvents> {
       } else if (event.type === 'TurnEnded') {
         meta.lastOutcome = event.outcome
         meta.updated = new Date().toISOString()
+        // Stopped by the user: nothing to call them for.
+        if (event.outcome !== 'stopped') this.call(entry, event.outcome)
         void this.save(entry)
       }
     })
-    session.on('status', () => this.emit('session', this.info(entry)))
+    session.on('status', () => {
+      const before = entry.status
+      entry.status = session.status
+      if (session.status !== before) {
+        if (session.status === 'approval' || session.status === 'question') this.call(entry, session.status)
+        // moka died by itself (a closed one is `stopped`).
+        if (session.status === 'crashed') this.call(entry, 'failed')
+      }
+      this.emit('session', this.info(entry))
+    })
     return entry
+  }
+
+  /** Calls the user for a session, unless they are looking at it; an ended turn stays unseen until they do. */
+  private call(entry: Entry, why: Attention): void {
+    if (entry.deleted || entry.id === this.viewing) return
+    if (why === 'done' || why === 'failed') entry.unseen = true
+    this.emit('attention', this.info(entry), why)
   }
 
   /** Tells the window when what a turn is doing changes. */
@@ -342,6 +387,7 @@ export class Core extends EventEmitter<CoreEvents> {
       lastOutcome: session.lastOutcome ?? meta.lastOutcome,
       settings: { ...meta.settings },
       activity: entry.activity,
+      unseen: entry.unseen,
       created: meta.created,
       updated: meta.updated,
     }

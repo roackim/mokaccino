@@ -86,6 +86,8 @@ export async function headless(options: HeadlessOptions = {}) {
         MOKA_CONFIG_DIR: config,
         XDG_STATE_HOME: join(root, 'state'),
         XDG_CACHE_HOME: join(root, 'cache'),
+        // No way to the desktop's notifications: none pops up on the user's screen.
+        DBUS_SESSION_BUS_ADDRESS: 'disabled:',
       }),
     async dispose() {
       await model.close()

@@ -3,9 +3,9 @@
  * notifications, badge, IPC). Everything that matters lives in ../core.
  */
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, session, type IpcMainInvokeEvent } from 'electron'
-import { Core, Moka } from '../core'
+import { basename, join } from 'node:path'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, session, type IpcMainInvokeEvent } from 'electron'
+import { Core, Moka, type Attention, type SessionInfo } from '../core'
 
 // Every renderer runs sandboxed, whatever its own options say.
 app.enableSandbox()
@@ -32,9 +32,14 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
       webSecurity: true,
       spellcheck: false,
+      // The notification sound plays without a click first.
+      autoplayPolicy: 'no-user-gesture-required',
     },
   })
   created.once('ready-to-show', () => created.show())
+  // Back in the window: the taskbar stops asking for it.
+  created.on('focus', () => created.flashFrame(false))
+  created.webContents.on('did-finish-load', () => created.setTitle(title()))
   created.on('closed', () => {
     if (window === created) window = undefined
   })
@@ -102,9 +107,71 @@ function serve(): void {
   handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
   handle('core:answer', (id, answers) => core.answer(String(id), answers))
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
-  core.on('session', (info) => window?.webContents.send('core:session', info))
-  core.on('projects', (projects) => window?.webContents.send('core:projects', projects))
-  core.on('removed', (id) => window?.webContents.send('core:removed', id))
+  handle('core:view', (id) => core.view(typeof id === 'string' ? id : null))
+  core.on('session', (info) => {
+    window?.webContents.send('core:session', info)
+    badge()
+  })
+  core.on('projects', (projects) => {
+    window?.webContents.send('core:projects', projects)
+    badge()
+  })
+  core.on('removed', (id) => {
+    window?.webContents.send('core:removed', id)
+    badge()
+  })
+  core.on('attention', notify)
+}
+
+/** The number of sessions that need the user. */
+let needed = 0
+
+function title(): string {
+  return needed ? `(${needed}) mokaccino` : 'mokaccino'
+}
+
+/** The count on the app icon (where the desktop shows one) and in the window title. */
+function badge(): void {
+  const count = core.needsYou().length
+  if (count === needed) return
+  needed = count
+  app.setBadgeCount(count)
+  window?.setTitle(title())
+}
+
+const HEADLINE: Record<Attention, string> = {
+  approval: 'Waiting for your approval',
+  question: 'Waiting for your answer',
+  done: 'Done',
+  failed: 'Failed',
+}
+
+const shown = new Set<Notification>()
+
+/** A desktop notification; clicking it brings the window to the session. */
+function notify(info: SessionInfo, why: Attention): void {
+  // Waiting for the user: the taskbar asks for the window too, until it is focused.
+  if ((why === 'approval' || why === 'question') && window && !window.isFocused()) window.flashFrame(true)
+  // The window plays the sound (Linux notifications are silent): the same on every desktop.
+  window?.webContents.send('app:chime', why)
+  if (!Notification.isSupported()) return
+  const notification = new Notification({
+    title: HEADLINE[why],
+    body: `${info.title || 'New session'} · ${basename(info.project.path)}`,
+    silent: true,
+  })
+  // Kept until it goes: a collected notification loses its click.
+  shown.add(notification)
+  notification.on('close', () => shown.delete(notification))
+  notification.on('click', () => {
+    shown.delete(notification)
+    if (!window) return
+    if (window.isMinimized()) window.restore()
+    window.show()
+    window.focus()
+    window.webContents.send('app:show', info.id)
+  })
+  notification.show()
 }
 
 void app.whenReady().then(async () => {

@@ -9,10 +9,12 @@ it points to.
   questions, projects and sessions, settings bar), then a long UI pass with
   the user: black theme, the composer, tool and thinking lines on a trail,
   moka's color rule, activity icons in the sidebar, a home page.
-- **Next:** phase 7 (the app icon badge, desktop notifications; the status
-  icons are already done), phase 8 (`@file` picker), phase 9 (the `.deb`).
-- **Not checked yet:** the native "open project" folder dialog (it cannot be
-  driven headless): the user's first real use tests it.
+- **Phase 7 (attention)** is built: notifications, the count in the title
+  and on the icon, unseen sessions in bold. Real notifications can only be
+  seen on the user's desktop (headless runs cut them off).
+- **Next:** phase 8 (`@file` picker), phase 9 (the `.deb`).
+- **Not checked yet:** the native "open project" folder dialog and real
+  desktop notifications (neither can be driven headless).
 - **The user's own list:** `small.todo` (not committed): feedback gathered
   while testing. Read it; do not edit it. The logo is the user's task, not
   an agent's.
@@ -26,6 +28,7 @@ it points to.
 | `STYLE.md` | how it looks and behaves; kept in step with the code |
 | `BUILD_DECISIONS.md` | every decision, per phase: add to it as you go |
 | `MOKA_ISSUES.md` | moka bugs met while building: add to it as you go |
+| `CONFIG_KEYS.md` | hard-coded choices that should become settings: add to it as you go |
 
 ## Working with the user
 

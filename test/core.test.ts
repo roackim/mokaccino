@@ -249,3 +249,37 @@ describe('the activity of a turn', () => {
     expect(seen).toEqual(['none', 'thinking', 'tool:read', 'thinking', 'writing', 'none'])
   })
 })
+
+describe('attention', () => {
+  it('calls the user for a session they are not looking at, until they look', async () => {
+    env.model.script(
+      [{ tool: 'bash', args: { command: 'echo hi' }, id: 'b1' }],
+      [{ text: 'Ran it.' }],
+      [{ text: 'Again.' }],
+    )
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, { ...settings, role: 'asker' })
+    const calls: string[] = []
+    core.on('attention', (info, why) => info.id === id && calls.push(why))
+    const asked = new Promise<void>((resolve) => core.on('attention', (_, why) => why === 'approval' && resolve()))
+
+    let ended = turnEnded(core, id)
+    await core.prompt(id, 'run echo')
+    await asked
+    expect(core.needsYou().map((info) => info.id)).toEqual([id])
+    await core.approve(id, 'b1')
+    await ended
+    expect(calls).toEqual(['approval', 'done'])
+    expect(core.needsYou()).toMatchObject([{ id, unseen: true }])
+
+    // Looked at: seen, and no calling while it stays on screen.
+    core.view(id)
+    expect(core.needsYou()).toEqual([])
+    ended = turnEnded(core, id)
+    await core.prompt(id, 'again')
+    await ended
+    expect(calls).toEqual(['approval', 'done'])
+    expect(core.list()[0]!.unseen).toBe(false)
+  })
+})

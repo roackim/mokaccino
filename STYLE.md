@@ -106,7 +106,8 @@ they show a state. Few icons; a text label when an icon is unclear.
   tool's icon, a brain while thinking, a pen while writing); a hand or a
   question mark in `attention` when it waits for you; a pencil `muted` when
   its input holds a draft; else a dot, `done` or `failed` (hollow: never
-  run). On hover a session shows rename (pencil) and delete
+  run). A session whose turn ended while you looked elsewhere has its
+  title bright and medium weight until you open it. On hover a session shows rename (pencil) and delete
   (trash); delete asks once more inline ("Delete?"), never in a dialog.
   The resize edge shows a 2 px accent line only after a short hover, and
   while dragging. Hover styles always apply (a desktop app).
@@ -148,6 +149,25 @@ they show a state. Few icons; a text label when an icon is unclear.
   output" when there is none. An edit shows its diff.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
+
+## Attention
+
+A session needs you when it waits for an approval or an answer, or when
+its turn ended (done or failed) while you were not looking at it. Looking
+means: it is on screen and the window has the focus.
+
+- **Desktop notification**, each time a session starts to need you, unless
+  you are looking at it: "Waiting for your approval", "Waiting for your
+  answer", "Done" or "Failed", with the session's title and project.
+  Clicking it brings the window up on that session. A turn you stopped
+  yourself calls no one.
+- **Sound:** each notification comes with a short tone, made by the app
+  (no file): rising for done, a double tap when it waits for you, falling
+  for failed. Soft (sine, quiet).
+- **Count:** the number of sessions that need you, in the window title
+  ("(2) mokaccino") and on the app icon where the desktop shows one.
+- **Taskbar:** a session waiting for you also makes the window ask for
+  attention (urgent hint) until it is focused.
 
 ## Keyboard
 

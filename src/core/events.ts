@@ -180,6 +180,9 @@ export interface Project {
   path: string
 }
 
+/** Why a session needs the user: it waits for an approval or an answer, or its turn ended. */
+export type Attention = 'approval' | 'question' | 'done' | 'failed'
+
 /** What the window knows of a session besides its events. */
 export interface SessionInfo {
   id: string
@@ -192,6 +195,8 @@ export interface SessionInfo {
   settings: Settings
   /** What a running turn is doing right now (null between turns). */
   activity: Activity | null
+  /** Its last turn ended (done or failed) while the user was not looking at it. */
+  unseen: boolean
   /** ISO dates. */
   created: string
   updated: string

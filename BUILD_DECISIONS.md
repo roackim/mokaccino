@@ -416,3 +416,35 @@ Decisions made while building, phase by phase, that `design_base.md`,
 - **The mark:** Lucide's coffee cup and the name, as in the sidebar's
   header. moka's ASCII banner was tried first (drawn as SVG blocks) and
   replaced: the mark is mokaccino's own and matches the UI.
+
+## Phase 7 — attention
+
+- **The core decides, main shows.** The core knows which session is being
+  looked at (`view(id | null)`, sent by the window: the open session, or
+  null when the window loses the focus or shows home). It emits
+  `attention(info, why)` when a session not looked at starts to wait for
+  an approval or an answer, ends a turn done or failed, or its moka dies.
+  Main turns that into a notification; the count is `needsYou()`.
+- **Unseen:** a turn that ended unlooked-at leaves the session `unseen`
+  (sent in its info) until the user looks at it. Kept in memory only: after
+  a restart, nothing is unseen (the user has quit; the dots still tell
+  done and failed).
+- **A stopped turn** (outcome `stopped`) calls no one: the user did it.
+- **Notifications:** Electron's, from main (no window permission needed),
+  normal urgency (critical ones stay on screen in GNOME). Each is kept in a
+  set until closed or clicked: a collected one loses its click. Clicking
+  restores, shows and focuses the window and sends `app:show` to open the
+  session.
+- **Badge:** `app.setBadgeCount` (on Linux only docks that read the Unity
+  launcher API show it, and only for an installed app with its `.desktop`
+  file: checked in phase 9), so the count is also in the window title.
+  Waiting for the user also calls `flashFrame(true)` (the urgent hint),
+  cleared on focus.
+- **Headless runs** set `DBUS_SESSION_BUS_ADDRESS=disabled:` so no test
+  notification reaches the user's desktop.
+- **Sound:** Linux notification daemons mostly play nothing (Electron's
+  `sound` option is macOS only), so the window plays it: main sends
+  `app:chime` with the reason, the window synthesizes two sine notes with
+  Web Audio (no file to ship, nothing for the CSP to allow). The
+  notification itself is `silent` so no desktop plays a second sound. The
+  window may play without a click first (`autoplayPolicy`).

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import type { ModelChoice, NamedChoice, Numbered, Project, SessionInfo } from '../../core/events'
 import { SettingsRow, type Change } from './components/SettingsRow'
@@ -8,6 +8,7 @@ import { Pending } from './components/Pending'
 import { Sidebar } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
+import { chime } from './chime'
 
 const api = window.mokaccino
 
@@ -107,7 +108,15 @@ export function App() {
       // The sessions of a project shown again come back.
       void api.sessions().then((all) => setSessions(reconcile(Object.fromEntries(all.map((info) => [info.id, info])))))
     })
+    // A notification was clicked: its session.
+    // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each click
+    const offShow = api.onShow((id) => {
+      if (sessions[id]) select(id)
+    })
+    const offChime = api.onChime(chime)
     onCleanup(() => {
+      offChime()
+      offShow()
       offEvent()
       offSession()
       offRemoved()
@@ -168,6 +177,9 @@ export function App() {
     window.removeEventListener('blur', onBlur)
     window.removeEventListener('focus', onFocus)
   })
+
+  // The core calls the user for any session but the one they are looking at.
+  createEffect(() => void api.view(away() ? null : (active() ?? null)))
 
   // The sidebar's width, dragged by its edge, kept between runs.
   const [width, setWidth] = createSignal(Number(localStorage.getItem('sidebar-width')) || 256)

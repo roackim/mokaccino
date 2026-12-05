@@ -178,7 +178,7 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
           <>
             <button
               type="button"
-              class={`min-w-0 flex-1 truncate text-left ${active() ? 'text-bright' : 'text-text'}`}
+              class={`min-w-0 flex-1 truncate text-left ${active() || props.session.unseen ? 'text-bright' : 'text-text'} ${props.session.unseen ? 'font-medium' : ''}`}
               title={props.session.title || 'New session'}
               aria-current={active() ? 'page' : undefined}
               onClick={() => props.onSelect(props.session.id)}
@@ -314,7 +314,8 @@ function describe(session: SessionInfo, drafted: boolean): string {
   }
   if (drafted) return 'Draft not sent'
   const state = sessionState(session)
-  return state === 'done' ? 'Done' : state === 'failed' ? 'Failed' : 'Not run yet'
+  const unseen = session.unseen ? ', not seen yet' : ''
+  return state === 'done' ? `Done${unseen}` : state === 'failed' ? `Failed${unseen}` : 'Not run yet'
 }
 
 /** running, attention (waits for you), done, failed, or none. */

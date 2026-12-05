@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Answers, ChoiceKind, Choices, Numbered, Project, SessionInfo, Settings } from '../core/events'
+import type { Answers, Attention, ChoiceKind, Choices, Numbered, Project, SessionInfo, Settings } from '../core/events'
 
 type Unsubscribe = () => void
 
@@ -49,6 +49,12 @@ const api = {
   onRemoved: (listener: (id: string) => void): Unsubscribe => subscribe('core:removed', listener),
   /** Deletes a session for good (its moka stops; its files go). */
   remove: (id: string): Promise<void> => ipcRenderer.invoke('core:delete', id),
+  /** The session on screen in the focused window, or null: it needs no calling. */
+  view: (id: string | null): Promise<void> => ipcRenderer.invoke('core:view', id),
+  /** A notification was clicked: show this session. */
+  onShow: (listener: (id: string) => void): Unsubscribe => subscribe('app:show', listener),
+  /** A notification went out: play its sound. */
+  onChime: (listener: (why: Attention) => void): Unsubscribe => subscribe('app:chime', listener),
   /** Puts text on the clipboard. */
   copy: (text: string): Promise<void> => ipcRenderer.invoke('app:copy', text),
 }
