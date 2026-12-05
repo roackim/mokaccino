@@ -24,15 +24,21 @@ export interface SettingsRowProps {
   onChange: (change: Change) => void
 }
 
+/** The session's model among moka's, or its default one when the session names none. */
+export function modelOf(settings: Settings, models: ModelChoice[] | undefined): ModelChoice | undefined {
+  return (
+    models?.find((item) => item.server === settings.server && item.name === settings.model) ??
+    (settings.model ? undefined : models?.find((item) => item.default))
+  )
+}
+
 /**
  * The session's settings, in the composer under the text: model:effort, mode,
  * sandbox, then ctx on the right. Each opens its picker upward.
  */
 export function SettingsRow(props: SettingsRowProps) {
   const settings = () => props.session.settings
-  const model = () =>
-    props.models?.find((item) => item.server === settings().server && item.name === settings().model) ??
-    (settings().model ? undefined : props.models?.find((item) => item.default))
+  const model = () => modelOf(settings(), props.models)
   const efforts = () => model()?.efforts ?? []
   const role = () => settings().role ?? props.roles?.find((item) => item.default)?.name
   const sandbox = () =>

@@ -18,6 +18,8 @@ it points to.
 - **Message actions** are built (copy; edit a sent message; ask a form
   again), through moka's `rewind` and `resume`. Editing thoughts is
   postponed: the findings are in `BUILD_DECISIONS.md`.
+- **Images**: paste or drop into a message (inline thumbnails), shown in
+  the transcript, through moka serve's `prompt` `images`.
 - **Next:** the user's `small.todo`. Phase 9 (the `.deb` release) is
   postponed by the user (2026-12-05): do not start it unasked.
 - **Not checked yet:** the native "open project" folder dialog and real

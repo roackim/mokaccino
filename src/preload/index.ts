@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Answers, Attention, ChoiceKind, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings } from '../core/events'
+import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings } from '../core/events'
 
 type Unsubscribe = () => void
 
@@ -24,7 +24,8 @@ const api = {
   /** Renames a session; an empty title goes back to the first message. */
   rename: (id: string, title: string): Promise<void> => ipcRenderer.invoke('core:rename', id, title),
   /** Sends `text` in place of the user's message `message`; what followed it goes (between turns). */
-  edit: (id: string, message: string, text: string): Promise<void> => ipcRenderer.invoke('core:edit', id, message, text),
+  edit: (id: string, message: string, text: string, images: PastedImage[] = []): Promise<void> =>
+    ipcRenderer.invoke('core:edit', id, message, text, images),
   /** Asks the form of the ask call `call` again; its answer and what followed go (between turns). */
   redo: (id: string, call: string): Promise<void> => ipcRenderer.invoke('core:redo', id, call),
   /** The project's files and folders for the `@` picker (folders end with `/`); starts moka if needed. */
@@ -37,7 +38,9 @@ const api = {
   /** The session's events numbered above `after`. */
   since: (id: string, after: number): Promise<Numbered[]> => ipcRenderer.invoke('core:since', id, after),
   /** Sends a message: starts a turn, or steers the running one. */
-  prompt: (id: string, text: string): Promise<void> => ipcRenderer.invoke('core:prompt', id, text),
+  /** `images`: pasted ones; each goes where its `[image #n]` marker is in the text. */
+  prompt: (id: string, text: string, images: PastedImage[] = []): Promise<void> =>
+    ipcRenderer.invoke('core:prompt', id, text, images),
   stop: (id: string): Promise<void> => ipcRenderer.invoke('core:stop', id),
   /** Approves the tool call `call`, which waits for approval. */
   approve: (id: string, call: string): Promise<void> => ipcRenderer.invoke('core:approve', id, call),

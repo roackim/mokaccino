@@ -160,6 +160,21 @@ they show a state. Few icons; a text label when an icon is unclear.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
 
+## Images
+
+- **In the composer (and the message editor):** a pasted or dropped image
+  goes in at the cursor as `[image #n]` (moka's marker), drawn as a small
+  thumbnail chip over the marker's text: the image, then `#n`, `raised`
+  with an `edge` border. Backspace and Delete take a marker whole; the
+  arrows step over it; undo brings it back.
+- **A model that reads no images:** the draft is not sent; under the box,
+  in `attention`: "<model> can't read images. Remove the image, or pick a
+  vision model." (moka's TUI wording).
+- **In a sent message:** each image where its marker was, up to 160×240,
+  `line` border; a click shows it at full size over the dimmed, blurred
+  window (a click or Esc closes it). An image whose bytes are gone: a
+  muted chip.
+
 ## Message actions
 
 On hover, small icon buttons (muted, brighter on hover), never shifting

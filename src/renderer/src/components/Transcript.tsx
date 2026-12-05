@@ -1,7 +1,11 @@
-import { Pencil } from 'lucide-solid'
+import { Image, Pencil } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
+import type { ImageShown, PastedImage } from '../../../core/events'
+import { fromShown, segments, toDraft, toSent } from '../images'
 import { thoughtFor, type Item, type Part, type Transcript as Model } from '../transcript'
 import { ActionButton, CopyAction, useActions } from './Actions'
+import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'
+import { showImage } from './Lightbox'
 import { Markdown } from './Markdown'
 import { QuestionsRecord } from './QuestionsRecord'
 import { ThinkingLine } from './ThinkingLine'
@@ -30,7 +34,9 @@ function Entry(props: { item: Item; streaming: boolean; compactedAfter: () => bo
   return (
     <Switch>
       <Match when={props.item.kind === 'user' && props.item}>
-        {(item) => <UserMessage text={item().text} id={item().id} compactedAfter={props.compactedAfter} />}
+        {(item) => (
+          <UserMessage text={item().text} images={item().images ?? []} id={item().id} compactedAfter={props.compactedAfter} />
+        )}
       </Match>
       <Match when={props.item.kind === 'assistant' && props.item}>
         {(item) => <Reply parts={item().parts} streaming={props.streaming} />}
@@ -98,15 +104,19 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
  * turns, once moka has its id): the bubble becomes an editor; sending cuts
  * the conversation back to it (what followed goes) and sends the new text.
  */
-function UserMessage(props: { text: string; id?: string; compactedAfter: () => boolean }) {
+function UserMessage(props: { text: string; images: ImageShown[]; id?: string; compactedAfter: () => boolean }) {
   const actions = useActions()
   const [editing, setEditing] = createSignal(false)
   const [draft, setDraft] = createSignal('')
+  /** The editor's images: the message's own (those still at hand), then any pasted. */
+  const [images, setImages] = createSignal<PastedImage[]>([])
   let area: HTMLTextAreaElement | undefined
   const canEdit = () => !!actions && !!props.id && !actions.busy()
+  const add = (image: PastedImage) => setImages((list) => [...list, image])
 
   const open = () => {
-    setDraft(props.text)
+    setDraft(toDraft(props.text))
+    setImages(props.images.flatMap((image) => fromShown(image) ?? []))
     setEditing(true)
     queueMicrotask(() => {
       area?.focus()
@@ -114,11 +124,12 @@ function UserMessage(props: { text: string; id?: string; compactedAfter: () => b
     })
   }
   const send = () => {
-    const text = draft()
+    const text = toSent(draft())
     if (!text.trim() || !props.id || !actions || actions.busy()) return
     if (props.compactedAfter() && !confirm('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.')) return
     setEditing(false)
-    if (text !== props.text) actions.edit(props.id, text)
+    const pasted = images().length > props.images.filter((image) => image.url).length
+    if (text !== props.text || pasted) actions.edit(props.id, text, images())
   }
   // The editor fits its text.
   createEffect(() => {
@@ -133,7 +144,9 @@ function UserMessage(props: { text: string; id?: string; compactedAfter: () => b
       when={editing()}
       fallback={
         <div class="group/user mt-6 mb-3 flex flex-col items-end first:mt-0">
-          <div class="max-w-[85%] rounded-box bg-raised px-4 py-2.5 text-[15px] whitespace-pre-wrap text-bright">{props.text}</div>
+          <div class="max-w-[85%] rounded-box bg-raised px-4 py-2.5 text-[15px] break-words whitespace-pre-wrap text-bright">
+            <MessageText text={props.text} images={props.images} />
+          </div>
           <div class="invisible mt-0.5 -mr-1.5 flex group-hover/user:visible group-focus-within/user:visible">
             <CopyAction text={() => props.text} label="Copy the message" />
             <Show when={canEdit()}>
@@ -146,13 +159,29 @@ function UserMessage(props: { text: string; id?: string; compactedAfter: () => b
       }
     >
       <div class="mt-6 mb-3 ml-auto flex w-[85%] flex-col gap-2 rounded-box border border-accent bg-raised p-3 first:mt-0">
+        <ImageArea text={draft()} images={images()} area={() => area} textClass="text-[15px] text-bright">
         <textarea
           ref={(element) => (area = element)}
           aria-label="Edit the message"
-          class="max-h-[50vh] w-full resize-none bg-transparent text-[15px] text-bright focus:outline-none"
+          class="block max-h-[50vh] w-full resize-none bg-transparent text-[15px] text-bright focus:outline-none"
           value={draft()}
           onInput={(event) => setDraft(event.currentTarget.value)}
+          onPaste={(event) => {
+            const files = pastedImages(event)
+            if (!files.length || !area) return
+            event.preventDefault()
+            attach(area, files, images(), add)
+          }}
+          onDragOver={(event) => {
+            if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+          }}
+          onDrop={(event) => {
+            const files = droppedImages(event)
+            event.preventDefault()
+            if (files.length && area) attach(area, files, images(), add)
+          }}
           onKeyDown={(event) => {
+            if (area && markerKey(event, area)) return
             if (event.key === 'Escape') {
               event.preventDefault()
               event.stopPropagation()
@@ -173,6 +202,7 @@ function UserMessage(props: { text: string; id?: string; compactedAfter: () => b
             }
           }}
         />
+        </ImageArea>
         <div class="flex items-center gap-2 text-[12px]">
           <span class="text-muted">Sending drops everything after this message.</span>
           <span class="flex-1" />
@@ -185,5 +215,44 @@ function UserMessage(props: { text: string; id?: string; compactedAfter: () => b
         </div>
       </div>
     </Show>
+  )
+}
+
+/** A sent message's text, its images where their markers are (a click shows one at full size). */
+function MessageText(props: { text: string; images: ImageShown[] }) {
+  return (
+    <For each={segments(props.text)}>
+      {(part) => {
+        if (!('n' in part)) return part.text
+        const found = () => props.images.find((item) => item.n === part.n)
+        return (
+          <Show
+            when={found()?.url ? found() : undefined}
+            fallback={
+              <span class="inline-flex items-center gap-1 rounded-ui border border-line px-1.5 align-middle text-[12px] text-muted">
+                <Image size={12} />
+                {found() ? `image #${part.n} is gone` : part.text}
+              </span>
+            }
+          >
+            {(image) => (
+              <button
+                type="button"
+                title={`${image().name} (click to enlarge)`}
+                aria-label={`Image #${part.n}: ${image().name}, enlarge`}
+                class="my-1 inline-block cursor-zoom-in align-middle"
+                onClick={() => showImage(image().url, image().name)}
+              >
+                <img
+                  src={image().url}
+                  alt={image().name}
+                  class="block max-h-40 max-w-60 rounded-ui border border-line object-contain"
+                />
+              </button>
+            )}
+          </Show>
+        )
+      }}
+    </For>
   )
 }

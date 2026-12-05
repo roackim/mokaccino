@@ -388,3 +388,35 @@ describe('editing', () => {
     expect(tokens).toEqual(['took it again'])
   })
 })
+
+/** A tiny valid PNG (1×1, black), base64. */
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='
+
+describe('images', () => {
+  it('go with the message where their markers are, and come back when the session is read back', async () => {
+    env.model.script([{ text: 'A black dot.' }])
+    const first = await open()
+    await first.addProject(env.project)
+    const { id } = await first.create(env.project, settings)
+    await expect(first.prompt(id, 'x [image #1]', [{ n: 1, name: 'a', mime: 'image/png', data: 'not base64!' }])).rejects.toThrow(
+      'bad image',
+    )
+    const ended = turnEnded(first, id)
+    await first.prompt(id, 'What is this? [image #2]', [
+      { n: 1, name: 'dropped.png', mime: 'image/png', data: PNG },
+      { n: 2, name: 'dot.png', mime: 'image/png', data: PNG },
+    ])
+    await ended
+    const sent = env.model.requests.at(-1)!.messages.at(-1)!.content as unknown as { type: string; image_url?: { url: string } }[]
+    expect(sent.map((part) => part.type)).toEqual(['text', 'image_url'])
+    expect(sent[1]!.image_url!.url).toBe(`data:image/png;base64,${PNG}`)
+    const live = (await first.since(id, 0)).find(({ event }) => event.type === 'User')!.event
+    expect(live).toMatchObject({ type: 'User', images: [{ n: 2, name: 'dot.png' }] })
+    expect(first.list()[0]!.title).toBe('What is this? image')
+    await first.close()
+
+    const reopened = await open()
+    const user = (await reopened.since(id, 0)).find(({ event }) => event.type === 'User')!.event
+    expect(user).toMatchObject({ type: 'User', images: [{ n: 2, name: 'dot.png', url: `data:image/png;base64,${PNG}` }] })
+  })
+})

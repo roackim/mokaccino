@@ -1,6 +1,9 @@
 import { CornerDownLeft, File, Folder, Square } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, For, Show, type JSX } from 'solid-js'
+import type { PastedImage } from '../../../core/events'
+import { toSent } from '../images'
 import { insertMention, mentionAt, rank, unmention } from '../mentions'
+import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'
 
 export interface InputProps {
   running: boolean
@@ -9,6 +12,9 @@ export interface InputProps {
   /** The draft, kept by the app (the pending panel reads it). */
   text: string
   onText: (text: string) => void
+  /** The draft's pasted images (those whose marker is in the text are sent). */
+  images: readonly PastedImage[]
+  onImage: (image: PastedImage) => void
   onSend: (text: string) => void
   onStop: () => void
   /** Tab: moves the focus to the pending panel, if there is one (true when it did). */
@@ -16,6 +22,8 @@ export interface InputProps {
   /** The project's files and folders for the `@` picker (folders end with `/`). */
   onFiles: () => Promise<string[]>
   ref?: (area: HTMLTextAreaElement) => void
+  /** Why the draft cannot be sent (its images, to a model that takes none), under the box; it stays. */
+  refused?: string
   /** Under the box: the session's settings. */
   footer?: JSX.Element
 }
@@ -25,6 +33,7 @@ export interface InputProps {
  * settings, Alt+Enter too; or Ctrl+Enter sends and Enter is a new line). While a turn
  * runs, a message steers it, and the stop button (or Esc) stops it. `@`
  * opens a picker of the project's files; a mention is sent as the plain path.
+ * A pasted or dropped image goes in at the cursor as a small thumbnail.
  */
 export function Input(props: InputProps) {
   let area!: HTMLTextAreaElement
@@ -40,8 +49,8 @@ export function Input(props: InputProps) {
   }
   const send = () => {
     const message = text()
-    if (!message.trim()) return
-    props.onSend(unmention(message))
+    if (!message.trim() || props.refused) return
+    props.onSend(toSent(unmention(message)))
     setText('')
   }
 
@@ -123,13 +132,20 @@ export function Input(props: InputProps) {
             }
           }}
         >
+          <ImageArea
+            text={text()}
+            images={props.images}
+            area={() => area}
+            class="group/area min-w-0 flex-1"
+            textClass="py-3 pl-4 text-[15px] text-muted group-focus-within/area:text-bright in-[.away]:text-muted!"
+          >
           <textarea
             ref={(element) => {
               area = element
               props.ref?.(element)
             }}
             rows={1}
-            class="max-h-[40vh] min-h-12 flex-1 resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
+            class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
             placeholder={props.running ? 'Steer' : 'Message'}
             value={text()}
             onInput={(event) => {
@@ -139,8 +155,23 @@ export function Input(props: InputProps) {
             onClick={look}
             onKeyUp={(event) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) && look()}
             onBlur={() => setMention(null)}
+            onPaste={(event) => {
+              const files = pastedImages(event)
+              if (!files.length) return
+              event.preventDefault()
+              attach(area, files, props.images, props.onImage)
+            }}
+            onDragOver={(event) => {
+              if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+            }}
+            onDrop={(event) => {
+              const files = droppedImages(event)
+              event.preventDefault()
+              if (files.length) attach(area, files, props.images, props.onImage)
+            }}
             onKeyDown={(event) => {
               if (pickerKey(event)) return
+              if (markerKey(event, area)) return
               if (event.key === 'Tab' && !event.shiftKey && props.onTab()) {
                 event.preventDefault()
                 return
@@ -158,6 +189,7 @@ export function Input(props: InputProps) {
               }
             }}
           />
+          </ImageArea>
           <Show
             when={props.running && empty()}
             fallback={
@@ -165,7 +197,7 @@ export function Input(props: InputProps) {
                 type="button"
                 title={`${props.running ? 'Steer' : 'Send'} (${props.send === 'ctrl-enter' ? 'Ctrl+Enter' : 'Enter'})`}
                 aria-label={props.running ? 'Steer the running turn' : 'Send'}
-                disabled={empty()}
+                disabled={empty() || !!props.refused}
                 class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-muted transition-colors enabled:text-bright enabled:hover:bg-hover disabled:opacity-60"
                 onClick={send}
               >
@@ -184,6 +216,11 @@ export function Input(props: InputProps) {
             </button>
           </Show>
         </div>
+        <Show when={props.refused}>
+          <div role="status" class="px-1 pt-1.5 text-[12px] text-attention">
+            {props.refused}
+          </div>
+        </Show>
         <div class="flex h-9 items-center pt-1">{props.footer}</div>
       </div>
     </div>

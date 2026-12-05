@@ -355,3 +355,12 @@ body {
 .thinking .markdown pre {
   background: transparent;
 }
+
+/*
+ * A text area with image markers (`ImageArea`): its backdrop draws the
+ * text, with thumbnails; the text area keeps only its caret and selection.
+ */
+.image-area[data-images] textarea {
+  color: transparent !important;
+  caret-color: var(--color-bright);
+}

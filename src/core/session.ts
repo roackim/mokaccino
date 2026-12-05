@@ -13,6 +13,7 @@ import {
   type EventOf,
   type MokaEvent,
   type Numbered,
+  type PastedImage,
   type SessionEvent,
   type Settings,
   type Status,
@@ -173,13 +174,23 @@ export class Session extends EventEmitter<SessionEvents> {
   }
 
   /** Starts a turn, or steers the running one. */
-  async prompt(text: string): Promise<{ steered: boolean }> {
+  async prompt(text: string, images: PastedImage[] = []): Promise<{ steered: boolean }> {
     const rpc = this.connection()
     // Numbered before moka's answer, so it comes before the turn's events.
-    this.push({ v: 1, type: 'User', text })
+    this.push({
+      v: 1,
+      type: 'User',
+      text,
+      ...(images.length && {
+        images: images.map(({ n, name, mime, data }) => ({ n, name, url: `data:${mime};base64,${data}` })),
+      }),
+    })
     let result: { steered: boolean }
     try {
-      result = await rpc.request<{ steered: boolean }>('prompt', { text })
+      result = await rpc.request<{ steered: boolean }>('prompt', {
+        text,
+        ...(images.length && { images: images.map(({ n, name, data }) => ({ n, name, data })) }),
+      })
     } catch (error) {
       this.push({ v: 1, type: 'Failure', message: `not sent: ${(error as Error).message}` })
       throw error

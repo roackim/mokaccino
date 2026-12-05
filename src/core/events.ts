@@ -98,8 +98,11 @@ export type EventOf<T extends EventType> = Extract<SessionEvent, { type: T }>
  * conversation reader (phase 5) sends the same ones for a past session.
  */
 export type CoreEvent =
-  /** A message the user sent: a new turn, or a steer into the running one. */
-  | (Base<'User'> & { text: string })
+  /**
+   * A message the user sent: a new turn, or a steer into the running one.
+   * Its images sit where their `[image #n]` markers are in the text.
+   */
+  | (Base<'User'> & { text: string; images?: ImageShown[] })
   /** Something went wrong outside a turn: moka could not start, or died. */
   | (Base<'Failure'> & { message: string })
   /**
@@ -157,11 +160,34 @@ export interface Choices {
   error?: string
 }
 
+/** An image pasted into a message, as sent: its marker number, and its bytes in base64. */
+export interface PastedImage {
+  n: number
+  name: string
+  mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
+  data: string
+}
+
+/** An image of a message, to show: `url` is a `data:` URL (empty when the file kept none). */
+export interface ImageShown {
+  n: number
+  name: string
+  url: string
+}
+
+/** The image types moka takes (its `images.probe`). */
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
+
+/** `[image #n]`: where a pasted image sits in a message's text. */
+export const IMAGE_MARKER = /\[image #(\d+)\]/g
+
 /** One model, as `moka list models --json` lists it. */
 export interface ModelChoice {
   name: string
   server: string
   context_window: number | null
+  /** Takes images: true, false, or null when the server does not say. */
+  images: boolean | null
   efforts: string[]
   default: boolean
 }

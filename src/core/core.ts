@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { isAbsolute } from 'node:path'
+import { IMAGE_MARKER, IMAGE_TYPES, type PastedImage } from './events'
 import type { Activity, Answers, Attention, SessionEvent, ChoiceKind, Choices, Project, SessionInfo, Settings } from './events'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
@@ -179,18 +180,23 @@ export class Core extends EventEmitter<CoreEvents> {
     this.emit('removed', id)
   }
 
-  /** Sends a message: starts a turn (starting moka if needed), or steers the running one. */
-  async prompt(id: string, message: string): Promise<void> {
+  /**
+   * Sends a message: starts a turn (starting moka if needed), or steers the
+   * running one. `images`: pasted ones; those whose `[image #n]` marker is in
+   * the text go with it.
+   */
+  async prompt(id: string, message: string, images: unknown = []): Promise<void> {
     const entry = this.entry(id)
     if (typeof message !== 'string' || !message.trim()) throw new Error('empty message')
     if (message.length > MAX_PROMPT) throw new Error('message too long')
+    const attached = checkImages(images, message)
     const { session, meta } = entry
     if (!(await this.running(entry))) return
-    if (!meta.title) meta.title = titleOf(message)
+    if (!meta.title) meta.title = titleOf(message.replace(IMAGE_MARKER, 'image'))
     meta.updated = new Date().toISOString()
     entry.empty = false
     await this.save(entry)
-    await session.prompt(message)
+    await session.prompt(message, attached)
   }
 
   /**
@@ -208,14 +214,15 @@ export class Core extends EventEmitter<CoreEvents> {
    * Edits a message the user sent, between turns: moka's history is cut from
    * it on (what followed goes), then `text` is sent in its place.
    */
-  async edit(id: string, message: string, text: string): Promise<void> {
+  async edit(id: string, message: string, text: string, images: unknown = []): Promise<void> {
     const entry = this.entry(id)
     this.between(entry)
     if (typeof text !== 'string' || !text.trim()) throw new Error('empty message')
+    checkImages(images, text)
     if (!(await this.running(entry))) return
     await entry.session.rewind({ id: checked(message, 'message id') })
     await this.reread(entry)
-    await this.prompt(id, text)
+    await this.prompt(id, text, images)
   }
 
   /**
@@ -493,6 +500,36 @@ function titleOf(message: string): string {
   const cut = line.slice(0, TITLE)
   const space = cut.lastIndexOf(' ')
   return `${space > 40 ? cut.slice(0, space) : cut}…`
+}
+
+/** The most images one message takes, and the largest (base64 characters, about 30 MB of image). */
+const MOST_IMAGES = 20
+const LARGEST_IMAGE = 40 * 1024 * 1024
+
+/** Pasted images, checked; only those whose marker is in `text` (moka would drop the others). */
+function checkImages(value: unknown, text: string): PastedImage[] {
+  if (!Array.isArray(value) || value.length > MOST_IMAGES) throw new Error('bad images')
+  const marked = new Set([...text.matchAll(IMAGE_MARKER)].map((match) => Number(match[1])))
+  return value
+    .map((image: unknown): PastedImage => {
+      const { n, name, mime, data } = (image ?? {}) as Record<string, unknown>
+      if (
+        typeof n !== 'number' ||
+        !Number.isInteger(n) ||
+        n < 1 ||
+        typeof name !== 'string' ||
+        name.length > 200 ||
+        !IMAGE_TYPES.includes(mime as PastedImage['mime']) ||
+        typeof data !== 'string' ||
+        !data ||
+        data.length > LARGEST_IMAGE ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(data)
+      ) {
+        throw new Error('bad image')
+      }
+      return { n, name, mime: mime as PastedImage['mime'], data }
+    })
+    .filter((image) => marked.has(image.n))
 }
 
 function checked(value: unknown, what: string): string {

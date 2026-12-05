@@ -1,7 +1,9 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, DEFAULT_PREFS, type ModelChoice, type NamedChoice, type Numbered, type Prefs, type Project, type SessionInfo } from '../../core/events'
-import { SettingsRow, type Change } from './components/SettingsRow'
+import { accentColor, DEFAULT_PREFS, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { Lightbox } from './components/Lightbox'
+import { modelOf, SettingsRow, type Change } from './components/SettingsRow'
+import { refusal } from './images'
 import { Home } from './components/Home'
 import { SettingsPage } from './components/SettingsPage'
 import { ActionsProvider } from './components/Actions'
@@ -40,6 +42,8 @@ export function App() {
   const home = () => (setSettingsOpen(false), setActive(undefined))
   const openSettings = () => (setActive(undefined), setSettingsOpen(true))
   const [drafts, setDrafts] = createStore<Record<string, string>>({})
+  /** Each draft's pasted images, kept until sent (an undo may bring a marker back). */
+  const [draftImages, setDraftImages] = createStore<Record<string, PastedImage[]>>({})
   const [lists, setLists] = createStore<Record<string, Lists>>({})
   const views = new Map<string, View>()
 
@@ -107,6 +111,7 @@ export function App() {
     const offRemoved = api.onRemoved((id) => {
       views.delete(id)
       setDrafts(id, undefined!)
+      setDraftImages(id, undefined!)
       setSessions(id, undefined!)
       // The deleted session was on screen: back home.
       if (active() === id) setActive(undefined)
@@ -289,9 +294,9 @@ export function App() {
                         value={{
                           busy: running,
                           send: () => prefs().send,
-                          edit: (message, text) => {
+                          edit: (message, text, images) => {
                             stick = true
-                            void api.edit(session.id, message, text)
+                            void api.edit(session.id, message, text, images)
                           },
                           redo: (call) => void api.redo(session.id, call),
                         }}
@@ -327,7 +332,18 @@ export function App() {
                 }}
                 running={running()}
                 send={prefs().send}
-                onSend={(text) => void api.prompt(session.id, text)}
+                images={draftImages[session.id] ?? []}
+                refused={refusal(
+                  drafts[session.id] ?? '',
+                  modelOf(session.settings, lists[session.project.path]?.models),
+                )}
+                onImage={(image) => setDraftImages(session.id, (list) => [...(list ?? []), image])}
+                onSend={(text) => {
+                  // Plain objects: a store's proxies cannot be sent to the main process.
+                  const images = (draftImages[session.id] ?? []).map((image) => ({ ...image }))
+                  setDraftImages(session.id, undefined!)
+                  void api.prompt(session.id, text, images)
+                }}
                 onFiles={() => api.files(session.id)}
                 onStop={stop}
                 footer={
@@ -346,6 +362,7 @@ export function App() {
           )}
         </Show>
       </main>
+      <Lightbox />
     </div>
   )
 }

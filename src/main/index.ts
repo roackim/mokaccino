@@ -99,18 +99,18 @@ function serve(): void {
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
   handle('core:delete', (id) => core.delete(String(id)))
   handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))
-  handle('core:edit', (id, message, text) => {
+  handle('core:edit', (id, message, text, images) => {
     if (typeof text !== 'string') throw new Error('a message is text')
-    return core.edit(String(id), String(message), text)
+    return core.edit(String(id), String(message), text, images ?? [])
   })
   handle('core:redo', (id, call) => core.redo(String(id), String(call)))
   handle('core:files', (id) => core.files(String(id)))
   handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
   handle('core:configure', (id, change) => core.configure(String(id), change))
   handle('core:since', (id, after) => core.since(String(id), Number(after) || 0))
-  handle('core:prompt', (id, text) => {
+  handle('core:prompt', (id, text, images) => {
     if (typeof text !== 'string') throw new Error('a message is text')
-    return core.prompt(String(id), text)
+    return core.prompt(String(id), text, images ?? [])
   })
   handle('core:stop', (id) => core.stop(String(id)))
   handle('core:approve', (id, call) => core.approve(String(id), String(call)))

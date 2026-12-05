@@ -566,3 +566,30 @@ Decisions made while building, phase by phase, that `design_base.md`,
   (DeepSeek prefix, llama.cpp native, others refused); in mokaccino an
   inline editor on thoughts and a pencil after "Thought for Xs".
 
+
+## Images
+
+- **moka serve's `prompt` takes `images`** (`[{n, data, name?}]`, base64):
+  each is stored as a TUI paste (`images.store`, within
+  `context.max_image_mb`) and attached when its `[image #n]` marker is in
+  the text (`images.collect`). The protocol carries the bytes: moka may
+  run elsewhere (SSH, WSL), so no path is shared.
+- **The marker is moka's `[image #n]`, in the text:** the model sees where
+  each image sits, the saved file is moka's own, nothing to translate.
+- **Inline thumbnails without a rich editor:** the composer stays a
+  textarea; a backdrop under it draws the same text, with a thumbnail
+  over each marker, and the textarea's text turns transparent while a
+  marker is in (caret and selection stay). The draft's markers use a
+  no-break space so a line never wraps inside one; they are sent with a
+  plain space.
+- **Draft images live beside the draft** until it is sent: an undo can
+  bring a deleted marker back with its image. Only images whose marker is
+  in the text are sent (core checks: types PNG, JPEG, GIF, WebP; at most 20).
+- **Shown from `data:` URLs** (the CSP's `img-src` allows `data:`): live
+  from what was sent, read back from the bytes moka embeds in its file.
+- **A model that reads no images** (moka's catalog says `images: false`):
+  the send is refused in the window, as moka's TUI does (moka serve itself
+  sends them).
+- **Images a `read` returns** (moka adds them as a `source: tool` entry)
+  are not shown yet: no live event carries their bytes. Next, with a moka
+  change, if wanted.

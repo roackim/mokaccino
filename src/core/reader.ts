@@ -91,7 +91,13 @@ function replay(history: Entry[]): SessionEvent[] {
     }
     if (role === 'user') {
       endTurn()
-      push({ type: 'User', text: content })
+      const images = (Array.isArray(entry['images']) ? entry['images'] : []).filter(isEntry).map((image) => ({
+        n: typeof image['n'] === 'number' ? image['n'] : 0,
+        name: str(image['name']) || 'image',
+        // The file embeds each image's bytes (moka `images.embed`); none: shown as unavailable.
+        url: str(image['data']) ? `data:${str(image['mime']) || 'image/png'};base64,${str(image['data'])}` : '',
+      }))
+      push({ type: 'User', text: content, ...(images.length && { images }) })
       // Its id, as moka sends it live (an edit cuts from it).
       if (id) push({ type: 'Start', message_id: id, role: 'user' })
       inTurn = true

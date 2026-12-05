@@ -4,7 +4,7 @@
  * same ones). `fold` mutates: the window runs it inside a Solid store's
  * `produce`, tests on a plain object.
  */
-import type { Answer, Numbered, Question, ToolOutcome } from '../../core/events'
+import type { Answer, ImageShown, Numbered, Question, ToolOutcome } from '../../core/events'
 
 export interface Thinking {
   kind: 'thinking'
@@ -51,7 +51,7 @@ export type Part = Thinking | Text | Tool | Questions
 
 export type Item =
   /** `id`: moka's history entry, once moka has said it (an edit cuts from it). */
-  | { kind: 'user'; seq: number; text: string; id?: string }
+  | { kind: 'user'; seq: number; text: string; id?: string; images?: ImageShown[] }
   | { kind: 'assistant'; seq: number; parts: Part[]; id?: string }
   | { kind: 'notice'; seq: number; level: 'info' | 'error'; text: string }
   | { kind: 'background'; seq: number; label: string }
@@ -79,7 +79,7 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
 
   switch (event.type) {
     case 'User':
-      items.push({ kind: 'user', seq, text: event.text })
+      items.push({ kind: 'user', seq, text: event.text, ...(event.images && { images: event.images }) })
       return
     case 'Start':
       if (event.role === 'assistant') items.push({ kind: 'assistant', seq, parts: [], id: event.message_id })
