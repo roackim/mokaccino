@@ -32,7 +32,7 @@ that has a token.
 | `text` | `#d9d9d9` | main text |
 | `bright` | `#f2f2f2` | what is typed, titles, the active row |
 | `muted` | `#808080` | metadata, the thinking line, hints, disabled items |
-| `accent` | = `done` (green) | focus, the active session, links |
+| `accent` | green by default (`done`); the user picks it (settings) | focus, the input's border, switches, checks, links |
 | `running` | = `doing` | a turn is running |
 | `doing` | `#ff9f43` | a tool call not finished yet (moka's rule) |
 | `attention` | `#f5c84c` | waiting on an approval or a question |
@@ -160,6 +160,24 @@ they show a state. Few icons; a text label when an icon is unclear.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
 
+## Settings
+
+A page in place of home or a session: the gear in the sidebar header
+(next to open project) or Ctrl+,. mokaccino's own settings, applied and
+saved as they change (`~/.config/mokaccino/settings.json`); moka's stay
+under the input. Sections in `panel` boxes, rows with a label, a muted
+description and the control on the right: switches (`accent` when on),
+a segmented control, a stepper, a volume slider. Each call reason has its
+tone (a native select, dark) and a play button; picking a tone plays it.
+The volume shows its % while the slider moves and saves when let go.
+Accent color: round swatches, the chosen one ringed with a check; the
+last, set apart, is the user's own (a plus until set). Under them the
+chosen color can be adjusted (a color picker and a hex field; moving the
+picker recolors the app live, letting go saves; Reset brings the color
+as it came), then a small live preview: the input, a switch, a picked
+choice, a link, a button, selected text. Rows
+that do nothing at the moment are dimmed.
+
 ## `@file`
 
 Typing `@` (at the start or after a space) opens a list of the project's
@@ -183,9 +201,11 @@ means: it is on screen and the window has the focus.
   answer", "Done" or "Failed", with the session's title and project.
   Clicking it brings the window up on that session. A turn you stopped
   yourself calls no one.
-- **Sound:** each notification comes with a short tone, made by the app
-  (no file): rising for done, a double tap when it waits for you, falling
-  for failed. Soft (sine, quiet).
+- **Sound:** a short tone, made by the app (no file), chosen per reason
+  in the settings (default: rising for done, a double tap when it waits
+  for you, falling for failed). Soft (sine, quiet). Calls arriving
+  together make one sound, the most urgent; a more urgent call cuts a
+  ringing tone; never two at once.
 - **Count:** the number of sessions that need you, in the window title
   ("(2) mokaccino") and on the app icon where the desktop shows one.
 - **Taskbar:** a session waiting for you also makes the window ask for
@@ -199,6 +219,7 @@ means: it is on screen and the window has the focus.
 | Esc | stop the running turn |
 | `y` / `n` (approval panel focused) | approve / deny |
 | Ctrl+0 | home |
+| Ctrl+, | settings |
 | Ctrl+1 … 9 | switch session |
 | `@` (input) | file picker |
 

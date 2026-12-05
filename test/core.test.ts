@@ -297,3 +297,30 @@ describe('files', () => {
     expect(core.list()[0]!.status).toBe('idle')
   })
 })
+
+describe('a past session read back', () => {
+  it('calls no one and keeps its date: its events are history', async () => {
+    env.model.script([{ text: 'one' }], [{ text: 'two' }])
+    const first = await open()
+    await first.addProject(env.project)
+    const { id } = await first.create(env.project, settings)
+    first.view(id)
+    for (const message of ['a', 'b']) {
+      const ended = turnEnded(first, id)
+      await first.prompt(id, message)
+      await ended
+    }
+    await first.close()
+
+    const reopened = await open()
+    const updated = reopened.list()[0]!.updated
+    const calls: string[] = []
+    reopened.on('attention', (_, why) => calls.push(why))
+    const past = await reopened.since(id, 0)
+    expect(past.filter(({ event }) => event.type === 'TurnEnded')).toHaveLength(2)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(calls).toEqual([])
+    expect(reopened.list()[0]!.updated).toBe(updated)
+    expect(reopened.list()[0]!.unseen).toBe(false)
+  })
+})

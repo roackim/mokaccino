@@ -1,0 +1,57 @@
+/** mokaccino's own settings: checked key by key, saved, read back. */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { DEFAULT_PREFS } from '../src/core/events'
+import { checkPrefs, PrefsStore } from '../src/core/prefs'
+
+const folders: string[] = []
+afterEach(() => folders.splice(0).forEach((folder) => rmSync(folder, { recursive: true, force: true })))
+
+function file(): string {
+  const folder = mkdtempSync(join(tmpdir(), 'mokaccino-prefs-'))
+  folders.push(folder)
+  return join(folder, 'mokaccino', 'settings.json')
+}
+
+describe('settings', () => {
+  it('keep what is valid and take the default for the rest', () => {
+    expect(checkPrefs(null)).toEqual(DEFAULT_PREFS)
+    expect(checkPrefs({ send: 'alt-enter' }).send).toBe('alt-enter')
+    expect(checkPrefs({ accent: 'blue', sounds: { done: 'bell', failed: 'kazoo' } })).toMatchObject({
+      accent: 'blue',
+      sounds: { done: 'bell', failed: 'fall' },
+    })
+    expect(checkPrefs({ accent: 'orange' }).accent).toBe('green')
+    expect(checkPrefs({ accentColors: { blue: '#1E90FF', pink: 'red', custom: '#123456', nope: '#000000' } }).accentColors).toEqual({
+      blue: '#1e90ff',
+      custom: '#123456',
+    })
+    expect(
+      checkPrefs({ sound: false, volume: 150, send: 'tab', sidebarSessions: 8, notify: { done: false, failed: 'no' }, extra: 1 }),
+    ).toEqual({
+      ...DEFAULT_PREFS,
+      sound: false,
+      sidebarSessions: 8,
+      notify: { ...DEFAULT_PREFS.notify, done: false },
+    })
+  })
+
+  it('are saved on each change and read back; a broken file is the defaults', async () => {
+    const path = file()
+    const store = new PrefsStore(path)
+    expect(await store.load()).toEqual(DEFAULT_PREFS)
+    await store.set({ volume: 30, notify: { approval: false }, sounds: { done: 'soft' } })
+    expect(store.get().sounds).toEqual({ ...DEFAULT_PREFS.sounds, done: 'soft' })
+    await store.set({ accentColors: { blue: '#000080', custom: '#ff00ff' } })
+    await store.set({ accentColors: { blue: null } })
+    expect(store.get().accentColors).toEqual({ custom: '#ff00ff' })
+    expect(await new PrefsStore(path).load()).toMatchObject({ volume: 30, notify: { approval: false, done: true } })
+    expect(JSON.parse(readFileSync(path, 'utf8')).volume).toBe(30)
+    await expect(store.set('loud')).rejects.toThrow('bad settings')
+
+    writeFileSync(path, '{ not json')
+    expect(await new PrefsStore(path).load()).toEqual(DEFAULT_PREFS)
+  })
+})

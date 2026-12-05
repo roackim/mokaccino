@@ -16,3 +16,4 @@ export {
 } from './session'
 export { Core, MAX_PROMPT, type CoreOptions, type SessionInfo } from './core'
 export { readConversation } from './reader'
+export { checkPrefs, PrefsStore } from './prefs'

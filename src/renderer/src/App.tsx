@@ -1,8 +1,9 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import type { ModelChoice, NamedChoice, Numbered, Project, SessionInfo } from '../../core/events'
+import { accentColor, DEFAULT_PREFS, type ModelChoice, type NamedChoice, type Numbered, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { SettingsRow, type Change } from './components/SettingsRow'
 import { Home } from './components/Home'
+import { SettingsPage } from './components/SettingsPage'
 import { Input } from './components/Input'
 import { Pending } from './components/Pending'
 import { Sidebar } from './components/Sidebar'
@@ -32,6 +33,11 @@ export function App() {
   const [projects, setProjects] = createSignal<Project[]>([])
   const [sessions, setSessions] = createStore<Record<string, SessionInfo>>({})
   const [active, setActive] = createSignal<string>()
+  /** The settings page is open (in place of home or a session). */
+  const [settingsOpen, setSettingsOpen] = createSignal(false)
+  const [prefs, setPrefs] = createSignal<Prefs>(DEFAULT_PREFS)
+  const home = () => (setSettingsOpen(false), setActive(undefined))
+  const openSettings = () => (setActive(undefined), setSettingsOpen(true))
   const [drafts, setDrafts] = createStore<Record<string, string>>({})
   const [lists, setLists] = createStore<Record<string, Lists>>({})
   const views = new Map<string, View>()
@@ -82,6 +88,7 @@ export function App() {
 
   const select = (id: string) => {
     if (!lists[sessions[id]?.project.path ?? '']) loadLists(id)
+    setSettingsOpen(false)
     setActive(id)
     stick = true
     queueMicrotask(() => input?.focus())
@@ -114,8 +121,11 @@ export function App() {
       if (sessions[id]) select(id)
     })
     const offChime = api.onChime(chime)
+    const offPrefs = api.onPrefs(setPrefs)
+    void api.prefs().then(setPrefs)
     onCleanup(() => {
       offChime()
+      offPrefs()
       offShow()
       offEvent()
       offSession()
@@ -153,7 +163,12 @@ export function App() {
     // Ctrl+0: home.
     if (event.ctrlKey && event.key === '0') {
       event.preventDefault()
-      setActive(undefined)
+      home()
+    }
+    // Ctrl+,: settings.
+    if (event.ctrlKey && event.key === ',') {
+      event.preventDefault()
+      openSettings()
     }
     // Ctrl+1 … 9: the sidebar's sessions, in order.
     if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
@@ -177,6 +192,9 @@ export function App() {
     window.removeEventListener('blur', onBlur)
     window.removeEventListener('focus', onFocus)
   })
+
+  // The accent of the settings, over the stylesheet's.
+  createEffect(() => document.documentElement.style.setProperty('--color-accent', accentColor(prefs())))
 
   // The core calls the user for any session but the one they are looking at.
   createEffect(() => void api.view(away() ? null : (active() ?? null)))
@@ -211,7 +229,10 @@ export function App() {
         onRemoveProject={(project) => void removeProject(project)}
         onRename={(id, title) => void api.rename(id, title)}
         onDelete={(id) => void api.remove(id)}
-        onHome={() => setActive(undefined)}
+        onHome={home}
+        onSettings={openSettings}
+        page={settingsOpen() ? 'settings' : active() ? 'session' : 'home'}
+        few={prefs().sidebarSessions}
         drafted={(id) => !!drafts[id]?.trim()}
       />
       <main class="flex min-w-0 flex-1 flex-col">
@@ -219,14 +240,20 @@ export function App() {
           when={current()}
           keyed
           fallback={
-            <Home
-              projects={projects()}
-              sessions={ordered()}
-              drafted={(id) => !!drafts[id]?.trim()}
-              onSelect={select}
-              onCreate={(project) => void create(project)}
-              onOpenProject={() => void openProject()}
-            />
+            <Show
+              when={!settingsOpen()}
+              fallback={<SettingsPage prefs={prefs()} onChange={(change) => void api.setPrefs(change)} />}
+            >
+              <Home
+                recent={prefs().recentSessions}
+                projects={projects()}
+                sessions={ordered()}
+                drafted={(id) => !!drafts[id]?.trim()}
+                onSelect={select}
+                onCreate={(project) => void create(project)}
+                onOpenProject={() => void openProject()}
+              />
+            </Show>
           }
         >
           {(session) => (
@@ -286,6 +313,7 @@ export function App() {
                   return true
                 }}
                 running={running()}
+                send={prefs().send}
                 onSend={(text) => void api.prompt(session.id, text)}
                 onFiles={() => api.files(session.id)}
                 onStop={stop}

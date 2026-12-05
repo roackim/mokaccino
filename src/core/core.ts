@@ -54,6 +54,8 @@ interface Entry {
   unseen: boolean
   /** The status last told, to see what changed. */
   status: SessionInfo['status']
+  /** Past events are being read back from the file: they change nothing (no call, no date, no settings). */
+  replaying?: boolean
 }
 
 export interface CoreOptions {
@@ -289,6 +291,8 @@ export class Core extends EventEmitter<CoreEvents> {
     this.entries.set(id, entry)
     session.on('event', (numbered) => {
       this.emit('event', id, numbered)
+      // What happened before (read back from the file) is history, not news.
+      if (entry.replaying) return
       const { event } = numbered
       if (session.status !== 'stopped') this.track(entry, activityAfter(entry.activity, event))
       if (event.type === 'Ready') {
@@ -356,12 +360,15 @@ export class Core extends EventEmitter<CoreEvents> {
     entry.restored ??= (async () => {
       const text = await this.moka.readFile(this.store.conversation(entry.id))
       if (text === undefined) return
+      entry.replaying = true
       try {
         entry.session.restore(readConversation(text))
       } catch (error) {
         entry.session.restore([
           { v: 1, type: 'Failure', message: `could not read the conversation: ${(error as Error).message}` },
         ])
+      } finally {
+        entry.replaying = false
       }
     })()
     return entry.restored

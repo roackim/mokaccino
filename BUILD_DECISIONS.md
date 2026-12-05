@@ -482,3 +482,51 @@ Decisions made while building, phase by phase, that `design_base.md`,
   need a frameless window and a title bar of our own.
 - **Settings screen:** mokaccino's own keys first (`CONFIG_KEYS.md`),
   moka's config later.
+- **Settings store** (`core/prefs.ts`): `XDG_CONFIG_HOME/mokaccino/
+  settings.json`, read once, each key checked (a wrong or unknown value is
+  the default: a hand-edited file never breaks the app), written whole and
+  atomically on each change, one write at a time. The defaults live in
+  `events.ts` (the window needs them; `prefs.ts` uses `fs`). Main owns the
+  store; the window gets it over IPC and is told of each change.
+- **First keys:** notifications, sound, volume, which reasons call (they
+  gate the notification, the sound and the taskbar hint; the count in the
+  title stays), the send key, sessions per project, recent sessions.
+  Appearance (accent, fonts) waits for more design.
+- **Volume:** 0–100, 50 is the tone's old fixed level (gain 0.12).
+- **Send modes:** `enter` (Shift+Enter: new line), `alt-enter` (Enter
+  sends, Alt+Enter: new line, as in Claude Code; Shift+Enter still a new
+  line, put in by hand since a text area ignores Alt+Enter), `ctrl-enter`
+  (Enter: new line). Ctrl+Enter also sends in the Enter modes.
+- **Headless runs** isolate `XDG_CONFIG_HOME` too: nothing touches the
+  user's real settings.
+- **Tones per reason:** seven synthesized tones (rise, tap, fall, bell,
+  arpeggio, soft, none); main sends the chosen tone's name, the window
+  plays it. "none" keeps the notification without a sound.
+- **Accent color:** a choice of six (green, teal, blue, violet, pink,
+  coffee), not a free color: each is checked against the black theme, and
+  orange and yellow already mean running and waiting. The window sets
+  `--color-accent` on the root; `done` stays green whatever the accent,
+  so moka's color rule holds.
+- **Native `<select>`** for the tones (`color-scheme: dark` makes its list
+  dark): a list of seven needs nothing more.
+- **Bug fixed: replayed calls.** Reading a past conversation back sent its
+  events through the live path: every old `TurnEnded` called the user
+  (notifications, and tones started at once, adding up to a very loud
+  sound) and set the session's date to now. The core now marks a read-back
+  as `replaying`: its events go to the window and change nothing else
+  (no call, no date, no settings, no activity). Tested by reopening a
+  session with two turns.
+- **Which call sounds** (`calls.ts`, tested with a fake clock), as a
+  phone does it, after a queue (fixed gap, then by tone length) felt
+  clunky to the user: calls within 150 ms are one burst and make one
+  sound, the most urgent (waiting for you > failed > done); a ringing
+  tone is cut (a 5 ms fade) only by a more urgent call, else the call is
+  silent (its notification still shows). One tone at a time, so loudness
+  never adds up, and nothing plays late. The settings' play buttons cut
+  whatever rings and play at once.
+- **Accent colors adjustable:** each preset can be adjusted
+  (`accentColors.<name>`, `#rrggbb`; a reset deletes it), and `custom` is
+  the user's own. The native color input (Chromium's picker) and a hex
+  field; the picker recolors live through `--color-accent` without saving,
+  and saves when let go. Any color is allowed: the preview shows what it
+  does.

@@ -20,7 +20,8 @@
  *     await run.dispose()
  *
  * Everything lives in a temporary folder: moka's config (a `fake` server,
- * the `careful` and `agent` roles), mokaccino's state, the projects.
+ * the `careful` and `agent` roles), mokaccino's state and settings, the
+ * projects.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -86,6 +87,7 @@ export async function headless(options: HeadlessOptions = {}) {
         MOKA_CONFIG_DIR: config,
         XDG_STATE_HOME: join(root, 'state'),
         XDG_CACHE_HOME: join(root, 'cache'),
+        XDG_CONFIG_HOME: join(root, 'xdg-config'),
         // No way to the desktop's notifications: none pops up on the user's screen.
         DBUS_SESSION_BUS_ADDRESS: 'disabled:',
       }),

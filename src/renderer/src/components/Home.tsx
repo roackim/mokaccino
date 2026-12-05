@@ -4,10 +4,9 @@ import type { Project, SessionInfo } from '../../../core/events'
 import { ago } from '../format'
 import { SessionIcon } from './Sidebar'
 
-/** Recent sessions shown. */
-const RECENT = 6
-
 export interface HomeProps {
+  /** Recent sessions shown (0: none). */
+  recent: number
   projects: Project[]
   /** Newest first. */
   sessions: SessionInfo[]
@@ -40,10 +39,10 @@ export function Home(props: HomeProps) {
             </div>
           }
         >
-          <Show when={props.sessions.length}>
+          <Show when={props.sessions.length && props.recent}>
             <section class="flex flex-col gap-1">
               <h2 class="mb-1 px-2 text-[12px] font-medium tracking-wide text-muted uppercase">Recent</h2>
-              <For each={props.sessions.slice(0, RECENT)}>
+              <For each={props.sessions.slice(0, props.recent)}>
                 {(session, index) => (
                   <button
                     type="button"

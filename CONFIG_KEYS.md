@@ -5,6 +5,9 @@ has its own config (see "config moka / mokaccino in mokaccino" in
 `small.todo`). Each line says what it is now and where it lives. Add to it
 whenever a choice is hard-coded and someone might want it otherwise.
 
+**Settings now** (the settings page, `settings.json`): marked ✓ below with
+their key; their "Where" is what reads them.
+
 Only mokaccino's own settings go here. moka's settings (servers, models,
 roles, sandboxes, its defaults) stay in moka's config; mokaccino edits
 them through moka, never in parallel.
@@ -13,12 +16,12 @@ them through moka, never in parallel.
 
 | Key | Now | Where |
 |---|---|---|
-| Notifications on / off | on | `src/main/index.ts` (`notify`) |
-| Which reasons notify (approval, question, done, failed) | all four | `src/main/index.ts` |
+| ✓ `notifications` | on | `src/main/index.ts` (`notify`) |
+| ✓ `notify.<reason>`: which reasons call (approval, question, done, failed) | all four | `src/main/index.ts` |
 | Notify even for the session on screen | never | `src/core/core.ts` (`call`) |
-| Sound on / off | on | `src/main/index.ts` (`app:chime`) |
-| Sound volume | 0.12 | `src/renderer/src/chime.ts` (`VOLUME`) |
-| Sound per reason (or none) | rising / double tap / falling | `src/renderer/src/chime.ts` (`TUNES`) |
+| ✓ `sound` | on | `src/main/index.ts` (`app:chime`) |
+| ✓ `volume` (0–100) | 50 | `src/renderer/src/chime.ts` |
+| ✓ `sounds.<reason>`: rise, tap, fall, bell, arpeggio, soft, none | tap, tap, rise, fall | `src/renderer/src/chime.ts` (`TUNES`) |
 | Count in the window title | on | `src/main/index.ts` (`title`) |
 | Count on the app icon | on | `src/main/index.ts` (`badge`) |
 | Taskbar urgent hint when waiting | on | `src/main/index.ts` (`flashFrame`) |
@@ -28,7 +31,7 @@ them through moka, never in parallel.
 
 | Key | Now | Where |
 |---|---|---|
-| Accent color | green `#5fd38a` | `src/renderer/src/styles.css` |
+| ✓ `accent`: green, teal, blue, violet, pink, coffee, custom; ✓ `accentColors.<name>`: `#rrggbb` to adjust one | green | `src/core/events.ts` (`ACCENTS`), set on the root by `App.tsx` |
 | The whole palette (a theme) | black theme | `src/renderer/src/styles.css` |
 | Code highlighting theme | `vitesse-black` | `src/renderer/src/highlight.ts` (`THEME`) |
 | UI font and size | Inter | `src/renderer/src/styles.css` |
@@ -41,8 +44,8 @@ them through moka, never in parallel.
 | Key | Now | Where |
 |---|---|---|
 | Sidebar width (already kept, not a key) | 256 px, 180–480 | `src/renderer/src/App.tsx` (localStorage) |
-| Sessions shown per project before "more…" | 5 | `src/renderer/src/components/Sidebar.tsx` (`FEW`) |
-| Recent sessions on the home page | 6 | `src/renderer/src/components/Home.tsx` (`RECENT`) |
+| ✓ `sidebarSessions` | 5 | `src/renderer/src/components/Sidebar.tsx` |
+| ✓ `recentSessions` | 6 | `src/renderer/src/components/Home.tsx` |
 | Open the last session on launch | no (home) | `src/renderer/src/App.tsx` |
 | Ask before deleting a session | yes (inline "Delete?") | `src/renderer/src/components/Sidebar.tsx` |
 
@@ -79,5 +82,5 @@ them through moka, never in parallel.
 
 | Key | Now | Where |
 |---|---|---|
-| Shortcuts (home, sessions, stop, approve / deny) | Ctrl+0, Ctrl+1…9, Esc, y / n | `src/renderer/src/App.tsx`, `STYLE.md` |
-| Enter sends, Shift+Enter new line (or the reverse) | Enter sends | `src/renderer/src/components/Input.tsx` |
+| Shortcuts (home, settings, sessions, stop, approve / deny) | Ctrl+0, Ctrl+,, Ctrl+1…9, Esc, y / n | `src/renderer/src/App.tsx`, `STYLE.md` |
+| ✓ `send`: `enter`, `alt-enter` or `ctrl-enter` | `enter` | `src/renderer/src/components/Input.tsx` |

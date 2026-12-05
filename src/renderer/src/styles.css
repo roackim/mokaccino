@@ -40,6 +40,11 @@ body,
   height: 100%;
 }
 
+/* Native controls (a select's list, scrollbars) drawn dark. */
+html {
+  color-scheme: dark;
+}
+
 body {
   margin: 0;
   background: var(--color-bg);

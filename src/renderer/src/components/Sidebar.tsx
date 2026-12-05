@@ -11,6 +11,7 @@ import {
   Pencil,
   PenLine,
   Plus,
+  Settings as Gear,
   Shrink,
   Trash2,
   X,
@@ -18,9 +19,6 @@ import {
 import { createEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import type { Project, SessionInfo } from '../../../core/events'
 import { ToolIcon } from './ToolLine'
-
-/** Sessions shown per project before "more…". */
-const FEW = 5
 
 export interface SidebarProps {
   /** In px; the right edge drags it (double-click: back to the default). */
@@ -39,6 +37,12 @@ export interface SidebarProps {
   onDelete: (id: string) => void
   /** Shows the home page. */
   onHome: () => void
+  /** Shows the settings page. */
+  onSettings: () => void
+  /** What the main view shows. */
+  page: 'home' | 'settings' | 'session'
+  /** Sessions shown per project before "more…". */
+  few: number
   /** Whether the session's input holds a draft. */
   drafted: (id: string) => boolean
 }
@@ -64,24 +68,36 @@ export function Sidebar(props: SidebarProps) {
       <div class="flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
         <button
           type="button"
-          class={`-ml-2 flex h-7 items-center gap-2 rounded-ui px-2 hover:bg-raised ${props.active ? 'text-text' : 'text-bright'}`}
+          class={`-ml-2 flex h-7 items-center gap-2 rounded-ui px-2 hover:bg-raised ${props.page === 'home' ? 'text-bright' : 'text-text'}`}
           title="Home (Ctrl+0)"
           aria-label="Home"
-          aria-current={props.active ? undefined : 'page'}
+          aria-current={props.page === 'home' ? 'page' : undefined}
           onClick={() => props.onHome()}
         >
           <Coffee size={14} class="text-coffee" />
           <span class="font-medium">mokaccino</span>
         </button>
-        <button
-          type="button"
-          class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
-          title="Open a project folder"
-          aria-label="Open project"
-          onClick={() => props.onOpenProject()}
-        >
-          <FolderPlus size={15} />
-        </button>
+        <span class="flex items-center gap-0.5">
+          <button
+            type="button"
+            class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
+            title="Open a project folder"
+            aria-label="Open project"
+            onClick={() => props.onOpenProject()}
+          >
+            <FolderPlus size={15} />
+          </button>
+          <button
+            type="button"
+            class={`flex size-7 items-center justify-center rounded-ui hover:bg-hover hover:text-bright ${props.page === 'settings' ? 'bg-hover text-bright' : 'text-muted'}`}
+            title="Settings (Ctrl+,)"
+            aria-label="Settings"
+            aria-current={props.page === 'settings' ? 'page' : undefined}
+            onClick={() => props.onSettings()}
+          >
+            <Gear size={15} />
+          </button>
+        </span>
       </div>
       <nav class="flex-1 overflow-y-auto px-2 pb-2" aria-label="Projects and sessions">
         <For each={props.projects}>
@@ -101,7 +117,7 @@ export function Sidebar(props: SidebarProps) {
 function ProjectGroup(props: SidebarProps & { project: Project; sessions: SessionInfo[] }) {
   const [collapsed, setCollapsed] = createSignal(false)
   const [all, setAll] = createSignal(false)
-  const shown = () => (all() ? props.sessions : props.sessions.slice(0, FEW))
+  const shown = () => (all() ? props.sessions : props.sessions.slice(0, props.few))
   const name = () => props.project.path.split('/').filter(Boolean).at(-1) ?? props.project.path
 
   return (
@@ -141,13 +157,13 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
         {/* The sessions, indented under their project along a guide line. */}
         <div class="ml-[11px] border-l border-line pl-1">
           <For each={shown()}>{(session) => <SessionRow {...props} session={session} />}</For>
-          <Show when={props.sessions.length > FEW}>
+          <Show when={props.sessions.length > props.few}>
             <button
               type="button"
               class="h-7 w-full rounded-ui pl-[26px] text-left text-[12px] text-muted hover:text-text"
               onClick={() => setAll(!all())}
             >
-              {all() ? 'fewer' : `more… (${props.sessions.length - FEW})`}
+              {all() ? 'fewer' : `more… (${props.sessions.length - props.few})`}
             </button>
           </Show>
         </div>

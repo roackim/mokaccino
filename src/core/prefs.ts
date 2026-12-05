@@ -1,0 +1,109 @@
+/**
+ * mokaccino's own settings (moka's stay in moka's config), in
+ * `XDG_CONFIG_HOME/mokaccino/settings.json`. Read once, checked key by key: a
+ * missing, unknown or wrong value is the default, so a hand-edited file
+ * never breaks the app. Written whole, atomically, on each change.
+ */
+import { EventEmitter } from 'node:events'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { ACCENTS, DEFAULT_PREFS, TONES, type Accent, type Attention, type Prefs, type Tone } from './events'
+
+const REASONS: Attention[] = ['approval', 'question', 'done', 'failed']
+
+/** `value` made valid: each key checked, the default where it is not. */
+export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
+  const given = isObject(value) ? value : {}
+  const notify = isObject(given['notify']) ? given['notify'] : {}
+  const sounds = isObject(given['sounds']) ? given['sounds'] : {}
+  const colors = isObject(given['accentColors']) ? given['accentColors'] : {}
+  const names = Object.keys(ACCENTS) as Accent[]
+  return {
+    notifications: bool(given['notifications'], base.notifications),
+    sound: bool(given['sound'], base.sound),
+    volume: whole(given['volume'], 0, 100, base.volume),
+    notify: Object.fromEntries(REASONS.map((why) => [why, bool(notify[why], base.notify[why])])) as Prefs['notify'],
+    sounds: Object.fromEntries(
+      REASONS.map((why) => [why, oneOf<Tone>(sounds[why], TONES, base.sounds[why])]),
+    ) as Prefs['sounds'],
+    accent: oneOf<Accent>(given['accent'], names, base.accent),
+    accentColors: Object.fromEntries(
+      names.flatMap((name) => {
+        const color = colors[name]
+        return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? [[name, color.toLowerCase()]] : []
+      }),
+    ),
+    send: oneOf<Prefs['send']>(given['send'], ['enter', 'alt-enter', 'ctrl-enter'], base.send),
+    sidebarSessions: whole(given['sidebarSessions'], 1, 50, base.sidebarSessions),
+    recentSessions: whole(given['recentSessions'], 0, 20, base.recentSessions),
+  }
+}
+
+export class PrefsStore extends EventEmitter<{ change: [Prefs] }> {
+  private prefs: Prefs = DEFAULT_PREFS
+  private writing: Promise<void> = Promise.resolve()
+
+  constructor(private readonly file: string) {
+    super()
+  }
+
+  async load(): Promise<Prefs> {
+    try {
+      this.prefs = checkPrefs(JSON.parse(await readFile(this.file, 'utf8')))
+    } catch {
+      this.prefs = DEFAULT_PREFS // none yet, or not JSON
+    }
+    return this.get()
+  }
+
+  get(): Prefs {
+    return structuredClone(this.prefs)
+  }
+
+  /**
+   * Applies a change (any subset; `notify`, `sounds` and `accentColors`
+   * merged, a null color back to as it came), saves, and tells listeners.
+   */
+  async set(change: unknown): Promise<Prefs> {
+    if (!isObject(change)) throw new Error('bad settings')
+    const merged = (key: 'notify' | 'sounds' | 'accentColors') =>
+      isObject(change[key]) ? { ...this.prefs[key], ...change[key] } : this.prefs[key]
+    this.prefs = checkPrefs(
+      {
+        ...this.prefs,
+        ...change,
+        notify: merged('notify'),
+        sounds: merged('sounds'),
+        accentColors: merged('accentColors'),
+      },
+      this.prefs,
+    )
+    const text = `${JSON.stringify(this.prefs, null, 2)}\n`
+    // One write at a time, each of the latest settings.
+    const write = this.writing.then(async () => {
+      await mkdir(dirname(this.file), { recursive: true })
+      await writeFile(`${this.file}.tmp`, text)
+      await rename(`${this.file}.tmp`, this.file)
+    })
+    this.writing = write.catch(() => {})
+    await write
+    this.emit('change', this.get())
+    return this.get()
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function bool(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return allowed.includes(value as T) ? (value as T) : fallback
+}
+
+function whole(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : fallback
+}

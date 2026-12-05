@@ -183,6 +183,73 @@ export interface Project {
 /** Why a session needs the user: it waits for an approval or an answer, or its turn ended. */
 export type Attention = 'approval' | 'question' | 'done' | 'failed'
 
+/** The tones a call can play (`chime.ts` has their notes). */
+export const TONES = ['rise', 'tap', 'fall', 'bell', 'arpeggio', 'soft', 'none'] as const
+export type Tone = (typeof TONES)[number]
+
+/**
+ * The accent colors to choose from, as they come (each can be adjusted, and
+ * `custom` is the user's own). Not orange or yellow: they mean running and waiting.
+ */
+export const ACCENTS = {
+  green: '#5fd38a',
+  teal: '#3fd4c0',
+  blue: '#5aa9ff',
+  violet: '#a78bfa',
+  pink: '#f472b6',
+  coffee: '#c8956a',
+  custom: '#9ab8ff',
+} as const
+export type Accent = keyof typeof ACCENTS
+
+/** The color an accent has with the user's adjustments. */
+export function accentColor(prefs: Pick<Prefs, 'accent' | 'accentColors'>, name: Accent = prefs.accent): string {
+  return prefs.accentColors[name] ?? ACCENTS[name]
+}
+
+/** mokaccino's own settings (`settings.json`); see `CONFIG_KEYS.md`. */
+export interface Prefs {
+  /** Desktop notifications. */
+  notifications: boolean
+  /** A tone with each call. */
+  sound: boolean
+  /** The tone's volume, 0–100. */
+  volume: number
+  /** Which reasons call the user at all (notification, sound, taskbar hint). */
+  notify: Record<Attention, boolean>
+  /** The tone each reason plays. */
+  sounds: Record<Attention, Tone>
+  /** The color of focus, the send box, switches and checks (done stays green). */
+  accent: Accent
+  /** The user's own color for an accent, `#rrggbb` (the others are as they come). */
+  accentColors: Partial<Record<Accent, string>>
+  /**
+   * What sends a message: `enter` (Shift+Enter: new line), `alt-enter` (Enter
+   * sends, Alt+Enter or Shift+Enter: new line, as in Claude Code), or
+   * `ctrl-enter` (Ctrl+Enter sends, Enter: new line).
+   */
+  send: 'enter' | 'alt-enter' | 'ctrl-enter'
+  /** Sessions shown per project in the sidebar before "more…". */
+  sidebarSessions: number
+  /** Recent sessions on the home page (0: none). */
+  recentSessions: number
+}
+
+/** The settings before any change (`CONFIG_KEYS.md` lists them). */
+export const DEFAULT_PREFS: Prefs = {
+  notifications: true,
+  sound: true,
+  volume: 50,
+  notify: { approval: true, question: true, done: true, failed: true },
+  sounds: { approval: 'tap', question: 'tap', done: 'rise', failed: 'fall' },
+  accent: 'green',
+  accentColors: {},
+  send: 'enter',
+  sidebarSessions: 5,
+  recentSessions: 6,
+}
+
+
 /** What the window knows of a session besides its events. */
 export interface SessionInfo {
   id: string

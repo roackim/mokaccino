@@ -4,6 +4,8 @@ import { insertMention, mentionAt, rank, unmention } from '../mentions'
 
 export interface InputProps {
   running: boolean
+  /** What sends: Enter (Shift+Enter: new line; with `alt-enter`, Alt+Enter too), or Ctrl+Enter (Enter: new line). */
+  send: 'enter' | 'alt-enter' | 'ctrl-enter'
   /** The draft, kept by the app (the pending panel reads it). */
   text: string
   onText: (text: string) => void
@@ -19,7 +21,8 @@ export interface InputProps {
 }
 
 /**
- * The message input. Enter sends, Shift+Enter is a new line. While a turn
+ * The message input. Enter sends, Shift+Enter is a new line (by the
+ * settings, Alt+Enter too; or Ctrl+Enter sends and Enter is a new line). While a turn
  * runs, a message steers it, and the stop button (or Esc) stops it. `@`
  * opens a picker of the project's files; a mention is sent as the plain path.
  */
@@ -142,7 +145,14 @@ export function Input(props: InputProps) {
                 event.preventDefault()
                 return
               }
-              if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+              // Alt+Enter is no new line in a text area by itself: it is put in (undo keeps it).
+              if (event.key === 'Enter' && event.altKey && props.send === 'alt-enter') {
+                event.preventDefault()
+                document.execCommand('insertText', false, '\n')
+                return
+              }
+              const sends = props.send === 'ctrl-enter' ? event.ctrlKey || event.metaKey : !event.shiftKey
+              if (event.key === 'Enter' && sends && !event.isComposing) {
                 event.preventDefault()
                 send()
               }
@@ -153,7 +163,7 @@ export function Input(props: InputProps) {
             fallback={
               <button
                 type="button"
-                title={props.running ? 'Steer (Enter)' : 'Send (Enter)'}
+                title={`${props.running ? 'Steer' : 'Send'} (${props.send === 'ctrl-enter' ? 'Ctrl+Enter' : 'Enter'})`}
                 aria-label={props.running ? 'Steer the running turn' : 'Send'}
                 disabled={empty()}
                 class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-muted transition-colors enabled:text-bright enabled:hover:bg-hover disabled:opacity-60"

@@ -5,7 +5,7 @@
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, session, type IpcMainInvokeEvent } from 'electron'
-import { Core, Moka, type Attention, type SessionInfo } from '../core'
+import { Core, Moka, PrefsStore, type Attention, type SessionInfo } from '../core'
 
 // Every renderer runs sandboxed, whatever its own options say.
 app.enableSandbox()
@@ -16,6 +16,10 @@ const core = new Core({
   moka: new Moka({ command: process.env['MOKA'] ? [process.env['MOKA']] : undefined }),
   stateDir,
 })
+/** mokaccino's own settings: `XDG_CONFIG_HOME/mokaccino/settings.json`. */
+const prefs = new PrefsStore(
+  join(process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config'), 'mokaccino', 'settings.json'),
+)
 let window: BrowserWindow | undefined
 
 function createWindow(): BrowserWindow {
@@ -108,6 +112,9 @@ function serve(): void {
   handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
   handle('core:answer', (id, answers) => core.answer(String(id), answers))
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
+  handle('app:prefs', () => prefs.get())
+  handle('app:setPrefs', (change) => prefs.set(change))
+  prefs.on('change', (current) => window?.webContents.send('app:prefs', current))
   handle('core:view', (id) => core.view(typeof id === 'string' ? id : null))
   core.on('session', (info) => {
     window?.webContents.send('core:session', info)
@@ -151,11 +158,13 @@ const shown = new Set<Notification>()
 
 /** A desktop notification; clicking it brings the window to the session. */
 function notify(info: SessionInfo, why: Attention): void {
+  const settings = prefs.get()
+  if (!settings.notify[why]) return
   // Waiting for the user: the taskbar asks for the window too, until it is focused.
   if ((why === 'approval' || why === 'question') && window && !window.isFocused()) window.flashFrame(true)
   // The window plays the sound (Linux notifications are silent): the same on every desktop.
-  window?.webContents.send('app:chime', why)
-  if (!Notification.isSupported()) return
+  if (settings.sound) window?.webContents.send('app:chime', why, settings.sounds[why], settings.volume)
+  if (!settings.notifications || !Notification.isSupported()) return
   const notification = new Notification({
     title: HEADLINE[why],
     body: `${info.title || 'New session'} · ${basename(info.project.path)}`,
@@ -178,7 +187,7 @@ function notify(info: SessionInfo, why: Attention): void {
 void app.whenReady().then(async () => {
   lockDown()
   serve()
-  await core.load()
+  await Promise.all([core.load(), prefs.load()])
   window = createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) window = createWindow()

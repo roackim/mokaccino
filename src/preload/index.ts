@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Answers, Attention, ChoiceKind, Choices, Numbered, Project, SessionInfo, Settings } from '../core/events'
+import type { Answers, Attention, ChoiceKind, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings } from '../core/events'
 
 type Unsubscribe = () => void
 
@@ -55,8 +55,15 @@ const api = {
   view: (id: string | null): Promise<void> => ipcRenderer.invoke('core:view', id),
   /** A notification was clicked: show this session. */
   onShow: (listener: (id: string) => void): Unsubscribe => subscribe('app:show', listener),
-  /** A notification went out: play its sound. */
-  onChime: (listener: (why: Attention) => void): Unsubscribe => subscribe('app:chime', listener),
+  /** A call went out for `why`: its `tone` at `volume` (0–100), if it outranks what rings. */
+  onChime: (listener: (why: Attention, tone: Tone, volume: number) => void): Unsubscribe =>
+    subscribe('app:chime', listener),
+  /** mokaccino's own settings. */
+  prefs: (): Promise<Prefs> => ipcRenderer.invoke('app:prefs'),
+  /** Changes some of them (`notify` merged); the result is the new settings. */
+  setPrefs: (change: Partial<Prefs>): Promise<Prefs> => ipcRenderer.invoke('app:setPrefs', change),
+  /** The settings changed. */
+  onPrefs: (listener: (prefs: Prefs) => void): Unsubscribe => subscribe('app:prefs', listener),
   /** Puts text on the clipboard. */
   copy: (text: string): Promise<void> => ipcRenderer.invoke('app:copy', text),
 }
