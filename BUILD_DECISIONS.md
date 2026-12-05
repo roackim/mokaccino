@@ -551,5 +551,18 @@ Decisions made while building, phase by phase, that `design_base.md`,
   an id (a steer) cannot be edited.
 - **Between turns only:** edit and ask again are hidden while a turn runs
   (moka refuses then too).
-- **Editing a thought:** next, after checking how the user's servers
-  continue from a given thought (DeepSeek, llama.cpp).
+- **Replies: copy only** (the user's choice; no edit).
+- **Editing a thought: postponed** (the user's call, 2026-12-06). What was
+  found, for when it comes back: DeepSeek ignores an edited thought sent
+  as the last assistant message's `reasoning_content` ("Apple" either
+  way), but continues from it in its beta prefix mode
+  (`api.deepseek.com/beta`, last message `prefix: true` with
+  `reasoning_content`): it answered "durian" as the edited thought
+  decided. llama.cpp continues a last assistant message natively; with a
+  thought, untested (the local server was off). The design proposed: a
+  `rethink {id, text}` command in moka serve (keep the reply with the new
+  thought, `reasoning_edited: true`, drop the rest), a "continue this
+  reply" path in the agent loop for `resume`, a per-provider switch
+  (DeepSeek prefix, llama.cpp native, others refused); in mokaccino an
+  inline editor on thoughts and a pencil after "Thought for Xs".
+

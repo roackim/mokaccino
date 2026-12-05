@@ -15,6 +15,9 @@ it points to.
 - **Phase 8 (`@file`)** is built.
 - **small.todo:** fold on the trail, polished pickers and a settings page
   are done; rounded corners skipped; moka's config in the app is next.
+- **Message actions** are built (copy; edit a sent message; ask a form
+  again), through moka's `rewind` and `resume`. Editing thoughts is
+  postponed: the findings are in `BUILD_DECISIONS.md`.
 - **Next:** the user's `small.todo`. Phase 9 (the `.deb` release) is
   postponed by the user (2026-12-05): do not start it unasked.
 - **Not checked yet:** the native "open project" folder dialog and real
