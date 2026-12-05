@@ -95,6 +95,7 @@ function serve(): void {
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
   handle('core:delete', (id) => core.delete(String(id)))
   handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))
+  handle('core:files', (id) => core.files(String(id)))
   handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
   handle('core:configure', (id, change) => core.configure(String(id), change))
   handle('core:since', (id, after) => core.since(String(id), Number(after) || 0))

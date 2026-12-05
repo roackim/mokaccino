@@ -150,6 +150,18 @@ they show a state. Few icons; a text label when an icon is unclear.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
 
+## `@file`
+
+Typing `@` (at the start or after a space) opens a list of the project's
+files and folders above the input, as moka lists them (its context
+settings apply). Typing filters it, fuzzy: a file name that starts with
+the text comes first, then close matches; `src/` lists what is in `src`.
+↑ ↓ move, Enter or Tab puts the path in, Esc closes it for that mention.
+A folder keeps the list open on its contents. The path goes in as
+`@path` (`@'path'` with spaces); sent, it is the plain path, as in moka's
+TUI (any `@word` loses its `@`). Monospace rows, the folder part muted,
+the name bright.
+
 ## Attention
 
 A session needs you when it waits for an approval or an answer, or when

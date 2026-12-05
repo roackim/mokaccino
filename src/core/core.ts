@@ -183,17 +183,23 @@ export class Core extends EventEmitter<CoreEvents> {
     if (typeof message !== 'string' || !message.trim()) throw new Error('empty message')
     if (message.length > MAX_PROMPT) throw new Error('message too long')
     const { session, meta } = entry
-    await this.restore(entry)
-    if (session.status === 'stopped' || session.status === 'crashed') {
-      entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
-    }
-    // A failed start is in the session's events (a Failure).
-    if (entry.starting && !(await entry.starting.then(() => true, () => false))) return
+    if (!(await this.running(entry))) return
     if (!meta.title) meta.title = titleOf(message)
     meta.updated = new Date().toISOString()
     entry.empty = false
     await this.save(entry)
     await session.prompt(message)
+  }
+
+  /**
+   * The project's files and folders for the `@` picker (folders end with
+   * `/`), as moka lists them: it follows moka's context settings. Starts
+   * the session's moka if needed; empty if it cannot start.
+   */
+  async files(id: string): Promise<string[]> {
+    const entry = this.entry(id)
+    if (!(await this.running(entry))) return []
+    return entry.session.files()
   }
 
   /** What moka offers for this session (`moka list <what> --json`, in its project). */
@@ -328,6 +334,15 @@ export class Core extends EventEmitter<CoreEvents> {
     if (JSON.stringify(activity) === JSON.stringify(entry.activity)) return
     entry.activity = activity
     this.emit('session', this.info(entry))
+  }
+
+  /** Starts the session's moka if it is not running; false if it could not (a Failure says why). */
+  private async running(entry: Entry): Promise<boolean> {
+    await this.restore(entry)
+    if (entry.session.status === 'stopped' || entry.session.status === 'crashed') {
+      entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
+    }
+    return !entry.starting || (await entry.starting.then(() => true, () => false))
   }
 
   private async start(entry: Entry): Promise<void> {

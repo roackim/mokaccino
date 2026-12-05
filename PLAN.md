@@ -14,7 +14,7 @@ slice and builds on the previous one.
 | 6 | **Settings bar**: the bottom bar, pickers from `moka list`, restart with `--load` between turns, `ctx` | model, effort, mode and sandbox change per session |
 | 7 | **Attention**: status dots, the app icon badge, desktop notifications | a session needing the user is impossible to miss |
 | 8 | **`@file`**: the fuzzy picker fed by `files` | |
-| 9 | **Release**: electron-builder (.deb, which installs the AppArmor profile the sandbox needs on Ubuntu 24+; no AppImage: it cannot install one), fuses checked, the font licenses (OFL) shipped with the fonts, a few Playwright end-to-end tests | **v1 done** |
+| 9 | **Release** (postponed, 2026-12-05): electron-builder (.deb, which installs the AppArmor profile the sandbox needs on Ubuntu 24+; no AppImage: it cannot install one), fuses checked, the font licenses (OFL) shipped with the fonts, a few Playwright end-to-end tests | **v1 done** |
 
 ## Why this order
 

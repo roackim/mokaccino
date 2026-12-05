@@ -54,6 +54,13 @@ them through moka, never in parallel.
 | Thinking open or collapsed by default | collapsed | `src/renderer/src/components/ThinkingLine.tsx` |
 | Expand into a popup instead of inline (`small.todo`) | inline | — |
 
+## `@file`
+
+| Key | Now | Where |
+|---|---|---|
+| Rows in the `@` list | 50 | `src/renderer/src/mentions.ts` (`rank`) |
+| What is listed (depth, count, `.gitignore`, dotfiles) | moka's context settings | moka's config |
+
 ## Sessions
 
 | Key | Now | Where |

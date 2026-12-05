@@ -12,7 +12,9 @@ it points to.
 - **Phase 7 (attention)** is built: notifications, the count in the title
   and on the icon, unseen sessions in bold. Real notifications can only be
   seen on the user's desktop (headless runs cut them off).
-- **Next:** phase 8 (`@file` picker), phase 9 (the `.deb`).
+- **Phase 8 (`@file`)** is built.
+- **Next:** the user's `small.todo`. Phase 9 (the `.deb` release) is
+  postponed by the user (2026-12-05): do not start it unasked.
 - **Not checked yet:** the native "open project" folder dialog and real
   desktop notifications (neither can be driven headless).
 - **The user's own list:** `small.todo` (not committed): feedback gathered

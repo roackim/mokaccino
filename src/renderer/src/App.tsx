@@ -287,6 +287,7 @@ export function App() {
                 }}
                 running={running()}
                 onSend={(text) => void api.prompt(session.id, text)}
+                onFiles={() => api.files(session.id)}
                 onStop={stop}
                 footer={
                   <SettingsRow

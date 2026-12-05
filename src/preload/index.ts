@@ -23,6 +23,8 @@ const api = {
   create: (path: string): Promise<SessionInfo> => ipcRenderer.invoke('core:create', path),
   /** Renames a session; an empty title goes back to the first message. */
   rename: (id: string, title: string): Promise<void> => ipcRenderer.invoke('core:rename', id, title),
+  /** The project's files and folders for the `@` picker (folders end with `/`); starts moka if needed. */
+  files: (id: string): Promise<string[]> => ipcRenderer.invoke('core:files', id),
   /** What moka offers for the session: servers, models, roles (modes) or sandboxes. */
   choices: (id: string, what: ChoiceKind): Promise<Choices> => ipcRenderer.invoke('core:choices', id, what),
   /** Changes settings between turns; a running moka restarts with them. */

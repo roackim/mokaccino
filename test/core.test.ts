@@ -283,3 +283,17 @@ describe('attention', () => {
     expect(core.list()[0]!.unseen).toBe(false)
   })
 })
+
+describe('files', () => {
+  it('lists the project for the @ picker, starting moka if needed', async () => {
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    mkdirSync(join(env.project, 'src'))
+    writeFileSync(join(env.project, 'src', 'main.ts'), '')
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    const files = await core.files(id)
+    expect(files).toEqual(expect.arrayContaining(['src/', 'src/main.ts']))
+    expect(core.list()[0]!.status).toBe('idle')
+  })
+})

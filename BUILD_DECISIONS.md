@@ -448,3 +448,22 @@ Decisions made while building, phase by phase, that `design_base.md`,
   Web Audio (no file to ship, nothing for the CSP to allow). The
   notification itself is `silent` so no desktop plays a second sound. The
   window may play without a click first (`autoplayPolicy`).
+
+## Phase 8 — `@file`
+
+- **The list comes from moka** (`files`, added in phase 0): it follows
+  moka's context settings (depth, count, `.gitignore`, dotfiles) and will
+  work over SSH. moka must run: asking for files starts the session's moka
+  (as a first message would) and lists nothing if it cannot start. Listed
+  again for each new mention, so new files show.
+- **Ranking in the window** (`mentions.ts`, tested in plain Node): a
+  subsequence match, higher when characters run together, start a word,
+  or fall in the file name; a name that starts with the query beats any
+  scattered match; a typed folder (`src/`, `src/ma`) lists its own entries
+  first. No query: top level first, folders before files. At most 50 rows.
+- **Mentions as in moka's TUI:** `@path`, `@'path'` with spaces; on send,
+  `unmention` with moka's own pattern, so the model sees what the TUI
+  sends. `moka serve` does not unmention: the window does it.
+- **The focus stays in the text** (the list is not focusable): typing
+  goes on filtering while arrows move the highlight. Esc in the list does
+  not stop the running turn.

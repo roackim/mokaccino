@@ -1,5 +1,6 @@
-import { CornerDownLeft, Square } from 'lucide-solid'
-import { createEffect, Show, type JSX } from 'solid-js'
+import { CornerDownLeft, File, Folder, Square } from 'lucide-solid'
+import { createEffect, createMemo, createSignal, For, Show, type JSX } from 'solid-js'
+import { insertMention, mentionAt, rank, unmention } from '../mentions'
 
 export interface InputProps {
   running: boolean
@@ -10,6 +11,8 @@ export interface InputProps {
   onStop: () => void
   /** Tab: moves the focus to the pending panel, if there is one (true when it did). */
   onTab: () => boolean
+  /** The project's files and folders for the `@` picker (folders end with `/`). */
+  onFiles: () => Promise<string[]>
   ref?: (area: HTMLTextAreaElement) => void
   /** Under the box: the session's settings. */
   footer?: JSX.Element
@@ -17,7 +20,8 @@ export interface InputProps {
 
 /**
  * The message input. Enter sends, Shift+Enter is a new line. While a turn
- * runs, a message steers it, and the stop button (or Esc) stops it.
+ * runs, a message steers it, and the stop button (or Esc) stops it. `@`
+ * opens a picker of the project's files; a mention is sent as the plain path.
  */
 export function Input(props: InputProps) {
   let area!: HTMLTextAreaElement
@@ -34,8 +38,63 @@ export function Input(props: InputProps) {
   const send = () => {
     const message = text()
     if (!message.trim()) return
-    props.onSend(message)
+    props.onSend(unmention(message))
     setText('')
+  }
+
+  // The `@` picker: the mention at the cursor, the project's files (listed once per mention).
+  const [mention, setMention] = createSignal<{ start: number; query: string } | null>(null)
+  const [files, setFiles] = createSignal<string[]>()
+  const [chosen, setChosen] = createSignal(0)
+  /** Where Esc closed the picker: it stays closed for that mention. */
+  let dismissed = -1
+  const look = () => {
+    const found = area.selectionStart === area.selectionEnd ? mentionAt(area.value, area.selectionStart) : null
+    const was = mention()
+    if (found?.start !== was?.start) {
+      setFiles(undefined)
+      if (found && found.start !== dismissed) {
+        void props.onFiles().then((list) => mention()?.start === found.start && setFiles(list), () => setFiles([]))
+      }
+    }
+    if (!found) dismissed = -1
+    setMention(found && found.start !== dismissed ? found : null)
+    setChosen(0)
+  }
+  const matches = createMemo(() => {
+    const at = mention()
+    const list = files()
+    return at && list ? rank(list, at.query) : []
+  })
+  const picking = () => mention() !== null
+  const pick = (path: string) => {
+    const at = mention()
+    if (!at) return
+    const done = insertMention(text(), at.start, area.selectionStart, path)
+    setText(done.text)
+    area.value = done.text
+    area.setSelectionRange(done.cursor, done.cursor)
+    area.focus()
+    look()
+  }
+  const pickerKey = (event: KeyboardEvent): boolean => {
+    if (!picking()) return false
+    const count = matches().length
+    if (event.key === 'Escape') {
+      dismissed = mention()!.start
+      setMention(null)
+    } else if (event.key === 'ArrowDown' && count) {
+      setChosen((chosen() + 1) % count)
+    } else if (event.key === 'ArrowUp' && count) {
+      setChosen((chosen() - 1 + count) % count)
+    } else if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && count) {
+      pick(matches()[chosen()]!)
+    } else {
+      return false
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    return true
   }
   // Fits the height to the text, however it changed.
   createEffect(() => {
@@ -47,7 +106,10 @@ export function Input(props: InputProps) {
 
   return (
     <div class="px-4 pb-3">
-      <div class="mx-auto max-w-[860px]">
+      <div class="relative mx-auto max-w-[860px]">
+        <Show when={picking()}>
+          <FileList files={files()} matches={matches()} chosen={chosen()} onChoose={setChosen} onPick={pick} />
+        </Show>
         <div
           class="flex cursor-text items-end rounded-box border border-line bg-panel transition-colors not-focus-within:hover:border-edge focus-within:border-accent focus-within:bg-raised in-[.away]:border-line! in-[.away]:bg-panel!"
           onMouseDown={(event) => {
@@ -67,8 +129,15 @@ export function Input(props: InputProps) {
             class="max-h-[40vh] min-h-12 flex-1 resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
             placeholder={props.running ? 'Steer' : 'Message'}
             value={text()}
-            onInput={(event) => setText(event.currentTarget.value)}
+            onInput={(event) => {
+              setText(event.currentTarget.value)
+              look()
+            }}
+            onClick={look}
+            onKeyUp={(event) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) && look()}
+            onBlur={() => setMention(null)}
             onKeyDown={(event) => {
+              if (pickerKey(event)) return
               if (event.key === 'Tab' && !event.shiftKey && props.onTab()) {
                 event.preventDefault()
                 return
@@ -107,6 +176,60 @@ export function Input(props: InputProps) {
         </div>
         <div class="flex h-9 items-center pt-1">{props.footer}</div>
       </div>
+    </div>
+  )
+}
+
+/** The `@` picker's list, above the input: folders and files, the chosen one highlighted. */
+function FileList(props: {
+  files: string[] | undefined
+  matches: string[]
+  chosen: number
+  onChoose: (index: number) => void
+  onPick: (path: string) => void
+}) {
+  let list!: HTMLDivElement
+  // The chosen row stays in view while the arrows move it.
+  createEffect(() => list.children[props.chosen]?.scrollIntoView({ block: 'nearest' }))
+  return (
+    <div
+      ref={list}
+      role="listbox"
+      aria-label="Files"
+      class="absolute bottom-full left-0 z-10 mb-2 max-h-72 w-full max-w-xl overflow-y-auto rounded-box border border-edge bg-panel p-1 font-mono text-[13px] shadow-xl shadow-black"
+      // The text keeps the focus.
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <Show
+        when={props.matches.length}
+        fallback={
+          <div class="px-2.5 py-1.5 font-ui text-muted">{props.files ? 'No matching file' : 'Listing files…'}</div>
+        }
+      >
+        <For each={props.matches}>
+          {(path, index) => {
+            const folder = path.endsWith('/')
+            const cut = path.replace(/\/$/, '').lastIndexOf('/') + 1
+            return (
+              <div
+                role="option"
+                aria-selected={index() === props.chosen}
+                class="flex cursor-pointer items-center gap-2 rounded-ui px-2.5 py-1 aria-selected:bg-hover"
+                onMouseMove={() => props.onChoose(index())}
+                onClick={() => props.onPick(path)}
+              >
+                <Show when={folder} fallback={<File size={13} class="shrink-0 text-muted" />}>
+                  <Folder size={13} class="shrink-0 text-muted" />
+                </Show>
+                <span class="min-w-0 truncate">
+                  <span class="text-muted">{path.slice(0, cut)}</span>
+                  <span class="text-bright">{path.slice(cut)}</span>
+                </span>
+              </div>
+            )
+          }}
+        </For>
+      </Show>
     </div>
   )
 }
