@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, Cpu, Gauge, Shield, ShieldOff } from 'lucide-solid'
+import { Bot, ChevronDown, Gauge, Shield, ShieldOff, UserRoundCog } from 'lucide-solid'
 import { createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
@@ -45,7 +45,7 @@ export function SettingsRow(props: SettingsRowProps) {
       <span class="flex-1" />
       <Picker
         label="Model"
-        icon={Cpu}
+        icon={Bot}
         disabled={disabled()}
         onOpen={props.onOpen}
         value={settings().model ?? model()?.name ?? 'model'}
@@ -81,7 +81,7 @@ export function SettingsRow(props: SettingsRowProps) {
       </Show>
       <Picker
         label="Mode"
-        icon={Bot}
+        icon={UserRoundCog}
         disabled={disabled()}
         onOpen={props.onOpen}
         value={role() ?? 'mode'}
@@ -102,12 +102,19 @@ export function SettingsRow(props: SettingsRowProps) {
         onOpen={props.onOpen}
         value={sandbox() ?? 'no sandbox'}
         options={[
-          { key: '', label: 'no sandbox', detail: 'tools run on this machine', selected: sandbox() === null },
+          {
+            key: '',
+            label: 'no sandbox',
+            detail: 'tools run on this machine',
+            selected: sandbox() === null,
+            tone: 'text-doing',
+          },
           ...(props.sandboxes ?? []).map((item) => ({
             key: item.name,
             label: item.name,
             detail: item.description ?? undefined,
             selected: item.name === sandbox(),
+            tone: 'text-done',
           })),
         ]}
         onPick={(key) => props.onChange({ sandbox: key || null })}
@@ -160,6 +167,8 @@ interface Option {
   group?: string
   detail?: string
   selected: boolean
+  /** The label's color when the choice is a state (no sandbox: `doing`; a sandbox: `done`). */
+  tone?: string
 }
 
 /** A bar item: shows its value, opens a list upward; arrows, Enter and Esc work in it. */
@@ -287,7 +296,7 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
       class="flex w-full items-baseline gap-3 rounded-ui px-2.5 py-1.5 text-left hover:bg-hover focus:bg-hover focus:outline-none"
       onClick={() => props.onPick()}
     >
-      <span class={props.option.selected ? 'text-accent' : 'text-bright'}>{props.option.label}</span>
+      <span class={props.option.tone ?? (props.option.selected ? 'text-accent' : 'text-bright')}>{props.option.label}</span>
       <Show when={props.option.detail}>
         <span class="ml-auto truncate pl-2 text-[12px] text-muted">{props.option.detail}</span>
       </Show>

@@ -92,8 +92,8 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
   const name = () => props.project.path.split('/').filter(Boolean).at(-1) ?? props.project.path
 
   return (
-    <div class="mb-0.5">
-      <div class="group flex h-7 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
+    <div>
+      <div class="group flex h-6.5 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
         <button
           type="button"
           class="flex min-w-0 flex-1 items-center gap-1 text-left"
@@ -126,12 +126,12 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
       </div>
       <Show when={!collapsed()}>
         {/* The sessions, indented under their project along a guide line. */}
-        <div class="ml-[11px] border-l border-line pl-1.5">
+        <div class="ml-[11px] border-l border-line pl-1">
           <For each={shown()}>{(session) => <SessionRow {...props} session={session} />}</For>
           <Show when={props.sessions.length > FEW}>
             <button
               type="button"
-              class="h-7 w-full rounded-ui pl-[30px] text-left text-[12px] text-muted hover:text-text"
+              class="h-7 w-full rounded-ui pl-[26px] text-left text-[12px] text-muted hover:text-text"
               onClick={() => setAll(!all())}
             >
               {all() ? 'fewer' : `more… (${props.sessions.length - FEW})`}
@@ -155,7 +155,7 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
 
   return (
     <div
-      class={`group flex h-7 items-center gap-2 rounded-ui pr-1 pl-2 ${active() ? 'bg-hover' : 'hover:bg-raised'}`}
+      class={`group flex h-7 items-center gap-1.5 rounded-ui pr-1 pl-1.5 ${active() ? 'bg-hover' : 'hover:bg-raised'}`}
       onMouseLeave={() => setConfirming(false)}
     >
       <SessionIcon session={props.session} drafted={props.drafted(props.session.id)} />

@@ -111,8 +111,9 @@ they show a state. Few icons; a text label when an icon is unclear.
   again while another app has the focus. Under the box: ctx on the
   left (a ring that fills, `attention` past 80 %; "≈" while it is moka's
   estimate for a reopened conversation), the session's settings
-  on the right, each with its icon (model, effort, mode, sandbox: `doing`
-  with no sandbox, `done` with one); each opens its picker upward
+  on the right, each with its icon (a robot for the model, a gauge for
+  effort, a person with a cog for the mode, a shield for the sandbox:
+  `doing` with no sandbox, `done` with one, in its list too); each opens its picker upward
   and is disabled while a turn runs.
 
 ## Transcript
