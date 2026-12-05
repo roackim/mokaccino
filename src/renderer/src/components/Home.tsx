@@ -1,21 +1,9 @@
-import { FolderPlus, Plus } from 'lucide-solid'
+import { Coffee, FolderPlus, Plus } from 'lucide-solid'
 import { For, Show } from 'solid-js'
 import type { Project, SessionInfo } from '../../../core/events'
 import { ago } from '../format'
 import { SessionIcon } from './Sidebar'
 
-/** moka's banner (moka `ui/banner.py`): the letters and the cup, split at column 50. */
-const ART = `                                                         ▒    ▒
-                                                          ▒    ▒
-                           █████                         ▒    ▒
-                          ▒▒███                         ▄▄▄▄▄▄▄▄
-  █████████████    ██████  ▒███ █████  ██████        ▄▀▀        ▀▀█▄▄▄
- ▒▒███▒▒███▒▒███  ███▒▒███ ▒███▒▒███  ▒▒▒▒▒███       ██▄▄▄▄▄▄▄▄▄▄█▒▀ ▀█
-  ▒███ ▒███ ▒███ ▒███ ▒███ ▒██████▒    ███████       ████████████▒▒▄ ▄█
-  ▒███ ▒███ ▒███ ▒███ ▒███ ▒███▒▒███  ███▒▒███        █████████▒▒▒▒█▀▀
-  █████▒███ █████▒▒██████  ████ █████▒▒████████      ▄▄▀███▒▒▒▒▒▒▀▄▄
- ▒▒▒▒▒ ▒▒▒ ▒▒▒▒▒  ▒▒▒▒▒▒  ▒▒▒▒ ▒▒▒▒▒  ▒▒▒▒▒▒▒▒      ▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▀▀`
-const LOGO_COLUMN = 50
 /** Recent sessions shown. */
 const RECENT = 6
 
@@ -29,7 +17,7 @@ export interface HomeProps {
   onOpenProject: () => void
 }
 
-/** What the window shows with no session open: moka's banner, recent sessions, a way to start. */
+/** What the window shows with no session open: the mark, recent sessions, a way to start. */
 export function Home(props: HomeProps) {
   const name = (project: Project) => project.path.split('/').filter(Boolean).at(-1) ?? project.path
 
@@ -37,7 +25,7 @@ export function Home(props: HomeProps) {
     <div class="flex flex-1 justify-center overflow-y-auto">
       <div class="flex w-full max-w-[640px] flex-col gap-10 px-6 py-[12vh]">
         <header class="flex flex-col items-center gap-4">
-          <Banner />
+          <Logo />
           <p class="text-[13px] text-muted">A desktop for moka: every project, every session, side by side.</p>
         </header>
 
@@ -98,60 +86,12 @@ export function Home(props: HomeProps) {
   )
 }
 
-/** A run of one block character on one line of the banner. */
-interface Run {
-  x: number
-  y: number
-  width: number
-  char: string
-  cup: boolean
-}
-
-/** The banner's runs: consecutive equal block characters, merged. */
-function runs(): Run[] {
-  const found: Run[] = []
-  ART.split('\n').forEach((line, y) => {
-    for (const match of line.matchAll(/█+|▀+|▄+|▒+/g)) {
-      const x = match.index
-      found.push({ x, y, width: match[0].length, char: match[0][0]!, cup: x >= LOGO_COLUMN })
-    }
-  })
-  return found
-}
-
-/**
- * The banner drawn as shapes, not text: a font's block characters leave
- * seams. A cell is 1 wide and 2 high (a monospace cell); █ fills it, ▀ and ▄
- * fill a half, ▒ (the shading) fills it in a darker tone. The letters are
- * `bright`, the cup coffee.
- */
-function Banner() {
-  const lines = ART.split('\n')
-  const columns = Math.max(...lines.map((line) => line.length))
-  const fill = (run: Run) => {
-    if (run.char === '▒') return run.cup ? 'var(--color-coffee)' : 'var(--color-edge)'
-    return run.cup ? 'var(--color-coffee)' : 'var(--color-bright)'
-  }
+/** The mark, as in the sidebar's header: the cup in coffee, the name `bright`. */
+function Logo() {
   return (
-    <svg
-      viewBox={`0 0 ${columns} ${lines.length * 2}`}
-      class="w-[min(460px,100%)]"
-      role="img"
-      aria-label="moka"
-      shape-rendering="crispEdges"
-    >
-      <For each={runs()}>
-        {(run) => (
-          <rect
-            x={run.x}
-            y={run.y * 2 + (run.char === '▄' ? 1 : 0)}
-            width={run.width}
-            height={run.char === '▀' || run.char === '▄' ? 1 : 2}
-            fill={fill(run)}
-            opacity={run.char === '▒' && run.cup ? 0.45 : 1}
-          />
-        )}
-      </For>
-    </svg>
+    <div class="flex items-center gap-3.5" role="img" aria-label="mokaccino">
+      <Coffee size={44} stroke-width={1.6} class="text-coffee" />
+      <span class="text-[40px] font-semibold tracking-tight text-bright">mokaccino</span>
+    </div>
   )
 }

@@ -413,6 +413,6 @@ Decisions made while building, phase by phase, that `design_base.md`,
   when it changes. The sidebar draws it for every session, opened or not.
 - **Launch:** the window opens on the home page; deleting the open session
   goes back home too (no session opens by itself).
-- **moka's banner** is copied from moka (`ui/banner.py`) into the window,
-  and drawn as SVG rectangles (one per run of equal block characters):
-  text rendering leaves seams between the blocks.
+- **The mark:** Lucide's coffee cup and the name, as in the sidebar's
+  header. moka's ASCII banner was tried first (drawn as SVG blocks) and
+  replaced: the mark is mokaccino's own and matches the UI.
