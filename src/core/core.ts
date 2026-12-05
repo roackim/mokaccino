@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { isAbsolute } from 'node:path'
-import type { Answers, ChoiceKind, Choices, Project, SessionInfo, Settings } from './events'
+import type { Activity, Answers, SessionEvent, ChoiceKind, Choices, Project, SessionInfo, Settings } from './events'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { Session, type Numbered } from './session'
@@ -29,6 +29,8 @@ export interface CoreEvents {
   session: [SessionInfo]
   /** The project list changed. */
   projects: [Project[]]
+  /** A session was deleted. */
+  removed: [string]
 }
 
 interface Entry {
@@ -38,6 +40,14 @@ interface Entry {
   /** The conversation file has been read into the session's events. */
   restored?: Promise<void>
   starting?: Promise<unknown>
+  /** Deleted: nothing more is written for it. */
+  deleted?: boolean
+  /** No message sent yet: kept in memory only, never written (an empty session is not kept). */
+  empty?: boolean
+  /** The writes of `session.json`, one after the other. */
+  writing?: Promise<void>
+  /** What the running turn is doing (sent with the session's info). */
+  activity: Activity | null
 }
 
 export interface CoreOptions {
@@ -58,11 +68,16 @@ export class Core extends EventEmitter<CoreEvents> {
     this.store = new Store(options.stateDir)
   }
 
-  /** Reads the projects and the sessions from disk. */
+  /** Reads the projects and the sessions from disk; empty ones (older versions saved them) go. */
   async load(): Promise<void> {
     this.projectList = await this.store.projects()
     for (const [id, meta] of await this.store.sessions()) {
-      if (!this.entries.has(id)) this.add(id, meta)
+      if (this.entries.has(id)) continue
+      if (!meta.title && (await this.moka.readFile(this.store.conversation(id))) === undefined) {
+        await this.store.removeSession(id)
+        continue
+      }
+      this.add(id, meta)
     }
   }
 
@@ -105,15 +120,18 @@ export class Core extends EventEmitter<CoreEvents> {
       .map((entry) => this.info(entry))
   }
 
-  /** A new session in a project of the sidebar; moka starts on its first message. */
+  /**
+   * A new session in a project of the sidebar; moka starts on its first
+   * message. It is written to disk only then: an empty session is not kept.
+   */
   async create(path: string, settings: Settings = {}): Promise<SessionInfo> {
     const project = this.projectList.find((known) => known.path === path)
     if (!project) throw new Error('no such project')
     const now = new Date().toISOString()
     const id = randomUUID()
     const meta: SessionMeta = { project, settings: { ...settings }, created: now, updated: now }
-    await this.store.saveSession(id, meta)
     const entry = this.add(id, meta)
+    entry.empty = true
     entry.restored = Promise.resolve() // nothing to read yet
     this.emit('session', this.info(entry))
     return this.info(entry)
@@ -134,6 +152,22 @@ export class Core extends EventEmitter<CoreEvents> {
     await this.save(entry)
   }
 
+  /**
+   * Deletes a session for good: its moka stops (a running turn too), then its
+   * conversation and its folder go.
+   */
+  async delete(id: string): Promise<void> {
+    const entry = this.entry(id)
+    entry.deleted = true
+    this.entries.delete(id)
+    await entry.starting?.catch(() => {})
+    await entry.session.close()
+    await entry.writing
+    await this.moka.removeFile(this.store.conversation(id))
+    await this.store.removeSession(id)
+    this.emit('removed', id)
+  }
+
   /** Sends a message: starts a turn (starting moka if needed), or steers the running one. */
   async prompt(id: string, message: string): Promise<void> {
     const entry = this.entry(id)
@@ -148,6 +182,7 @@ export class Core extends EventEmitter<CoreEvents> {
     if (entry.starting && !(await entry.starting.then(() => true, () => false))) return
     if (!meta.title) meta.title = titleOf(message)
     meta.updated = new Date().toISOString()
+    entry.empty = false
     await this.save(entry)
     await session.prompt(message)
   }
@@ -217,11 +252,12 @@ export class Core extends EventEmitter<CoreEvents> {
       settings: meta.settings,
       save: this.store.conversation(id),
     })
-    const entry: Entry = { id, session, meta }
+    const entry: Entry = { id, session, meta, activity: null }
     this.entries.set(id, entry)
     session.on('event', (numbered) => {
       this.emit('event', id, numbered)
       const { event } = numbered
+      if (session.status !== 'stopped') this.track(entry, activityAfter(entry.activity, event))
       if (event.type === 'Ready') {
         // A restart keeps what moka chose, even if moka's defaults change since.
         Object.assign(meta.settings, {
@@ -240,6 +276,13 @@ export class Core extends EventEmitter<CoreEvents> {
     })
     session.on('status', () => this.emit('session', this.info(entry)))
     return entry
+  }
+
+  /** Tells the window when what a turn is doing changes. */
+  private track(entry: Entry, activity: Activity | null): void {
+    if (JSON.stringify(activity) === JSON.stringify(entry.activity)) return
+    entry.activity = activity
+    this.emit('session', this.info(entry))
   }
 
   private async start(entry: Entry): Promise<void> {
@@ -271,7 +314,15 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   private async save(entry: Entry): Promise<void> {
-    await this.store.saveSession(entry.id, entry.meta)
+    if (entry.deleted) return
+    if (!entry.empty) {
+      // One write at a time, each with the latest meta; a delete waits for them.
+      const write = (entry.writing ?? Promise.resolve()).then(() =>
+        entry.deleted ? undefined : this.store.saveSession(entry.id, entry.meta),
+      )
+      entry.writing = write.catch(() => {})
+      await write
+    }
     this.emit('session', this.info(entry))
   }
 
@@ -281,7 +332,8 @@ export class Core extends EventEmitter<CoreEvents> {
     return entry
   }
 
-  private info({ id, session, meta }: Entry): SessionInfo {
+  private info(entry: Entry): SessionInfo {
+    const { id, session, meta } = entry
     return {
       id,
       project: meta.project,
@@ -289,9 +341,31 @@ export class Core extends EventEmitter<CoreEvents> {
       status: session.status,
       lastOutcome: session.lastOutcome ?? meta.lastOutcome,
       settings: { ...meta.settings },
+      activity: entry.activity,
       created: meta.created,
       updated: meta.updated,
     }
+  }
+}
+
+/** What a turn is doing after `event`: the latest of thinking, writing, a tool, compacting. */
+function activityAfter(current: Activity | null, event: SessionEvent): Activity | null {
+  switch (event.type) {
+    case 'Start':
+    case 'Reasoning':
+    case 'ToolResult':
+      return { doing: 'thinking' }
+    case 'Token':
+      return { doing: 'writing' }
+    case 'ToolStarted':
+      return { doing: 'tool', tool: event.name }
+    case 'CompactionStarted':
+      return { doing: 'compacting' }
+    case 'TurnEnded':
+    case 'Failure':
+      return null
+    default:
+      return current
   }
 }
 

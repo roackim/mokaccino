@@ -4,7 +4,7 @@
  */
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, session, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session, type IpcMainInvokeEvent } from 'electron'
 import { Core, Moka } from '../core'
 
 // Every renderer runs sandboxed, whatever its own options say.
@@ -88,6 +88,8 @@ function serve(): void {
   handle('core:removeProject', (path) => core.removeProject(String(path)))
   handle('core:create', (path) => core.create(String(path)))
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
+  handle('core:delete', (id) => core.delete(String(id)))
+  handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))
   handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
   handle('core:configure', (id, change) => core.configure(String(id), change))
   handle('core:since', (id, after) => core.since(String(id), Number(after) || 0))
@@ -102,6 +104,7 @@ function serve(): void {
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
   core.on('session', (info) => window?.webContents.send('core:session', info))
   core.on('projects', (projects) => window?.webContents.send('core:projects', projects))
+  core.on('removed', (id) => window?.webContents.send('core:removed', id))
 }
 
 void app.whenReady().then(async () => {

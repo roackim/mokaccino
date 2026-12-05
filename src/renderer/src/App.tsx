@@ -69,9 +69,7 @@ export function App() {
   const loadLists = (id: string) => {
     const path = sessions[id]?.project.path
     if (!path) return
-    void api.choices(id, 'models').then(({ items, error }) =>
-      setLists(path, { models: items as ModelChoice[], error }),
-    )
+    void api.choices(id, 'models').then(({ items, error }) => setLists(path, { models: items as ModelChoice[], error }))
     void api.choices(id, 'roles').then(({ items }) => setLists(path, { roles: items as NamedChoice[] }))
     void api.choices(id, 'sandboxes').then(({ items }) => setLists(path, { sandboxes: items as NamedChoice[] }))
   }
@@ -95,6 +93,18 @@ export function App() {
       else known.apply(numbered)
     })
     const offSession = api.onSession((info) => setSessions(info.id, reconcile(info)))
+    // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each event
+    const offRemoved = api.onRemoved((id) => {
+      views.delete(id)
+      setDrafts(id, undefined!)
+      setSessions(id, undefined!)
+      // The deleted session was on screen: the newest one takes its place.
+      if (active() === id) {
+        const next = ordered()[0]
+        if (next) select(next.id)
+        else setActive(undefined)
+      }
+    })
     const offProjects = api.onProjects((list) => {
       setProjects(list)
       // The sessions of a project shown again come back.
@@ -103,6 +113,7 @@ export function App() {
     onCleanup(() => {
       offEvent()
       offSession()
+      offRemoved()
       offProjects()
     })
     const [list, all] = await Promise.all([api.projects(), api.sessions()])
@@ -186,6 +197,8 @@ export function App() {
         onOpenProject={() => void openProject()}
         onRemoveProject={(project) => void removeProject(project)}
         onRename={(id, title) => void api.rename(id, title)}
+        onDelete={(id) => void api.remove(id)}
+        drafted={(id) => !!drafts[id]?.trim()}
       />
       <main class="flex min-w-0 flex-1 flex-col">
         <Show
@@ -193,7 +206,10 @@ export function App() {
           keyed
           fallback={
             <div class="flex flex-1 flex-col items-center justify-center gap-3 text-muted">
-              <Show when={!projects().length} fallback={<span>Choose a session, or start one with + next to a project.</span>}>
+              <Show
+                when={!projects().length}
+                fallback={<span>Choose a session, or start one with + next to a project.</span>}
+              >
                 <span>Open a project folder to start.</span>
                 <button type="button" class="button-primary" onClick={() => void openProject()}>
                   Open a project
@@ -204,33 +220,37 @@ export function App() {
         >
           {(session) => (
             <>
-              <div
-                ref={(element) => {
-                  scroller = element
-                  const observer = new ResizeObserver(() => {
-                    if (stick) element.scrollTop = element.scrollHeight
-                  })
-                  queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
-                  onCleanup(() => observer.disconnect())
-                }}
-                class="flex-1 overflow-y-auto"
-                onScroll={() => {
-                  if (scroller) stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
-                }}
-              >
-                <div>
-                  <Show
-                    when={view()?.transcript.items.length}
-                    fallback={
-                      <div class="pt-[30vh] text-center text-muted">
-                        <div class="text-text">{session.title || 'New session'}</div>
-                        <div class="font-mono text-[12px]">{session.project.path}</div>
-                      </div>
-                    }
-                  >
-                    <Transcript transcript={view()!.transcript} running={running()} />
-                  </Show>
+              {/* The transcript fades into the black above the composer as it scrolls. */}
+              <div class="relative flex min-h-0 flex-1 flex-col">
+                <div
+                  ref={(element) => {
+                    scroller = element
+                    const observer = new ResizeObserver(() => {
+                      if (stick) element.scrollTop = element.scrollHeight
+                    })
+                    queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
+                    onCleanup(() => observer.disconnect())
+                  }}
+                  class="flex-1 overflow-y-auto"
+                  onScroll={() => {
+                    if (scroller) stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
+                  }}
+                >
+                  <div>
+                    <Show
+                      when={view()?.transcript.items.length}
+                      fallback={
+                        <div class="pt-[30vh] text-center text-muted">
+                          <div class="text-text">{session.title || 'New session'}</div>
+                          <div class="font-mono text-[12px]">{session.project.path}</div>
+                        </div>
+                      }
+                    >
+                      <Transcript transcript={view()!.transcript} running={running()} />
+                    </Show>
+                  </div>
                 </div>
+                <div class="pointer-events-none absolute right-3 bottom-0 left-0 h-10 bg-linear-to-t from-bg to-transparent" />
               </div>
               <Show when={pending()}>
                 {(now) => (
@@ -262,6 +282,7 @@ export function App() {
                     session={current()!}
                     {...lists[session.project.path]}
                     context={view()?.transcript.context ?? null}
+                    estimated={view()?.transcript.estimated ?? false}
                     busy={running()}
                     onOpen={() => loadLists(session.id)}
                     onChange={(change) => configure(session.id, change)}

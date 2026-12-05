@@ -1,7 +1,18 @@
-import { Check, FilePen, FilePlus, FileText, LoaderCircle, MessageCircleQuestion, SquareTerminal, Wrench, X } from 'lucide-solid'
-import { createSignal, Match, Show, Switch, type JSX } from 'solid-js'
+import {
+  Check,
+  Copy,
+  FilePen,
+  FilePlus,
+  FileText,
+  LoaderCircle,
+  MessageCircleQuestion,
+  SquareTerminal,
+  Wrench,
+  X,
+} from 'lucide-solid'
+import { createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { callSummary, prettyArgs, resultStatus } from '../tools'
+import { callSummary, prettyArgs, resultStatus, streams } from '../tools'
 import type { Tool } from '../transcript'
 import { Diff } from './Diff'
 
@@ -36,8 +47,9 @@ export function ToolLine(props: { tool: Tool }) {
     return status.startsWith('exit ') ? status : status === 'error' ? 'failed' : ''
   }
 
-  /** moka's rule: doing is orange, done ok green, done not ok red. */
+  /** moka's rule: doing is orange, done ok green, done not ok red; queued (not started yet) is muted. */
   const tone = () => {
+    if (props.tool.state === 'draft' || props.tool.state === 'called') return 'text-muted'
     if (props.tool.state !== 'done') return 'text-doing'
     if (failed()) return 'text-failed'
     if (['denied', 'stopped', 'cancelled'].includes(result().status)) return 'text-muted'
@@ -62,7 +74,7 @@ export function ToolLine(props: { tool: Tool }) {
             <Match when={props.tool.state === 'waiting'}>
               <span class="text-attention">waiting for you</span>
             </Match>
-            <Match when={props.tool.state === 'running' || props.tool.state === 'called'}>
+            <Match when={props.tool.state === 'running'}>
               <LoaderCircle size={13} class="animate-spin text-doing" />
             </Match>
             <Match when={props.tool.state === 'done' && failed()}>
@@ -79,18 +91,119 @@ export function ToolLine(props: { tool: Tool }) {
         </span>
       </button>
       <Show when={open()}>
-        <div class="mt-1 mb-2 ml-6 rounded-box border border-line bg-panel p-3">
-          <Show
-            when={props.tool.diff}
-            fallback={<pre class="overflow-x-auto whitespace-pre-wrap text-muted">{prettyArgs(props.tool.args)}</pre>}
-          >
-            <Diff diff={props.tool.diff} />
+        <ToolDetails tool={props.tool} output={result().output} />
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * An expanded call: what was asked (the command, the diff, or the arguments
+ * as name and value), then the output, each copyable.
+ */
+function ToolDetails(props: { tool: Tool; output: string }) {
+  const args = () => argumentsOf(props.tool.args)
+  const command = () => (props.tool.name === 'bash' ? callSummary('bash', props.tool.args) : '')
+  /** The arguments not already shown as the command. */
+  const rest = () => args().filter(([name]) => !(props.tool.name === 'bash' && name === 'command'))
+
+  return (
+    <div class="mt-1 mb-2 ml-6 overflow-hidden rounded-box border border-line bg-panel">
+      <Show when={props.tool.diff}>
+        <div class="p-2">
+          <Diff diff={props.tool.diff} />
+        </div>
+      </Show>
+      <Show when={!props.tool.diff && (command() || rest().length)}>
+        <div class="group/ask relative flex flex-col gap-1 border-b border-line px-3 py-2.5">
+          <Show when={command()}>
+            <div class="pr-8 break-all whitespace-pre-wrap text-bright">
+              <span class="text-muted select-none">$ </span>
+              {command()}
+            </div>
           </Show>
-          <Show when={result().output}>
-            <pre class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap">{result().output}</pre>
+          <For each={rest()}>
+            {([name, value]) => (
+              <div class="flex gap-3 pr-8">
+                <span class="shrink-0 text-muted">{name}</span>
+                <span class="min-w-0 break-all whitespace-pre-wrap text-text">{value}</span>
+              </div>
+            )}
+          </For>
+          <CopyButton
+            text={command() || prettyArgs(props.tool.args)}
+            label="Copy the call"
+            group="group-hover/ask:opacity-100"
+          />
+        </div>
+      </Show>
+      <Show
+        when={props.output}
+        fallback={
+          <Show when={props.tool.state === 'done'}>
+            <div class="px-3 py-2 font-ui text-[12px] text-muted">No output</div>
           </Show>
+        }
+      >
+        <div class="group/out relative">
+          <div class="max-h-80 overflow-auto px-3 py-2.5 text-[12.5px] leading-relaxed">
+            <For each={streams(props.output)}>
+              {(stream, index) => (
+                <>
+                  {/* A label only when it tells something: errors, or more than one stream. */}
+                  <Show when={stream.name === 'stderr' || (stream.name && streams(props.output).length > 1)}>
+                    <div
+                      class={`font-ui text-[11px] tracking-wide uppercase ${index() ? 'mt-2' : ''} ${stream.name === 'stderr' ? 'text-failed/80' : 'text-muted'}`}
+                    >
+                      {stream.name}
+                    </div>
+                  </Show>
+                  <pre class="whitespace-pre-wrap text-text/90">{stream.text}</pre>
+                </>
+              )}
+            </For>
+          </div>
+          <CopyButton text={props.output} label="Copy the output" group="group-hover/out:opacity-100" />
         </div>
       </Show>
     </div>
   )
+}
+
+/** Copies `text`; a check for a moment once done. Shown on hover of its group. */
+function CopyButton(props: { text: string; label: string; group: string }) {
+  const [copied, setCopied] = createSignal(false)
+  return (
+    <button
+      type="button"
+      title={props.label}
+      aria-label={props.label}
+      class={`absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-ui bg-panel text-muted opacity-0 transition-opacity hover:bg-hover hover:text-bright focus-visible:opacity-100 ${props.group}`}
+      onClick={() => {
+        void window.mokaccino.copy(props.text)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1200)
+      }}
+    >
+      <Show when={copied()} fallback={<Copy size={13} />}>
+        <Check size={13} class="text-done" />
+      </Show>
+    </button>
+  )
+}
+
+/** The arguments as `[name, value]`, strings as they are, the rest as JSON; one `["", args]` when not an object. */
+function argumentsOf(args: string): [string, string][] {
+  try {
+    const parsed: unknown = JSON.parse(args)
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      return Object.entries(parsed).map(([name, value]) => [
+        name,
+        typeof value === 'string' ? value : JSON.stringify(value),
+      ])
+    }
+  } catch {
+    // shown as given
+  }
+  return args.trim() ? [['', args]] : []
 }

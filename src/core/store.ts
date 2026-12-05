@@ -10,7 +10,7 @@
  * crash never leaves half a file.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Project, Settings, TurnOutcome } from './events'
 
@@ -56,6 +56,11 @@ export class Store {
 
   async saveSession(id: string, meta: SessionMeta): Promise<void> {
     await this.writeJson(this.sessionFile(id), meta)
+  }
+
+  /** Deletes session `id`'s folder and what is left in it. */
+  async removeSession(id: string): Promise<void> {
+    await rm(join(this.dir, 'sessions', id), { recursive: true, force: true })
   }
 
   /** The conversation file of session `id` (moka writes it). */

@@ -62,10 +62,12 @@ export interface Transcript {
   last: number
   /** The tokens the context holds after the last reply (moka's `context_tokens`), when known. */
   context: number | null
+  /** `context` is moka's estimate for a past conversation, not a count. */
+  estimated: boolean
 }
 
 export function emptyTranscript(): Transcript {
-  return { items: [], last: 0, context: null }
+  return { items: [], last: 0, context: null, estimated: false }
 }
 
 /** Folds one event in; an event already folded (seq ≤ last) is skipped. */
@@ -171,7 +173,14 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       return
     case 'Usage':
       // What the server held after the reply: the request plus the answer.
-      if (event.prompt_tokens !== null) transcript.context = event.prompt_tokens + (event.completion_tokens ?? 0)
+      if (event.prompt_tokens !== null) {
+        transcript.context = event.prompt_tokens + (event.completion_tokens ?? 0)
+        transcript.estimated = false
+      }
+      return
+    case 'ContextEstimate':
+      transcript.context = event.tokens
+      transcript.estimated = true
       return
     // Steered, Done and Ready draw nothing.
     default:

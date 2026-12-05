@@ -380,3 +380,34 @@ Decisions made while building, phase by phase, that `design_base.md`,
   thin bar that turns `attention` past 80 %. "–" until the first reply of a
   run: a past session's file has no usage.
 - **Numbers:** 950, 12.3k, 32.8k, 200k, 1M (`format.ts`).
+
+## UI pass — after phase 6
+
+- **Deleting a session:** from the sidebar (hover, trash, then "Delete?").
+  The core marks it deleted first (nothing more is saved for it), stops its
+  moka (a running turn too), then deletes the conversation through `Moka`
+  (where moka runs) and the session folder through the store. The window
+  hears `removed` and shows the newest session instead.
+- **Copy:** through main (`clipboard.writeText`, at most 16 MiB): the window
+  is denied every permission, the clipboard's included.
+- **Hover:** Tailwind's `hover` variant is redefined as plain `:hover`; by
+  default it only applies where the system reports a mouse.
+- **Sidebar width:** in the window's `localStorage` (a view preference, not
+  state the core keeps).
+- **Look:** STYLE.md holds the result (black theme, composer, trail, green
+  accent, moka's tool colors).
+- **Empty sessions are not kept:** a new session lives in memory until its
+  first message (its rename and settings too); quitting before forgets it.
+  On load, a session folder with no title and no conversation (written by
+  an older version) is deleted.
+- **Writes of `session.json`** run one after the other per session; a
+  delete waits for them (a late write could recreate the folder).
+- **ctx of a reopened conversation:** the reader ends with a
+  `ContextEstimate` event, moka's own estimate after `--load` (characters
+  / 3 over the history from the last compaction marker; images not
+  counted). The window shows it with "≈" until the first real `Usage`.
+- **Activity:** the core follows what each running turn does from its
+  events (`Start`, `Reasoning`, `ToolResult` → thinking; `Token` →
+  writing; `ToolStarted` → the tool; `CompactionStarted` → compacting;
+  `TurnEnded`, `Failure` → none) and sends it with the session's info, only
+  when it changes. The sidebar draws it for every session, opened or not.

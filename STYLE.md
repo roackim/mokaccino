@@ -91,8 +91,17 @@ they show a state. Few icons; a text label when an icon is unclear.
   double-click the edge for the default 256 px). A "Projects" header with
   the open-project button, then the
   projects, each with its sessions, running and past, newest first (a few,
-  then "more…"). Compact rounded rows, 28 px: chevron, folder, name; then
-  status dot and title.
+  then "more…"), close together. Compact rounded rows, 28 px: chevron,
+  folder, name; the sessions indented under it along a faint guide line,
+  each with its state icon and title. The icon says what the session does,
+  in moka's colors: while a turn runs, its current step in `doing` (the
+  tool's icon, a brain while thinking, a pen while writing); a hand or a
+  question mark in `attention` when it waits for you; a pencil `muted` when
+  its input holds a draft; else a dot, `done` or `failed` (hollow: never
+  run). On hover a session shows rename (pencil) and delete
+  (trash); delete asks once more inline ("Delete?"), never in a dialog.
+  The resize edge shows a 2 px accent line only after a short hover, and
+  while dragging. Hover styles always apply (a desktop app).
 - **Transcript:** a centered column, at most about 860 px; code blocks and
   diffs may be wider. One session on screen at a time.
 - **No top bar, no bottom bar.** The composer is one rounded box with the
@@ -100,8 +109,10 @@ they show a state. Few icons; a text label when an icon is unclear.
   and the message is empty. Unfocused, its text is muted; focused, it is
   `bright` and the box has a 1 px accent border. The whole composer dims
   again while another app has the focus. Under the box: ctx on the
-  left (a ring that fills, `attention` past 80 %), the session's settings
-  on the right, each with its icon (model, effort, mode, sandbox); each opens its picker upward
+  left (a ring that fills, `attention` past 80 %; "≈" while it is moka's
+  estimate for a reopened conversation), the session's settings
+  on the right, each with its icon (model, effort, mode, sandbox: `doing`
+  with no sandbox, `done` with one); each opens its picker upward
   and is disabled while a turn runs.
 
 ## Transcript
@@ -111,15 +122,21 @@ they show a state. Few icons; a text label when an icon is unclear.
   by a thin `edge` line through their icons (a trail, across model
   requests, 2 px); prose stands apart from them; more space separates turns.
 - Thinking: one `muted` line, a brain icon and "Thought for 12s", expands on
-  click. A thinking with no text is not drawn once it is over.
+  click to its markdown, muted, along the trail, without a box. A thinking
+  with no text is not drawn once it is over.
+- The transcript fades into the black just above the composer (a shadow
+  cannot show on black).
 - Replies: rendered markdown in `font-ui`; code in `font-mono`, highlighted
   with Shiki.
 - Tool calls: one `font-mono` line: the tool's icon and its name, both
   colored by moka's rule (doing `doing`, done ok `done`, done not ok
-  `failed`; denied or stopped `muted`), what it does `muted`, and at the
+  `failed`; queued, denied or stopped `muted`), what it does `muted`, and at the
   right end how it went: a check, a cross with "exit 1" or "failed",
-  "waiting for you" in `attention`, a spinner while it runs. Expands on click to the arguments and the output, in a framed
-  `panel` box. An edit shows its diff inline.
+  "waiting for you" in `attention`, a spinner while it runs. Expands on
+  click to a framed `panel` box: the command (`$ ls -la`) or the arguments
+  as name and value, then the output (bash's streams labelled only when it
+  helps: `stderr` in `failed`), each with a copy button on hover; "No
+  output" when there is none. An edit shows its diff.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
 

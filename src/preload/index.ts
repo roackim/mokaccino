@@ -45,6 +45,12 @@ const api = {
   /** A session was created or changed. */
   onSession: (listener: (info: SessionInfo) => void): Unsubscribe => subscribe('core:session', listener),
   onProjects: (listener: (projects: Project[]) => void): Unsubscribe => subscribe('core:projects', listener),
+  /** A session was deleted. */
+  onRemoved: (listener: (id: string) => void): Unsubscribe => subscribe('core:removed', listener),
+  /** Deletes a session for good (its moka stops; its files go). */
+  remove: (id: string): Promise<void> => ipcRenderer.invoke('core:delete', id),
+  /** Puts text on the clipboard. */
+  copy: (text: string): Promise<void> => ipcRenderer.invoke('app:copy', text),
 }
 
 export type MokaccinoApi = typeof api

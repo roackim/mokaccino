@@ -84,6 +84,19 @@ describe('the conversation reader', () => {
     const events = readConversation(
       JSON.stringify({ history: [{ role: 'user', content: 'hi' }, 42, { role: 'weird' }, { role: 'assistant', content: 'yo' }] }),
     )
-    expect(events.map((event) => event.type)).toEqual(['User', 'Start', 'Token', 'TurnEnded'])
+    expect(events.map((event) => event.type)).toEqual(['User', 'Start', 'Token', 'TurnEnded', 'ContextEstimate'])
+  })
+
+  it('estimates the context as moka does: characters / 3, from the last compaction', () => {
+    const history = [
+      { role: 'user', content: 'x'.repeat(300) },
+      { role: 'assistant', content: '[COMPACTION_SUMMARY]\n\n' + 'y'.repeat(70) },
+      { role: 'user', content: 'z'.repeat(30) },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'c', function: { name: 'bash', arguments: '{}' } }] },
+    ]
+    const tokens = Math.floor(
+      ('[COMPACTION_SUMMARY]\n\n'.length + 70 + 30 + JSON.stringify(history[3]!.tool_calls).length) / 3,
+    )
+    expect(readConversation(JSON.stringify({ history })).at(-1)).toEqual({ v: 1, type: 'ContextEstimate', tokens })
   })
 })

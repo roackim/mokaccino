@@ -16,6 +16,8 @@ export interface SettingsRowProps {
   error?: string
   /** Tokens in the context after the last reply, when known. */
   context: number | null
+  /** `context` is an estimate (a past conversation, before its first reply). */
+  estimated: boolean
   /** A turn runs: every picker is disabled (settings change between turns). */
   busy: boolean
   onOpen: () => void
@@ -39,7 +41,7 @@ export function SettingsRow(props: SettingsRowProps) {
 
   return (
     <div class="flex min-w-0 flex-1 items-center gap-0.5 text-[13px] text-muted">
-      <Context used={props.context} window={model()?.context_window ?? null} />
+      <Context used={props.context} estimated={props.estimated} window={model()?.context_window ?? null} />
       <span class="flex-1" />
       <Picker
         label="Model"
@@ -95,6 +97,7 @@ export function SettingsRow(props: SettingsRowProps) {
       <Picker
         label="Sandbox"
         icon={sandbox() === null ? ShieldOff : Shield}
+        tone={sandbox() === null ? 'text-doing' : 'text-done'}
         disabled={disabled()}
         onOpen={props.onOpen}
         value={sandbox() ?? 'no sandbox'}
@@ -114,7 +117,7 @@ export function SettingsRow(props: SettingsRowProps) {
 }
 
 /** `ctx 12.3k/32k` and a thin bar; the bar turns `attention` past 80 %. */
-function Context(props: { used: number | null; window: number | null }) {
+function Context(props: { used: number | null; estimated: boolean; window: number | null }) {
   const share = () => (props.used !== null && props.window ? Math.min(1, props.used / props.window) : null)
   // A ring that fills as the context does; `attention` past 80 %.
   const RADIUS = 5.5
@@ -125,7 +128,7 @@ function Context(props: { used: number | null; window: number | null }) {
       title={
         props.used === null
           ? 'Context: known after the next reply'
-          : `Context: ${props.used} tokens${props.window ? ` of ${props.window}` : ''}`
+          : `Context: ${props.estimated ? 'about ' : ''}${props.used} tokens${props.window ? ` of ${props.window}` : ''}${props.estimated ? ' (estimated until the next reply)' : ''}`
       }
     >
       <svg viewBox="0 0 14 14" class="size-3.5 -rotate-90" aria-hidden="true">
@@ -143,7 +146,7 @@ function Context(props: { used: number | null; window: number | null }) {
           />
         </Show>
       </svg>
-      {props.used === null ? '–' : short(props.used)}
+      {props.used === null ? '–' : `${props.estimated ? '≈' : ''}${short(props.used)}`}
       <Show when={props.window}>
         <span class="text-muted/60">/ {short(props.window!)}</span>
       </Show>
@@ -163,6 +166,8 @@ interface Option {
 function Picker(props: {
   label: string
   icon: (props: { size: number; class: string }) => JSX.Element
+  /** A color for the icon and the value, when the value is a state (the sandbox). */
+  tone?: string
   value: string
   options: Option[]
   disabled: boolean
@@ -236,8 +241,8 @@ function Picker(props: {
         disabled={props.disabled}
         onClick={() => (open() ? close() : show())}
       >
-        <Dynamic component={props.icon} size={13} class="shrink-0 text-muted" />
-        <span class="truncate">{props.value}</span>
+        <Dynamic component={props.icon} size={13} class={`shrink-0 ${props.tone ?? 'text-muted'}`} />
+        <span class={`truncate ${props.tone ?? ''}`}>{props.value}</span>
         <ChevronDown size={12} class="shrink-0 text-muted" />
       </button>
       <Show when={open()}>

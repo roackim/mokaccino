@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Numbered, SessionEvent } from '../src/core/events'
 import { emptyTranscript, fold, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
 import { short } from '../src/renderer/src/format'
-import { callSummary, resultStatus } from '../src/renderer/src/tools'
+import { callSummary, resultStatus, streams } from '../src/renderer/src/tools'
 
 type Without<E> = E extends unknown ? Omit<E, 'v'> : never
 
@@ -161,5 +161,16 @@ describe('the context count', () => {
 
   it('is written short', () => {
     expect([950, 12_345, 32_768, 200_000, 1_048_576].map(short)).toEqual(['950', '12.3k', '32.8k', '200k', '1M'])
+  })
+})
+
+describe('bash output streams', () => {
+  it('split on moka markers, keeping their order', () => {
+    expect(streams('[stdout]\ntotal 4\n\n[stderr]\noops\n')).toEqual([
+      { name: 'stdout', text: 'total 4' },
+      { name: 'stderr', text: 'oops' },
+    ])
+    expect(streams('plain')).toEqual([{ name: '', text: 'plain' }])
+    expect(streams('[stdout]\n\n[stderr]\nonly errors')).toEqual([{ name: 'stderr', text: 'only errors' }])
   })
 })

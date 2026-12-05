@@ -23,6 +23,37 @@ export function readConversation(text: string): SessionEvent[] {
 }
 
 export function historyEvents(history: Entry[]): SessionEvent[] {
+  const events = replay(history)
+  if (history.length) events.push({ v: 1, type: 'ContextEstimate', tokens: estimateTokens(history) })
+  return events
+}
+
+/** Characters per token in moka's estimate (moka `compaction.CHARS_PER_TOKEN`). */
+const CHARS_PER_TOKEN = 3
+
+/**
+ * moka's `estimate_tokens` over what its next request would send: the history
+ * from the last compaction marker on (images are not counted: the file only
+ * references them).
+ */
+export function estimateTokens(history: Entry[]): number {
+  let start = 0
+  history.forEach((entry, index) => {
+    if (entry['role'] === 'assistant' && str(entry['content']).startsWith(COMPACTION_MARKER)) start = index
+  })
+  let chars = 0
+  for (const entry of history.slice(start)) {
+    const content = entry['content']
+    if (Array.isArray(content)) {
+      for (const part of content) if (isEntry(part) && part['type'] === 'text') chars += str(part['text']).length
+    } else if (content !== undefined && content !== null) chars += String(content).length
+    chars += str(entry['reasoning_content']).length
+    if (Array.isArray(entry['tool_calls']) && entry['tool_calls'].length) chars += JSON.stringify(entry['tool_calls']).length
+  }
+  return Math.floor(chars / CHARS_PER_TOKEN)
+}
+
+function replay(history: Entry[]): SessionEvent[] {
   const results = new Map<string, Entry>()
   for (const entry of history) {
     if (entry['role'] === 'tool' && typeof entry['tool_call_id'] === 'string') results.set(entry['tool_call_id'], entry)

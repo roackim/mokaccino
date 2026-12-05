@@ -2,6 +2,9 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/cascadia-mono';
 
+/* A desktop app: hover styles always apply, not only where the system says it has a mouse. */
+@custom-variant hover (&:hover);
+
 /* The tokens of STYLE.md. Nothing hardcodes a value that has a token. */
 @theme {
   --color-*: initial;
@@ -293,4 +296,12 @@ body {
 }
 .diff .d2h-dark-color-scheme ins {
   background: color-mix(in srgb, var(--color-done) 35%, transparent);
+}
+
+/* An expanded thinking: markdown, all in the muted voice. */
+.thinking .markdown :is(strong, h1, h2, h3, h4, a) {
+  color: inherit;
+}
+.thinking .markdown pre {
+  background: transparent;
 }

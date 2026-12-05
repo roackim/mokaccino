@@ -4,7 +4,7 @@
  * (`ssh host`, `wsl.exe -d <distro> --`) and nothing else will change.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 
 export interface MokaOptions {
   /** The moka executable and any arguments before the command. Default: `moka` on the PATH. */
@@ -34,6 +34,11 @@ export class Moka {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
       throw error
     }
+  }
+
+  /** Deletes a file where moka runs (a conversation); nothing when there is none. */
+  async removeFile(path: string): Promise<void> {
+    await rm(path, { force: true })
   }
 
   /**

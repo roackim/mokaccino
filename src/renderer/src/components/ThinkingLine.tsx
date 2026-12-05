@@ -1,6 +1,7 @@
 import { Brain } from 'lucide-solid'
 import { createSignal, Show } from 'solid-js'
 import { thoughtFor, type Thinking } from '../transcript'
+import { Markdown } from './Markdown'
 
 /** "Thought for 12s" with a brain, which expands to the thinking. */
 export function ThinkingLine(props: { part: Thinking }) {
@@ -19,7 +20,10 @@ export function ThinkingLine(props: { part: Thinking }) {
         {thoughtFor(props.part) ?? 'Thinking…'}
       </button>
       <Show when={open()}>
-        <div class="mt-1 mb-2 ml-6 rounded-box border border-line bg-panel p-3 text-[14px] whitespace-pre-wrap">{props.part.text}</div>
+        {/* Along the trail, quieter than the reply: no box. */}
+        <div class="thinking mt-1 mb-3 ml-6 text-[14px] text-muted">
+          <Markdown text={props.part.text} />
+        </div>
       </Show>
     </div>
   )

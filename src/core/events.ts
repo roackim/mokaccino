@@ -102,6 +102,11 @@ export type CoreEvent =
   | (Base<'User'> & { text: string })
   /** Something went wrong outside a turn: moka could not start, or died. */
   | (Base<'Failure'> & { message: string })
+  /**
+   * A past conversation's context size, estimated as moka does after
+   * `--load` (characters / 3, from the last compaction): files keep no usage.
+   */
+  | (Base<'ContextEstimate'> & { tokens: number })
 
 export type SessionEvent = MokaEvent | CoreEvent
 
@@ -134,6 +139,9 @@ export interface Numbered {
   at: number
   event: SessionEvent
 }
+
+/** What a running turn is doing: thinking, writing its reply, running a tool, or compacting. */
+export type Activity = { doing: 'thinking' | 'writing' | 'compacting' } | { doing: 'tool'; tool: string }
 
 /** What can be chosen for a session (`moka list <what> --json`). */
 export type ChoiceKind = 'servers' | 'models' | 'roles' | 'sandboxes'
@@ -182,6 +190,8 @@ export interface SessionInfo {
   lastOutcome?: TurnOutcome
   /** What moka runs with (as it said in `Ready`), or will run with on its next start. */
   settings: Settings
+  /** What a running turn is doing right now (null between turns). */
+  activity: Activity | null
   /** ISO dates. */
   created: string
   updated: string

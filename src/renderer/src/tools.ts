@@ -43,3 +43,25 @@ export function prettyArgs(args: string): string {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+/**
+ * A bash output split on moka's `[stdout]` / `[stderr]` markers, in order.
+ * Text before any marker (or with none) is one unnamed stream.
+ */
+export function streams(output: string): { name: '' | 'stdout' | 'stderr'; text: string }[] {
+  const found: { name: '' | 'stdout' | 'stderr'; text: string }[] = []
+  let current: { name: '' | 'stdout' | 'stderr'; lines: string[] } = { name: '', lines: [] }
+  const flush = () => {
+    const text = current.lines.join('\n').replace(/^\n+|\n+$/g, '')
+    if (text) found.push({ name: current.name, text })
+  }
+  for (const line of output.split('\n')) {
+    const marker = /^\[(stdout|stderr)\]$/.exec(line)
+    if (marker) {
+      flush()
+      current = { name: marker[1] as 'stdout' | 'stderr', lines: [] }
+    } else current.lines.push(line)
+  }
+  flush()
+  return found
+}

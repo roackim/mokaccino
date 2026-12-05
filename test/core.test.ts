@@ -92,7 +92,7 @@ describe('sessions', () => {
     const second = await open()
     expect(second.list()).toMatchObject([{ id, title: 'The answer', status: 'stopped', lastOutcome: 'done' }])
     const past = await second.since(id, 0)
-    expect(past.map(({ event }) => event.type)).toEqual(['User', 'Start', 'Reasoning', 'Token', 'TurnEnded'])
+    expect(past.map(({ event }) => event.type)).toEqual(['User', 'Start', 'Reasoning', 'Token', 'TurnEnded', 'ContextEstimate'])
     expect(past[3]?.event).toMatchObject({ type: 'Token', text: 'The answer is 42.' })
 
     const resumed = turnEnded(second, id)
@@ -175,5 +175,77 @@ describe('the core', () => {
     await expect(core.answer(id, { q1: { choices: 'b' } })).rejects.toThrow('bad answers')
     await expect(core.answer(id, ['b'])).rejects.toThrow('bad answers')
     await expect(core.answer(id, null)).rejects.toThrow('no question waits')
+  })
+})
+
+describe('deleting a session', () => {
+  it('stops its moka, removes its files, and keeps it gone after reopening', async () => {
+    env.model.script([{ text: 'slow ' }, { wait: 3000 }, { text: 'never seen' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const kept = await core.create(env.project, settings)
+    const { id } = await core.create(env.project, settings)
+    const removed = new Promise((resolve) => core.on('removed', resolve))
+    await core.prompt(id, 'start something')
+    await vi.waitFor(() => expect(core.list().find((info) => info.id === id)?.status).toBe('running'))
+
+    await core.delete(id)
+    expect(await removed).toBe(id)
+    expect(existsSync(join(env.root, 'mokaccino', 'sessions', id))).toBe(false)
+    expect(core.list().map((info) => info.id)).toEqual([kept.id])
+    await expect(core.since(id, 0)).rejects.toThrow('no such session')
+    expect((await open()).list().map((info) => info.id)).not.toContain(id)
+  })
+})
+
+describe('an empty session', () => {
+  it('is not written until its first message, and does not come back after reopening', async () => {
+    env.model.script([{ text: 'hi' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const empty = await core.create(env.project, settings)
+    await core.rename(empty.id, 'named but empty')
+    const used = await core.create(env.project, settings)
+    expect(existsSync(join(env.root, 'mokaccino', 'sessions', empty.id))).toBe(false)
+
+    const ended = turnEnded(core, used.id)
+    await core.prompt(used.id, 'hello')
+    await ended
+    expect(existsSync(join(env.root, 'mokaccino', 'sessions', used.id, 'session.json'))).toBe(true)
+    expect((await open()).list().map((info) => info.id)).toEqual([used.id])
+  })
+
+  it('left on disk by an older version is removed on load', async () => {
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    const folder = join(env.root, 'mokaccino', 'sessions', 'old-empty')
+    mkdirSync(folder, { recursive: true })
+    const now = new Date().toISOString()
+    writeFileSync(join(folder, 'session.json'), JSON.stringify({ project: { host: 'local', path: env.project }, settings: {}, created: now, updated: now }))
+    const core = await open()
+    expect(core.list()).toEqual([])
+    expect(existsSync(folder)).toBe(false)
+  })
+})
+
+describe('the activity of a turn', () => {
+  it('follows thinking, tools and writing, and clears when the turn ends', async () => {
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(join(env.project, 'a.txt'), 'hello')
+    env.model.script(
+      [{ reasoning: 'look first' }, { tool: 'read', args: { path: 'a.txt' }, id: 'r1' }],
+      [{ text: 'It says hello.' }],
+    )
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, { ...settings, role: 'asker' })
+    const seen: string[] = []
+    core.on('session', (info) => {
+      const now = info.activity ? (info.activity.doing === 'tool' ? `tool:${info.activity.tool}` : info.activity.doing) : 'none'
+      if (info.id === id && seen.at(-1) !== now) seen.push(now)
+    })
+    const ended = turnEnded(core, id)
+    await core.prompt(id, 'what is in a.txt?')
+    await ended
+    expect(seen).toEqual(['none', 'thinking', 'tool:read', 'thinking', 'writing', 'none'])
   })
 })
