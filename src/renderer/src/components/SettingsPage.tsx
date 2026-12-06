@@ -1,7 +1,9 @@
-import { Check, CornerDownLeft, Play, Plus, RotateCcw } from 'lucide-solid'
-import { createRenderEffect, createSignal, For, Show, type JSX } from 'solid-js'
+import { ArrowLeft, Bell, Check, CornerDownLeft, Keyboard, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, UserRoundCog } from 'lucide-solid'
+import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { accentColor, ACCENTS, TONES, type Accent, type Attention, type Prefs, type Tone } from '../../../core/events'
 import { preview, TONE_NAMES } from '../chime'
+import { MokaContextPage, MokaMcpPage, mokaDirty, mokaProblems, MokaRolesPage, MokaServersPage, type MokaPart } from './MokaSettings'
 
 const CALLS: { why: Attention; label: string; description: string }[] = [
   { why: 'approval', label: 'Waiting for your approval', description: 'A tool call needs a yes or no' },
@@ -14,7 +16,14 @@ const CALLS: { why: Attention; label: string; description: string }[] = [
  * mokaccino's own settings, applied at once and kept in `settings.json`.
  * moka's settings (servers, models, modes) stay in moka's config.
  */
-export function SettingsPage(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => void }) {
+export function SettingsPage(props: {
+  prefs: Prefs
+  onChange: (change: Partial<Prefs>) => void
+  /** moka's config was saved: the lists moka gives change. */
+  onMokaSaved: () => void
+  /** Back to where the settings were opened from. */
+  onClose: () => void
+}) {
   const set = (change: Partial<Prefs>) => props.onChange(change)
   const calling = () => props.prefs.notifications || props.prefs.sound
   /** The volume while the slider is dragged (saved when let go). */
@@ -22,149 +31,261 @@ export function SettingsPage(props: { prefs: Prefs; onChange: (change: Partial<P
   const volume = () => dragged() ?? props.prefs.volume
 
   return (
-    <div class="flex-1 overflow-y-auto">
-      <div class="mx-auto flex max-w-[640px] flex-col gap-8 px-6 pt-12 pb-16">
-        <div>
-          <h1 class="text-[22px] font-semibold text-bright">Settings</h1>
-          <p class="mt-1 text-[13px] text-muted">
-            mokaccino's own, saved as you change them. Models, modes and sandboxes are moka's: pick them under the
-            input.
-          </p>
-        </div>
-
-        <Section title="Notifications" note="Only for sessions you are not looking at.">
-          <Row label="Desktop notifications" description="A notification for each call; a click opens the session">
-            <Toggle on={props.prefs.notifications} label="Desktop notifications" onChange={(on) => set({ notifications: on })} />
-          </Row>
-          <Row label="Sound" description="A short tone with each call">
-            <Toggle on={props.prefs.sound} label="Sound" onChange={(on) => set({ sound: on })} />
-          </Row>
-          <Row label="Volume" dim={!props.prefs.sound}>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="5"
-              aria-label="Volume"
-              class="w-36 accent-accent"
-              disabled={!props.prefs.sound}
-              value={props.prefs.volume}
-              onInput={(event) => setDragged(Number(event.currentTarget.value))}
-              onChange={(event) => {
-                set({ volume: Number(event.currentTarget.value) })
-                setDragged(undefined)
-              }}
-            />
-            <span class="w-9 text-right font-mono text-[12px] text-muted">{volume()}%</span>
-          </Row>
-          <div class="px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">Call me when</div>
-          <For each={CALLS}>
-            {(call) => (
-              <Row label={call.label} description={call.description} dim={!calling()}>
-                <Show when={props.prefs.sound}>
-                  <select
-                    class="field h-7 py-0 text-[12.5px] text-text"
-                    aria-label={`Sound for ${call.label}`}
-                    value={props.prefs.sounds[call.why]}
-                    onChange={(event) => {
-                      const tone = event.currentTarget.value as Tone
-                      set({ sounds: { [call.why]: tone } as Prefs['sounds'] })
-                      preview(tone, props.prefs.volume)
-                    }}
-                  >
-                    <For each={TONES}>{(tone) => <option value={tone}>{TONE_NAMES[tone]}</option>}</For>
-                  </select>
+    <div class="flex min-h-0 flex-1">
+      <nav aria-label="Settings" class="flex w-56 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-3 pt-3 pb-6">
+        <button
+          type="button"
+          class="flex h-8 items-center gap-2 self-start rounded-ui px-2 text-[13px] text-muted hover:bg-hover hover:text-bright"
+          title="Back (Esc)"
+          onClick={() => props.onClose()}
+        >
+          <ArrowLeft size={15} />
+          Back
+        </button>
+        <h1 class="px-2 text-[15px] font-semibold text-bright">Settings</h1>
+        <For each={GROUPS}>
+          {(group) => (
+            <div class="flex flex-col gap-0.5">
+              <div class="px-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">{group.title}</div>
+              <For each={group.pages}>
+                {(item) => (
                   <button
                     type="button"
-                    class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright disabled:opacity-40"
-                    title="Play it"
-                    aria-label={`Play the sound for ${call.label}`}
-                    disabled={props.prefs.sounds[call.why] === 'none'}
-                    onClick={() => preview(props.prefs.sounds[call.why], props.prefs.volume)}
+                    aria-current={page() === item.id ? 'page' : undefined}
+                    class="flex h-8 items-center gap-2.5 rounded-ui px-2 text-left text-[13px] text-text hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:text-bright"
+                    onClick={() => setPage(item.id)}
                   >
-                    <Play size={13} />
+                    <Dynamic component={item.icon} size={15} class="shrink-0 text-muted" />
+                    <span class="flex-1 truncate">{item.label}</span>
+                    <PageMark page={item.id} />
                   </button>
-                </Show>
-                <Toggle
-                  on={props.prefs.notify[call.why]}
-                  label={call.label}
-                  onChange={(on) => set({ notify: { [call.why]: on } as Prefs['notify'] })}
+                )}
+              </For>
+            </div>
+          )}
+        </For>
+      </nav>
+      <div class="flex-1 overflow-y-auto">
+        <div class="mx-auto flex max-w-[680px] flex-col gap-6 px-8 pt-10 pb-24">
+          <Switch>
+            <Match when={page() === 'notifications'}>
+              <Header title="Notifications" note="Only for sessions you are not looking at. Saved as you change them." />
+              <Section>
+              <Row label="Desktop notifications" description="A notification for each call; a click opens the session">
+                <Toggle on={props.prefs.notifications} label="Desktop notifications" onChange={(on) => set({ notifications: on })} />
+              </Row>
+              <Row label="Sound" description="A short tone with each call">
+                <Toggle on={props.prefs.sound} label="Sound" onChange={(on) => set({ sound: on })} />
+              </Row>
+              <Row label="Volume" dim={!props.prefs.sound}>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  aria-label="Volume"
+                  class="w-36 accent-accent"
+                  disabled={!props.prefs.sound}
+                  value={props.prefs.volume}
+                  onInput={(event) => setDragged(Number(event.currentTarget.value))}
+                  onChange={(event) => {
+                    set({ volume: Number(event.currentTarget.value) })
+                    setDragged(undefined)
+                  }}
+                />
+                <span class="w-9 text-right font-mono text-[12px] text-muted">{volume()}%</span>
+              </Row>
+              <div class="px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">Call me when</div>
+              <For each={CALLS}>
+                {(call) => (
+                  <Row label={call.label} description={call.description} dim={!calling()}>
+                    <Show when={props.prefs.sound}>
+                      <select
+                        class="field h-7 py-0 text-[12.5px] text-text"
+                        aria-label={`Sound for ${call.label}`}
+                        value={props.prefs.sounds[call.why]}
+                        onChange={(event) => {
+                          const tone = event.currentTarget.value as Tone
+                          set({ sounds: { [call.why]: tone } as Prefs['sounds'] })
+                          preview(tone, props.prefs.volume)
+                        }}
+                      >
+                        <For each={TONES}>{(tone) => <option value={tone}>{TONE_NAMES[tone]}</option>}</For>
+                      </select>
+                      <button
+                        type="button"
+                        class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright disabled:opacity-40"
+                        title="Play it"
+                        aria-label={`Play the sound for ${call.label}`}
+                        disabled={props.prefs.sounds[call.why] === 'none'}
+                        onClick={() => preview(props.prefs.sounds[call.why], props.prefs.volume)}
+                      >
+                        <Play size={13} />
+                      </button>
+                    </Show>
+                    <Toggle
+                      on={props.prefs.notify[call.why]}
+                      label={call.label}
+                      onChange={(on) => set({ notify: { [call.why]: on } as Prefs['notify'] })}
+                    />
+                  </Row>
+                )}
+              </For>
+            </Section>
+            </Match>
+            <Match when={page() === 'appearance'}>
+              <Header title="Appearance" note="Saved as you change it." />
+              <Section>
+              <Accents prefs={props.prefs} onChange={set} />
+            </Section>
+            </Match>
+            <Match when={page() === 'input'}>
+              <Header title="Input" note="Saved as you change it." />
+              <Section>
+              <Row
+                label="Send / new line"
+                description={
+                  {
+                    enter: 'The usual: Shift+Enter starts a new line',
+                    'alt-enter': 'Shift+Enter starts a new line too',
+                    'ctrl-enter': 'For long messages: Enter starts a new line',
+                  }[props.prefs.send]
+                }
+              >
+                <Segmented
+                  label="Send / new line"
+                  value={props.prefs.send}
+                  options={[
+                    { value: 'enter', label: 'Enter / Shift+Enter' },
+                    { value: 'alt-enter', label: 'Enter / Alt+Enter' },
+                    { value: 'ctrl-enter', label: 'Ctrl+Enter / Enter' },
+                  ]}
+                  onChange={(send) => set({ send: send as Prefs['send'] })}
                 />
               </Row>
-            )}
-          </For>
-        </Section>
-
-        <Section title="Appearance">
-          <Accents prefs={props.prefs} onChange={set} />
-        </Section>
-
-        <Section title="Input">
-          <Row
-            label="Send / new line"
-            description={
-              {
-                enter: 'The usual: Shift+Enter starts a new line',
-                'alt-enter': 'Shift+Enter starts a new line too',
-                'ctrl-enter': 'For long messages: Enter starts a new line',
-              }[props.prefs.send]
-            }
-          >
-            <Segmented
-              label="Send / new line"
-              value={props.prefs.send}
-              options={[
-                { value: 'enter', label: 'Enter / Shift+Enter' },
-                { value: 'alt-enter', label: 'Enter / Alt+Enter' },
-                { value: 'ctrl-enter', label: 'Ctrl+Enter / Enter' },
-              ]}
-              onChange={(send) => set({ send: send as Prefs['send'] })}
-            />
-          </Row>
-        </Section>
-
-        <Section title="Sidebar and home">
-          <Row label="Sessions per project" description="Shown in the sidebar before “more…”">
-            <Stepper value={props.prefs.sidebarSessions} min={1} max={50} label="Sessions per project" onChange={(n) => set({ sidebarSessions: n })} />
-          </Row>
-          <Row label="Recent sessions" description="On the home page (0: none)">
-            <Stepper value={props.prefs.recentSessions} min={0} max={20} label="Recent sessions" onChange={(n) => set({ recentSessions: n })} />
-          </Row>
-        </Section>
+            </Section>
+            </Match>
+            <Match when={page() === 'sidebar'}>
+              <Header title="Sidebar and home" note="Saved as you change them." />
+              <Section>
+              <Row label="Sessions per project" description="Shown in the sidebar before “more…”">
+                <Stepper value={props.prefs.sidebarSessions} min={1} max={50} label="Sessions per project" onChange={(n) => set({ sidebarSessions: n })} />
+              </Row>
+              <Row label="Recent sessions" description="On the home page (0: none)">
+                <Stepper value={props.prefs.recentSessions} min={0} max={20} label="Recent sessions" onChange={(n) => set({ recentSessions: n })} />
+              </Row>
+            </Section>
+            </Match>
+            <Match when={page() === 'servers'}>
+              <MokaServersPage onSaved={props.onMokaSaved} />
+            </Match>
+            <Match when={page() === 'roles'}>
+              <MokaRolesPage prefs={props.prefs} onSaved={props.onMokaSaved} />
+            </Match>
+            <Match when={page() === 'context'}>
+              <MokaContextPage onSaved={props.onMokaSaved} />
+            </Match>
+            <Match when={page() === 'mcp'}>
+              <MokaMcpPage onSaved={props.onMokaSaved} />
+            </Match>
+          </Switch>
+        </div>
       </div>
     </div>
   )
 }
 
-function Section(props: { title: string; note?: string; children: JSX.Element }) {
+type PageId = 'notifications' | 'appearance' | 'input' | 'sidebar' | MokaPart
+
+const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof Bell }[] }[] = [
+  {
+    title: 'mokaccino',
+    pages: [
+      { id: 'notifications', label: 'Notifications', icon: Bell },
+      { id: 'appearance', label: 'Appearance', icon: Palette },
+      { id: 'input', label: 'Input', icon: Keyboard },
+      { id: 'sidebar', label: 'Sidebar and home', icon: PanelLeft },
+    ],
+  },
+  {
+    title: 'moka',
+    pages: [
+      { id: 'servers', label: 'Servers', icon: Server },
+      { id: 'roles', label: 'Roles', icon: UserRoundCog },
+      { id: 'context', label: 'Context', icon: Layers },
+      { id: 'mcp', label: 'MCP servers', icon: Plug },
+    ],
+  },
+]
+
+/** The page shown; kept while the settings are closed. */
+const [page, setPage] = createSignal<PageId>('notifications')
+
+/** A moka page's mark in the menu: unsaved changes, or moka's problems with it. */
+function PageMark(props: { page: PageId }) {
+  const part = () => (['servers', 'roles', 'context', 'mcp'].includes(props.page) ? (props.page as MokaPart) : undefined)
+  return (
+    <Show when={part()}>
+      {(which) => (
+        <>
+          <Show when={mokaDirty(which())}>
+            <span title="Not saved" aria-label="not saved" class="size-1.5 rounded-full bg-accent" />
+          </Show>
+          <Show when={mokaProblems(which()).length}>
+            <span title="moka found problems" class="font-mono text-[11px] text-failed">
+              {mokaProblems(which()).length}
+            </span>
+          </Show>
+        </>
+      )}
+    </Show>
+  )
+}
+
+export function Header(props: { title: string; note?: string }) {
+  return (
+    <div>
+      <h2 class="text-[20px] font-semibold text-bright">{props.title}</h2>
+      <Show when={props.note}>
+        <p class="mt-1 text-[13px] text-muted">{props.note}</p>
+      </Show>
+    </div>
+  )
+}
+
+export function Section(props: { title?: string; note?: string; children: JSX.Element }) {
   return (
     <section>
-      <div class="mb-2 flex items-baseline gap-2 px-1">
-        <h2 class="text-[13px] font-medium text-bright">{props.title}</h2>
-        <Show when={props.note}>
-          <span class="text-[12px] text-muted">{props.note}</span>
-        </Show>
-      </div>
-      <div class="flex flex-col rounded-box border border-line bg-panel py-1">{props.children}</div>
+      <Show when={props.title}>
+        <div class="mb-1 flex items-baseline gap-2">
+          <h3 class="text-[13px] font-medium text-bright">{props.title}</h3>
+          <Show when={props.note}>
+            <span class="text-[12px] text-muted">{props.note}</span>
+          </Show>
+        </div>
+      </Show>
+      {/* No box: the page is the box. The rows' own padding is pulled back, so they line up with the title. */}
+      <div class="-mx-4 flex flex-col">{props.children}</div>
     </section>
   )
 }
 
-function Row(props: { label: string; description?: string; dim?: boolean; children: JSX.Element }) {
+export function Row(props: { label: string; description?: string; dim?: boolean; children: JSX.Element }) {
   return (
-    <div class={`flex min-h-12 items-center gap-3 px-4 py-2 transition-opacity ${props.dim ? 'opacity-50' : ''}`}>
-      <div class="flex min-w-0 flex-1 flex-col">
+    <div class={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 transition-opacity ${props.dim ? 'opacity-50' : ''}`}>
+      {/* Narrow, the controls go under the label rather than squeezing it. */}
+      <div class="flex min-w-48 flex-1 flex-col">
         <span class="text-[13.5px] text-text">{props.label}</span>
         <Show when={props.description}>
           <span class="text-[12px] text-muted">{props.description}</span>
         </Show>
       </div>
-      <div class="flex shrink-0 items-center gap-2">{props.children}</div>
+      <div class="ml-auto flex shrink-0 items-center gap-2">{props.children}</div>
     </div>
   )
 }
 
-function Toggle(props: { on: boolean; label: string; onChange: (on: boolean) => void }) {
+export function Toggle(props: { on: boolean; label: string; onChange: (on: boolean) => void }) {
   return (
     <button
       type="button"
@@ -181,7 +302,7 @@ function Toggle(props: { on: boolean; label: string; onChange: (on: boolean) => 
   )
 }
 
-function Segmented(props: {
+export function Segmented(props: {
   label: string
   value: string
   options: { value: string; label: string }[]
@@ -206,7 +327,7 @@ function Segmented(props: {
   )
 }
 
-function Stepper(props: { value: number; min: number; max: number; label: string; onChange: (value: number) => void }) {
+export function Stepper(props: { value: number; min: number; max: number; label: string; onChange: (value: number) => void }) {
   const step = (by: number) => props.onChange(Math.min(props.max, Math.max(props.min, props.value + by)))
   return (
     <div class="flex items-center rounded-ui border border-line bg-bg" role="group" aria-label={props.label}>
@@ -233,7 +354,7 @@ function Stepper(props: { value: number; min: number; max: number; label: string
   )
 }
 
-const ACCENT_NAMES: Record<Accent, string> = {
+export const ACCENT_NAMES: Record<Accent, string> = {
   green: 'Green',
   teal: 'Teal',
   blue: 'Blue',
@@ -257,7 +378,8 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
   const names = Object.keys(ACCENTS) as Accent[]
   const chosen = () => props.prefs.accent
   const color = () => accentColor(props.prefs)
-  const adjusted = () => chosen() !== 'custom' && props.prefs.accentColors[chosen()] !== undefined
+  const adjusted = () =>
+    chosen() !== 'custom' && [undefined, ACCENTS[chosen()]].every((same) => same !== props.prefs.accentColors[chosen()])
   const save = (value: string) => props.onChange({ accentColors: { [chosen()]: value.toLowerCase() } })
   const [hex, setHex] = createSignal<string>()
 
@@ -277,7 +399,7 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
                 aria-checked={chosen() === name}
                 aria-label={ACCENT_NAMES[name]}
                 title={ACCENT_NAMES[name]}
-                class={`flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-panel ${chosen() === name ? 'ring-2 ring-bright' : 'hover:ring-1 hover:ring-edge'} ${name === 'custom' ? 'ml-1.5' : ''}`}
+                class={`flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-bg ${chosen() === name ? 'ring-2 ring-bright' : 'hover:ring-1 hover:ring-edge'} ${name === 'custom' ? 'ml-1.5' : ''}`}
                 ref={(element) =>
                   // The CSP allows no style attribute: the color goes in through the CSSOM.
                   createRenderEffect(() => element.style.setProperty('background', accentColor(props.prefs, name)))

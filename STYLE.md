@@ -135,7 +135,9 @@ they show a state. Few icons; a text label when an icon is unclear.
 
 ## Transcript
 
-- The user's message: a `raised` bubble on the right.
+- The user's message: a `raised` bubble on the right, its top right
+  corner square (a chat bubble, from the right); 16 px above it, 12 below.
+  Its copy and edit buttons float under it on hover, taking no room.
 - Replies: no bullets. Thinking and tool lines sit close together, joined
   by a thin `edge` line through their icons (a trail, across model
   requests, 2 px); prose stands apart from them; more space separates turns.
@@ -186,6 +188,56 @@ yet, a dialog over the dimmed, blurred window (as the full-size image):
 the folder copied from in mono, then "Start from moka's defaults" and
 "Import" (primary). An error stays in the dialog, in `failed`. Nothing
 else is asked: without a moka config, the folder is made silently.
+
+## Settings layout
+
+No fills of their own: the app's black, as on the home page. No box
+around a page's settings either (the page is the box): rows line up with
+the title, a group has its title above. Boxes only for lists (servers,
+roles, MCP), a role's tools, and Appearance's preview.
+
+Settings cover the whole window (the sidebar hidden). **Back** (top
+left; Esc, or Ctrl+, again) returns to the session they were opened from,
+else home. A side menu (224 px, `line` border on its right):
+Back, "Settings", then two
+groups under small uppercase titles, **mokaccino** (Notifications,
+Appearance, Input, Sidebar and home) and **moka** (Servers, Roles,
+Context, MCP servers). Each item: an icon (muted), its name; the current
+one on `hover`, bright. A moka item shows an accent dot while it has
+unsaved changes, and moka's problem count in red. One page at a time on
+the right (680 px wide at most): its title (20 px), a line on what it is,
+then its parts. The page shown is kept while the settings are closed.
+
+## Settings › moka
+
+mokaccino's own settings save as they change; moka's are drafts, kept
+while the pages change, saved with **Save**, then checked by moka.
+
+- **Lists** (Servers, Roles, MCP servers): one bordered box, one line per
+  entry (44 px): a chevron, the name (mono, bright), its kind, one muted
+  detail (an address, a key's variable, a command; a role: its
+  description and its tools, green when they run, orange when they ask,
+  off ones left out), a red warning icon when moka found a problem.
+  A click opens the entry below its line (two-column fields, labels above,
+  notes under them; moka's problems at the bottom, red; Remove at the
+  bottom right, Duplicate beside it for a role). Then "Add …", the file's
+  path (mono, muted).
+- **Roles:** name, color (a picker and the text), description, prompt;
+  Tools: one line per tool and per MCP server, Off / Ask / Yes; Command
+  rules: Ask first, Refuse (one per line); Technical: requires a sandbox,
+  keep thinking, command time limit.
+- **A role's color:** picked as the accent is: none (the accent), the
+  six accent colors as Appearance has them (adjusted there only), and
+  "your color" (a `+` swatch; once chosen, a picker and the hex under the
+  swatches). It colors the Mode picker's icon and value (as the sandbox
+  picker's tone does), the role's line in its list, and the message box's
+  outline while typing. With none: a muted icon, the accent outline.
+- **Context:** grouped rows like mokaccino's: Project instructions,
+  Compaction (shares as percentages), @ file picker, Images.
+- **Save bar:** while the page has changes, a bar sticks to the bottom
+  (`bg`, `edge` border): an accent dot, "Unsaved changes", Revert,
+  Save. After saving: "Saved. New sessions use it; an open session keeps
+  its moka until it restarts." and whether moka found problems.
 
 ## Message actions
 

@@ -143,11 +143,13 @@ function UserMessage(props: { text: string; images: ImageShown[]; id?: string; c
     <Show
       when={editing()}
       fallback={
-        <div class="group/user mt-6 mb-3 flex flex-col items-end first:mt-0">
-          <div class="max-w-[85%] rounded-box bg-raised px-4 py-2.5 text-[15px] break-words whitespace-pre-wrap text-bright">
+        <div class="group/user relative mt-4 mb-3 flex flex-col items-end first:mt-0">
+          {/* A chat bubble: its top right corner square, on the side it comes from. */}
+          <div class="max-w-[85%] rounded-box rounded-tr-none bg-raised px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap text-bright">
             <MessageText text={props.text} images={props.images} />
           </div>
-          <div class="invisible mt-0.5 -mr-1.5 flex group-hover/user:visible group-focus-within/user:visible">
+          {/* Under the bubble, on hover, without moving what follows (as a reply's). */}
+          <div class="absolute -right-1.5 -bottom-7 z-10 hidden group-focus-within/user:flex group-hover/user:flex">
             <CopyAction text={() => props.text} label="Copy the message" />
             <Show when={canEdit()}>
               <ActionButton label="Edit: what follows goes, the new text is sent" onClick={open}>
@@ -158,7 +160,7 @@ function UserMessage(props: { text: string; images: ImageShown[]; id?: string; c
         </div>
       }
     >
-      <div class="mt-6 mb-3 ml-auto flex w-[85%] flex-col gap-2 rounded-box border border-accent bg-raised p-3 first:mt-0">
+      <div class="mt-4 mb-3 ml-auto flex w-[85%] flex-col gap-2 rounded-box rounded-tr-none border border-accent bg-raised p-3 first:mt-0">
         <ImageArea text={draft()} images={images()} area={() => area} textClass="text-[15px] text-bright">
         <textarea
           ref={(element) => (area = element)}

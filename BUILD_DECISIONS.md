@@ -622,3 +622,69 @@ Decisions made while building, phase by phase, that `design_base.md`,
   choice, and mokaccino's folder has no `state.toml` (not imported: it is
   moka's disposable state). With none at all, moka's default model, else
   the first it lists, as moka's TUI picks one.
+
+## moka's config, 10b: Servers
+
+- **smol-toml** reads and writes the TOML (the user agreed to the
+  package): small, no dependencies, TOML 1.0.
+- **`servers.toml` is written whole** from the form, with a two-line header
+  saying so; each server's `type` is always written (moka also accepts a
+  table named after its type, which the reader understands). A key the
+  form does not show (`timeout`, `retry_*`, `providers_by_model`…) is
+  kept, after the shown ones; comments are not.
+- **Every config write** keeps the previous file as `<file>.bak` and
+  replaces it atomically (`writeConfigFile`).
+- **Checked twice:** the core checks what the window sends (a name of
+  letters, digits, `.`, `_`, `-`; unique; a known type; an address for
+  OpenAI-compatible, starting with http(s)); then `moka check` runs and
+  its problems are shown, per server when they name it.
+- **A fixed address** (DeepSeek, OpenRouter) is shown, never written
+  (moka refuses one for OpenRouter).
+- **A save refreshes the pickers' lists** (they are read again when a
+  picker opens). Open sessions are not restarted (10e will offer it).
+
+## moka's config, 10c–10d: settings layout, Roles, Context, MCP
+
+- **A side menu** in Settings, one page at a time: the page had grown too
+  long to find anything (the user's request). moka's parts are pages of
+  their own, not one long form.
+- **One read, one save per part** (`moka:config`, `moka:save`): the forms
+  share moka's problems (a role's page needs mcp.toml's servers).
+- **Drafts live outside the pages:** going to another page keeps the
+  changes; the menu marks a page with unsaved ones.
+- **Lists as lines that open** (servers, roles, MCP), so a long list stays
+  readable; the old Servers cards are gone.
+- **Roles:** one file per role, written whole; a removed role's file is
+  renamed `<name>.toml.removed`, not deleted. `preserve_thinking` and
+  `tool_timeout` are written only when they differ from moka's defaults.
+  Keys the form does not show (and `[bash]` keys beside `rules`) are kept.
+  A role's MCP lines are the servers of the MCP page's draft, plus any the
+  role already names.
+- **Context:** only the keys the user would change from a GUI (not
+  `diff_*`, nor `sessions`, which are the TUI's). Others in the file are
+  kept as they are. moka puts the saved values back into its commented
+  template on its next run.
+- **MCP:** Local (command, arguments, environment) or Remote (address,
+  headers); `NAME = value` lines for environments and headers.
+- **Role colors in mokaccino** (the user's call): the role's name in the
+  Mode picker and the message box's outline take its color; none: the
+  accent. `moka list roles` gives no color, so mokaccino reads it from the
+  role files (its own folder). Only `#rrggbb`: moka's palette names
+  (`USER`…) mean nothing outside the terminal moka.
+- **The accent defaults are the user's own adjusted colors** (green
+  `#89ff57`, violet `#906bff`, pink `#da2b76`, coffee `#ff9a47`). A saved
+  adjustment equal to the default no longer counts as adjusted.
+- **A role's swatches are the accent colors as Appearance has them**
+  (the user's call, after trying them frozen): colors are adjusted in
+  Appearance only; a role picks one, or its own ("your color"). The file
+  keeps the hex: adjusting an accent later does not move a role's color.
+- **A role color that is not `#rrggbb`** (moka's palette names, such as
+  the built-in roles' `WARNING`) is no color in mokaccino: "none" is
+  selected, a line says it colors the terminal moka only, and the file
+  keeps it until another color is picked.
+- **Settings cover the whole window** (the user's call): the sidebar is
+  hidden, not removed (it keeps its state). Back, Esc or Ctrl+, return to
+  the session they were opened from.
+- **Settings rows wrap** when narrow: the controls go under the label
+  rather than squeezing it to a word per line.
+

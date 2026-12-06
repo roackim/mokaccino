@@ -15,6 +15,28 @@ export {
   type MokaSetup,
 } from './moka-config'
 export { loginShellEnv, parseEnv, withShellEnv } from './shell-env'
+export {
+  checkContext,
+  checkMcp,
+  checkRoles,
+  CONTEXT_FILE,
+  contextToml,
+  MCP_FILE,
+  mcpToml,
+  readContext,
+  readMcp,
+  readRoles,
+  roleToml,
+  writeRoles,
+  checkServers,
+  readServers,
+  SERVER_TYPES,
+  SERVERS_FILE,
+  serversToml,
+  writeConfigFile,
+  type ServerEntry,
+  type ServerType,
+} from './moka-files'
 export { ConnectionClosed, RpcError } from './rpc'
 export {
   Session,

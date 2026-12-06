@@ -4,6 +4,7 @@ import type { PastedImage } from '../../../core/events'
 import { toSent } from '../images'
 import { insertMention, mentionAt, rank, unmention } from '../mentions'
 import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'
+import { paint } from './SettingsRow'
 
 export interface InputProps {
   running: boolean
@@ -26,6 +27,8 @@ export interface InputProps {
   refused?: string
   /** Under the box: the session's settings. */
   footer?: JSX.Element
+  /** The box's outline while typing: the role's color (`#rrggbb`); none: the accent. */
+  outline?: string
 }
 
 /**
@@ -123,7 +126,8 @@ export function Input(props: InputProps) {
           <FileList files={files()} matches={matches()} chosen={chosen()} onChoose={setChosen} onPick={pick} />
         </Show>
         <div
-          class="flex cursor-text items-end rounded-box border border-line bg-panel transition-colors not-focus-within:hover:border-edge focus-within:border-accent focus-within:bg-raised in-[.away]:border-line! in-[.away]:bg-panel!"
+          ref={(element) => paint(element, '--outline', () => props.outline ?? 'var(--color-accent)')}
+          class="flex cursor-text items-end rounded-box border border-line bg-panel transition-colors not-focus-within:hover:border-edge focus-within:border-(--outline) focus-within:bg-raised in-[.away]:border-line! in-[.away]:bg-panel!"
           onMouseDown={(event) => {
             // A click on the box's empty space focuses the text, not nothing.
             if (event.target === event.currentTarget) {

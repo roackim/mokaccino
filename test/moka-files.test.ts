@@ -1,0 +1,199 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  checkContext,
+  checkMcp,
+  checkRoles,
+  checkServers,
+  contextToml,
+  mcpToml,
+  Moka,
+  readContext,
+  readMcp,
+  readRoles,
+  readServers,
+  roleToml,
+  serversToml,
+  writeConfigFile,
+  writeRoles,
+} from '../src/core'
+
+const temp = () => mkdtempSync(join(tmpdir(), 'mokaccino-files-'))
+
+describe('servers.toml', () => {
+  it('is read into the form, keeping what the form does not show', async () => {
+    const folder = temp()
+    expect(await readServers(folder)).toEqual({ servers: [] })
+    writeFileSync(
+      join(folder, 'servers.toml'),
+      `# mine
+[servers.deepseek]
+api_key = "$DEEPSEEK_API_KEY"
+timeout = 60.0
+
+[servers.local]
+type = "llamacpp"
+base_url = "http://box.local:8080/v1"
+
+[servers.router]
+type = "openrouter"
+models = ["a/b", "c/d"]
+providers = ["p"]
+
+[servers.router.providers_by_model]
+"a/b" = ["q"]
+`,
+    )
+    const { servers } = await readServers(folder)
+    expect(servers).toEqual([
+      { name: 'deepseek', type: 'deepseek', api_key: '$DEEPSEEK_API_KEY', rest: { timeout: 60 } },
+      { name: 'local', type: 'llamacpp', base_url: 'http://box.local:8080/v1', rest: {} },
+      { name: 'router', type: 'openrouter', models: ['a/b', 'c/d'], providers: ['p'], rest: { providers_by_model: { 'a/b': ['q'] } } },
+    ])
+    // Written back, then read again: the same servers.
+    writeFileSync(join(folder, 'servers.toml'), serversToml(servers))
+    expect((await readServers(folder)).servers).toEqual(servers)
+    expect(readFileSync(join(folder, 'servers.toml'), 'utf8')).toContain('type = "deepseek"')
+  })
+
+  it('says when it is not TOML', async () => {
+    const folder = temp()
+    writeFileSync(join(folder, 'servers.toml'), '[servers.x\n')
+    expect((await readServers(folder)).error).toMatch(/^servers\.toml: /)
+  })
+
+  it('is checked as the window sends it', () => {
+    expect(checkServers([{ name: ' a ', type: 'deepseek', base_url: 'http://ignored', api_key: '$K', rest: {} }])).toEqual([
+      { name: 'a', type: 'deepseek', api_key: '$K', rest: {} },
+    ])
+    expect(() => checkServers([{ name: 'a b', type: 'deepseek' }])).toThrow(/name/)
+    expect(() => checkServers([{ name: 'a', type: 'deepseek' }, { name: 'a', type: 'llamacpp' }])).toThrow(/two servers/)
+    expect(() => checkServers([{ name: 'a', type: 'gpt' }])).toThrow(/unknown type/)
+    expect(() => checkServers([{ name: 'a', type: 'openai-compatible' }])).toThrow(/address/)
+    expect(() => checkServers([{ name: 'a', type: 'llamacpp', base_url: 'box:8080' }])).toThrow(/http/)
+    expect(checkServers([{ name: 'r', type: 'openrouter', models: [' x ', ''], providers: [] }])).toEqual([
+      { name: 'r', type: 'openrouter', models: ['x'], rest: {} },
+    ])
+  })
+
+  it('is replaced atomically, the previous one kept as .bak', async () => {
+    const folder = temp()
+    await writeConfigFile(folder, 'servers.toml', 'one\n')
+    await writeConfigFile(folder, 'servers.toml', 'two\n')
+    expect(readFileSync(join(folder, 'servers.toml'), 'utf8')).toBe('two\n')
+    expect(readFileSync(join(folder, 'servers.toml.bak'), 'utf8')).toBe('one\n')
+  })
+
+  it.skipIf(!process.env['MOKA'])('as written, is what moka reads', async () => {
+    const folder = temp()
+    const servers = checkServers([
+      { name: 'deepseek', type: 'deepseek', api_key: '$HOME', rest: {} },
+      { name: 'local', type: 'llamacpp', base_url: 'http://127.0.0.1:9/v1', rest: {} },
+      { name: 'router', type: 'openrouter', api_key: '$HOME', models: ['a/b'], providers: ['p'], rest: {} },
+      { name: 'any', type: 'openai-compatible', base_url: 'https://example.invalid/v1', rest: {} },
+    ])
+    await writeConfigFile(folder, 'servers.toml', serversToml(servers))
+    const moka = new Moka({ command: [process.env['MOKA']!], env: { ...process.env, MOKA_CONFIG_DIR: folder } })
+    expect(await moka.check(temp())).toMatchObject({ ok: true, problems: [] })
+  })
+})
+
+describe('roles', () => {
+  const role = (name: string, change: object = {}) => ({
+    name,
+    description: 'Asks first',
+    prompt: 'You help.',
+    color: '',
+    require_sandbox: false,
+    preserve_thinking: true,
+    tool_timeout: 300,
+    tools: { read: 'yes', write: 'ask', edit: 'ask', bash: 'ask', ask: 'yes' },
+    mcps: {},
+    bash_ask: ['git push'],
+    bash_deny: [],
+    rest: {},
+    ...change,
+  })
+
+  it('are read from their files, written back the same, and removed aside', async () => {
+    const folder = temp()
+    const roles = checkRoles([role('careful'), role('loose', { tool_timeout: 0, color: '#ff8800', require_sandbox: true })])
+    await writeRoles(folder, roles)
+    expect((await readRoles(folder)).roles).toEqual(roles)
+    await writeRoles(folder, roles.slice(0, 1))
+    expect((await readRoles(folder)).roles.map((r) => r.name)).toEqual(['careful'])
+    expect(readFileSync(join(folder, 'roles', 'loose.toml.removed'), 'utf8')).toContain('tool_timeout = 0')
+  })
+
+  it('keep what the form does not show, and say which file is not TOML', async () => {
+    const folder = temp()
+    mkdirSync(join(folder, 'roles'))
+    writeFileSync(join(folder, 'roles', 'old.toml'), 'description = "x"\nprompt = "p"\nfuture = 1\n[tools]\nread = "yes"\n')
+    writeFileSync(join(folder, 'roles', 'bad.toml'), '[tools\n')
+    const { roles, errors } = await readRoles(folder)
+    expect(roles).toMatchObject([{ name: 'old', rest: { future: 1 }, tools: { read: 'yes', bash: 'no' } }])
+    expect(errors).toEqual([expect.stringMatching(/^roles\/bad\.toml: /)])
+    expect(roleToml(roles[0]!)).toContain('future = 1')
+  })
+
+  it('are checked as the window sends them', () => {
+    expect(() => checkRoles([role('a/b')])).toThrow(/name/)
+    expect(() => checkRoles([role('a'), role('a')])).toThrow(/two roles/)
+    expect(() => checkRoles([role('a', { tools: { read: 'maybe' } })])).toThrow(/tools/)
+    expect(() => checkRoles([role('a', { color: 'red' })])).toThrow(/color/)
+    expect(checkRoles([role('a', { bash_ask: [' git push ', ''] })])[0]!.bash_ask).toEqual(['git push'])
+  })
+
+  it.skipIf(!process.env['MOKA'])('as written, are what moka reads', async () => {
+    const folder = temp()
+    await writeRoles(folder, checkRoles([role('careful', { bash_deny: ['rm -rf /'], tool_timeout: 60 })]))
+    const moka = new Moka({ command: [process.env['MOKA']!], env: { ...process.env, MOKA_CONFIG_DIR: folder } })
+    expect(await moka.check(temp())).toMatchObject({ ok: true, problems: [] })
+  })
+})
+
+describe('context.toml', () => {
+  it("holds only what differs from moka's defaults, and keeps the rest", async () => {
+    const folder = temp()
+    expect((await readContext(folder)).values.compact_at).toBe(0.8)
+    writeFileSync(join(folder, 'context.toml'), '# mine\ncompact_at = 0.7\nsessions = 3\n')
+    const { values, rest } = await readContext(folder)
+    expect(values.compact_at).toBe(0.7)
+    expect(rest).toEqual({ sessions: 3 })
+    const text = contextToml(checkContext({ ...values, agents_md: false }), rest)
+    expect(text).toContain('compact_at = 0.7')
+    expect(text).toContain('agents_md = false')
+    expect(text).not.toContain('max_files')
+    expect(text).toContain('sessions = 3')
+  })
+
+  it('is checked as the window sends it', () => {
+    expect(() => checkContext({ compact_at: 1.5 })).toThrow(/share/)
+    expect(() => checkContext({ max_files: 2.5 })).toThrow(/whole/)
+    expect(() => checkContext({ agents_md: 'yes' })).toThrow(/agents_md/)
+    expect(() => checkContext({ theme: 'x' })).toThrow(/unknown/)
+  })
+})
+
+describe('mcp.toml', () => {
+  it('is read into the form and written back the same', async () => {
+    const folder = temp()
+    const servers = checkMcp([
+      { name: 'files', type: 'stdio', command: 'npx', args: ['-y', 'server'], env: { TOKEN: '$T' }, rest: {} },
+      { name: 'remote', type: 'http', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer $T' }, tool_timeout: 60, rest: {} },
+    ])
+    writeFileSync(join(folder, 'mcp.toml'), mcpToml(servers))
+    expect((await readMcp(folder)).servers).toEqual(servers)
+    expect(() => checkMcp([{ name: 'x', type: 'stdio' }])).toThrow(/command/)
+    expect(() => checkMcp([{ name: 'x', type: 'http', url: 'mcp.example.com' }])).toThrow(/address/)
+  })
+
+  it.skipIf(!process.env['MOKA'])('as written, is what moka reads', async () => {
+    const folder = temp()
+    writeFileSync(join(folder, 'mcp.toml'), mcpToml(checkMcp([{ name: 'files', type: 'stdio', command: 'true', args: ['x'], rest: {} }])))
+    const moka = new Moka({ command: [process.env['MOKA']!], env: { ...process.env, MOKA_CONFIG_DIR: folder } })
+    expect(await moka.check(temp())).toMatchObject({ ok: true, problems: [] })
+  })
+})

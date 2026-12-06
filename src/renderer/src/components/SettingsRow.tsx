@@ -1,5 +1,5 @@
 import { Bot, Check, ChevronDown, Gauge, Shield, ShieldOff, UserRoundCog } from 'lucide-solid'
-import { createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
+import { createRenderEffect, createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
 import { short } from '../format'
@@ -95,9 +95,11 @@ export function SettingsRow(props: SettingsRowProps) {
         disabled={disabled()}
         onOpen={props.onOpen}
         value={role() ?? 'mode'}
+        color={props.roles?.find((item) => item.name === role())?.color}
         options={(props.roles ?? []).map((item) => ({
           key: item.name,
           label: item.name,
+          color: item.color ?? undefined,
           description: item.description ?? undefined,
           selected: item.name === role(),
         }))}
@@ -186,6 +188,8 @@ interface Option {
   icon?: (props: { size: number; class: string }) => JSX.Element
   /** The icon's and label's color when the choice is a state (no sandbox: `doing`; a sandbox: `done`). */
   tone?: string
+  /** A color of its own (a role's), `#rrggbb`, for the label. */
+  color?: string
 }
 
 /** A bar item: shows its value, opens a list upward; arrows, Enter and Esc work in it. */
@@ -196,6 +200,8 @@ function Picker(props: {
   icon: (props: { size: number; class: string }) => JSX.Element
   /** A color for the icon and the value, when the value is a state (the sandbox). */
   tone?: string
+  /** The value's own color (a role's), `#rrggbb`: its icon and label. */
+  color?: string
   value: string
   options: Option[]
   disabled: boolean
@@ -269,8 +275,13 @@ function Picker(props: {
         disabled={props.disabled}
         onClick={() => (open() ? close() : show())}
       >
-        <Dynamic component={props.icon} size={13} class={`shrink-0 ${props.tone ?? 'text-muted'}`} />
-        <span class={`truncate ${props.tone ?? ''}`}>{props.value}</span>
+        {/* A role's color goes to its icon too, as a sandbox's tone does. */}
+        <span class="flex shrink-0" ref={(element) => paint(element, 'color', () => props.color)}>
+          <Dynamic component={props.icon} size={13} class={props.color ? '' : (props.tone ?? 'text-muted')} />
+        </span>
+        <span class={`truncate ${props.tone ?? ''}`} ref={(element) => paint(element, 'color', () => props.color)}>
+          {props.value}
+        </span>
         <ChevronDown size={12} class="shrink-0 text-muted" />
       </button>
       <Show when={open()}>
@@ -339,6 +350,7 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
         <span class="flex h-5 items-center gap-2">
           <span
             class={`truncate whitespace-nowrap ${props.option.tone ?? 'text-bright'} ${props.option.selected ? 'font-medium' : ''}`}
+            ref={(element) => paint(element, 'color', () => props.option.color)}
           >
             {props.option.label}
           </span>
@@ -353,3 +365,13 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
     </button>
   )
 }
+
+/** Sets one style property from `value` while the element lives (the CSP allows no style attribute); none: unset. */
+export function paint(element: HTMLElement, property: string, value: () => string | undefined): void {
+  createRenderEffect(() => {
+    const color = value()
+    if (color) element.style.setProperty(property, color)
+    else element.style.removeProperty(property)
+  })
+}
+

@@ -3,7 +3,25 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings } from '../core/events'
+import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry } from '../core/events'
+
+/** The parts of moka's config the settings edit, as saved. */
+export interface MokaParts {
+  servers: ServerEntry[]
+  roles: RoleEntry[]
+  context: ContextValues
+  mcp: McpEntry[]
+}
+
+export interface MokaConfig {
+  folder: string
+  servers: ServerEntry[]
+  roles: RoleEntry[]
+  context: { values: ContextValues; rest: Record<string, unknown> }
+  mcp: McpEntry[]
+  unread: string[]
+  problems: ConfigProblem[]
+}
 
 type Unsubscribe = () => void
 
@@ -41,6 +59,14 @@ const api = {
    */
   mokaSetup: (): Promise<{ state: 'ready' | 'offer' | 'fresh'; source: string; folder: string }> =>
     ipcRenderer.invoke('moka:setup'),
+  /**
+   * mokaccino's moka config, as the forms show it, and what `moka check`
+   * finds. `unread`: files that are not valid TOML (left out).
+   */
+  mokaConfig: (): Promise<MokaConfig> => ipcRenderer.invoke('moka:config'),
+  /** Writes one part (the previous files kept as `.bak`), then checks the config with moka. */
+  saveMoka: <Part extends keyof MokaParts>(part: Part, value: MokaParts[Part]): Promise<{ problems: ConfigProblem[] }> =>
+    ipcRenderer.invoke('moka:save', part, value),
   /** Imports the user's moka config into mokaccino's folder, or starts from moka's defaults. */
   mokaChoose: (how: 'import' | 'fresh'): Promise<void> => ipcRenderer.invoke('moka:choose', how),
   /** The session's events numbered above `after`. */

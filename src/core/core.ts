@@ -11,7 +11,19 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { isAbsolute } from 'node:path'
 import { IMAGE_MARKER, IMAGE_TYPES, type PastedImage } from './events'
-import type { Activity, Answers, Attention, SessionEvent, ChoiceKind, Choices, Project, SessionInfo, Settings } from './events'
+import type {
+  Activity,
+  Answers,
+  Attention,
+  SessionEvent,
+  ChoiceKind,
+  Choices,
+  NamedChoice,
+  Project,
+  SessionInfo,
+  Settings,
+} from './events'
+import { readRoles } from './moka-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { Session, type Numbered } from './session'
@@ -260,7 +272,17 @@ export class Core extends EventEmitter<CoreEvents> {
   async choices(id: string, what: ChoiceKind): Promise<Choices> {
     const { meta } = this.entry(id)
     if (!['servers', 'models', 'roles', 'sandboxes'].includes(what)) throw new Error('bad choice')
-    return this.moka.list([what], meta.project.path)
+    const choices = await this.moka.list([what], meta.project.path)
+    const folder = this.moka.env['MOKA_CONFIG_DIR']
+    if (what !== 'roles' || !folder) return choices
+    // moka does not list a role's color: read from the role files (mokaccino's own folder).
+    const { roles } = await readRoles(folder)
+    const colors = new Map(roles.map((role) => [role.name, role.color]))
+    const items = choices.items.map((item) => {
+      const color = colors.get((item as NamedChoice).name)
+      return color && /^#[0-9a-fA-F]{6}$/.test(color) ? { ...(item as NamedChoice), color: color.toLowerCase() } : item
+    })
+    return { ...choices, items }
   }
 
   /**

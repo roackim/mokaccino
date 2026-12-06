@@ -41,7 +41,18 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = createSignal(false)
   const [prefs, setPrefs] = createSignal<Prefs>(DEFAULT_PREFS)
   const home = () => (setSettingsOpen(false), setActive(undefined))
-  const openSettings = () => (setActive(undefined), setSettingsOpen(true))
+  /** The session the settings were opened from, to go back to. */
+  let beforeSettings: string | undefined
+  const openSettings = () => {
+    if (settingsOpen()) return
+    beforeSettings = active()
+    setActive(undefined)
+    setSettingsOpen(true)
+  }
+  const closeSettings = () => {
+    setSettingsOpen(false)
+    if (beforeSettings && sessions[beforeSettings]) select(beforeSettings)
+  }
   const [drafts, setDrafts] = createStore<Record<string, string>>({})
   /** Each draft's pasted images, kept until sent (an undo may bring a marker back). */
   const [draftImages, setDraftImages] = createStore<Record<string, PastedImage[]>>({})
@@ -86,6 +97,12 @@ export function App() {
     void api.choices(id, 'models').then(({ items, error }) => setLists(path, { models: items as ModelChoice[], error }))
     void api.choices(id, 'roles').then(({ items }) => setLists(path, { roles: items as NamedChoice[] }))
     void api.choices(id, 'sandboxes').then(({ items }) => setLists(path, { sandboxes: items as NamedChoice[] }))
+  }
+  /** The session's role's own color, if it has one (its outline, its name in the picker). */
+  const roleColor = (session: SessionInfo) => {
+    const roles = lists[session.project.path]?.roles
+    const name = session.settings.role ?? roles?.find((item) => item.default)?.name
+    return roles?.find((item) => item.name === name)?.color
   }
   const configure = (id: string, change: Change) => {
     // A refused change (a turn started meanwhile) changes nothing; a failed restart is in the events.
@@ -166,7 +183,10 @@ export function App() {
   }
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') stop()
+    if (event.key === 'Escape') {
+      if (settingsOpen()) closeSettings()
+      else stop()
+    }
     // Ctrl+0: home.
     if (event.ctrlKey && event.key === '0') {
       event.preventDefault()
@@ -175,7 +195,8 @@ export function App() {
     // Ctrl+,: settings.
     if (event.ctrlKey && event.key === ',') {
       event.preventDefault()
-      openSettings()
+      if (settingsOpen()) closeSettings()
+      else openSettings()
     }
     // Ctrl+1 … 9: the sidebar's sessions, in order.
     if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
@@ -223,25 +244,28 @@ export function App() {
 
   return (
     <div class={`flex h-full ${away() ? 'away' : ''}`}>
-      <Sidebar
-        width={width()}
-        onResize={resize}
-        onResetWidth={() => (setWidth(256), localStorage.removeItem('sidebar-width'))}
-        projects={projects()}
-        sessions={ordered()}
-        active={active()}
-        onSelect={select}
-        onCreate={(project) => void create(project)}
-        onOpenProject={() => void openProject()}
-        onRemoveProject={(project) => void removeProject(project)}
-        onRename={(id, title) => void api.rename(id, title)}
-        onDelete={(id) => void api.remove(id)}
-        onHome={home}
-        onSettings={openSettings}
-        page={settingsOpen() ? 'settings' : active() ? 'session' : 'home'}
-        few={prefs().sidebarSessions}
-        drafted={(id) => !!drafts[id]?.trim()}
-      />
+      {/* The settings cover the whole window: the sidebar is hidden (kept, with its state). */}
+      <div class={settingsOpen() ? 'hidden' : 'contents'}>
+        <Sidebar
+          width={width()}
+          onResize={resize}
+          onResetWidth={() => (setWidth(256), localStorage.removeItem('sidebar-width'))}
+          projects={projects()}
+          sessions={ordered()}
+          active={active()}
+          onSelect={select}
+          onCreate={(project) => void create(project)}
+          onOpenProject={() => void openProject()}
+          onRemoveProject={(project) => void removeProject(project)}
+          onRename={(id, title) => void api.rename(id, title)}
+          onDelete={(id) => void api.remove(id)}
+          onHome={home}
+          onSettings={openSettings}
+          page={settingsOpen() ? 'settings' : active() ? 'session' : 'home'}
+          few={prefs().sidebarSessions}
+          drafted={(id) => !!drafts[id]?.trim()}
+        />
+      </div>
       <main class="flex min-w-0 flex-1 flex-col">
         <Show
           when={current()}
@@ -249,7 +273,18 @@ export function App() {
           fallback={
             <Show
               when={!settingsOpen()}
-              fallback={<SettingsPage prefs={prefs()} onChange={(change) => void api.setPrefs(change)} />}
+              fallback={
+                <SettingsPage
+                  prefs={prefs()}
+                  onChange={(change) => void api.setPrefs(change)}
+                  onMokaSaved={() => {
+                    // moka's lists changed: dropped, and the open session's asked again now.
+                    setLists(reconcile({}))
+                    if (active()) loadLists(active()!)
+                  }}
+                  onClose={closeSettings}
+                />
+              }
             >
               <Home
                 recent={prefs().recentSessions}
@@ -323,6 +358,7 @@ export function App() {
               </Show>
               <Input
                 ref={(area) => (input = area)}
+                outline={roleColor(session)}
                 text={drafts[session.id] ?? ''}
                 onText={(text) => setDrafts(session.id, text)}
                 onTab={() => {

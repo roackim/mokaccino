@@ -6,7 +6,19 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, session, type IpcMainInvokeEvent } from 'electron'
 import {
+  checkContext,
+  checkMcp,
+  checkRoles,
+  checkServers,
+  CONTEXT_FILE,
+  contextToml,
   Core,
+  MCP_FILE,
+  mcpToml,
+  readContext,
+  readMcp,
+  readRoles,
+  writeRoles,
   freshMokaConfig,
   importMokaConfig,
   loginShellEnv,
@@ -14,7 +26,11 @@ import {
   mokaConfigDir,
   mokaSetup,
   PrefsStore,
+  readServers,
+  SERVERS_FILE,
+  serversToml,
   userMokaConfigDir,
+  writeConfigFile,
   withShellEnv,
   type Attention,
   type MokaSetup,
@@ -117,6 +133,15 @@ function trusted(event: IpcMainInvokeEvent): boolean {
   return !!window && event.sender === window.webContents && event.senderFrame === event.sender.mainFrame
 }
 
+/** moka's word on its config (`moka check`); a check that cannot run is one problem. */
+async function checkConfig(): Promise<{ file: string | null; message: string }[]> {
+  try {
+    return (await moka.check(homedir())).problems
+  } catch (error) {
+    return [{ file: null, message: `moka check failed: ${(error as Error).message}` }]
+  }
+}
+
 function handle(channel: string, listener: (...args: unknown[]) => unknown): void {
   ipcMain.handle(channel, (event, ...args) => {
     if (!trusted(event)) throw new Error('refused')
@@ -158,6 +183,39 @@ function serve(): void {
   handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
   handle('core:answer', (id, answers) => core.answer(String(id), answers))
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
+  // moka's config, as the settings' forms show it (FOUNDATIONAL_DECISIONS.md).
+  handle('moka:config', async () => {
+    await moka.ready()
+    const [servers, roles, context, mcp, problems] = await Promise.all([
+      readServers(mokaFolder),
+      readRoles(mokaFolder),
+      readContext(mokaFolder),
+      readMcp(mokaFolder),
+      checkConfig(),
+    ])
+    const unread = [servers.error, ...roles.errors, context.error, mcp.error].filter((error): error is string => !!error)
+    return {
+      folder: mokaFolder,
+      servers: servers.servers,
+      roles: roles.roles,
+      context: { values: context.values, rest: context.rest },
+      mcp: mcp.servers,
+      unread,
+      problems,
+    }
+  })
+  handle('moka:save', async (part, value) => {
+    await moka.ready()
+    if (part === 'servers') await writeConfigFile(mokaFolder, SERVERS_FILE, serversToml(checkServers(value)))
+    else if (part === 'roles') await writeRoles(mokaFolder, checkRoles(value))
+    else if (part === 'mcp') await writeConfigFile(mokaFolder, MCP_FILE, mcpToml(checkMcp(value)))
+    else if (part === 'context') {
+      // The keys the form does not show stay as the file has them now.
+      const { rest } = await readContext(mokaFolder)
+      await writeConfigFile(mokaFolder, CONTEXT_FILE, contextToml(checkContext(value), rest))
+    } else throw new Error('unknown part')
+    return { problems: await checkConfig() }
+  })
   handle('moka:setup', async () => ({ state: await setup, source: mokaSource, folder: mokaFolder }))
   handle('moka:choose', (how) => {
     if (how !== 'import' && how !== 'fresh') throw new Error('import or fresh')

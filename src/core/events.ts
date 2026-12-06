@@ -208,6 +208,8 @@ export interface NamedChoice {
   name: string
   description?: string | null
   default: boolean
+  /** A role's color, `#rrggbb`, read from its file by mokaccino (moka's palette names are left out). */
+  color?: string
 }
 
 /** An answer to one of the agent's questions (`ask`). */
@@ -231,15 +233,16 @@ export type Tone = (typeof TONES)[number]
 
 /**
  * The accent colors to choose from, as they come (each can be adjusted, and
- * `custom` is the user's own). Not orange or yellow: they mean running and waiting.
+ * `custom` is the user's own). The defaults are the user's picks (2026-12-06); coffee
+ * is close to `doing` (running, asks).
  */
 export const ACCENTS = {
-  green: '#5fd38a',
+  green: '#89ff57',
   teal: '#3fd4c0',
   blue: '#5aa9ff',
-  violet: '#a78bfa',
-  pink: '#f472b6',
-  coffee: '#c8956a',
+  violet: '#906bff',
+  pink: '#da2b76',
+  coffee: '#ff9a47',
   custom: '#9ab8ff',
 } as const
 export type Accent = keyof typeof ACCENTS
@@ -309,5 +312,103 @@ export interface SessionInfo {
   /** ISO dates. */
   created: string
   updated: string
+}
+
+/** moka's server types (its `providers.REGISTRY`), as the form offers them. */
+export const SERVER_TYPES = [
+  { type: 'deepseek', label: 'DeepSeek', fixedUrl: 'https://api.deepseek.com' },
+  { type: 'openrouter', label: 'OpenRouter', fixedUrl: 'https://openrouter.ai/api/v1' },
+  { type: 'llamacpp', label: 'llama.cpp', defaultUrl: 'http://localhost:8080/v1' },
+  { type: 'openai-compatible', label: 'OpenAI-compatible' },
+] as const satisfies readonly { type: string; label: string; fixedUrl?: string; defaultUrl?: string }[]
+
+export type ServerType = (typeof SERVER_TYPES)[number]['type']
+
+/** One `[servers.<name>]` table, as the form edits it. */
+export interface ServerEntry {
+  name: string
+  type: ServerType
+  /** The server's address; none for a type with a fixed one. */
+  base_url?: string
+  /** `$NAME` (an environment variable) or the key itself. */
+  api_key?: string
+  /** OpenRouter: the models offered, and the providers tried, in order (only these). */
+  models?: string[]
+  providers?: string[]
+  /** The keys the form does not show (timeout, retries, providers_by_model…), kept as they are. */
+  rest: Record<string, unknown>
+}
+
+/** A problem `moka check` found: `file` relative to the config folder, null when none is to blame. */
+export interface ConfigProblem {
+  file: string | null
+  message: string
+}
+
+/** A tool's setting in a role: hidden from the model, confirmed first, or run at once. */
+export type ToolLevel = 'no' | 'ask' | 'yes'
+
+/** moka's built-in tools (`registered_tool_names`), in its order. */
+export const ROLE_TOOLS = [
+  { name: 'read', label: 'Read files' },
+  { name: 'write', label: 'Write files' },
+  { name: 'edit', label: 'Edit files' },
+  { name: 'bash', label: 'Run commands' },
+  { name: 'ask', label: 'Ask you questions' },
+] as const
+
+/** One role file (`roles/<name>.toml`), as the form edits it. */
+export interface RoleEntry {
+  name: string
+  description: string
+  prompt: string
+  /** A palette name or `#rrggbb`; empty: none. */
+  color: string
+  require_sandbox: boolean
+  preserve_thinking: boolean
+  /** Seconds a command may run; 0 or less: no limit. */
+  tool_timeout: number
+  tools: Record<string, ToolLevel>
+  /** MCP servers (from mcp.toml): every tool of a server shares its level. */
+  mcps: Record<string, ToolLevel>
+  /** `[bash.rules]`: commands that ask first, and that are refused (globs). */
+  bash_ask: string[]
+  bash_deny: string[]
+  rest: Record<string, unknown>
+}
+
+/** moka's defaults for a role's technical settings. */
+export const ROLE_DEFAULTS = { preserve_thinking: true, tool_timeout: 300 } as const
+
+/** The `context.toml` keys mokaccino shows, with moka's defaults (its `_CONTEXT_SPEC`). */
+export const CONTEXT_KEYS = {
+  agents_md: true,
+  max_files: 500,
+  max_depth: 4,
+  ignore_gitignore: false,
+  ignore_dotfiles: false,
+  max_image_mb: 5,
+  compact_at: 0.8,
+  compact_stop_at: 0.85,
+  compact_keep: 0.1,
+  compact_filter_thoughts: true,
+  compact_filter_tool_calls: true,
+} as const
+
+export type ContextValues = { -readonly [Key in keyof typeof CONTEXT_KEYS]: (typeof CONTEXT_KEYS)[Key] extends boolean ? boolean : number }
+
+/** One `[servers.<name>]` of `mcp.toml`. */
+export interface McpEntry {
+  name: string
+  type: 'stdio' | 'http'
+  /** stdio: the command, its arguments, its environment. */
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  /** http: the address and headers. */
+  url?: string
+  headers?: Record<string, string>
+  tool_timeout?: number
+  rest: Record<string, unknown>
 }
 

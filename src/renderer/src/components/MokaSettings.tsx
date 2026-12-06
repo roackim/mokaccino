@@ -1,0 +1,910 @@
+/**
+ * moka's config, as forms (FOUNDATIONAL_DECISIONS.md): Servers, Roles,
+ * Context, MCP servers. Each part is edited as a draft, kept while the
+ * pages change, saved with its Save button, then checked by moka.
+ */
+import { Ban, Check, ChevronRight, Copy, Plus, Trash2, TriangleAlert } from 'lucide-solid'
+import { createSignal, For, Index, onMount, Show, untrack, type JSX } from 'solid-js'
+import { createStore, reconcile, unwrap } from 'solid-js/store'
+import {
+  ACCENTS,
+  accentColor,
+  CONTEXT_KEYS,
+  ROLE_DEFAULTS,
+  ROLE_TOOLS,
+  SERVER_TYPES,
+  type Accent,
+  type ConfigProblem,
+  type ContextValues,
+  type McpEntry,
+  type Prefs,
+  type RoleEntry,
+  type ServerEntry,
+  type ServerType,
+  type ToolLevel,
+} from '../../../core/events'
+import type { MokaConfig, MokaParts } from '../../../preload'
+import { ACCENT_NAMES, Header, Row, Section, Segmented, Toggle } from './SettingsPage'
+import { paint } from './SettingsRow'
+
+export type MokaPart = keyof MokaParts
+
+// -- state ------------------------------------------------------------------
+
+const [loaded, setLoaded] = createSignal<MokaConfig>()
+const [saved, setSaved] = createStore<Partial<MokaParts>>({})
+const [drafts, setDrafts] = createStore<Partial<MokaParts>>({})
+const [problems, setProblems] = createSignal<ConfigProblem[]>([])
+const [status, setStatus] = createStore<Partial<Record<MokaPart, { busy?: boolean; error?: string; done?: boolean }>>>({})
+let loading: Promise<void> | undefined
+
+const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+
+/** Reads moka's config once (again after `force`); the drafts start as what is saved. */
+function load(force = false): Promise<void> {
+  if (loading && !force) return loading
+  loading = window.mokaccino.mokaConfig().then((config) => {
+    setLoaded(config)
+    const parts: MokaParts = {
+      servers: config.servers,
+      roles: config.roles,
+      context: config.context.values,
+      mcp: config.mcp,
+    }
+    setSaved(reconcile(clone(parts)))
+    setDrafts(reconcile(clone(parts)))
+    setProblems(config.problems)
+  })
+  return loading
+}
+
+export function mokaDirty(part: MokaPart): boolean {
+  return drafts[part] !== undefined && JSON.stringify(drafts[part]) !== JSON.stringify(saved[part])
+}
+
+/** Which file each part is: moka's problems are found by it. */
+const FILES: Record<MokaPart, (file: string) => boolean> = {
+  servers: (file) => file === 'servers.toml',
+  roles: (file) => file.startsWith('roles/'),
+  context: (file) => file === 'context.toml',
+  mcp: (file) => file === 'mcp.toml',
+}
+
+export function mokaProblems(part: MokaPart): ConfigProblem[] {
+  return problems().filter((problem) => problem.file !== null && FILES[part](problem.file))
+}
+
+/** moka's problems that belong to no form (sandboxes, other files, none). */
+function otherProblems(): ConfigProblem[] {
+  return problems().filter((problem) => problem.file === null || !Object.values(FILES).some((is) => is(problem.file!)))
+}
+
+async function save(part: MokaPart, onSaved: () => void): Promise<void> {
+  setStatus(part, reconcile({ busy: true }))
+  try {
+    const value = clone(unwrap(drafts[part]))
+    const { problems: found } = await window.mokaccino.saveMoka(part, value as never)
+    setSaved(part, reconcile(clone(value)))
+    setProblems(found)
+    setStatus(part, reconcile({ done: true }))
+    onSaved()
+  } catch (failure) {
+    setStatus(part, reconcile({
+      error: String((failure as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''),
+    }))
+  }
+}
+
+function revert(part: MokaPart): void {
+  setDrafts(part, reconcile(clone(saved[part])) as never)
+  setStatus(part, reconcile({}))
+}
+
+// -- shared pieces ----------------------------------------------------------
+
+/** A moka page: its header, moka's other problems, its body once loaded, then the save bar. */
+function MokaPage(props: { part: MokaPart; title: string; note: string; file: string; onSaved: () => void; children: JSX.Element }) {
+  onMount(() => void load())
+  const unread = () => loaded()?.unread.filter((error) => FILES[props.part](error.split(':')[0]!)) ?? []
+  return (
+    <>
+      <Header title={props.title} note={props.note} />
+      <For each={unread()}>
+        {(error) => <Problem text={`${error}. Saving replaces the file (the old one is kept as .bak).`} />}
+      </For>
+      <Show when={loaded()} fallback={<p class="text-[13px] text-muted">Reading moka's config…</p>}>
+        {props.children}
+      </Show>
+      <Show when={otherProblems().length}>
+        <details class="rounded-box border border-line px-4 py-2.5 text-[12.5px]">
+          <summary class="cursor-pointer text-muted">moka also reports {otherProblems().length} problem(s) elsewhere</summary>
+          <ul class="mt-2 flex flex-col gap-1">
+            <For each={otherProblems()}>
+              {(problem) => (
+                <li class="text-failed">
+                  <Show when={problem.file}>
+                    <span class="font-mono text-[11.5px] text-muted">{problem.file}: </span>
+                  </Show>
+                  {problem.message}
+                </li>
+              )}
+            </For>
+          </ul>
+        </details>
+      </Show>
+      <p class="font-mono text-[11.5px] text-muted/80">
+        {loaded()?.folder}/{props.file}
+      </p>
+      <SaveBar part={props.part} onSaved={props.onSaved} />
+    </>
+  )
+}
+
+/** At the bottom of the page while it has changes; then what saving gave. */
+function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
+  const state = () => status[props.part] ?? {}
+  return (
+    <div class="sticky bottom-4 z-10 flex flex-col gap-2">
+      <Show when={state().error}>
+        <p role="alert" class="rounded-box border border-failed/40 bg-bg px-4 py-2 text-[12.5px] text-failed">
+          {state().error}
+        </p>
+      </Show>
+      <Show
+        when={mokaDirty(props.part)}
+        fallback={
+          <Show when={state().done}>
+            <p role="status" class="rounded-box border border-line bg-bg px-4 py-2.5 text-[12px] text-muted">
+              Saved. New sessions use it; an open session keeps its moka until it restarts.{' '}
+              {mokaProblems(props.part).length ? 'moka found problems, shown above.' : 'moka found no problem.'}
+            </p>
+          </Show>
+        }
+      >
+        <div class="pop flex items-center gap-3 rounded-box border border-edge bg-bg px-4 py-2.5">
+          <span class="size-1.5 rounded-full bg-accent" />
+          <span class="flex-1 text-[13px] text-text">Unsaved changes</span>
+          <button type="button" class="button" disabled={state().busy} onClick={() => revert(props.part)}>
+            Revert
+          </button>
+          <button type="button" class="button-primary" disabled={state().busy} onClick={() => void save(props.part, props.onSaved)}>
+            Save
+          </button>
+        </div>
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * One entry of a list, as a line (its summary); a click opens it below
+ * for editing. `warn`: moka found problems with it.
+ */
+function Entry(props: {
+  open: boolean
+  onToggle: () => void
+  warn: boolean
+  summary: JSX.Element
+  children: JSX.Element
+}) {
+  return (
+    <div class="border-line not-first:border-t">
+      <button
+        type="button"
+        aria-expanded={props.open}
+        class="flex h-11 w-full min-w-0 items-center gap-3 px-4 text-left hover:bg-hover"
+        onClick={() => props.onToggle()}
+      >
+        <ChevronRight size={14} class={`shrink-0 text-muted transition-transform ${props.open ? 'rotate-90' : ''}`} />
+        {props.summary}
+        <Show when={props.warn}>
+          <TriangleAlert size={14} class="shrink-0 text-failed" aria-label="moka found problems" />
+        </Show>
+      </button>
+      <Show when={props.open}>
+        <div class="flex flex-col gap-3 px-4 pt-1 pb-4 pl-11">{props.children}</div>
+      </Show>
+    </div>
+  )
+}
+
+function List(props: { empty: string; count: number; children: JSX.Element }) {
+  return (
+    <div class="overflow-hidden rounded-box border border-line">
+      <Show when={props.count} fallback={<p class="px-4 py-3 text-[13px] text-muted">{props.empty}</p>}>
+        {props.children}
+      </Show>
+    </div>
+  )
+}
+
+function Field(props: { label: string; note?: string; wide?: boolean; children: JSX.Element }) {
+  return (
+    <label class={`flex min-w-0 flex-col gap-1 ${props.wide ? 'col-span-2' : ''}`}>
+      <span class="text-[12px] text-muted">{props.label}</span>
+      {props.children}
+      <Show when={props.note}>
+        <span class="text-[11.5px] text-muted">{props.note}</span>
+      </Show>
+    </label>
+  )
+}
+
+function Text(props: { value: string | undefined; onInput: (value: string) => void; placeholder?: string; mono?: boolean; secret?: boolean; label: string }) {
+  return (
+    <input
+      type={props.secret ? 'password' : 'text'}
+      aria-label={props.label}
+      spellcheck={false}
+      autocomplete="off"
+      class={`field h-8 w-full min-w-0 ${props.mono ? 'font-mono text-[12.5px]' : ''}`}
+      placeholder={props.placeholder}
+      value={props.value ?? ''}
+      onInput={(event) => props.onInput(event.currentTarget.value)}
+    />
+  )
+}
+
+/** A list edited as lines of text. */
+function Lines(props: { value: string[] | undefined; onChange: (value: string[]) => void; placeholder: string; label: string; rows?: number }) {
+  return (
+    <textarea
+      aria-label={props.label}
+      spellcheck={false}
+      rows={props.rows ?? 3}
+      class="field w-full resize-y py-1.5 font-mono text-[12.5px]"
+      placeholder={props.placeholder}
+      value={(props.value ?? []).join('\n')}
+      onInput={(event) => props.onChange(event.currentTarget.value.split('\n'))}
+    />
+  )
+}
+
+/** `NAME = value` lines (an environment, headers). */
+function Pairs(props: { value: Record<string, string> | undefined; onChange: (value: Record<string, string>) => void; placeholder: string; label: string }) {
+  const text = () =>
+    Object.entries(props.value ?? {})
+      .map(([key, value]) => `${key} = ${value}`)
+      .join('\n')
+  return (
+    <textarea
+      aria-label={props.label}
+      spellcheck={false}
+      rows={2}
+      class="field w-full resize-y py-1.5 font-mono text-[12.5px]"
+      placeholder={props.placeholder}
+      value={text()}
+      onChange={(event) => {
+        const pairs: Record<string, string> = {}
+        for (const line of event.currentTarget.value.split('\n')) {
+          const at = line.indexOf('=')
+          if (at > 0) pairs[line.slice(0, at).trim()] = line.slice(at + 1).trim()
+        }
+        props.onChange(pairs)
+      }}
+    />
+  )
+}
+
+function Problem(props: { text: string }) {
+  return (
+    <p class="flex items-start gap-1.5 text-[12.5px] text-failed">
+      <TriangleAlert size={13} class="mt-0.5 shrink-0" />
+      <span>{props.text}</span>
+    </p>
+  )
+}
+
+function Remove(props: { label: string; onClick: () => void; extra?: JSX.Element }) {
+  return (
+    <div class="flex items-center gap-2 pt-1">
+      {props.extra}
+      <span class="flex-1" />
+      <button type="button" class="button text-muted hover:text-failed" onClick={() => props.onClick()}>
+        <Trash2 size={13} />
+        {props.label}
+      </button>
+    </div>
+  )
+}
+
+function AddButton(props: { label: string; onClick: () => void }) {
+  return (
+    <div>
+      <button type="button" class="button" onClick={() => props.onClick()}>
+        <Plus size={14} />
+        {props.label}
+      </button>
+    </div>
+  )
+}
+
+/** A free name: `base`, else `base-2`… */
+function freeName(base: string, taken: string[]): string {
+  let name = base
+  for (let n = 2; taken.includes(name); n++) name = `${base}-${n}`
+  return name
+}
+
+const LEVEL_OPTIONS = [
+  { value: 'no', label: 'Off' },
+  { value: 'ask', label: 'Ask' },
+  { value: 'yes', label: 'Yes' },
+]
+
+// -- servers ----------------------------------------------------------------
+
+export function MokaServersPage(props: { onSaved: () => void }) {
+  const [open, setOpen] = createSignal<number>()
+  const servers = () => drafts.servers ?? []
+  const about = (name: string) =>
+    mokaProblems('servers')
+      .filter((problem) => problem.message.startsWith(`[servers.${name}]`))
+      .map((problem) => problem.message.replace(/^\[servers\.[^\]]+\]\.?\s*/, ''))
+  const general = () => mokaProblems('servers').filter((problem) => !/^\[servers\.[^\]]+\]/.test(problem.message))
+  const add = () => {
+    const name = freeName('deepseek', servers().map((server) => server.name))
+    setDrafts('servers', servers().length, { name, type: 'deepseek', api_key: '$DEEPSEEK_API_KEY', rest: {} })
+    setOpen(servers().length - 1)
+  }
+  return (
+    <MokaPage part="servers" title="Servers" note="Where the models come from. API keys are environment variables ($NAME)." file="servers.toml" onSaved={props.onSaved}>
+      <List empty="No server yet: moka needs one to reach a model." count={servers().length}>
+        <Index each={servers()}>
+          {(server, index) => {
+            const kind = () => SERVER_TYPES.find((known) => known.type === server().type) ?? SERVER_TYPES[3]
+            const fixed = () => ('fixedUrl' in kind() ? (kind() as { fixedUrl: string }).fixedUrl : undefined)
+            const literal = () => !!server().api_key && !server().api_key!.startsWith('$')
+            const set = (change: Partial<ServerEntry>) => setDrafts('servers', index, change)
+            return (
+              <Entry
+                open={open() === index}
+                onToggle={() => setOpen(open() === index ? undefined : index)}
+                warn={about(server().name).length > 0}
+                summary={
+                  <>
+                    <span class="w-36 shrink-0 truncate font-mono text-[13px] text-bright">{server().name || '…'}</span>
+                    <span class="w-32 shrink-0 truncate text-[12.5px] text-text">{kind().label}</span>
+                    <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
+                      {server().type === 'llamacpp' || server().type === 'openai-compatible'
+                        ? server().base_url || ('defaultUrl' in kind() ? (kind() as { defaultUrl: string }).defaultUrl : '')
+                        : literal()
+                          ? 'key in the file'
+                          : server().api_key || 'no key'}
+                    </span>
+                  </>
+                }
+              >
+                <div class="grid grid-cols-2 gap-3">
+                  <Field label="Name" note="Shown in the model picker.">
+                    <Text label="Server name" mono value={server().name} onInput={(name) => set({ name })} />
+                  </Field>
+                  <Field label="Type">
+                    <select
+                      aria-label="Server type"
+                      class="field h-8 w-full"
+                      value={server().type}
+                      onChange={(event) => set({ type: event.currentTarget.value as ServerType })}
+                    >
+                      <For each={SERVER_TYPES}>{(known) => <option value={known.type}>{known.label}</option>}</For>
+                    </select>
+                  </Field>
+                  <Field label="Address" note={fixed() ? 'Fixed for this type.' : undefined}>
+                    <Show when={!fixed()} fallback={<span class="flex h-8 items-center truncate font-mono text-[12.5px] text-muted">{fixed()}</span>}>
+                      <Text
+                        label="Address"
+                        mono
+                        placeholder={'defaultUrl' in kind() ? (kind() as { defaultUrl: string }).defaultUrl : 'https://…/v1'}
+                        value={server().base_url}
+                        onInput={(base_url) => set({ base_url: base_url || undefined })}
+                      />
+                    </Show>
+                  </Field>
+                  <Field label="API key" note={literal() ? 'Written in the file as is: $NAME keeps it out.' : '$NAME: an environment variable.'}>
+                    <Text
+                      label="API key"
+                      mono
+                      secret={literal()}
+                      placeholder={`$${server().type === 'openrouter' ? 'OPENROUTER' : server().type === 'deepseek' ? 'DEEPSEEK' : 'MY'}_API_KEY`}
+                      value={server().api_key}
+                      onInput={(api_key) => set({ api_key: api_key || undefined })}
+                    />
+                  </Field>
+                  <Show when={server().type === 'openrouter'}>
+                    <Field label="Models" note="One per line: what the picker offers.">
+                      <Lines label="Models" placeholder="deepseek/deepseek-v4-flash" value={server().models} onChange={(models) => set({ models })} />
+                    </Field>
+                    <Field label="Providers" note="One per line, in order. Empty: OpenRouter picks.">
+                      <Lines label="Providers" placeholder="deepseek" value={server().providers} onChange={(providers) => set({ providers })} />
+                    </Field>
+                  </Show>
+                </div>
+                <For each={about(server().name)}>{(text) => <Problem text={text} />}</For>
+                <Remove
+                  label="Remove"
+                  onClick={() => {
+                    setOpen(undefined)
+                    setDrafts('servers', servers().filter((_, at) => at !== index))
+                  }}
+                />
+              </Entry>
+            )
+          }}
+        </Index>
+      </List>
+      <For each={general()}>{(problem) => <Problem text={problem.message} />}</For>
+      <AddButton label="Add a server" onClick={add} />
+    </MokaPage>
+  )
+}
+
+// -- roles ------------------------------------------------------------------
+
+export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void }) {
+  const [open, setOpen] = createSignal<number>()
+  const roles = () => drafts.roles ?? []
+  /** The MCP servers a role can allow: those of mcp.toml, and any the role names. */
+  const mcpNames = (role: RoleEntry) => [...new Set([...(drafts.mcp ?? []).map((server) => server.name), ...Object.keys(role.mcps)])]
+  const about = (name: string) => mokaProblems('roles').filter((problem) => problem.file === `roles/${name}.toml`)
+  const add = (from?: RoleEntry) => {
+    const name = freeName(from ? `${from.name}-copy` : 'role', roles().map((role) => role.name))
+    const role: RoleEntry = from
+      ? { ...clone(unwrap(from)), name }
+      : {
+          name,
+          description: '',
+          prompt: 'You are a helpful assistant that can interact with a computer.',
+          color: '',
+          require_sandbox: false,
+          preserve_thinking: ROLE_DEFAULTS.preserve_thinking,
+          tool_timeout: ROLE_DEFAULTS.tool_timeout,
+          tools: { read: 'yes', write: 'ask', edit: 'ask', bash: 'ask', ask: 'yes' },
+          mcps: {},
+          bash_ask: [],
+          bash_deny: [],
+          rest: {},
+        }
+    setDrafts('roles', roles().length, role)
+    setOpen(roles().length - 1)
+  }
+  return (
+    <MokaPage part="roles" title="Roles" note="A role is a prompt and what its tools may do. Pick one per session (the mode)." file="roles/" onSaved={props.onSaved}>
+      <List empty="No role yet." count={roles().length}>
+        <Index each={roles()}>
+          {(role, index) => {
+            const set = (change: Partial<RoleEntry>) => setDrafts('roles', index, change)
+            const swatch = () => (/^#[0-9a-fA-F]{6}/.test(role().color) ? role().color.slice(0, 7) : undefined)
+            return (
+              <Entry
+                open={open() === index}
+                onToggle={() => setOpen(open() === index ? undefined : index)}
+                warn={about(role().name).length > 0}
+                summary={
+                  <>
+                    <span
+                      ref={(element) => paint(element, 'background', () => swatch() ?? 'var(--color-edge)')}
+                      class="size-2.5 shrink-0 rounded-full"
+                    />
+                    <span class="w-32 shrink-0 truncate font-mono text-[13px] text-bright">{role().name || '…'}</span>
+                    <span class="min-w-0 flex-1 truncate text-[12.5px] text-muted">{role().description}</span>
+                    <span class="shrink-0 font-mono text-[11.5px] text-muted">
+                      <ToolsSummary tools={role().tools} />
+                    </span>
+                  </>
+                }
+              >
+                <div class="grid grid-cols-2 gap-3">
+                  <Field label="Name" note="Its file: roles/<name>.toml.">
+                    <Text label="Role name" mono value={role().name} onInput={(name) => set({ name })} />
+                  </Field>
+                  <Field label="Description">
+                    <Text label="Description" value={role().description} onInput={(description) => set({ description })} />
+                  </Field>
+                  <Field
+                    label="Color"
+                    note="Its name in the Mode picker, and the message box's outline. None: the accent."
+                    wide
+                  >
+                    <RoleColor prefs={props.prefs} value={role().color} onChange={(color) => set({ color })} />
+                  </Field>
+                  <Field label="Prompt" note="The system prompt the model gets." wide>
+                    <textarea
+                      aria-label="Prompt"
+                      rows={6}
+                      class="field w-full resize-y py-1.5 text-[13px] leading-relaxed"
+                      value={role().prompt}
+                      onInput={(event) => set({ prompt: event.currentTarget.value })}
+                    />
+                  </Field>
+                </div>
+
+                <Sub title="Tools" note="Off: hidden from the model. Ask: you approve each call. Yes: runs at once." />
+                <div class="flex flex-col divide-y divide-line rounded-ui border border-line">
+                  <For each={ROLE_TOOLS}>
+                    {(tool) => (
+                      <LevelRow
+                        label={tool.label}
+                        name={tool.name}
+                        value={role().tools[tool.name] ?? 'no'}
+                        onChange={(level) => setDrafts('roles', index, 'tools', tool.name, level)}
+                      />
+                    )}
+                  </For>
+                  <For each={mcpNames(role())}>
+                    {(server) => (
+                      <LevelRow
+                        label={`MCP: ${server}`}
+                        name="every tool of this server"
+                        value={role().mcps[server] ?? 'no'}
+                        onChange={(level) => setDrafts('roles', index, 'mcps', server, level)}
+                      />
+                    )}
+                  </For>
+                </div>
+
+                <Sub title="Command rules" note="Stricter, never looser. Globs, matched on whole words." />
+                <div class="grid grid-cols-2 gap-3">
+                  <Field label="Ask first" note="One per line, even when commands run at once.">
+                    <Lines label="Commands that ask first" placeholder="git push" value={role().bash_ask} onChange={(bash_ask) => set({ bash_ask })} />
+                  </Field>
+                  <Field label="Refuse" note="One per line.">
+                    <Lines label="Commands refused" placeholder="rm -rf /" value={role().bash_deny} onChange={(bash_deny) => set({ bash_deny })} />
+                  </Field>
+                </div>
+
+                <Sub title="Technical" />
+                <div class="flex flex-col divide-y divide-line rounded-ui border border-line">
+                  <Row label="Requires a sandbox" description="The session is locked while no sandbox is active">
+                    <Toggle on={role().require_sandbox} label="Requires a sandbox" onChange={(require_sandbox) => set({ require_sandbox })} />
+                  </Row>
+                  <Row label="Keep thinking" description="Send the model's earlier reasoning back with each request">
+                    <Toggle on={role().preserve_thinking} label="Keep thinking" onChange={(preserve_thinking) => set({ preserve_thinking })} />
+                  </Row>
+                  <Row label="Command time limit" description="Seconds a command may run; 0: none">
+                    <NumberInput label="Command time limit" value={role().tool_timeout} onChange={(tool_timeout) => set({ tool_timeout })} />
+                    <span class="text-[12px] text-muted">s</span>
+                  </Row>
+                </div>
+
+                <For each={about(role().name)}>{(problem) => <Problem text={problem.message} />}</For>
+                <Remove
+                  label="Remove"
+                  extra={
+                    <button type="button" class="button" onClick={() => add(role())}>
+                      <Copy size={13} />
+                      Duplicate
+                    </button>
+                  }
+                  onClick={() => {
+                    setOpen(undefined)
+                    setDrafts('roles', roles().filter((_, at) => at !== index))
+                  }}
+                />
+              </Entry>
+            )
+          }}
+        </Index>
+      </List>
+      <AddButton label="Add a role" onClick={() => add()} />
+    </MokaPage>
+  )
+}
+
+/**
+ * A role's color, as the accent is picked: none (the accent), one of the
+ * accent colors as Appearance has them (adjusted there only), or its own,
+ * picked or typed below the swatches. The role's file keeps the hex.
+ */
+function RoleColor(props: { prefs: Prefs; value: string; onChange: (color: string) => void }) {
+  const swatches = (Object.keys(ACCENTS) as Accent[]).filter((name) => name !== 'custom')
+  const current = () => props.value.toLowerCase()
+  const hex = () => (/^#[0-9a-f]{6}$/.test(current()) ? current() : undefined)
+  /** Not `#rrggbb` (empty, or a moka palette name such as WARNING): no color in mokaccino. */
+  const none = () => !hex()
+  const color = (name: Accent) => accentColor(props.prefs, name).toLowerCase()
+  const preset = () => swatches.some((name) => color(name) === current())
+  /** "Your color" is open: chosen, or its hex being typed (not valid yet). */
+  const [editing, setEditing] = createSignal(untrack(() => !!hex() && !preset()))
+  const own = () => editing() || (!!hex() && !preset())
+  /** The last own color, so that leaving and coming back to "your color" keeps it. */
+  let last = untrack(() => (own() ? props.value : ACCENTS.custom))
+  const pick = (color: string) => {
+    setEditing(false)
+    props.onChange(color)
+  }
+  const ring = (on: boolean) =>
+    `flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-bg ${on ? 'ring-2 ring-bright' : 'hover:ring-1 hover:ring-edge'}`
+  return (
+    <div class="flex flex-col gap-2">
+      <div role="radiogroup" aria-label="Role color" class="flex items-center gap-1.5">
+        <button
+          type="button"
+          role="radio"
+          aria-checked={none() && !own()}
+          aria-label="None: the accent"
+          title="None: the accent"
+          class={`${ring(none() && !own())} border border-edge`}
+          onClick={() => pick('')}
+        >
+          <Ban size={13} class="text-muted" />
+        </button>
+        <For each={swatches}>
+          {(name) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={current() === color(name)}
+              aria-label={ACCENT_NAMES[name]}
+              title={ACCENT_NAMES[name]}
+              class={ring(current() === color(name))}
+              ref={(element) => paint(element, 'background', () => color(name))}
+              onClick={() => pick(color(name))}
+            >
+              <Show when={current() === color(name)}>
+                <Check size={14} class="text-bg" stroke-width={3} />
+              </Show>
+            </button>
+          )}
+        </For>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={own()}
+          aria-label="Your color"
+          title="Your color"
+          class={`${ring(own())} ml-1.5`}
+          ref={(element) => paint(element, 'background', () => (own() ? (hex() ?? 'var(--color-edge)') : last))}
+          onClick={() => {
+            if (own()) return
+            setEditing(true)
+            props.onChange(last)
+          }}
+        >
+          <Show when={own()} fallback={<Plus size={14} class="text-bg" stroke-width={3} />}>
+            <Check size={14} class="text-bg" stroke-width={3} />
+          </Show>
+        </button>
+      </div>
+      <Show when={none() && !own() && props.value}>
+        <span class="text-[11.5px] text-muted">
+          <span class="font-mono">{props.value}</span>: a color of moka's palette, shown by the terminal moka only.
+        </span>
+      </Show>
+      <Show when={own()}>
+        <div class="flex items-center gap-2">
+          <span class="text-[12px] text-muted">Your color</span>
+          <input
+            type="color"
+            aria-label="Pick the role's own color"
+            class="h-7 w-9 cursor-pointer rounded-ui border border-line bg-bg p-0.5"
+            value={hex() ?? '#888888'}
+            onInput={(event) => props.onChange((last = event.currentTarget.value))}
+          />
+          <input
+            type="text"
+            aria-label="Role color as hex"
+            spellcheck={false}
+            class={`field h-7 w-24 py-0 font-mono text-[12.5px] ${hex() ? '' : 'border-failed!'}`}
+            value={props.value}
+            onInput={(event) => props.onChange((last = event.currentTarget.value.trim()))}
+          />
+        </div>
+      </Show>
+    </div>
+  )
+}
+
+/** A role's tools at a glance: green when they run at once, orange when they ask; off ones are left out. */
+function ToolsSummary(props: { tools: Record<string, ToolLevel> }) {
+  return (
+    <For each={ROLE_TOOLS.filter((tool) => (props.tools[tool.name] ?? 'no') !== 'no')}>
+      {(tool) => (
+        <span
+          title={`${tool.name}: ${props.tools[tool.name] === 'yes' ? 'runs' : 'asks'}`}
+          class={`ml-1 ${props.tools[tool.name] === 'yes' ? 'text-done' : 'text-doing'}`}
+        >
+          {tool.name}
+        </span>
+      )}
+    </For>
+  )
+}
+
+function LevelRow(props: { label: string; name: string; value: ToolLevel; onChange: (level: ToolLevel) => void }) {
+  return (
+    <div class="flex items-center gap-3 px-3 py-1.5">
+      <span class="flex-1 text-[13px] text-text">
+        {props.label} <span class="font-mono text-[11.5px] text-muted">{props.name}</span>
+      </span>
+      <Segmented label={props.label} value={props.value} options={LEVEL_OPTIONS} onChange={(level) => props.onChange(level as ToolLevel)} />
+    </div>
+  )
+}
+
+function Sub(props: { title: string; note?: string }) {
+  return (
+    <div class="flex items-baseline gap-2 pt-2">
+      <span class="text-[12.5px] font-medium text-bright">{props.title}</span>
+      <Show when={props.note}>
+        <span class="text-[11.5px] text-muted">{props.note}</span>
+      </Show>
+    </div>
+  )
+}
+
+function NumberInput(props: { value: number; onChange: (value: number) => void; label: string; step?: number; width?: string }) {
+  return (
+    <input
+      type="number"
+      aria-label={props.label}
+      step={props.step ?? 1}
+      class={`field h-7 ${props.width ?? 'w-20'} text-right font-mono text-[12.5px]`}
+      value={props.value}
+      onChange={(event) => {
+        const value = event.currentTarget.valueAsNumber
+        if (Number.isFinite(value)) props.onChange(value)
+        else event.currentTarget.value = String(props.value)
+      }}
+    />
+  )
+}
+
+// -- context ----------------------------------------------------------------
+
+export function MokaContextPage(props: { onSaved: () => void }) {
+  const values = () => (drafts.context ?? { ...CONTEXT_KEYS }) as ContextValues
+  const set = (change: Partial<ContextValues>) => setDrafts('context', change)
+  const flag = (key: keyof ContextValues, label: string, description: string) => (
+    <Row label={label} description={description}>
+      <Toggle on={values()[key] as boolean} label={label} onChange={(on) => set({ [key]: on })} />
+    </Row>
+  )
+  const count = (key: keyof ContextValues, label: string, description: string, unit = '') => (
+    <Row label={label} description={description}>
+      <NumberInput label={label} value={values()[key] as number} onChange={(n) => set({ [key]: Math.max(0, n) })} />
+      <Show when={unit}>
+        <span class="w-6 text-[12px] text-muted">{unit}</span>
+      </Show>
+    </Row>
+  )
+  /** A share of the context window, shown as a percentage. */
+  const share = (key: keyof ContextValues, label: string, description: string) => (
+    <Row label={label} description={description}>
+      <NumberInput
+        label={label}
+        value={Math.round((values()[key] as number) * 100)}
+        onChange={(n) => set({ [key]: Math.min(100, Math.max(0, n)) / 100 })}
+      />
+      <span class="w-6 text-[12px] text-muted">%</span>
+    </Row>
+  )
+  return (
+    <MokaPage part="context" title="Context" note="What moka gives the model, and when it compacts the conversation." file="context.toml" onSaved={props.onSaved}>
+      <Section title="Project instructions">
+        {flag('agents_md', 'AGENTS.md', "Add the project's AGENTS.md to the system prompt")}
+      </Section>
+      <Section title="Compaction" note="Shares of the model's context window; 0: off.">
+        {share('compact_at', 'Compact after a turn', 'When a turn ends above this')}
+        {share('compact_stop_at', 'Compact during a turn', 'Pause a running turn above this, compact, carry on')}
+        {share('compact_keep', 'Kept word for word', 'The newest turns, not summarized')}
+        {flag('compact_filter_thoughts', 'Leave thinking out', "The summary does not read the model's reasoning")}
+        {flag('compact_filter_tool_calls', 'Tool calls in one line', 'The summary reads each call, not its output')}
+      </Section>
+      <Section title="@ file picker">
+        {count('max_files', 'Files listed', 'The most entries the picker lists')}
+        {count('max_depth', 'Folder depth', 'How many folder levels it walks')}
+        {flag('ignore_gitignore', 'Ignored files too', 'Also list what .gitignore hides')}
+        {flag('ignore_dotfiles', 'Hide dot files', 'Leave out .env, .github/ and the like (.git/ always)')}
+      </Section>
+      <Section title="Images">{count('max_image_mb', 'Largest image', 'The biggest image a message can attach', 'MB')}</Section>
+    </MokaPage>
+  )
+}
+
+// -- MCP --------------------------------------------------------------------
+
+export function MokaMcpPage(props: { onSaved: () => void }) {
+  const [open, setOpen] = createSignal<number>()
+  const servers = () => drafts.mcp ?? []
+  const about = (name: string) =>
+    mokaProblems('mcp')
+      .filter((problem) => problem.message.includes(`[servers.${name}]`))
+      .map((problem) => problem.message)
+  const general = () => mokaProblems('mcp').filter((problem) => !/\[servers\.[^\]]+\]/.test(problem.message))
+  const add = () => {
+    const name = freeName('server', servers().map((server) => server.name))
+    setDrafts('mcp', servers().length, { name, type: 'stdio', command: 'npx', args: ['-y', ''], rest: {} })
+    setOpen(servers().length - 1)
+  }
+  return (
+    <MokaPage part="mcp" title="MCP servers" note="Tools from MCP servers. A role sees a server's tools only when it allows them (Roles)." file="mcp.toml" onSaved={props.onSaved}>
+      <List empty="No MCP server." count={servers().length}>
+        <Index each={servers()}>
+          {(server, index) => {
+            const set = (change: Partial<McpEntry>) => setDrafts('mcp', index, change)
+            return (
+              <Entry
+                open={open() === index}
+                onToggle={() => setOpen(open() === index ? undefined : index)}
+                warn={about(server().name).length > 0}
+                summary={
+                  <>
+                    <span class="w-36 shrink-0 truncate font-mono text-[13px] text-bright">{server().name || '…'}</span>
+                    <span class="w-24 shrink-0 text-[12.5px] text-text">{server().type === 'stdio' ? 'Local' : 'Remote'}</span>
+                    <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
+                      {server().type === 'stdio' ? [server().command, ...(server().args ?? [])].join(' ') : server().url}
+                    </span>
+                  </>
+                }
+              >
+                <div class="grid grid-cols-2 gap-3">
+                  <Field label="Name" note="Its tools are named <name>__<tool>.">
+                    <Text label="MCP server name" mono value={server().name} onInput={(name) => set({ name })} />
+                  </Field>
+                  <Field label="Kind">
+                    <Segmented
+                      label="MCP server kind"
+                      value={server().type}
+                      options={[
+                        { value: 'stdio', label: 'Local command' },
+                        { value: 'http', label: 'Remote (HTTP)' },
+                      ]}
+                      onChange={(type) => set({ type: type as McpEntry['type'] })}
+                    />
+                  </Field>
+                  <Show
+                    when={server().type === 'stdio'}
+                    fallback={
+                      <>
+                        <Field label="Address" wide>
+                          <Text label="Address" mono placeholder="https://mcp.example.com/mcp" value={server().url} onInput={(url) => set({ url })} />
+                        </Field>
+                        <Field label="Headers" note="NAME = value, one per line; $NAME reads the environment." wide>
+                          <Pairs label="Headers" placeholder="Authorization = Bearer $TOKEN" value={server().headers} onChange={(headers) => set({ headers })} />
+                        </Field>
+                      </>
+                    }
+                  >
+                    <Field label="Command">
+                      <Text label="Command" mono placeholder="npx" value={server().command} onInput={(command) => set({ command })} />
+                    </Field>
+                    <Field label="Arguments" note="One per line.">
+                      <Lines label="Arguments" rows={2} placeholder="-y" value={server().args} onChange={(args) => set({ args })} />
+                    </Field>
+                    <Field label="Environment" note="NAME = value, one per line; $NAME reads the environment." wide>
+                      <Pairs label="Environment" placeholder="API_TOKEN = $MCP_TOKEN" value={server().env} onChange={(env) => set({ env })} />
+                    </Field>
+                  </Show>
+                  <Field label="Time limit" note="Seconds one tool call may take; empty: moka's default.">
+                    <input
+                      type="number"
+                      aria-label="Time limit"
+                      class="field h-8 w-28 font-mono text-[12.5px]"
+                      value={server().tool_timeout ?? ''}
+                      onChange={(event) => {
+                        const value = event.currentTarget.valueAsNumber
+                        set({ tool_timeout: Number.isFinite(value) && value > 0 ? value : undefined })
+                      }}
+                    />
+                  </Field>
+                </div>
+                <For each={about(server().name)}>{(text) => <Problem text={text} />}</For>
+                <Remove
+                  label="Remove"
+                  onClick={() => {
+                    setOpen(undefined)
+                    setDrafts('mcp', servers().filter((_, at) => at !== index))
+                  }}
+                />
+              </Entry>
+            )
+          }}
+        </Index>
+      </List>
+      <For each={general()}>{(problem) => <Problem text={problem.message} />}</For>
+      <AddButton label="Add an MCP server" onClick={add} />
+    </MokaPage>
+  )
+}
+
+export { load as loadMokaConfig }
