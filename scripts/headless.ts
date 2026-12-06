@@ -47,6 +47,12 @@ export interface HeadlessOptions {
    * yet in mokaccino's folder: the app offers to import it first.
    */
   toImport?: boolean
+  /**
+   * A packaged build to run (`dist/linux-unpacked/mokaccino`) instead of the
+   * project's. Run with `--no-sandbox`: outside `/opt` no AppArmor profile
+   * lets Chromium's sandbox start (Ubuntu 24+).
+   */
+  packaged?: string
 }
 
 export async function headless(options: HeadlessOptions = {}) {
@@ -89,7 +95,7 @@ export async function headless(options: HeadlessOptions = {}) {
     projects: projects.map((project) => project.path),
     /** Starts the app (again: the same state, as after quitting). */
     launch: () =>
-      launch(++port, {
+      launch(++port, options.packaged, {
         ...process.env,
         // The user's own moka config: what mokaccino may import (its own folder is under XDG_CONFIG_HOME).
         MOKA_CONFIG_DIR: join(root, 'user-moka'),
@@ -110,12 +116,11 @@ export async function headless(options: HeadlessOptions = {}) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function launch(port: number, env: NodeJS.ProcessEnv) {
-  const app: ChildProcess = spawn(
-    join(ROOT, 'node_modules/.bin/electron'),
-    ['--ozone-platform=headless', `--remote-debugging-port=${port}`, '.'],
-    { cwd: ROOT, env, stdio: 'ignore' },
-  )
+async function launch(port: number, packaged: string | undefined, env: NodeJS.ProcessEnv) {
+  const flags = ['--ozone-platform=headless', `--remote-debugging-port=${port}`]
+  const app: ChildProcess = packaged
+    ? spawn(packaged, [...flags, '--no-sandbox'], { cwd: ROOT, env, stdio: 'ignore' })
+    : spawn(join(ROOT, 'node_modules/.bin/electron'), [...flags, '.'], { cwd: ROOT, env, stdio: 'ignore' })
   let targets: { type: string; webSocketDebuggerUrl: string }[] = []
   for (let tries = 0; tries < 60 && !targets.some((target) => target.type === 'page'); tries++) {
     await sleep(250)

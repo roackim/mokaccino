@@ -17,7 +17,8 @@ function csp(): Plugin {
 }
 
 export default defineConfig({
-  main: {},
+  // The main process bundles its one dependency: the package ships no node_modules (electron-builder.yml).
+  main: { build: { externalizeDeps: false } },
   preload: {
     build: {
       // A sandboxed preload cannot be an ES module.

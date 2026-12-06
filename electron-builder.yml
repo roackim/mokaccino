@@ -1,9 +1,54 @@
-# Packaging targets come in phase 9; the fuses are part of the security baseline.
+# The .deb (FOUNDATIONAL_DECISIONS.md, "Release: a .deb that carries its own moka"):
+# `npm run dist` → dist/mokaccino_<version>_amd64.deb. The fuses are part of the security baseline.
 appId: dev.mokaccino.app
 productName: mokaccino
+executableName: mokaccino
+directories:
+  buildResources: resources
+  output: dist
 files:
   - out/**
+  # Everything is bundled by electron-vite (the main process too): no node_modules.
+  - '!node_modules/**'
+extraResources:
+  # mokaccino's own moka (`npm run moka`): the launcher and lib/, without the console scripts or bytecode.
+  - from: build/moka
+    to: moka
+    filter: ['moka', 'lib/**', '!lib/bin/**', '!**/__pycache__/**']
+  # The licenses of what ships inside (Electron's and Chromium's come with Electron).
+  - from: node_modules/@fontsource-variable/inter/LICENSE
+    to: licenses/Inter (OFL).txt
+  - from: node_modules/@fontsource-variable/cascadia-mono/LICENSE
+    to: licenses/Cascadia Mono (OFL).txt
+  - from: node_modules/lucide-solid/LICENSE
+    to: licenses/Lucide (ISC).txt
+  - from: vendor/moka/LICENSE
+    to: licenses/moka (Apache-2.0).txt
 electronFuses:
   runAsNode: false
   enableNodeCliInspectArguments: false
   enableNodeOptionsEnvironmentVariable: false
+linux:
+  target: deb
+  icon: resources/icon.png
+  category: Development
+  maintainer: Joackim Orcière
+  synopsis: A desktop app for moka, the coding agent
+  # The window's app id (Wayland) and WM_CLASS name the menu entry: the dock shows its icon.
+  syncDesktopName: true
+  desktop:
+    entry:
+      Name: Mokaccino
+deb:
+  # electron-builder's own list (Ubuntu's t64 libraries still provide these names), and python3 for moka.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - python3 (>= 3.11)

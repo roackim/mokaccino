@@ -8,10 +8,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Moka } from '../src/core/moka'
+import { Moka, mokaCommand } from '../src/core/moka'
 import { Session, type Numbered, type SessionOptions } from '../src/core/session'
 import type { EventOf, EventType } from '../src/core/events'
 import { FakeModel, MODEL } from './fake-model'
+
+/** The moka the tests run: `MOKA`, else mokaccino's own (`npm run moka`), else the PATH's. */
+export const MOKA_COMMAND = mokaCommand(join(process.cwd(), 'build', 'moka', 'moka'))
 
 export interface MokaEnv {
   model: FakeModel
@@ -49,7 +52,7 @@ export async function mokaEnv(): Promise<MokaEnv> {
     'description = "test"\nprompt = "test"\n\n[tools]\nread = "yes"\nwrite = "ask"\nedit = "ask"\nbash = "ask"\nask = "yes"\n',
   )
   const moka = new Moka({
-    command: process.env['MOKA'] ? [process.env['MOKA']] : undefined,
+    command: MOKA_COMMAND,
     env: {
       ...process.env,
       MOKA_CONFIG_DIR: config,

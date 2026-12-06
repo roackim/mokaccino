@@ -23,6 +23,7 @@ import {
   importMokaConfig,
   loginShellEnv,
   Moka,
+  mokaCommand,
   mokaConfigDir,
   mokaSetup,
   PrefsStore,
@@ -47,7 +48,12 @@ const configHome = process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 /** mokaccino's own moka config (FOUNDATIONAL_DECISIONS.md), and the user's, to import from. */
 const mokaFolder = mokaConfigDir(configHome)
 const mokaSource = userMokaConfigDir(process.env)
-const moka = new Moka({ command: process.env['MOKA'] ? [process.env['MOKA']] : undefined })
+/** mokaccino's own moka: in the package's resources, or built in the project (`npm run moka`); `MOKA` first. */
+const moka = new Moka({
+  command: mokaCommand(
+    app.isPackaged ? join(process.resourcesPath, 'moka', 'moka') : join(app.getAppPath(), 'build', 'moka', 'moka'),
+  ),
+})
 const core = new Core({
   moka,
   stateDir,

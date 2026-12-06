@@ -122,3 +122,39 @@ Each entry: the date, the decision, why, and what it rules out.
 
 - `!prompts` in mokaccino (its own design); the config text could then
   become a `!mokaconfig` prompt used with any ask role.
+
+---
+
+## 2026-12-06 — Release: a .deb that carries its own moka
+
+**Decided**
+
+1. **mokaccino ships as a `.deb`** (electron-builder): installed in
+   `/opt/mokaccino`, a `mokaccino` command, a "Mokaccino" menu entry,
+   the AppArmor profile Ubuntu 24+ needs for Electron's sandbox (installed
+   by the package). Version 0.9.0. A simple icon: a coffee cup.
+2. **moka is vendored**: `vendor/moka`, a git submodule of
+   `roackim/moka-code` (HTTPS), pinned to a commit (first: `b589e2a`).
+   The build installs it with its dependencies, as locked by its
+   `uv.lock`, resolved for Python 3.11 (moka's lowest), into the
+   package's resources: plain Python files, run by the system `python3`
+   (the package depends on `python3 (>= 3.11)`).
+3. **mokaccino runs its own moka** by default; `MOKA` still overrides it
+   (development against moka's repo). The `moka` on the PATH (the TUI's)
+   is never used by the package.
+
+**Why**
+
+- The moka mokaccino was tested with is the one it runs: no "too old"
+  moka, no moka to install first.
+- moka is pure Python: bundling it is a few MB, no interpreter shipped.
+- It matches mokaccino's own moka config folder (entry above): mokaccino's
+  moka is wholly its own; the TUI's is left alone.
+
+**Rules out**
+
+- Finding moka on the PATH in the package; a "moka executable" setting.
+- Shipping a Python interpreter; an AppImage (it cannot install the
+  AppArmor profile).
+- A new moka without a mokaccino release (the submodule is bumped on
+  purpose).

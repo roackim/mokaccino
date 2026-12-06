@@ -1,6 +1,6 @@
 {
   "name": "mokaccino",
-  "version": "0.0.0",
+  "version": "0.9.0",
   "private": true,
   "description": "A desktop meta-harness for moka",
   "type": "module",
@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "moka": "scripts/bundle-moka.sh",
+    "dist": "npm run moka && npm run build && electron-builder --linux deb",
     "start": "electron-vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint .",
@@ -42,5 +44,7 @@
     "vite": "^8.4.1",
     "vite-plugin-solid": "^2.11.17",
     "vitest": "^5.1.2"
-  }
+  },
+  "author": "Joackim Orcière",
+  "desktopName": "mokaccino.desktop"
 }

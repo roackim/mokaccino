@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, exist
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { MOKA_COMMAND } from './moka-env'
 import { freshMokaConfig, importMokaConfig, Moka, mokaConfigDir, mokaSetup, userMokaConfigDir } from '../src/core'
 
 const temp = () => mkdtempSync(join(tmpdir(), 'mokaccino-config-'))
@@ -43,10 +44,10 @@ describe("mokaccino's moka config folder", () => {
     expect(readdirSync(source).sort()).toEqual(['projects', 'roles', 'servers.toml', 'state.toml', 'ui.toml'])
   })
 
-  it.skipIf(!process.env['MOKA'])('is filled by moka, and checked by it', async () => {
+  it.skipIf(!MOKA_COMMAND)('is filled by moka, and checked by it', async () => {
     const folder = join(temp(), 'moka')
     const env = { ...process.env, MOKA_CONFIG_DIR: folder }
-    const moka = new Moka({ command: [process.env['MOKA']!], env })
+    const moka = new Moka({ command: MOKA_COMMAND, env })
     const project = temp()
     const fresh = await moka.check(project)
     expect(fresh.ok).toBe(true)

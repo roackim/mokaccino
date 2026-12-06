@@ -4,7 +4,7 @@
  * the files on disk.
  */
 export * from './events'
-export { Moka, type MokaCheck, type MokaOptions } from './moka'
+export { Moka, mokaCommand, type MokaCheck, type MokaOptions } from './moka'
 export {
   freshMokaConfig,
   importMokaConfig,

@@ -4,7 +4,20 @@
  * (`ssh host`, `wsl.exe -d <distro> --`) and nothing else will change.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
+
+/**
+ * Which moka runs (FOUNDATIONAL_DECISIONS.md, "a .deb that carries its own
+ * moka"): `MOKA` (a path: development against moka's repo), else
+ * mokaccino's own, `launcher` (scripts/bundle-moka.sh), run isolated by the
+ * system's python3, else none given: `moka` on the PATH.
+ */
+export function mokaCommand(launcher: string, env: NodeJS.ProcessEnv = process.env): string[] | undefined {
+  if (env['MOKA']) return [env['MOKA']]
+  if (!existsSync(launcher)) return undefined
+  return [existsSync('/usr/bin/python3') ? '/usr/bin/python3' : 'python3', '-I', launcher]
+}
 
 export interface MokaOptions {
   /** The moka executable and any arguments before the command. Default: `moka` on the PATH. */

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { MOKA_COMMAND } from './moka-env'
 import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
 import {
   checkContext,
@@ -87,7 +88,7 @@ providers = ["p"]
     expect(readFileSync(join(folder, 'servers.toml.bak'), 'utf8')).toBe('one\n')
   })
 
-  it.skipIf(!process.env['MOKA'])('as written, is what moka reads', async () => {
+  it.skipIf(!MOKA_COMMAND)('as written, is what moka reads', async () => {
     const folder = temp()
     const servers = checkServers([
       { name: 'deepseek', type: 'deepseek', api_key: '$HOME', rest: {} },
@@ -96,7 +97,7 @@ providers = ["p"]
       { name: 'any', type: 'openai-compatible', base_url: 'https://example.invalid/v1', rest: {} },
     ])
     await writeConfigFile(folder, 'servers.toml', serversToml(servers))
-    const moka = new Moka({ command: [process.env['MOKA']!], env: { ...process.env, MOKA_CONFIG_DIR: folder } })
+    const moka = new Moka({ command: MOKA_COMMAND, env: { ...process.env, MOKA_CONFIG_DIR: folder } })
     expect(await moka.check(temp())).toMatchObject({ ok: true, problems: [] })
   })
 })
@@ -157,10 +158,10 @@ describe('roles', () => {
     expect(checkRoles([role('a', { bash_ask: [' git push ', ''] })])[0]!.bash_ask).toEqual(['git push'])
   })
 
-  it.skipIf(!process.env['MOKA'])('as written, are what moka reads', async () => {
+  it.skipIf(!MOKA_COMMAND)('as written, are what moka reads', async () => {
     const folder = temp()
     await writeRoles(folder, checkRoles([role('careful', { bash_deny: ['rm -rf /'], tool_timeout: 60 })]))
-    const moka = new Moka({ command: [process.env['MOKA']!], env: { ...process.env, MOKA_CONFIG_DIR: folder } })
+    const moka = new Moka({ command: MOKA_COMMAND, env: { ...process.env, MOKA_CONFIG_DIR: folder } })
     expect(await moka.check(temp())).toMatchObject({ ok: true, problems: [] })
   })
 })
@@ -201,10 +202,10 @@ describe('mcp.toml', () => {
     expect(() => checkMcp([{ name: 'x', type: 'http', url: 'mcp.example.com' }])).toThrow(/address/)
   })
 
-  it.skipIf(!process.env['MOKA'])('as written, is what moka reads', async () => {
+  it.skipIf(!MOKA_COMMAND)('as written, is what moka reads', async () => {
     const folder = temp()
     writeFileSync(join(folder, 'mcp.toml'), mcpToml(checkMcp([{ name: 'files', type: 'stdio', command: 'true', args: ['x'], rest: {} }])))
-    const moka = new Moka({ command: [process.env['MOKA']!], env: { ...process.env, MOKA_CONFIG_DIR: folder } })
+    const moka = new Moka({ command: MOKA_COMMAND, env: { ...process.env, MOKA_CONFIG_DIR: folder } })
     expect(await moka.check(temp())).toMatchObject({ ok: true, problems: [] })
   })
 })

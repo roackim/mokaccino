@@ -57,12 +57,32 @@ it points to.
 ## Running and checking
 
 ```sh
-MOKA=~/Projects/moka-chat/.venv/bin/moka npm run dev     # the user runs this
-MOKA=~/Projects/moka-chat/.venv/bin/moka npm run check   # typecheck, lint, tests
+git submodule update --init   # vendor/moka: mokaccino's own moka, pinned
+npm run moka                  # builds it into build/moka (needs uv)
+npm run dev                   # runs with it
+npm run check                 # typecheck, lint, tests (against it)
+MOKA=~/Projects/moka-chat/.venv/bin/moka npm run dev   # against moka's repo instead
 ```
 
-- `MOKA` points to moka's repo build: the `moka` on the PATH is an older
-  install.
+- Which moka runs: `MOKA` if set, else `build/moka` (in the package:
+  `resources/moka`), else the `moka` on the PATH, an older install: build
+  the bundle first.
+- A new moka: `cd vendor/moka && git fetch && git checkout <commit>`, then
+  `npm run moka`, `npm run check`, and commit the submodule.
+
+### The .deb
+
+```sh
+npm run dist                                   # → dist/mokaccino_<version>_amd64.deb
+sudo apt install ./dist/mokaccino_0.9.0_amd64.deb
+```
+
+It installs in `/opt/mokaccino` with its AppArmor profile (Chromium's
+sandbox on Ubuntu 24+), a `mokaccino` command and a menu entry. The
+package carries moka (plain Python, run by the system `python3`) and no
+`node_modules` (electron-vite bundles everything). `scripts/headless.ts`
+can run the unpacked build (`packaged`), without the sandbox (no AppArmor
+profile outside `/opt`).
 - The tests run the real moka against a fake OpenAI-compatible server
   (`test/fake-model.ts`, scripted replies), each in a temporary config
   (`test/moka-env.ts`: roles `chat` and `asker`).

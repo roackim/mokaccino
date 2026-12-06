@@ -826,3 +826,44 @@ agent"); these are the choices made building it.
   1.2 s, only if it differs from the last one (a screen of another scale
   changes the ratio, not the zoom). Not verified headless: simulated keys
   do not reach Electron's zoom.
+
+## The .deb, with mokaccino's own moka
+
+The decision is in FOUNDATIONAL_DECISIONS.md ("Release: a .deb that carries
+its own moka"); these are the choices made building it.
+
+- **The bundle** (`scripts/bundle-moka.sh`, `npm run moka`): `uv export`
+  of the submodule's `uv.lock` (no dev groups), installed with
+  `uv pip install --target --python-version 3.11 --no-deps`, then moka
+  itself. Markers read as 3.11, so `typing_extensions` is in (anyio needs
+  it below 3.13). Checked: moka runs, `check`, and its HTTP stack imports
+  on Python 3.11, 3.12 and 3.14.
+- **The launcher** is a Python file run as `python3 -I`: isolated, so
+  neither `PYTHONPATH` nor user packages reach moka, and moka's `lib/`
+  never leaks into the commands it runs (a `PYTHONPATH` wrapper would
+  have). `/usr/bin/python3` first (the package depends on it), else the
+  PATH's.
+- **Which moka** (`mokaCommand`): `MOKA`, else the bundle (packaged:
+  `resources/moka`; in the project: `build/moka`), else the PATH's. The
+  tests use the same rule, so `npm run check` tests what ships; the tests
+  that needed `MOKA` now run whenever a moka is found.
+- **No node_modules in the package**: the main process bundles
+  `smol-toml`, its one dependency (`externalizeDeps: false`); the rest was
+  already in the renderer's bundle. The package was shipping 20 000 files
+  of them. 104 MB, nearly all Electron.
+- **Dependencies**: electron-builder's own list (Ubuntu's t64 libraries
+  provide the old names) and `python3 (>= 3.11)`.
+- **Window association**: `desktopName` and `syncDesktopName`, so the
+  window's app id names the menu entry (the dock shows the icon on
+  Wayland).
+- **The icon**: the sidebar's coffee cup (Lucide) in `coffee` on a black
+  rounded square, `resources/icon.svg`, rendered to `icon.png` through the
+  headless app (ImageMagick drops its strokes; an offscreen Electron
+  capture came out blank), corners made transparent.
+- **Licenses** in `resources/licenses`: Inter and Cascadia Mono (OFL),
+  Lucide (ISC), moka (Apache-2.0); Electron's and Chromium's come with
+  Electron.
+- **Checked**: the package's contents and control file; the unpacked
+  build runs a turn headless with its own moka
+  (`/usr/bin/python3 -I …/resources/moka/moka serve`). Not checked here:
+  the install (sudo), the AppArmor profile, the menu entry and dock icon.
