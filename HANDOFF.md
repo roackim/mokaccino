@@ -35,6 +35,7 @@ it points to.
 | `design_base.md` | the architecture and its rules (remote hosts, the core, security) |
 | `PLAN.md` | the phases and when each is done |
 | `STYLE.md` | how it looks and behaves; kept in step with the code |
+| `FOUNDATIONAL_DECISIONS.md` | the big decisions agreed with the user; binding: read it first, change one only with the user |
 | `BUILD_DECISIONS.md` | every decision, per phase: add to it as you go |
 | `MOKA_ISSUES.md` | moka bugs met while building: add to it as you go |
 | `CONFIG_KEYS.md` | hard-coded choices that should become settings: add to it as you go |

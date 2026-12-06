@@ -9,8 +9,8 @@ whenever a choice is hard-coded and someone might want it otherwise.
 their key; their "Where" is what reads them.
 
 Only mokaccino's own settings go here. moka's settings (servers, models,
-roles, sandboxes, its defaults) stay in moka's config; mokaccino edits
-them through moka, never in parallel.
+roles, sandboxes, its defaults) stay in moka's config: mokaccino's own moka
+config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 
 ## Attention
 
