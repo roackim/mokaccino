@@ -271,6 +271,15 @@ export function App() {
 
   // The accent of the settings, over the stylesheet's.
   createEffect(() => document.documentElement.style.setProperty('--color-accent', accentColor(prefs())))
+  // The fonts of the settings, the bundled ones behind them.
+  createEffect(() => {
+    const root = document.documentElement.style
+    const { fontUi, fontMono } = prefs()
+    if (fontUi) root.setProperty('--font-ui', `"${fontUi}", 'Inter Variable', system-ui, sans-serif`)
+    else root.removeProperty('--font-ui')
+    if (fontMono) root.setProperty('--font-mono', `"${fontMono}", 'Cascadia Mono Variable', ui-monospace, monospace`)
+    else root.removeProperty('--font-mono')
+  })
 
   // The core calls the user for any session but the one they are looking at.
   createEffect(() => void api.view(away() ? null : (active() ?? null)))

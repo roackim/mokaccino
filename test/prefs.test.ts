@@ -24,6 +24,12 @@ describe('settings', () => {
       sounds: { done: 'bell', failed: 'fall' },
     })
     expect(checkPrefs({ accent: 'orange' }).accent).toBe('green')
+    // A font is a family's name only: nothing that could end the CSS string.
+    expect(checkPrefs({ fontUi: ' JetBrains Mono ', fontMono: 'x"; color: red' })).toMatchObject({
+      fontUi: 'JetBrains Mono',
+      fontMono: 'x color: red',
+    })
+    expect(checkPrefs({ fontUi: 3 }).fontUi).toBe('')
     expect(checkPrefs({ accentColors: { blue: '#1E90FF', pink: 'red', custom: '#123456', nope: '#000000' } }).accentColors).toEqual({
       blue: '#1e90ff',
       custom: '#123456',

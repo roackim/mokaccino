@@ -34,8 +34,8 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | ✓ `accent`: green, teal, blue, violet, pink, coffee, custom; ✓ `accentColors.<name>`: `#rrggbb` to adjust one | green | `src/core/events.ts` (`ACCENTS`), set on the root by `App.tsx` |
 | The whole palette (a theme) | black theme | `src/renderer/src/styles.css` |
 | Code highlighting theme | `vitesse-black` | `src/renderer/src/highlight.ts` (`THEME`) |
-| UI font and size | Inter | `src/renderer/src/styles.css` |
-| Code font and size | Cascadia Mono, 13 px (tool lines) | `src/renderer/src/styles.css` |
+| ✓ `fontUi`: an installed family (empty: bundled); size not yet | Inter | `src/core/events.ts`, set on the root by `App.tsx` |
+| ✓ `fontMono`: an installed monospace family (empty: bundled); size not yet | Cascadia Mono, 13 px (tool lines) | `src/core/events.ts`, set on the root by `App.tsx` |
 | Transcript width | 860 px | `src/renderer/src/components/Transcript.tsx` |
 | ctx ring warning threshold | 80 % | `src/renderer/src/components/SettingsRow.tsx` |
 

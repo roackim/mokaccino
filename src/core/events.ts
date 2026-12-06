@@ -278,6 +278,9 @@ export interface Prefs {
   sidebarSessions: number
   /** Recent sessions on the home page (0: none). */
   recentSessions: number
+  /** An installed font's family for the interface, and for code (monospace); empty: the bundled one (Inter, Cascadia Mono). */
+  fontUi: string
+  fontMono: string
 }
 
 /** The settings before any change (`CONFIG_KEYS.md` lists them). */
@@ -292,6 +295,8 @@ export const DEFAULT_PREFS: Prefs = {
   send: 'enter',
   sidebarSessions: 5,
   recentSessions: 6,
+  fontUi: '',
+  fontMono: '',
 }
 
 

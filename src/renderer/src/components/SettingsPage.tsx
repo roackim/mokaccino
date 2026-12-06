@@ -3,6 +3,7 @@ import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } 
 import { Dynamic } from 'solid-js/web'
 import { accentColor, ACCENTS, TONES, type Accent, type Attention, type Prefs, type Tone } from '../../../core/events'
 import { preview, TONE_NAMES } from '../chime'
+import { FontPicker } from './FontPicker'
 import { MokaContextPage, MokaMcpPage, mokaDirty, mokaProblems, MokaRolesPage, MokaServersPage, type MokaPart } from './MokaSettings'
 
 const CALLS: { why: Attention; label: string; description: string }[] = [
@@ -137,6 +138,25 @@ export function SettingsPage(props: {
               <Header title="Appearance" note="Saved as you change it." />
               <Section>
               <Accents prefs={props.prefs} onChange={set} />
+              <Row label="Interface font" description="Messages, menus and settings">
+                <FontPicker
+                  label="Interface font"
+                  value={props.prefs.fontUi}
+                  bundled="Inter"
+                  css="'Inter Variable', system-ui, sans-serif"
+                  onPick={(fontUi) => set({ fontUi })}
+                />
+              </Row>
+              <Row label="Code font" description="Code, tool lines and paths (monospace fonts)">
+                <FontPicker
+                  label="Code font"
+                  value={props.prefs.fontMono}
+                  bundled="Cascadia Mono"
+                  css="'Cascadia Mono Variable', ui-monospace, monospace"
+                  mono
+                  onPick={(fontMono) => set({ fontMono })}
+                />
+              </Row>
             </Section>
             </Match>
             <Match when={page() === 'input'}>

@@ -36,6 +36,8 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     send: oneOf<Prefs['send']>(given['send'], ['enter', 'alt-enter', 'ctrl-enter'], base.send),
     sidebarSessions: whole(given['sidebarSessions'], 1, 50, base.sidebarSessions),
     recentSessions: whole(given['recentSessions'], 0, 20, base.recentSessions),
+    fontUi: family(given['fontUi'], base.fontUi),
+    fontMono: family(given['fontMono'], base.fontMono),
   }
 }
 
@@ -102,6 +104,12 @@ function bool(value: unknown, fallback: boolean): boolean {
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback
+}
+
+/** A font family's name, as it goes in CSS between quotes: no quotes, backslashes or CSS punctuation. */
+function family(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback
+  return value.replace(/["'\\;{}<>\r\n]/g, '').trim().slice(0, 80)
 }
 
 function whole(value: unknown, min: number, max: number, fallback: number): number {

@@ -739,3 +739,20 @@ Decisions made while building, phase by phase, that `design_base.md`,
 - **News before the draft pencil**: a draft no longer hides a new turn.
 - **Rows 24 px** (were 28), project rows 24 (26), the header 40 (44), the
   row buttons 20 (24) (the user's call: more compact).
+
+## Settings: fonts
+
+- **Two fonts, the interface and code** (`fontUi`, `fontMono`): a family
+  name, empty for the bundled one (Inter, Cascadia Mono), which stays
+  behind the chosen one in the CSS. No size yet (not asked).
+- **The installed fonts come from Chromium's local font access**
+  (`queryLocalFonts`): no package, every platform. Its permission,
+  `local-fonts`, is the only one the window is granted.
+- **Monospace is measured**: six `i` and six `W` the same width (serif
+  behind, so a font that does not load is not counted). The code font
+  lists only these.
+- **A typed name not listed can be used**, last in the list: a font the
+  system does not report still works if CSS finds it.
+- **A family is checked as it is saved**: no quotes, backslashes or CSS
+  punctuation, 80 characters at most, so it cannot break out of the CSS
+  string.

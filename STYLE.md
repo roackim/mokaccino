@@ -330,8 +330,12 @@ last, set apart, is the user's own (a plus until set). Under them the
 chosen color can be adjusted (a color picker and a hex field; moving the
 picker recolors the app live, letting go saves; Reset brings the color
 as it came), then a small live preview: the input, a switch, a picked
-choice, a link, a button, selected text. Rows
-that do nothing at the moment are dimmed.
+choice, a link, a button, selected text. Then the interface and code
+fonts: a field showing the font in its own face; it opens a list under it,
+a search at the top, each font drawn in its face, the bundled one first
+("Inter (default)"), the chosen one checked. The code font lists monospace
+fonts only. A name typed but not listed can be used ("Use “…”", last).
+Picking applies at once. Rows that do nothing at the moment are dimmed.
 
 ## `@file`
 
