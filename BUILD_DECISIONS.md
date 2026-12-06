@@ -756,3 +756,10 @@ Decisions made while building, phase by phase, that `design_base.md`,
 - **A family is checked as it is saved**: no quotes, backslashes or CSS
   punctuation, 80 characters at most, so it cannot break out of the CSS
   string.
+
+## Notifications: the title
+
+- **"Mokaccino: Done"** (Question, Approval, Failed): the user's wording,
+  capital M. The title is the largest line on Ubuntu; "Done" alone did not
+  say what was done or by what. The body: the project, then the session's
+  title (the user's order).

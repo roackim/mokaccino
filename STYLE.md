@@ -356,8 +356,10 @@ its turn ended (done or failed) while you were not looking at it. Looking
 means: it is on screen and the window has the focus.
 
 - **Desktop notification**, each time a session starts to need you, unless
-  you are looking at it: "Waiting for your approval", "Waiting for your
-  answer", "Done" or "Failed", with the session's title and project.
+  you are looking at it: titled "Mokaccino: Approval", "Mokaccino:
+  Question", "Mokaccino: Done" or "Mokaccino: Failed" (the title is the
+  largest line), under it the project, then the session's title
+  (`pyatlas · Fix the login bug`).
   Clicking it brings the window up on that session. A turn you stopped
   yourself calls no one.
 - **Sound:** a short tone, made by the app (no file), chosen per reason

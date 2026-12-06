@@ -266,11 +266,12 @@ function badge(): void {
   window?.setTitle(title())
 }
 
+/** A notification's title (its largest line on most desktops): the app, then what happened, short. */
 const HEADLINE: Record<Attention, string> = {
-  approval: 'Waiting for your approval',
-  question: 'Waiting for your answer',
-  done: 'Done',
-  failed: 'Failed',
+  approval: 'Mokaccino: Approval',
+  question: 'Mokaccino: Question',
+  done: 'Mokaccino: Done',
+  failed: 'Mokaccino: Failed',
 }
 
 const shown = new Set<Notification>()
@@ -286,7 +287,8 @@ function notify(info: SessionInfo, why: Attention): void {
   if (!settings.notifications || !Notification.isSupported()) return
   const notification = new Notification({
     title: HEADLINE[why],
-    body: `${info.title || 'New session'} · ${basename(info.project.path)}`,
+    // Where first, then which conversation.
+    body: `${basename(info.project.path)} · ${info.title || 'New session'}`,
     silent: true,
   })
   // Kept until it goes: a collected notification loses its click.
