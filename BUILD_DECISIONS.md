@@ -701,3 +701,18 @@ Decisions made while building, phase by phase, that `design_base.md`,
   typed with Shift on most keyboards. Not checked headless (the driver fixes
   the page's size): checked on the desktop by the user.
 
+## Editing a message in the message input
+
+- **The inline editor is gone** (the user's call): Edit puts the message in
+  the message input, which has everything (images, mentions, send keys, the
+  pickers under it). One way to edit.
+- **What follows is hidden, not dimmed** (agreed): the view is what sending
+  leaves. The bar's count says what goes; Cancel (or Esc) brings it back.
+  Nothing is cut until sent: moka rewinds then, as before.
+- **The draft is set aside** while editing and comes back once sent or
+  cancelled; editing another message meanwhile keeps the first draft.
+- **The input clears before calling its send**, so an edit can give the
+  draft back; a send that returns `false` (the compaction question
+  declined) keeps the text.
+- **The count is of messages after the edited one** (yours and replies),
+  not of trail lines; no reply after it: "Editing your last message".

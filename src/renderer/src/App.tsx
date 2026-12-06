@@ -1,11 +1,11 @@
-import { RefreshCw } from 'lucide-solid'
+import { Pencil, RefreshCw } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, DEFAULT_PREFS, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { modelOf, SettingsRow, type Change } from './components/SettingsRow'
-import { refusal } from './images'
+import { fromShown, refusal, toDraft } from './images'
 import { unmention } from './mentions'
 import { Home } from './components/Home'
 import { SettingsPage } from './components/SettingsPage'
@@ -62,6 +62,46 @@ export function App() {
   const [drafts, setDrafts] = createStore<Record<string, string>>({})
   /** Each draft's pasted images, kept until sent (an undo may bring a marker back). */
   const [draftImages, setDraftImages] = createStore<Record<string, PastedImage[]>>({})
+  /**
+   * A message being edited, per session: in the message input, what follows hidden; `draft` and
+   * `images`: the draft set aside meanwhile, back once sent or cancelled.
+   */
+  const [editing, setEditing] = createStore<
+    Record<string, { id: string; after: number; compacted: boolean; draft: string; images: PastedImage[] }>
+  >({})
+  const startEdit = (session: string, id: string) => {
+    const items = views.get(session)?.transcript.items ?? []
+    const at = items.findIndex((item) => item.kind === 'user' && item.id === id)
+    const item = items[at]
+    if (!item || item.kind !== 'user') return
+    const later = items.slice(at + 1)
+    // The draft set aside only once: editing another message keeps it.
+    const saved = editing[session] ?? { draft: drafts[session] ?? '', images: [...(draftImages[session] ?? [])] }
+    setEditing(session, {
+      id,
+      after: later.filter((one) => one.kind === 'user' || one.kind === 'assistant').length,
+      compacted: later.some((one) => one.kind === 'compaction'),
+      draft: saved.draft,
+      images: saved.images,
+    })
+    setDrafts(session, toDraft(item.text))
+    setDraftImages(session, (item.images ?? []).flatMap((image) => fromShown(image) ?? []))
+    stick = true
+    queueMicrotask(() => {
+      if (scroller) scroller.scrollTop = scroller.scrollHeight
+      input?.focus()
+      input?.setSelectionRange(input.value.length, input.value.length)
+    })
+  }
+  /** Ends an edit (cancelled or sent): the draft set aside comes back. */
+  const endEdit = (session: string) => {
+    const was = editing[session]
+    if (!was) return
+    setEditing(session, undefined!)
+    setDrafts(session, was.draft)
+    setDraftImages(session, was.images)
+    queueMicrotask(() => input?.focus())
+  }
   const [lists, setLists] = createStore<Record<string, Lists>>({})
   const views = new Map<string, View>()
 
@@ -136,6 +176,7 @@ export function App() {
       views.delete(id)
       setDrafts(id, undefined!)
       setDraftImages(id, undefined!)
+      setEditing(id, undefined!)
       setSessions(id, undefined!)
       // The deleted session was on screen: back home.
       if (active() === id) setActive(undefined)
@@ -191,6 +232,7 @@ export function App() {
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       if (settingsOpen()) closeSettings()
+      else if (active() && editing[active()!] && !running()) endEdit(active()!)
       else stop()
     }
     // Ctrl+0: home.
@@ -335,15 +377,11 @@ export function App() {
                       <ActionsProvider
                         value={{
                           busy: running,
-                          send: () => prefs().send,
-                          edit: (message, text, images) => {
-                            stick = true
-                            void api.edit(session.id, message, text, images)
-                          },
+                          edit: (message) => startEdit(session.id, message),
                           redo: (call) => void api.redo(session.id, call),
                         }}
                       >
-                        <Transcript transcript={view()!.transcript} running={running()} />
+                        <Transcript transcript={view()!.transcript} running={running()} cut={editing[session.id]?.id} />
                       </ActionsProvider>
                     </Show>
                   </div>
@@ -385,6 +423,27 @@ export function App() {
                   </div>
                 </div>
               </Show>
+              {/* A message being edited: what sending drops, and the way back. */}
+              <Show when={editing[session.id]}>
+                {(edit) => (
+                  <div class="px-4 pb-2">
+                    <div
+                      role="status"
+                      class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-[12.5px] text-muted"
+                    >
+                      <Pencil size={13} class="shrink-0" />
+                      <span class="flex-1">
+                        {edit().after
+                          ? `Editing a message: the ${edit().after === 1 ? 'message' : `${edit().after} messages`} after it will be discarded when you send.`
+                          : 'Editing your last message.'}
+                      </span>
+                      <button type="button" class="button h-7" title="Cancel (Esc)" onClick={() => endEdit(session.id)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </Show>
               <Input
                 ref={(area) => (input = area)}
                 outline={roleColor(session)}
@@ -409,6 +468,14 @@ export function App() {
                 onSend={(text) => {
                   // Plain objects: a store's proxies cannot be sent to the main process.
                   const images = (draftImages[session.id] ?? []).map((image) => ({ ...image }))
+                  const edit = editing[session.id]
+                  if (edit) {
+                    if (edit.compacted && !confirm('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.')) return false
+                    endEdit(session.id)
+                    stick = true
+                    void api.edit(session.id, edit.id, text, images)
+                    return
+                  }
                   setDraftImages(session.id, undefined!)
                   void api.prompt(session.id, text, images)
                 }}

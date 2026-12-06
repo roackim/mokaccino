@@ -16,7 +16,8 @@ export interface InputProps {
   /** The draft's pasted images (those whose marker is in the text are sent). */
   images: readonly PastedImage[]
   onImage: (image: PastedImage) => void
-  onSend: (text: string) => void
+  /** `false`: not sent after all, the text stays. */
+  onSend: (text: string) => boolean | void
   onStop: () => void
   /** Tab: moves the focus to the pending panel, if there is one (true when it did). */
   onTab: () => boolean
@@ -74,8 +75,9 @@ export function Input(props: InputProps) {
     if (props.answering) return props.answering.onEnter()
     const message = text()
     if (!message.trim() || props.refused) return
-    props.onSend(toSent(unmention(message)))
+    // Cleared first: sending may put another text in (an edit gives the draft set aside back).
     setText('')
+    if (props.onSend(toSent(unmention(message))) === false) setText(message)
   }
 
   // The `@` picker: the mention at the cursor, the project's files (listed once per mention).

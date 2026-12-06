@@ -1,41 +1,39 @@
 import { Image, Pencil } from 'lucide-solid'
-import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
-import type { ImageShown, PastedImage } from '../../../core/events'
-import { fromShown, segments, toDraft, toSent } from '../images'
+import { For, Match, Show, Switch } from 'solid-js'
+import type { ImageShown } from '../../../core/events'
+import { segments } from '../images'
 import { thoughtFor, type Item, type Part, type Transcript as Model } from '../transcript'
 import { ActionButton, CopyAction, useActions } from './Actions'
-import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'
 import { showImage } from './Lightbox'
 import { Markdown } from './Markdown'
 import { QuestionsRecord } from './QuestionsRecord'
 import { ThinkingLine } from './ThinkingLine'
 import { ToolLine } from './ToolLine'
 
-/** The session's transcript; `running`: the last reply may still stream. */
-export function Transcript(props: { transcript: Model; running: boolean }) {
+/**
+ * The session's transcript; `running`: the last reply may still stream.
+ * `cut`: a message being edited: it and what follows are not shown (sending drops them).
+ */
+export function Transcript(props: { transcript: Model; running: boolean; cut?: string }) {
+  const items = () => {
+    const all = props.transcript.items
+    const at = props.cut ? all.findIndex((item) => item.kind === 'user' && item.id === props.cut) : -1
+    return at < 0 ? all : all.slice(0, at)
+  }
   const last = () => props.transcript.items.at(-1)
   return (
     <div class="mx-auto flex max-w-[860px] flex-col gap-0.5 px-6 pt-8 pb-6">
-      <For each={props.transcript.items}>
-        {(item, index) => (
-          <Entry
-            item={item}
-            streaming={props.running && item === last()}
-            // Editing a message before a compaction drops the summary: the edit asks first.
-            compactedAfter={() => props.transcript.items.slice(index() + 1).some((later) => later.kind === 'compaction')}
-          />
-        )}
-      </For>
+      <For each={items()}>{(item) => <Entry item={item} streaming={props.running && item === last()} />}</For>
     </div>
   )
 }
 
-function Entry(props: { item: Item; streaming: boolean; compactedAfter: () => boolean }) {
+function Entry(props: { item: Item; streaming: boolean }) {
   return (
     <Switch>
       <Match when={props.item.kind === 'user' && props.item}>
         {(item) => (
-          <UserMessage text={item().text} images={item().images ?? []} id={item().id} compactedAfter={props.compactedAfter} />
+          <UserMessage text={item().text} images={item().images ?? []} id={item().id} />
         )}
       </Match>
       <Match when={props.item.kind === 'assistant' && props.item}>
@@ -101,122 +99,28 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
 
 /**
  * A message the user sent, on the right. On hover: copy, and edit (between
- * turns, once moka has its id): the bubble becomes an editor; sending cuts
- * the conversation back to it (what followed goes) and sends the new text.
+ * turns, once moka has its id): the message goes to the message input, what
+ * follows is hidden; sending cuts the conversation back to it.
  */
-function UserMessage(props: { text: string; images: ImageShown[]; id?: string; compactedAfter: () => boolean }) {
+function UserMessage(props: { text: string; images: ImageShown[]; id?: string }) {
   const actions = useActions()
-  const [editing, setEditing] = createSignal(false)
-  const [draft, setDraft] = createSignal('')
-  /** The editor's images: the message's own (those still at hand), then any pasted. */
-  const [images, setImages] = createSignal<PastedImage[]>([])
-  let area: HTMLTextAreaElement | undefined
   const canEdit = () => !!actions && !!props.id && !actions.busy()
-  const add = (image: PastedImage) => setImages((list) => [...list, image])
-
-  const open = () => {
-    setDraft(toDraft(props.text))
-    setImages(props.images.flatMap((image) => fromShown(image) ?? []))
-    setEditing(true)
-    queueMicrotask(() => {
-      area?.focus()
-      area?.setSelectionRange(area.value.length, area.value.length)
-    })
-  }
-  const send = () => {
-    const text = toSent(draft())
-    if (!text.trim() || !props.id || !actions || actions.busy()) return
-    if (props.compactedAfter() && !confirm('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.')) return
-    setEditing(false)
-    const pasted = images().length > props.images.filter((image) => image.url).length
-    if (text !== props.text || pasted) actions.edit(props.id, text, images())
-  }
-  // The editor fits its text.
-  createEffect(() => {
-    draft()
-    if (!area) return
-    area.style.height = 'auto'
-    area.style.height = `${Math.min(area.scrollHeight, window.innerHeight * 0.5)}px`
-  })
-
   return (
-    <Show
-      when={editing()}
-      fallback={
-        <div class="group/user relative mt-4 mb-3 flex flex-col items-end first:mt-0">
-          {/* A chat bubble: its top right corner square, on the side it comes from. */}
-          <div class="max-w-[85%] rounded-box rounded-tr-none bg-raised px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap text-bright">
-            <MessageText text={props.text} images={props.images} />
-          </div>
-          {/* Under the bubble, on hover, without moving what follows (as a reply's). */}
-          <div class="absolute -right-1.5 -bottom-7 z-10 hidden group-focus-within/user:flex group-hover/user:flex">
-            <CopyAction text={() => props.text} label="Copy the message" />
-            <Show when={canEdit()}>
-              <ActionButton label="Edit: what follows goes, the new text is sent" onClick={open}>
-                <Pencil size={14} />
-              </ActionButton>
-            </Show>
-          </div>
-        </div>
-      }
-    >
-      <div class="mt-4 mb-3 ml-auto flex w-[85%] flex-col gap-2 rounded-box rounded-tr-none border border-accent bg-raised p-3 first:mt-0">
-        <ImageArea text={draft()} images={images()} area={() => area} textClass="text-[15px] text-bright">
-        <textarea
-          ref={(element) => (area = element)}
-          aria-label="Edit the message"
-          class="block max-h-[50vh] w-full resize-none bg-transparent text-[15px] text-bright focus:outline-none"
-          value={draft()}
-          onInput={(event) => setDraft(event.currentTarget.value)}
-          onPaste={(event) => {
-            const files = pastedImages(event)
-            if (!files.length || !area) return
-            event.preventDefault()
-            attach(area, files, images(), add)
-          }}
-          onDragOver={(event) => {
-            if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
-          }}
-          onDrop={(event) => {
-            const files = droppedImages(event)
-            event.preventDefault()
-            if (files.length && area) attach(area, files, images(), add)
-          }}
-          onKeyDown={(event) => {
-            if (area && markerKey(event, area)) return
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              setEditing(false)
-              return
-            }
-            if (event.key !== 'Enter' || event.isComposing) return
-            const mode = actions?.send() ?? 'enter'
-            if (mode === 'alt-enter' && event.altKey) {
-              event.preventDefault()
-              document.execCommand('insertText', false, '\n')
-              return
-            }
-            const sends = mode === 'ctrl-enter' ? event.ctrlKey || event.metaKey : !event.shiftKey
-            if (sends) {
-              event.preventDefault()
-              send()
-            }
-          }}
-        />
-        </ImageArea>
-        <div class="flex items-center gap-2 text-[12px]">
-          <span class="text-muted">Sending drops everything after this message.</span>
-          <span class="flex-1" />
-          <button type="button" class="button" onClick={() => setEditing(false)}>
-            Cancel
-          </button>
-          <button type="button" class="button-primary" disabled={!draft().trim()} onClick={send}>
-            Send
-          </button>
-        </div>
+    <div class="group/user relative mt-4 mb-3 flex flex-col items-end first:mt-0">
+      {/* A chat bubble: its top right corner square, on the side it comes from. */}
+      <div class="max-w-[85%] rounded-box rounded-tr-none bg-raised px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap text-bright">
+        <MessageText text={props.text} images={props.images} />
       </div>
-    </Show>
+      {/* Under the bubble, on hover, without moving what follows (as a reply's). */}
+      <div class="absolute -right-1.5 -bottom-7 z-10 hidden group-focus-within/user:flex group-hover/user:flex">
+        <CopyAction text={() => props.text} label="Copy the message" />
+        <Show when={canEdit()}>
+          <ActionButton label="Edit in the message box" onClick={() => actions!.edit(props.id!)}>
+            <Pencil size={14} />
+          </ActionButton>
+        </Show>
+      </div>
+    </div>
   )
 }
 

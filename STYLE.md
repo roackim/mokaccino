@@ -201,7 +201,7 @@ they show a state. Few icons; a text label when an icon is unclear.
 
 ## Images
 
-- **In the composer (and the message editor):** a pasted or dropped image
+- **In the composer:** a pasted or dropped image
   goes in at the cursor as `[image #n]` (moka's marker), drawn as a small
   thumbnail chip over the marker's text: the image, then `#n`, `raised`
   with an `edge` border. Backspace and Delete take a marker whole; the
@@ -296,10 +296,13 @@ most keyboards).
 On hover, small icon buttons (muted, brighter on hover), never shifting
 the layout:
 
-- **Your message:** copy, and edit (between turns). Edit turns the bubble
-  into an editor with an `accent` border, "Sending drops everything after
-  this message.", Cancel and Send (the composer's send keys; Esc cancels).
-  Before a compaction, it asks first (the summary goes).
+- **Your message:** copy, and edit (between turns). Edit puts the message
+  (its images too) in the message input, the draft set aside; the message
+  and what follows are hidden, the view at the bottom. Above the input, as
+  the restart notice (`line` border, muted, a pencil): "Editing a message:
+  the 3 messages after it will be discarded when you send." and Cancel
+  (Esc). Nothing goes until sent; cancelled or sent, the draft comes back.
+  Before a compaction, sending asks first (the summary goes).
 - **A reply's text:** copy (markdown), under the text.
 - **A thinking, expanded:** copy, top right.
 - **An answered form:** ask again (between turns), top right: its answer

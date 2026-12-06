@@ -1,15 +1,12 @@
 import { Check, Copy } from 'lucide-solid'
 import { createContext, createSignal, Show, useContext, type JSX } from 'solid-js'
-import type { PastedImage, Prefs } from '../../../core/events'
 
 /** What the transcript's messages can do; given by the app around the transcript. */
 export interface MessageActions {
   /** A turn runs: the history cannot change (no edit, no asking again). */
   busy: () => boolean
-  /** The send keys of the settings, for the inline editor. */
-  send: () => Prefs['send']
-  /** Sends `text` (with `images`) in place of the user's message `id` (what followed it goes). */
-  edit: (id: string, text: string, images: PastedImage[]) => void
+  /** Edits the user's message `id` in the message input (what follows is hidden until sent or cancelled). */
+  edit: (id: string) => void
   /** Asks the form whose first ask call is `call` again (its answer and what followed go). */
   redo: (call: string) => void
 }
