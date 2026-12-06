@@ -72,7 +72,11 @@ function replay(history: Entry[]): SessionEvent[] {
     const content = typeof entry['content'] === 'string' ? entry['content'] : ''
     const id = typeof entry['id'] === 'string' ? entry['id'] : ''
 
-    if (role === 'user' && entry['source'] === 'tool') continue // images a read returned
+    if (role === 'user' && entry['source'] === 'tool') {
+      // Images reads returned: each goes back to its read, in order.
+      readImages(events, (Array.isArray(entry['images']) ? entry['images'] : []).filter(isEntry))
+      continue
+    }
     if (role === 'user' && entry['source'] === 'background') {
       push({ type: 'BackgroundDone', message_id: id, label: str(entry['label']) || 'background command ended' })
       inTurn = true
@@ -107,6 +111,31 @@ function replay(history: Entry[]): SessionEvent[] {
   }
   endTurn()
   return events
+}
+
+/**
+ * Gives the images a reply's reads returned (moka keeps them in a
+ * `source: tool` entry after the results) to those reads, as live: in
+ * order, to each read whose result says its image was attached.
+ */
+function readImages(events: SessionEvent[], images: Entry[]): void {
+  const reads: Extract<SessionEvent, { type: 'ToolResult' }>[] = []
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (event.type === 'Start') break
+    if (event.type === 'ToolResult' && event.name === 'read' && /^\[image: .* — attached\]$/.test(event.output)) {
+      reads.unshift(event)
+    }
+  }
+  reads.forEach((read, index) => {
+    const image = images[index]
+    if (!image) return
+    read.image = {
+      name: str(image['name']) || 'image',
+      mime: str(image['mime']) || 'image/png',
+      data: str(image['data']) || null,
+    }
+  })
 }
 
 /** One saved reply, as the events that drew it live (moka `turn_events`). */

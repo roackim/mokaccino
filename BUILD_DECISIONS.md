@@ -590,6 +590,10 @@ Decisions made while building, phase by phase, that `design_base.md`,
 - **A model that reads no images** (moka's catalog says `images: false`):
   the send is refused in the window, as moka's TUI does (moka serve itself
   sends them).
-- **Images a `read` returns** (moka adds them as a `source: tool` entry)
-  are not shown yet: no live event carries their bytes. Next, with a moka
-  change, if wanted.
+- **Images a `read` returns are shown** (the user agreed): moka's
+  `ToolResult` gets an `image` (its history reference), and moka serve adds
+  the bytes (`image.data`), as for prompts. Read back, the reader gives the
+  `source: tool` entry's images to the reply's reads whose result says
+  "attached", in order (moka's file format unchanged). Shown under the
+  tool line, not only when expanded: seeing it is the point. No setting
+  for now (`CONFIG_KEYS.md` lists one).

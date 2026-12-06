@@ -419,4 +419,24 @@ describe('images', () => {
     const user = (await reopened.since(id, 0)).find(({ event }) => event.type === 'User')!.event
     expect(user).toMatchObject({ type: 'User', images: [{ n: 2, name: 'dot.png', url: `data:image/png;base64,${PNG}` }] })
   })
+
+  it('a read returned comes with its result, and back when the session is read back', async () => {
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(join(env.project, 'dot.png'), Buffer.from(PNG, 'base64'))
+    env.model.script([{ tool: 'read', args: { path: 'dot.png' }, id: 'r1' }], [{ text: 'A dot.' }])
+    const first = await open()
+    await first.addProject(env.project)
+    const { id } = await first.create(env.project, { ...settings, role: 'asker' })
+    const ended = turnEnded(first, id)
+    await first.prompt(id, 'look at dot.png')
+    await ended
+    const live = (await first.since(id, 0)).find(({ event }) => event.type === 'ToolResult')!.event
+    expect(live).toMatchObject({ type: 'ToolResult', name: 'read', image: { name: 'dot.png', mime: 'image/png', data: PNG } })
+    await first.close()
+
+    const reopened = await open()
+    const back = (await reopened.since(id, 0)).find(({ event }) => event.type === 'ToolResult')!.event
+    expect(back).toMatchObject({ type: 'ToolResult', name: 'read', image: { name: 'dot.png', mime: 'image/png', data: PNG } })
+  })
 })
+

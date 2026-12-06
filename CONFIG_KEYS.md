@@ -56,6 +56,8 @@ them through moka, never in parallel.
 | Tool lines open or collapsed by default | collapsed (edits open once decided) | `src/renderer/src/components/ToolLine.tsx` |
 | Thinking open or collapsed by default | collapsed | `src/renderer/src/components/ThinkingLine.tsx` |
 | Expand into a popup instead of inline (`small.todo`) | inline | — |
+| Images a tool gave the model (`read`): shown or only when expanded | shown under the tool line | `src/renderer/src/components/ToolLine.tsx` |
+| Size of images in messages and tool lines | up to 160×240 | `Transcript.tsx` (`MessageText`), `ToolLine.tsx` |
 
 ## `@file`
 

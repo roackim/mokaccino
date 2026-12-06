@@ -174,6 +174,9 @@ they show a state. Few icons; a text label when an icon is unclear.
   `line` border; a click shows it at full size over the dimmed, blurred
   window (a click or Esc closes it). An image whose bytes are gone: a
   muted chip.
+- **An image a tool gave the model** (`read` of an image file): under its
+  tool line, aligned with the name, always shown (not only expanded), same
+  size and click as in messages.
 
 ## Message actions
 

@@ -58,6 +58,8 @@ export type MokaEvent =
       answer: Answer | null
       rule: string
       message: string
+      /** The image the call gave the model (a `read` of an image file), with its bytes. */
+      image?: CallImage | null
     })
   | (Base<'Usage'> & {
       tokens: number
@@ -166,6 +168,15 @@ export interface PastedImage {
   name: string
   mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
   data: string
+}
+
+/** An image a tool call returned (moka's image reference, plus its bytes in base64). */
+export interface CallImage {
+  name: string
+  mime: string
+  data?: string | null
+  width?: number
+  height?: number
 }
 
 /** An image of a message, to show: `url` is a `data:` URL (empty when the file kept none). */

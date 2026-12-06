@@ -36,6 +36,8 @@ export interface Tool {
   auto: boolean
   /** The diff an edit makes ("" when none). */
   diff: string
+  /** The image it gave the model (a `read` of an image file). */
+  image?: ImageShown
 }
 
 /** The agent's questions (one form for adjacent `ask` calls), and their answers. */
@@ -140,6 +142,9 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     case 'ToolResult': {
       const tool = toolPart(transcript, seq, at, event.id)
       Object.assign(tool, { state: 'done', outcome: event.outcome, output: event.output })
+      if (event.image?.data) {
+        tool.image = { n: 0, name: event.image.name, url: `data:${event.image.mime};base64,${event.image.data}` }
+      }
       const form = questionsWith(transcript, event.id)
       if (form) {
         form.answers[event.id] = event.answer

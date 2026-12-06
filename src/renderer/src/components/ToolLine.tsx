@@ -15,6 +15,7 @@ import { Dynamic } from 'solid-js/web'
 import { callSummary, prettyArgs, resultStatus, streams } from '../tools'
 import type { Tool } from '../transcript'
 import { Diff } from './Diff'
+import { showImage } from './Lightbox'
 
 const ICONS: Record<string, (props: { size: number; class: string }) => JSX.Element> = {
   bash: SquareTerminal,
@@ -90,6 +91,25 @@ export function ToolLine(props: { tool: Tool }) {
           </Switch>
         </span>
       </button>
+      <Show when={props.tool.image}>
+        {(image) => (
+          <div class="py-1 pl-6">
+            <button
+              type="button"
+              title={`${image().name} (click to enlarge)`}
+              aria-label={`The image ${props.tool.name} gave the model: ${image().name}, enlarge`}
+              class="block cursor-zoom-in"
+              onClick={() => showImage(image().url, image().name)}
+            >
+              <img
+                src={image().url}
+                alt={image().name}
+                class="block max-h-40 max-w-60 rounded-ui border border-line object-contain"
+              />
+            </button>
+          </div>
+        )}
+      </Show>
       <Show when={open()}>
         <Fold onFold={() => setOpen(false)} />
         <ToolDetails tool={props.tool} output={result().output} />
