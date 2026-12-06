@@ -250,7 +250,8 @@ body {
 
 @layer components {
   .button,
-  .button-primary {
+  .button-primary,
+  .button-attention {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
@@ -270,6 +271,20 @@ body {
   }
   .button-primary:hover {
     background: color-mix(in srgb, var(--color-accent) 85%, white);
+  }
+  /* The primary button of what waits for the user (the agent's questions): their color, not the accent. */
+  .button-attention {
+    border-color: transparent;
+    background: var(--color-attention);
+    color: var(--color-bg);
+    font-weight: 500;
+  }
+  .button-attention:hover {
+    background: color-mix(in srgb, var(--color-attention) 85%, white);
+  }
+  /* Inside what waits for the user, the focus ring is theirs too. */
+  #pending :focus-visible {
+    outline-color: var(--color-attention);
   }
   .button kbd,
   .button-primary kbd {

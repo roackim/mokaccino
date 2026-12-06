@@ -1,10 +1,11 @@
-import { Check, TriangleAlert } from 'lucide-solid'
-import { createEffect, createSignal, For, Match, on, Show, Switch, untrack } from 'solid-js'
+import { Check, TriangleAlert, X } from 'lucide-solid'
+import { createEffect, createSignal, For, Match, on, onCleanup, Show, Switch, untrack } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import type { Answers, Question } from '../../../core/events'
 import { callSummary, prettyArgs } from '../tools'
 import type { Questions, Tool, Waiting } from '../transcript'
 import { Diff } from './Diff'
+import type { Answering } from './Input'
 import { ToolIcon } from './ToolLine'
 
 export interface PendingProps {
@@ -16,6 +17,16 @@ export interface PendingProps {
   onAnswer: (answers: Answers | null) => void
   /** Gives the focus back to the input. */
   onDone: () => void
+  /** Focuses the message input (which holds the current question's own answer). */
+  focusInput: () => void
+  /** The questions hand the message input their current answer (null: the input is the message again). */
+  onAnswering: (binding: AnswerBinding | null) => void
+}
+
+/** The message input, as the current question's own answer. */
+export interface AnswerBinding extends Answering {
+  text: string
+  setText: (text: string) => void
 }
 
 /**
@@ -26,26 +37,42 @@ export interface PendingProps {
 export function Pending(props: PendingProps) {
   let panel!: HTMLDivElement
   const key = () => (props.waiting.kind === 'approval' ? props.waiting.tool.id : props.waiting.form.items[0]?.id)
+  const questions = () => props.waiting.kind === 'questions'
+  /** The Review step: its buttons end the frame, the input is hidden. */
+  const [review, setReview] = createSignal(false)
   createEffect(
     on(key, () => {
-      if (!props.draft) queueMicrotask(() => focusFirst(panel))
+      // Questions always take the focus: the input is theirs now (a draft is set aside).
+      if (!props.draft || questions()) queueMicrotask(() => focusFirst(panel, props.focusInput))
     }),
   )
 
   return (
-    <div class="px-4 pb-2">
+    <div class={questions() && !review() ? 'px-4' : 'px-4 pb-2'}>
       <div
         ref={panel}
         id="pending"
         tabIndex={-1}
-        class="mx-auto max-w-[860px] rounded-box border border-attention/70 bg-bg px-3.5 py-3"
+        class={`mx-auto max-w-[860px] border border-attention/70 bg-bg px-3.5 py-3 ${
+          // The questions and the input below are one frame.
+          questions() && !review() ? 'rounded-t-box border-b-0' : 'rounded-box'
+        }`}
       >
         <Switch>
           <Match when={props.waiting.kind === 'approval' && props.waiting.tool}>
             {(tool) => <Approval tool={tool()} {...props} />}
           </Match>
           <Match when={props.waiting.kind === 'questions' && props.waiting.form}>
-            {(form) => <Form form={form()} {...props} />}
+            {(form) => (
+              <Form
+                form={form()}
+                {...props}
+                onAnswering={(binding) => {
+                  setReview(!!binding?.readOnly)
+                  props.onAnswering(binding)
+                }}
+              />
+            )}
           </Match>
         </Switch>
       </div>
@@ -53,9 +80,12 @@ export function Pending(props: PendingProps) {
   )
 }
 
-/** Focuses the panel's first control. */
-function focusFirst(panel: HTMLElement): void {
-  ;(panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus()
+/** Focuses the panel's first control; with none (a question without options), the input or else the panel. */
+function focusFirst(panel: HTMLElement, input?: () => void): void {
+  const first = panel.querySelector<HTMLElement>('[data-autofocus]')
+  if (first) first.focus()
+  else if (input) input()
+  else panel.focus()
 }
 
 function Approval(props: PendingProps & { tool: Tool }) {
@@ -125,11 +155,12 @@ function Approval(props: PendingProps & { tool: Tool }) {
 
 /**
  * The agent's questions, as moka shows them: one at a time, tabs along the
- * top (`[Language] · Colors · Send`), numbered options, your own answer
- * under them, and a last tab that recaps the answers and sends them.
+ * top (`Language · Colors · Send`), numbered options, and a last tab that
+ * recaps the answers and sends them. Your own answer is the message input
+ * under them (one frame): multi-line, Enter moves on.
  *
- * Keys: ↑ ↓ move, 1–9 or Enter pick (a single-answer question then moves on),
- * ← → change tabs; in your own answer, Enter moves on.
+ * Keys: ↑ ↓ move (↓ past the options: the input), 1–9 or Enter pick (a
+ * single-answer question then moves on), ← → change tabs.
  */
 function Form(props: PendingProps & { form: Questions }) {
   // One empty answer per question, once: the form is new for each set of questions.
@@ -137,10 +168,12 @@ function Form(props: PendingProps & { form: Questions }) {
     untrack(() => Object.fromEntries(props.form.items.map((item) => [item.id, { choices: [], text: '' }]))),
   )
   const items = () => props.form.items
+  /** One question: no steps, no review; a pick (or Enter) answers it at once. */
+  const single = () => items().length === 1
   /** The tab shown: a question's index, or `items().length` for Send. */
   const [tab, setTab] = createSignal(0)
   const onSend = () => tab() === items().length
-  const go = (to: number) => setTab(Math.max(0, Math.min(items().length, to)))
+  const go = (to: number) => setTab(Math.max(0, Math.min(single() ? 0 : items().length, to)))
   const answered = (item: Question) => !!(answers[item.id]?.choices.length || answers[item.id]?.text.trim())
   const send = () => {
     props.onAnswer(JSON.parse(JSON.stringify(answers)) as Answers)
@@ -151,8 +184,30 @@ function Form(props: PendingProps & { form: Questions }) {
     props.onDone()
   }
   let root!: HTMLDivElement
-  // A new tab takes the focus (its options, its own answer, or Send): keys never fall through to the input.
-  createEffect(on(tab, () => queueMicrotask(() => focusFirst(root)), { defer: true }))
+  const focus = () => focusFirst(root, props.focusInput)
+  // A new tab takes the focus (its options, else the input as its own answer, or Send).
+  createEffect(on(tab, () => queueMicrotask(focus), { defer: true }))
+  // The input is the current question's own answer while the questions are open.
+  createEffect(() => {
+    const item = items()[tab()]
+    props.onAnswering({
+      text: item ? (answers[item.id]?.text ?? '') : '',
+      setText: (text) => item && setAnswers(item.id, 'text', text),
+      placeholder: 'Your own answer…',
+      readOnly: !item,
+      onEnter: () => {
+        if (!item) send()
+        else if (!single()) go(tab() + 1)
+        else if (answered(item)) send()
+      },
+      // The bar's button: on to the next question, or sends the only one (even unanswered: a click is meant).
+      label: single() ? 'Send' : 'Next',
+      ready: !!item && answered(item),
+      onConfirm: () => (single() ? send() : go(tab() + 1)),
+      onUp: focus,
+    })
+  })
+  onCleanup(() => props.onAnswering(null))
 
   return (
     <div
@@ -167,31 +222,47 @@ function Form(props: PendingProps & { form: Questions }) {
         event.preventDefault()
       }}
     >
-      <div role="tablist" aria-label="The agent's questions" class="mb-2 flex flex-wrap items-center gap-x-1 text-[13px]">
-        <For each={[...items().map((item) => item.label || item.question), 'Send']}>
-          {(label, index) => (
-            <>
-              <Show when={index() > 0}>
-                <span class="text-muted">·</span>
-              </Show>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab() === index()}
-                class={`rounded-ui px-1 hover:bg-hover ${
-                  tab() === index()
-                    ? 'font-medium text-attention'
-                    : index() < items().length && answered(items()[index()]!)
-                      ? 'text-text'
-                      : 'text-muted'
-                }`}
-                onClick={() => setTab(index())}
-              >
-                {label}
-              </button>
-            </>
-          )}
-        </For>
+      {/* Who asks, then the steps (several questions only), and ✕ to dismiss from anywhere. */}
+      <div class="-mx-3.5 mb-2.5 flex items-center gap-x-1.5 border-b border-line px-3.5 pb-2 text-[13px]">
+        <ToolIcon name="ask" class="text-attention" />
+        <span class="pr-1 font-medium text-attention">{single() ? 'Question' : 'Questions'}</span>
+        <Show when={!single()}>
+          <div role="tablist" aria-label="The agent's questions" class="flex min-w-0 flex-wrap items-center gap-x-1">
+            <For each={[...items().map((item) => item.label || item.question), 'Review']}>
+              {(label, index) => {
+                const item = () => items()[index()]
+                return (
+                  <>
+                    <span class="text-muted">·</span>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab() === index()}
+                      class={`flex items-center gap-1 rounded-ui px-1 hover:bg-hover ${
+                        tab() === index() ? 'text-bright' : item() && answered(item()!) ? 'text-text' : 'text-muted'
+                      }`}
+                      onClick={() => setTab(index())}
+                    >
+                      {label}
+                      <Show when={item() && answered(item()!)}>
+                        <Check size={12} class="text-attention" />
+                      </Show>
+                    </button>
+                  </>
+                )
+              }}
+            </For>
+          </div>
+        </Show>
+        <button
+          type="button"
+          class="ml-auto flex size-6 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
+          title="Dismiss: answer nothing"
+          aria-label="Dismiss the questions"
+          onClick={dismiss}
+        >
+          <X size={14} />
+        </button>
       </div>
       <Show
         when={!onSend() && items()[tab()]}
@@ -202,10 +273,10 @@ function Form(props: PendingProps & { form: Questions }) {
           <QuestionPage
             question={item}
             choices={answers[item.id]?.choices ?? []}
-            text={answers[item.id]?.text ?? ''}
             onChoices={(choices) => setAnswers(item.id, 'choices', choices)}
-            onText={(text) => setAnswers(item.id, 'text', text)}
-            onNext={() => go(tab() + 1)}
+            onNext={() => (single() ? send() : go(tab() + 1))}
+            onDown={props.focusInput}
+            onConfirm={() => (single() ? send() : go(tab() + 1))}
           />
         )}
       </Show>
@@ -216,17 +287,18 @@ function Form(props: PendingProps & { form: Questions }) {
 function QuestionPage(props: {
   question: Question
   choices: string[]
-  text: string
   onChoices: (choices: string[]) => void
-  onText: (text: string) => void
   /** The answer is given: on to the next tab. */
   onNext: () => void
+  /** ↓ past the last option: to the input, the question's own answer. */
+  onDown: () => void
+  /** Done with this question: the next one, or sends the only one. */
+  onConfirm: () => void
 }) {
   const options = () => props.question.options
   const [cursor, setCursor] = createSignal(
     untrack(() => Math.max(0, props.question.options.findIndex((option) => props.choices.includes(option)))),
   )
-  let own!: HTMLInputElement
   const pick = (index: number) => {
     const option = options()[index]
     if (option === undefined) return
@@ -251,10 +323,16 @@ function QuestionPage(props: {
           data-autofocus
           class="flex flex-col rounded-ui focus:outline-none"
           onKeyDown={(event) => {
+            // Ctrl+Enter: done with this question (as the bar's Next).
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault()
+              props.onConfirm()
+              return
+            }
             if (event.ctrlKey || event.altKey || event.metaKey) return
             const number = Number(event.key)
             if (event.key === 'ArrowDown') {
-              if (cursor() === options().length - 1) own.focus()
+              if (cursor() === options().length - 1) props.onDown()
               else setCursor(cursor() + 1)
             } else if (event.key === 'ArrowUp') setCursor(Math.max(0, cursor() - 1))
             else if (event.key === 'Enter' || event.key === ' ') pick(cursor())
@@ -282,7 +360,7 @@ function QuestionPage(props: {
                   <Show when={props.question.multiple}>
                     <span
                       class={`flex size-4 shrink-0 items-center justify-center self-center rounded-[4px] border ${
-                        chosen() ? 'border-accent bg-accent text-bg' : 'border-edge'
+                        chosen() ? 'border-attention bg-attention text-bg' : 'border-edge'
                       }`}
                     >
                       <Show when={chosen()}>
@@ -292,7 +370,7 @@ function QuestionPage(props: {
                   </Show>
                   <span class="flex-1">{option}</span>
                   <Show when={chosen() && !props.question.multiple}>
-                    <Check size={14} class="self-center text-done" />
+                    <Check size={14} class="self-center text-attention" />
                   </Show>
                 </button>
               )
@@ -300,24 +378,6 @@ function QuestionPage(props: {
           </For>
         </div>
       </Show>
-      <input
-        ref={own}
-        class="field"
-        data-autofocus={options().length ? undefined : ''}
-        placeholder="Your own answer…"
-        value={props.text}
-        onInput={(event) => props.onText(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            props.onNext()
-          } else if (event.key === 'ArrowUp' && options().length) {
-            event.preventDefault()
-            setCursor(options().length - 1)
-            ;(event.currentTarget.parentElement?.querySelector('[data-autofocus]') as HTMLElement | null)?.focus()
-          }
-        }}
-      />
     </div>
   )
 }
@@ -343,8 +403,8 @@ function Recap(props: {
               class="flex items-baseline gap-3 rounded-ui px-2 py-0.5 text-left text-[13.5px] hover:bg-hover"
               onClick={() => props.onPick(index())}
             >
-              <span class="w-40 shrink-0 truncate text-muted">{item.label || item.question}</span>
-              <span class={answer(item) ? 'text-bright' : 'text-muted italic'}>{answer(item) || 'no answer'}</span>
+              <span class="w-40 shrink-0 truncate text-text">{item.label || item.question}</span>
+              <span class={answer(item) ? 'whitespace-pre-wrap text-bright' : 'text-muted italic'}>{answer(item) || 'no answer'}</span>
             </button>
           )}
         </For>
@@ -362,7 +422,7 @@ function Recap(props: {
         <button type="button" class="button" onClick={() => props.onDismiss()}>
           Dismiss
         </button>
-        <button type="button" data-autofocus class="button-primary" onClick={() => props.onSend()}>
+        <button type="button" data-autofocus class="button-attention" onClick={() => props.onSend()}>
           {unanswered().length ? 'Send anyway' : 'Send'}
         </button>
       </div>

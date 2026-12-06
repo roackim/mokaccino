@@ -1,16 +1,17 @@
 import { RefreshCw } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, DEFAULT_PREFS, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { accentColor, DEFAULT_PREFS, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { modelOf, SettingsRow, type Change } from './components/SettingsRow'
 import { refusal } from './images'
+import { unmention } from './mentions'
 import { Home } from './components/Home'
 import { SettingsPage } from './components/SettingsPage'
 import { ActionsProvider } from './components/Actions'
 import { Input } from './components/Input'
-import { Pending } from './components/Pending'
+import { Pending, type AnswerBinding } from './components/Pending'
 import { Sidebar } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -40,6 +41,10 @@ export function App() {
   const [active, setActive] = createSignal<string>()
   /** The settings page is open (in place of home or a session). */
   const [settingsOpen, setSettingsOpen] = createSignal(false)
+  /** The agent's questions are open: the input is the current one's own answer (the draft is set aside). */
+  const [answering, setAnswering] = createSignal<AnswerBinding | null>(null)
+  // The questions are done: the input is the message again, and has the focus (its box may be new).
+  createEffect(on(answering, (now, before) => before && !now && queueMicrotask(() => input?.focus()), { defer: true }))
   const [prefs, setPrefs] = createSignal<Prefs>(DEFAULT_PREFS)
   const home = () => (setSettingsOpen(false), setActive(undefined))
   /** The session the settings were opened from, to go back to. */
@@ -352,8 +357,10 @@ export function App() {
                     draft={!!drafts[session.id]?.trim()}
                     onApprove={(call) => void api.approve(session.id, call)}
                     onDeny={(call, reason) => void api.deny(session.id, call, reason)}
-                    onAnswer={(answers) => void api.answer(session.id, answers)}
+                    onAnswer={(answers) => void api.answer(session.id, answers && cleanAnswers(answers))}
                     onDone={() => input.focus()}
+                    focusInput={() => input.focus()}
+                    onAnswering={setAnswering}
                   />
                 )}
               </Show>
@@ -381,8 +388,9 @@ export function App() {
               <Input
                 ref={(area) => (input = area)}
                 outline={roleColor(session)}
-                text={drafts[session.id] ?? ''}
-                onText={(text) => setDrafts(session.id, text)}
+                answering={answering() ?? undefined}
+                text={answering()?.text ?? drafts[session.id] ?? ''}
+                onText={(text) => (answering() ? answering()!.setText(text) : setDrafts(session.id, text))}
                 onTab={() => {
                   const panel = document.getElementById('pending')
                   if (!panel) return false
@@ -392,10 +400,11 @@ export function App() {
                 running={running()}
                 send={prefs().send}
                 images={draftImages[session.id] ?? []}
-                refused={refusal(
-                  drafts[session.id] ?? '',
-                  modelOf(session.settings, lists[session.project.path]?.models),
-                )}
+                refused={
+                  answering()
+                    ? undefined
+                    : refusal(drafts[session.id] ?? '', modelOf(session.settings, lists[session.project.path]?.models))
+                }
                 onImage={(image) => setDraftImages(session.id, (list) => [...(list ?? []), image])}
                 onSend={(text) => {
                   // Plain objects: a store's proxies cannot be sent to the main process.
@@ -424,5 +433,12 @@ export function App() {
       <Lightbox />
       <MokaSetup />
     </div>
+  )
+}
+
+/** Answers as sent: a mention in your own answer becomes its plain path, as in a message. */
+function cleanAnswers(answers: Answers): Answers {
+  return Object.fromEntries(
+    Object.entries(answers).map(([id, answer]) => [id, { ...answer, text: unmention(answer.text) }]),
   )
 }

@@ -29,6 +29,12 @@ export interface InputProps {
   footer?: JSX.Element
   /** The box's outline while typing: the role's color (`#rrggbb`); none: the accent. */
   outline?: string
+  /**
+   * The agent's questions are open: the box is the current question's own
+   * answer, framed with them (`text` and `onText` are that answer). Enter
+   * moves on instead of sending; no images (answers are text).
+   */
+  answering?: Answering
 }
 
 /**
@@ -38,6 +44,20 @@ export interface InputProps {
  * opens a picker of the project's files; a mention is sent as the plain path.
  * A pasted or dropped image goes in at the cursor as a small thumbnail.
  */
+/** What the box does while it holds an answer (see `InputProps.answering`). */
+export interface Answering {
+  placeholder: string
+  /** The Send tab: nothing to type, Enter sends the answers. */
+  readOnly: boolean
+  onEnter: () => void
+  /** ↑ at the start of the text: back to the options. */
+  onUp: () => void
+  /** The bar's button, in place of send: Next, or Send for the only question; primary once answered. */
+  label: string
+  ready: boolean
+  onConfirm: () => void
+}
+
 export function Input(props: InputProps) {
   let area!: HTMLTextAreaElement
   const text = () => props.text
@@ -51,6 +71,7 @@ export function Input(props: InputProps) {
     area.style.overflowY = area.scrollHeight > max ? 'auto' : 'hidden'
   }
   const send = () => {
+    if (props.answering) return props.answering.onEnter()
     const message = text()
     if (!message.trim() || props.refused) return
     props.onSend(toSent(unmention(message)))
@@ -125,101 +146,132 @@ export function Input(props: InputProps) {
         <Show when={picking()}>
           <FileList files={files()} matches={matches()} chosen={chosen()} onChoose={setChosen} onPick={pick} />
         </Show>
-        <div
-          ref={(element) => paint(element, '--outline', () => props.outline ?? 'var(--color-accent)')}
-          class="flex cursor-text items-end rounded-box border border-line bg-panel transition-colors not-focus-within:hover:border-edge focus-within:border-(--outline) focus-within:bg-raised in-[.away]:border-line! in-[.away]:bg-panel!"
-          onMouseDown={(event) => {
-            // A click on the box's empty space focuses the text, not nothing.
-            if (event.target === event.currentTarget) {
-              event.preventDefault()
-              area.focus()
+        {/* On the questions' Review step, their buttons replace the box. */}
+        <Show when={!props.answering?.readOnly}>
+          <div
+            ref={(element) => paint(element, '--outline', () => props.outline ?? 'var(--color-accent)')}
+            class={
+              props.answering
+                ? // One frame with the questions above: their border, a line between.
+                  'flex cursor-text items-end rounded-b-box border border-attention/70 border-t-line bg-bg'
+                : 'flex cursor-text items-end rounded-box border border-line bg-panel transition-colors not-focus-within:hover:border-edge focus-within:border-(--outline) focus-within:bg-raised in-[.away]:border-line! in-[.away]:bg-panel!'
             }
-          }}
-        >
-          <ImageArea
-            text={text()}
-            images={props.images}
-            area={() => area}
-            class="group/area min-w-0 flex-1"
-            textClass="py-3 pl-4 text-[15px] text-muted group-focus-within/area:text-bright in-[.away]:text-muted!"
+            onMouseDown={(event) => {
+              // A click on the box's empty space focuses the text, not nothing.
+              if (event.target === event.currentTarget) {
+                event.preventDefault()
+                area.focus()
+              }
+            }}
           >
-          <textarea
-            ref={(element) => {
-              area = element
-              props.ref?.(element)
-            }}
-            rows={1}
-            class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
-            placeholder={props.running ? 'Steer' : 'Message'}
-            value={text()}
-            onInput={(event) => {
-              setText(event.currentTarget.value)
-              look()
-            }}
-            onClick={look}
-            onKeyUp={(event) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) && look()}
-            onBlur={() => setMention(null)}
-            onPaste={(event) => {
-              const files = pastedImages(event)
-              if (!files.length) return
-              event.preventDefault()
-              attach(area, files, props.images, props.onImage)
-            }}
-            onDragOver={(event) => {
-              if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
-            }}
-            onDrop={(event) => {
-              const files = droppedImages(event)
-              event.preventDefault()
-              if (files.length) attach(area, files, props.images, props.onImage)
-            }}
-            onKeyDown={(event) => {
-              if (pickerKey(event)) return
-              if (markerKey(event, area)) return
-              if (event.key === 'Tab' && !event.shiftKey && props.onTab()) {
-                event.preventDefault()
-                return
-              }
-              // Alt+Enter is no new line in a text area by itself: it is put in (undo keeps it).
-              if (event.key === 'Enter' && event.altKey && props.send === 'alt-enter') {
-                event.preventDefault()
-                document.execCommand('insertText', false, '\n')
-                return
-              }
-              const sends = props.send === 'ctrl-enter' ? event.ctrlKey || event.metaKey : !event.shiftKey
-              if (event.key === 'Enter' && sends && !event.isComposing) {
-                event.preventDefault()
-                send()
-              }
-            }}
-          />
-          </ImageArea>
-          <Show
-            when={props.running && empty()}
-            fallback={
-              <button
-                type="button"
-                title={`${props.running ? 'Steer' : 'Send'} (${props.send === 'ctrl-enter' ? 'Ctrl+Enter' : 'Enter'})`}
-                aria-label={props.running ? 'Steer the running turn' : 'Send'}
-                disabled={empty() || !!props.refused}
-                class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-muted transition-colors enabled:text-bright enabled:hover:bg-hover disabled:opacity-60"
-                onClick={send}
-              >
-                <CornerDownLeft size={18} />
-              </button>
-            }
-          >
-            <button
-              type="button"
-              title="Stop (Esc)"
-              aria-label="Stop the running turn"
-              class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-bright hover:bg-hover"
-              onClick={() => props.onStop()}
+            <ImageArea
+              text={text()}
+              images={props.images}
+              area={() => area}
+              class="group/area min-w-0 flex-1"
+              textClass="py-3 pl-4 text-[15px] text-muted group-focus-within/area:text-bright in-[.away]:text-muted!"
             >
-              <Square size={13} fill="currentColor" />
-            </button>
-          </Show>
-        </div>
+            <textarea
+              ref={(element) => {
+                area = element
+                props.ref?.(element)
+              }}
+              rows={1}
+              class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
+              placeholder={props.answering?.placeholder ?? (props.running ? 'Steer' : 'Message')}
+              readOnly={props.answering?.readOnly}
+              value={text()}
+              onInput={(event) => {
+                setText(event.currentTarget.value)
+                look()
+              }}
+              onClick={look}
+              onKeyUp={(event) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) && look()}
+              onBlur={() => setMention(null)}
+              onPaste={(event) => {
+                const files = pastedImages(event)
+                if (!files.length) return
+                event.preventDefault()
+                if (!props.answering) attach(area, files, props.images, props.onImage)
+              }}
+              onDragOver={(event) => {
+                if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+              }}
+              onDrop={(event) => {
+                const files = droppedImages(event)
+                event.preventDefault()
+                if (files.length && !props.answering) attach(area, files, props.images, props.onImage)
+              }}
+              onKeyDown={(event) => {
+                if (pickerKey(event)) return
+                if (markerKey(event, area)) return
+                if (event.key === 'Tab' && !event.shiftKey && props.onTab()) {
+                  event.preventDefault()
+                  return
+                }
+                if (props.answering && event.key === 'ArrowUp' && area.selectionStart === 0 && area.selectionEnd === 0) {
+                  event.preventDefault()
+                  props.answering.onUp()
+                  return
+                }
+                // Alt+Enter is no new line in a text area by itself: it is put in (undo keeps it).
+                if (event.key === 'Enter' && event.altKey && props.send === 'alt-enter') {
+                  event.preventDefault()
+                  document.execCommand('insertText', false, '\n')
+                  return
+                }
+                const sends = props.send === 'ctrl-enter' ? event.ctrlKey || event.metaKey : !event.shiftKey
+                if (event.key === 'Enter' && sends && !event.isComposing) {
+                  event.preventDefault()
+                  send()
+                }
+              }}
+            />
+            </ImageArea>
+            <Show
+              when={props.answering}
+              fallback={
+                <Show
+                  when={props.running && empty()}
+                  fallback={
+                    <button
+                      type="button"
+                      title={`${props.running ? 'Steer' : 'Send'} (${props.send === 'ctrl-enter' ? 'Ctrl+Enter' : 'Enter'})`}
+                      aria-label={props.running ? 'Steer the running turn' : 'Send'}
+                      disabled={empty() || !!props.refused}
+                      class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-muted transition-colors enabled:text-bright enabled:hover:bg-hover disabled:opacity-60"
+                      onClick={send}
+                    >
+                      <CornerDownLeft size={18} />
+                    </button>
+                  }
+                >
+                  <button
+                    type="button"
+                    title="Stop (Esc)"
+                    aria-label="Stop the running turn"
+                    class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-bright hover:bg-hover"
+                    onClick={() => props.onStop()}
+                  >
+                    <Square size={13} fill="currentColor" />
+                  </button>
+                </Show>
+              }
+            >
+              {(answering) => (
+                // Answering: done with this question (Next), or the only one (Send); primary once answered.
+                <button
+                  type="button"
+                  class={`m-1.5 shrink-0 ${answering().ready ? 'button-attention' : 'button'}`}
+                  title={`${answering().label} (Ctrl+Enter in the options)`}
+                  onClick={() => answering().onConfirm()}
+                >
+                  {answering().label}
+                </button>
+              )}
+            </Show>
+          </div>
+        </Show>
         <Show when={props.refused}>
           <div role="status" class="px-1 pt-1.5 text-[12px] text-attention">
             {props.refused}

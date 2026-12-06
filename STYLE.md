@@ -168,22 +168,36 @@ they show a state. Few icons; a text label when an icon is unclear.
   truncated), the answer on the right (bright; "waiting for you" in
   `attention`; "dismissed", "not answered" muted). "Ask again" on hover,
   right of the lines.
-- **The agent's questions** (as moka's TUI): one at a time. Tabs along the
-  top, `Language · Topics · Send`, separated by `·`: the current one
-  `attention`, medium weight, answered ones `text`, the others muted. Then the
-  question (bright), its options as a numbered list (the highlighted one
-  `attention`; a chosen one with a green check, or a checkbox when several
-  can be picked: `edge` border, accent filled with a check when checked;
-  no hint text), and "Your own answer…" under them. The Send tab recaps
-  each question and its answer (a click goes back to it; "no answer"
-  muted, italic), then Dismiss and Send on the right (as the message
-  input's send). With unanswered questions: a
-  warning line (`attention`, a triangle: "2 questions are not answered:
-  the agent will be told they were left unanswered.") and the button reads
-  "Send anyway". Keys: ↑ ↓ move, 1–9 or Enter pick (a single-answer
-  question then moves on), ← → change tabs, Enter in your own answer moves
-  on. Each tab takes the focus: keys never fall through to the message
-  input.
+- **The agent's questions** (as moka's TUI): one at a time. No accent
+  inside: `attention` does every highlight (checked boxes, checks, the
+  primary buttons as `.button-attention`, the focus ring). A header row, a
+  `line` under it: the question icon and "Question" (or "Questions"), both
+  `attention`; with several, the steps after it, `· Language ✓ · Topics ·
+  Review` (no numbers; the current step bright, answered ones `text` with
+  an `attention` check, the others muted); a ✕ on the right dismisses from
+  any step. One question has no steps and no review: a pick (or Enter in
+  the input, once answered) sends at once. Then the question (bright), its
+  options as a numbered list (the highlighted one `attention`; a chosen
+  one with an `attention` check, or a checkbox when several can be picked:
+  `edge` border, `attention` filled with a check when checked; no hint
+  text). On every question the input bar's button, in place of send, reads
+  Next (or Send for the only question; it sends even unanswered, a click
+  is meant), primary once the question has an answer; Ctrl+Enter in the
+  options does the same. Your own answer is the message input below: the
+  panel and the input are one frame (the `attention` border around both, a
+  `line` between, the input black); its placeholder "Your own answer…",
+  multi- line (Shift+Enter), Enter moves on, no images; a draft message is
+  set aside until the questions are done. The Review step recaps each
+  question and its answer (a click goes back to it; "no answer" muted,
+  italic), then Dismiss and Send on the right: on this step they replace
+  the message input (the box is hidden, the frame closes under the
+  buttons). With unanswered questions: a warning line (`attention`, a
+  triangle: "2 questions are not answered: the agent will be told they
+  were left unanswered.") and the button reads "Send anyway". Keys: ↑ ↓
+  move, 1–9 or Enter pick (a single-answer question then moves on), ← →
+  change steps, ↓ past the options goes to the input, ↑ at its start back
+  to them. Each step takes the focus: keys never fall through to the
+  message input.
 
 ## Images
 
