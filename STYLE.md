@@ -97,20 +97,26 @@ they show a state. Few icons; a text label when an icon is unclear.
   home.
 - **Sidebar:** resizable by its right edge (180–480 px, kept between runs;
   double-click the edge for the default 256 px). A "Projects" header with
-  the open-project button, then the
-  projects, each with its sessions, running and past, newest first (a few,
-  then "more…"), close together. Compact rounded rows, 28 px: chevron,
-  folder, name; the sessions indented under it along a faint guide line,
-  each with its state icon and title. The icon says what the session does,
-  in moka's colors: while a turn runs, its current step in `doing` (the
-  tool's icon, a brain while thinking, a pen while writing); a hand or a
-  question mark in `attention` when it waits for you; a pencil `muted` when
-  its input holds a draft; else a dot, `done` or `failed` (hollow: never
-  run). A session whose turn ended while you looked elsewhere has its
-  title bright and medium weight until you open it. On hover a session shows rename (pencil) and delete
-  (trash); delete asks once more inline ("Delete?"), never in a dialog.
-  The resize edge shows a 2 px accent line only after a short hover, and
-  while dragging. Hover styles always apply (a desktop app).
+  the open-project button, then the projects, each with its sessions,
+  running and past, newest first (a few, then "more…"), close together.
+  Compact rounded rows, 24 px (the header 40 px): chevron, folder, name;
+  the sessions indented under it along a faint guide line, each with its
+  state icon and title. The icon says what the session does, in moka's
+  colors: while a turn runs, its current step in `doing` (the tool's icon,
+  a brain while thinking, a pen while writing); a hand or a question mark
+  in `attention` when it waits for you; then, only for news (a turn that
+  ended while you looked elsewhere, until you open it), a dot, `done` or
+  `failed`, and the title bright; then a pencil `muted` when its input
+  holds a draft; else a hollow `muted` dot (filled: unread; hollow: read).
+  Color means "something for you": a seen session is quiet, its title
+  `text`, `muted` once untouched for a day. A folded project shows its
+  most urgent session's icon after its name (waiting, then a new failure,
+  a new done, then running). Seen and ended are dates saved with each
+  session: news survives a restart. On hover a session shows rename
+  (pencil) and delete (trash); delete asks once more inline ("Delete?"),
+  never in a dialog. The resize edge shows a 2 px accent line only after a
+  short hover, and while dragging. Hover styles always apply (a desktop
+  app).
 - **Transcript:** a centered column, at most about 860 px; code blocks and
   diffs may be wider. One session on screen at a time.
 - **No top bar, no bottom bar.** The composer is one rounded box with the

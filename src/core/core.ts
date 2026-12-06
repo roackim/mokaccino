@@ -66,7 +66,6 @@ interface Entry {
   /** The config version its moka started with (`Core.config`). */
   config?: number
   /** A turn ended (or moka died) while the user was not looking at the session. */
-  unseen: boolean
   /** The status last told, to see what changed. */
   status: SessionInfo['status']
   /** Past events are being read back from the file: they change nothing (no call, no date, no settings). */
@@ -174,7 +173,7 @@ export class Core extends EventEmitter<CoreEvents> {
     }
     const now = new Date().toISOString()
     const id = randomUUID()
-    const meta: SessionMeta = { project, settings: chosen, created: now, updated: now }
+    const meta: SessionMeta = { project, settings: chosen, created: now, updated: now, seen: now }
     const entry = this.add(id, meta)
     entry.empty = true
     entry.restored = Promise.resolve() // nothing to read yet
@@ -361,8 +360,9 @@ export class Core extends EventEmitter<CoreEvents> {
   view(id: string | null): void {
     this.viewing = typeof id === 'string' && this.entries.has(id) ? id : null
     const entry = this.viewing ? this.entries.get(this.viewing) : undefined
-    if (entry?.unseen) {
-      entry.unseen = false
+    if (entry && unseen(entry.meta)) {
+      entry.meta.seen = new Date().toISOString()
+      this.save(entry).catch(() => {})
       this.emit('session', this.info(entry))
     }
   }
@@ -389,7 +389,9 @@ export class Core extends EventEmitter<CoreEvents> {
       settings: meta.settings,
       save: this.store.conversation(id),
     })
-    const entry: Entry = { id, session, meta, activity: null, unseen: false, status: session.status }
+    // Saved before the seen date existed: as seen (no wall of news).
+    meta.seen ??= meta.ended ?? meta.updated
+    const entry: Entry = { id, session, meta, activity: null, status: session.status }
     this.entries.set(id, entry)
     session.on('event', (numbered) => {
       this.emit('event', id, numbered)
@@ -410,8 +412,8 @@ export class Core extends EventEmitter<CoreEvents> {
       } else if (event.type === 'TurnEnded') {
         meta.lastOutcome = event.outcome
         meta.updated = new Date().toISOString()
-        // Stopped by the user: nothing to call them for.
-        if (event.outcome !== 'stopped') this.call(entry, event.outcome)
+        // Stopped by the user: nothing to call them for, nothing new.
+        if (event.outcome !== 'stopped') this.ended(entry, event.outcome)
         void this.save(entry)
       }
     })
@@ -421,18 +423,30 @@ export class Core extends EventEmitter<CoreEvents> {
       if (session.status !== before) {
         if (session.status === 'approval' || session.status === 'question') this.call(entry, session.status)
         // moka died by itself (a closed one is `stopped`).
-        if (session.status === 'crashed') this.call(entry, 'failed')
+        if (session.status === 'crashed') {
+          entry.meta.lastOutcome = 'failed'
+          this.ended(entry, 'failed')
+          // Its folder may be gone (moka died as the app closed): no harm.
+          this.save(entry).catch(() => {})
+        }
       }
       this.emit('session', this.info(entry))
     })
     return entry
   }
 
-  /** Calls the user for a session, unless they are looking at it; an ended turn stays unseen until they do. */
+  /** Calls the user for a session, unless they are looking at it. */
   private call(entry: Entry, why: Attention): void {
     if (entry.deleted || entry.id === this.viewing) return
-    if (why === 'done' || why === 'failed') entry.unseen = true
     this.emit('attention', this.info(entry), why)
+  }
+
+  /** A turn ended (or moka died): new, unless the user is looking at it; then they are called. */
+  private ended(entry: Entry, why: 'done' | 'failed'): void {
+    const now = new Date().toISOString()
+    entry.meta.ended = now
+    if (entry.id === this.viewing) entry.meta.seen = now
+    this.call(entry, why)
   }
 
   /** Tells the window when what a turn is doing changes. */
@@ -530,7 +544,7 @@ export class Core extends EventEmitter<CoreEvents> {
       lastOutcome: session.lastOutcome ?? meta.lastOutcome,
       settings: { ...meta.settings },
       activity: entry.activity,
-      unseen: entry.unseen,
+      unseen: unseen(entry.meta),
       stale: !['stopped', 'crashed'].includes(session.status) && (entry.config ?? this.config) < this.config,
       created: meta.created,
       updated: meta.updated,
@@ -646,4 +660,9 @@ function checkAnswers(value: unknown): Answers | null {
     answers[id] = { choices: choices as string[], text: text(written ?? '', 'answer', true) }
   }
   return answers
+}
+
+/** Its last turn ended after the user last looked at it. */
+function unseen(meta: SessionMeta): boolean {
+  return !!meta.ended && meta.ended > (meta.seen ?? '')
 }

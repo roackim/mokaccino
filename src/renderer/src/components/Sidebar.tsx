@@ -47,6 +47,12 @@ export interface SidebarProps {
   drafted: (id: string) => boolean
 }
 
+/** The time, to the minute: a session turns old while the window stays open. */
+const [now, setNow] = createSignal(Date.now())
+setInterval(() => setNow(Date.now()), 60_000)
+/** Untouched for a day: its title greys. */
+const OLD = 24 * 60 * 60 * 1000
+
 /** Projects, each with its sessions, newest first; "+ open project" at the bottom. */
 export function Sidebar(props: SidebarProps) {
   return (
@@ -65,7 +71,7 @@ export function Sidebar(props: SidebarProps) {
       >
         <div class="mx-auto h-full w-0.5 transition-colors duration-150 group-hover/edge:bg-accent group-hover/edge:delay-200 group-active/edge:bg-accent group-active/edge:delay-0" />
       </div>
-      <div class="flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
+      <div class="flex h-10 shrink-0 items-center justify-between pr-2 pl-4">
         <button
           type="button"
           class={`-ml-2 flex h-7 items-center gap-2 rounded-ui px-2 hover:bg-raised ${props.page === 'home' ? 'text-bright' : 'text-text'}`}
@@ -122,7 +128,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
 
   return (
     <div>
-      <div class="group flex h-6.5 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
+      <div class="group flex h-6 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
         <button
           type="button"
           class="flex min-w-0 flex-1 items-center gap-1 text-left"
@@ -133,10 +139,18 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
           <span class="text-muted">{collapsed() ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</span>
           <Folder size={14} class="shrink-0 text-muted" />
           <span class="ml-1 truncate text-bright">{name()}</span>
+          {/* Folded: its most urgent session's sign, so nothing waits out of sight. */}
+          <Show when={collapsed() && urgent(props.sessions)}>
+            {(session) => (
+              <span class="ml-1.5">
+                <SessionIcon session={session()} drafted={false} />
+              </span>
+            )}
+          </Show>
         </button>
         <button
           type="button"
-          class="hidden size-6 items-center justify-center rounded-ui text-muted group-hover:flex hover:bg-hover hover:text-bright"
+          class="hidden size-5 items-center justify-center rounded-ui text-muted group-hover:flex hover:bg-hover hover:text-bright"
           title="Remove from the sidebar (its sessions stay on disk)"
           aria-label={`Remove ${name()} from the sidebar`}
           onClick={() => props.onRemoveProject(props.project)}
@@ -145,7 +159,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
         </button>
         <button
           type="button"
-          class="flex size-6 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
+          class="flex size-5 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
           title="New session"
           aria-label={`New session in ${name()}`}
           onClick={() => props.onCreate(props.project)}
@@ -160,7 +174,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
           <Show when={props.sessions.length > props.few}>
             <button
               type="button"
-              class="h-7 w-full rounded-ui pl-[26px] text-left text-[12px] text-muted hover:text-text"
+              class="h-6 w-full rounded-ui pl-[26px] text-left text-[12px] text-muted hover:text-text"
               onClick={() => setAll(!all())}
             >
               {all() ? 'fewer' : `more… (${props.sessions.length - props.few})`}
@@ -177,6 +191,12 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
   // Deleting takes two clicks: the trash, then "Delete?" (gone if the pointer leaves).
   const [confirming, setConfirming] = createSignal(false)
   const active = () => props.active === props.session.id
+  /** News or on screen: bright; untouched for a day (and nothing going on): muted. */
+  const tone = () => {
+    if (active() || props.session.unseen) return 'text-bright'
+    const quiet = ['done', 'failed', 'none'].includes(sessionState(props.session))
+    return quiet && now() - Date.parse(props.session.updated) > OLD ? 'text-muted' : 'text-text'
+  }
   const finish = (title: string | undefined) => {
     setEditing(false)
     if (title !== undefined && title !== props.session.title) props.onRename(props.session.id, title)
@@ -184,7 +204,7 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
 
   return (
     <div
-      class={`group flex h-7 items-center gap-1.5 rounded-ui pr-1 pl-1.5 ${active() ? 'bg-hover' : 'hover:bg-raised'}`}
+      class={`group flex h-6 items-center gap-1.5 rounded-ui pr-1 pl-1.5 ${active() ? 'bg-hover' : 'hover:bg-raised'}`}
       onMouseLeave={() => setConfirming(false)}
     >
       <SessionIcon session={props.session} drafted={props.drafted(props.session.id)} />
@@ -194,7 +214,7 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
           <>
             <button
               type="button"
-              class={`min-w-0 flex-1 truncate text-left ${active() || props.session.unseen ? 'text-bright' : 'text-text'} ${props.session.unseen ? 'font-medium' : ''}`}
+              class={`min-w-0 flex-1 truncate text-left ${tone()}`}
               title={props.session.title || 'New session'}
               aria-current={active() ? 'page' : undefined}
               onClick={() => props.onSelect(props.session.id)}
@@ -252,7 +272,7 @@ function RowButton(props: { label: string; danger?: boolean; onClick: () => void
       type="button"
       title={props.label}
       aria-label={props.label}
-      class={`flex size-6 items-center justify-center rounded-ui text-muted hover:bg-line ${props.danger ? 'hover:text-failed' : 'hover:text-bright'}`}
+      class={`flex size-5 items-center justify-center rounded-ui text-muted hover:bg-line ${props.danger ? 'hover:text-failed' : 'hover:text-bright'}`}
       onClick={(event) => {
         event.stopPropagation()
         props.onClick()
@@ -267,13 +287,15 @@ function RowButton(props: { label: string; danger?: boolean; onClick: () => void
  * What a session is doing, at a glance, in moka's colors: while a turn runs,
  * its current step in `doing` (the tool's icon, a brain while thinking, a
  * pen while writing); `attention` when it waits for you; then a dot, `done`
- * or `failed`. A session at rest with a draft in its input shows a pencil.
+ * or `failed`, only while not seen; then a pencil if a draft waits in its input;
+ * else a hollow dot.
  */
 export function SessionIcon(props: { session: SessionInfo; drafted: boolean }) {
   const state = () => sessionState(props.session)
   return (
     <span class="flex size-3.5 shrink-0 items-center justify-center" title={describe(props.session, props.drafted)}>
-      <Switch fallback={<Dot class="border border-edge" />}>
+      {/* Nothing new: a hollow dot (filled: unread, hollow: read). */}
+      <Switch fallback={<Dot class="border border-muted" />}>
         <Match when={props.session.status === 'approval'}>
           <Hand size={13} class="text-attention" />
         </Match>
@@ -301,14 +323,15 @@ export function SessionIcon(props: { session: SessionInfo; drafted: boolean }) {
         <Match when={state() === 'running'}>
           <LoaderCircle size={13} class="animate-spin text-doing" />
         </Match>
-        <Match when={props.drafted}>
-          <Pencil size={12} class="text-muted" />
-        </Match>
-        <Match when={state() === 'failed'}>
+        {/* An ended turn is news until seen; then nothing. */}
+        <Match when={props.session.unseen && state() === 'failed'}>
           <Dot class="bg-failed" />
         </Match>
-        <Match when={state() === 'done'}>
+        <Match when={props.session.unseen && state() === 'done'}>
           <Dot class="bg-done" />
+        </Match>
+        <Match when={props.drafted}>
+          <Pencil size={12} class="text-muted" />
         </Match>
       </Switch>
     </span>
@@ -332,6 +355,19 @@ function describe(session: SessionInfo, drafted: boolean): string {
   const state = sessionState(session)
   const unseen = session.unseen ? ', not seen yet' : ''
   return state === 'done' ? `Done${unseen}` : state === 'failed' ? `Failed${unseen}` : 'Not run yet'
+}
+
+/** The session to show on a folded project: waiting for you, then new failed, new done, then running. */
+function urgent(sessions: SessionInfo[]): SessionInfo | undefined {
+  const rank = (session: SessionInfo) => {
+    const state = sessionState(session)
+    if (state === 'attention') return 4
+    if (session.unseen && state === 'failed') return 3
+    if (session.unseen && state === 'done') return 2
+    return state === 'running' ? 1 : 0
+  }
+  const best = sessions.reduce<SessionInfo | undefined>((top, one) => (rank(one) > (top ? rank(top) : 0) ? one : top), undefined)
+  return best
 }
 
 /** running, attention (waits for you), done, failed, or none. */

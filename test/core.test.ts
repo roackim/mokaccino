@@ -334,6 +334,29 @@ describe('a past session read back', () => {
   })
 })
 
+describe('seen', () => {
+  it('a turn ended out of sight stays new across a restart, until looked at', async () => {
+    env.model.script([{ text: 'one' }])
+    const first = await open()
+    await first.addProject(env.project)
+    const { id } = await first.create(env.project, settings)
+    expect(first.list()[0]!.unseen).toBe(false)
+    const ended = turnEnded(first, id)
+    await first.prompt(id, 'a')
+    await ended
+    await first.close()
+
+    const second = await open()
+    expect(second.list()[0]!.unseen).toBe(true)
+    second.view(id)
+    expect(second.list()[0]!.unseen).toBe(false)
+    await second.close()
+
+    const third = await open()
+    expect(third.list()[0]!.unseen).toBe(false)
+  })
+})
+
 describe('editing', () => {
   it('a sent message cuts what followed and sends the new text', async () => {
     env.model.script([{ text: 'one' }], [{ text: 'two' }], [{ text: 'two again' }])

@@ -24,6 +24,9 @@ export interface SessionMeta {
   created: string
   updated: string
   lastOutcome?: TurnOutcome
+  /** ISO dates: when its last turn ended (done or failed), and when the user last had it on screen. Later `ended`: not seen. */
+  ended?: string
+  seen?: string
 }
 
 export class Store {

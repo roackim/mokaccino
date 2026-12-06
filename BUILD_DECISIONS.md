@@ -716,3 +716,26 @@ Decisions made while building, phase by phase, that `design_base.md`,
   declined) keeps the text.
 - **The count is of messages after the edited one** (yours and replies),
   not of trail lines; no reply after it: "Editing your last message".
+
+## The sidebar: color only what is new
+
+- **A dot is news, not an outcome** (agreed): done or failed shows only
+  until the session is opened; a seen one, failed included, shows a hollow
+  `muted` dot (the user's call: filled unread, hollow read).
+  Waiting (`attention`) and running (`doing`) are unchanged.
+- **Seen is two dates in the session's file** (the user's idea): `ended`
+  (a turn ended, done or failed, or moka died) and `seen` (on screen, the
+  window focused). Later `ended`: new. A turn ending on screen is seen at
+  once. A stopped turn is nothing new. Files from before: as seen (`seen`
+  is taken as their last date), no wall of news.
+- **moka dying sets `lastOutcome` to failed**, saved: a crash stays a
+  failure after a restart (the dot is red, not green).
+- **Old is untouched for a day** (`updated`, the last message or turn
+  end), and nothing going on: the title greys. A minute clock regreys an
+  open window.
+- **The unseen title is bright, not bold**: the dot carries the news.
+- **A folded project shows its most urgent session's icon**: waiting, a
+  new failure, a new done, running, in that order.
+- **News before the draft pencil**: a draft no longer hides a new turn.
+- **Rows 24 px** (were 28), project rows 24 (26), the header 40 (44), the
+  row buttons 20 (24) (the user's call: more compact).
