@@ -2,6 +2,7 @@
  * mokaccino's files, under `XDG_STATE_HOME/mokaccino/` (design_base.md):
  *
  *     projects.json              the projects in the sidebar
+ *     last-settings.json         the settings last picked: a new session's
  *     sessions/<id>/
  *       session.json             project, settings, title, dates, last outcome
  *       conversation.json        moka's --save / --load file
@@ -36,6 +37,22 @@ export class Store {
 
   async saveProjects(projects: Project[]): Promise<void> {
     await this.writeJson(join(this.dir, 'projects.json'), { projects })
+  }
+
+  /** The settings last picked for a session (what a new one starts with); none at first. */
+  async lastSettings(): Promise<Settings> {
+    const data = await this.readJson(join(this.dir, 'last-settings.json'))
+    if (!isObject(data)) return {}
+    const settings: Settings = {}
+    for (const key of ['server', 'model', 'effort', 'role'] as const) {
+      if (typeof data[key] === 'string') settings[key] = data[key]
+    }
+    if (typeof data['sandbox'] === 'string' || data['sandbox'] === null) settings.sandbox = data['sandbox']
+    return settings
+  }
+
+  async saveLastSettings(settings: Settings): Promise<void> {
+    await this.writeJson(join(this.dir, 'last-settings.json'), settings)
   }
 
   /** Every readable session, by id (a broken one is skipped). */

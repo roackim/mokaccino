@@ -4,7 +4,17 @@
  * the files on disk.
  */
 export * from './events'
-export { Moka, type MokaOptions } from './moka'
+export { Moka, type MokaCheck, type MokaOptions } from './moka'
+export {
+  freshMokaConfig,
+  importMokaConfig,
+  IMPORTED,
+  mokaConfigDir,
+  mokaSetup,
+  userMokaConfigDir,
+  type MokaSetup,
+} from './moka-config'
+export { loginShellEnv, parseEnv, withShellEnv } from './shell-env'
 export { ConnectionClosed, RpcError } from './rpc'
 export {
   Session,

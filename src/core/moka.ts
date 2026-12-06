@@ -13,13 +13,44 @@ export interface MokaOptions {
   env?: NodeJS.ProcessEnv
 }
 
+/** What `moka check --json` says. */
+export interface MokaCheck {
+  ok: boolean
+  notes: string[]
+  problems: { file: string | null; message: string }[]
+}
+
 export class Moka {
   readonly command: readonly string[]
-  readonly env: NodeJS.ProcessEnv
+  private environment: NodeJS.ProcessEnv
+  private gate: Promise<void> = Promise.resolve()
 
   constructor(options: MokaOptions = {}) {
     this.command = options.command?.length ? options.command : ['moka']
-    this.env = options.env ?? process.env
+    this.environment = options.env ?? process.env
+  }
+
+  get env(): NodeJS.ProcessEnv {
+    return this.environment
+  }
+
+  /**
+   * No moka starts until `until` settles; then with `env` (what it resolves
+   * to), when it gives one. The app waits so for its startup: the shell's
+   * environment, the config folder chosen.
+   */
+  hold(until: Promise<NodeJS.ProcessEnv | undefined>): void {
+    this.gate = until.then(
+      (env) => {
+        if (env) this.environment = env
+      },
+      () => undefined,
+    )
+  }
+
+  /** Settles once moka may start (see `hold`). */
+  ready(): Promise<void> {
+    return this.gate
   }
 
   /**
@@ -46,6 +77,7 @@ export class Moka {
    * may list what it could and still fail (a server down): `error` says why.
    */
   async list(args: string[], cwd: string): Promise<{ items: unknown[]; error?: string }> {
+    await this.ready()
     const child = this.spawn(['list', ...args, '--json'], cwd)
     child.stdin.end()
     let stdout = ''
@@ -65,6 +97,33 @@ export class Moka {
     }
     const last = stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '')
     return code === 0 ? { items } : { items, error: last || `moka list exited (${code})` }
+  }
+
+  /**
+   * Runs `moka check --json` in `cwd`: moka creates what its config lacks,
+   * then lists every problem in it (`file` relative to the config folder,
+   * null when no file is to blame). Throws when moka cannot check at all.
+   */
+  async check(cwd: string): Promise<MokaCheck> {
+    await this.ready()
+    const child = this.spawn(['check', '--json'], cwd)
+    child.stdin.end()
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text))
+    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text))
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('close', resolve)
+    })
+    try {
+      const parsed = JSON.parse(stdout) as MokaCheck
+      if (typeof parsed.ok === 'boolean' && Array.isArray(parsed.problems)) return parsed
+    } catch {
+      // below
+    }
+    const last = stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '')
+    throw new Error(last || `moka check exited (${code})`)
   }
 
   /** Starts `moka <args>` in `cwd`, with its three standard streams piped. */

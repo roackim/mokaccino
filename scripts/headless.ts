@@ -20,7 +20,8 @@
  *     await run.dispose()
  *
  * Everything lives in a temporary folder: moka's config (a `fake` server,
- * the `careful` and `agent` roles), mokaccino's state and settings, the
+ * the `careful` and `agent` roles; in mokaccino's own folder, or with
+ * `toImport` as the user's to import), mokaccino's state and settings, the
  * projects.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -41,13 +42,19 @@ export interface HeadlessOptions {
   projects?: string[]
   /** The role moka starts with: `careful` (tools ask first) or `agent`. */
   role?: 'careful' | 'agent'
+  /**
+   * The test config is the user's own moka config (`MOKA_CONFIG_DIR`), not
+   * yet in mokaccino's folder: the app offers to import it first.
+   */
+  toImport?: boolean
 }
 
 export async function headless(options: HeadlessOptions = {}) {
   const model = new FakeModel()
   const url = await model.start()
   const root = mkdtempSync(join(tmpdir(), 'mokaccino-headless-'))
-  const config = join(root, 'config')
+  // mokaccino's own moka config folder (XDG_CONFIG_HOME/mokaccino/moka), or the "user's" to import.
+  const config = options.toImport ? join(root, 'user-moka') : join(root, 'xdg-config', 'mokaccino', 'moka')
   mkdirSync(join(config, 'roles'), { recursive: true })
   writeFileSync(
     join(config, 'servers.toml'),
@@ -84,7 +91,10 @@ export async function headless(options: HeadlessOptions = {}) {
     launch: () =>
       launch(++port, {
         ...process.env,
-        MOKA_CONFIG_DIR: config,
+        // The user's own moka config: what mokaccino may import (its own folder is under XDG_CONFIG_HOME).
+        MOKA_CONFIG_DIR: join(root, 'user-moka'),
+        // Not the user's shell: the runs depend on nothing outside.
+        MOKACCINO_SHELL_ENV: '0',
         XDG_STATE_HOME: join(root, 'state'),
         XDG_CACHE_HOME: join(root, 'cache'),
         XDG_CONFIG_HOME: join(root, 'xdg-config'),

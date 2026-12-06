@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, DEFAULT_PREFS, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
+import { MokaSetup } from './components/MokaSetup'
 import { modelOf, SettingsRow, type Change } from './components/SettingsRow'
 import { refusal } from './images'
 import { Home } from './components/Home'
@@ -363,6 +364,7 @@ export function App() {
         </Show>
       </main>
       <Lightbox />
+      <MokaSetup />
     </div>
   )
 }

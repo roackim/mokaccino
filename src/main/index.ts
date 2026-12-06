@@ -5,20 +5,61 @@
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, session, type IpcMainInvokeEvent } from 'electron'
-import { Core, Moka, PrefsStore, type Attention, type SessionInfo } from '../core'
+import {
+  Core,
+  freshMokaConfig,
+  importMokaConfig,
+  loginShellEnv,
+  Moka,
+  mokaConfigDir,
+  mokaSetup,
+  PrefsStore,
+  userMokaConfigDir,
+  withShellEnv,
+  type Attention,
+  type MokaSetup,
+  type SessionInfo,
+} from '../core'
 
 // Every renderer runs sandboxed, whatever its own options say.
 app.enableSandbox()
 
 /** `XDG_STATE_HOME/mokaccino`, as moka keeps its own state. */
 const stateDir = join(process.env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state'), 'mokaccino')
-const core = new Core({
-  moka: new Moka({ command: process.env['MOKA'] ? [process.env['MOKA']] : undefined }),
-  stateDir,
-})
+const configHome = process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
+/** mokaccino's own moka config (FOUNDATIONAL_DECISIONS.md), and the user's, to import from. */
+const mokaFolder = mokaConfigDir(configHome)
+const mokaSource = userMokaConfigDir(process.env)
+const moka = new Moka({ command: process.env['MOKA'] ? [process.env['MOKA']] : undefined })
+const core = new Core({ moka, stateDir })
 /** mokaccino's own settings: `XDG_CONFIG_HOME/mokaccino/settings.json`. */
-const prefs = new PrefsStore(
-  join(process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config'), 'mokaccino', 'settings.json'),
+const prefs = new PrefsStore(join(configHome, 'mokaccino', 'settings.json'))
+
+/**
+ * Where the moka config folder stands; `offer` until the user chooses (the
+ * window asks). `choose` is set while it waits.
+ */
+let setup: Promise<MokaSetup> = mokaSetup(mokaFolder, mokaSource)
+let choose: ((how: 'import' | 'fresh') => Promise<void>) | undefined
+// No moka starts before the shell's environment is read and the folder settled.
+moka.hold(
+  (async () => {
+    const shell = process.env['MOKACCINO_SHELL_ENV'] === '0' ? undefined : loginShellEnv()
+    const state = await setup
+    if (state === 'fresh') await freshMokaConfig(mokaFolder)
+    if (state === 'offer') {
+      await new Promise<void>((resolve) => {
+        choose = async (how) => {
+          if (how === 'import') await importMokaConfig(mokaSource, mokaFolder)
+          else await freshMokaConfig(mokaFolder)
+          choose = undefined
+          setup = Promise.resolve('ready')
+          resolve()
+        }
+      })
+    }
+    return { ...withShellEnv(process.env, await shell), MOKA_CONFIG_DIR: mokaFolder }
+  })(),
 )
 let window: BrowserWindow | undefined
 
@@ -117,6 +158,12 @@ function serve(): void {
   handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
   handle('core:answer', (id, answers) => core.answer(String(id), answers))
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
+  handle('moka:setup', async () => ({ state: await setup, source: mokaSource, folder: mokaFolder }))
+  handle('moka:choose', (how) => {
+    if (how !== 'import' && how !== 'fresh') throw new Error('import or fresh')
+    if (!choose) throw new Error('nothing to choose')
+    return choose(how)
+  })
   handle('app:prefs', () => prefs.get())
   handle('app:setPrefs', (change) => prefs.set(change))
   prefs.on('change', (current) => window?.webContents.send('app:prefs', current))

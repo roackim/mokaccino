@@ -440,3 +440,18 @@ describe('images', () => {
   })
 })
 
+describe('new sessions', () => {
+  it("start with moka's default model, then with the settings last picked", async () => {
+    const core = await open()
+    await core.addProject(env.project)
+    const first = await core.create(env.project)
+    expect(first.settings).toMatchObject({ server: 'fake', model: MODEL })
+    await core.configure(first.id, { role: 'asker' })
+    const second = await core.create(env.project)
+    expect(second.settings).toMatchObject({ server: 'fake', model: MODEL, role: 'asker' })
+    await core.close()
+    const reopened = await open()
+    expect((await reopened.create(env.project)).settings).toMatchObject({ role: 'asker' })
+  })
+})
+

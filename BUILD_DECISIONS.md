@@ -597,3 +597,28 @@ Decisions made while building, phase by phase, that `design_base.md`,
   "attached", in order (moka's file format unchanged). Shown under the
   tool line, not only when expanded: seeing it is the point. No setting
   for now (`CONFIG_KEYS.md` lists one).
+
+## moka's config, 10a: the folder, the import, the shell
+
+- **`moka check --json`** was added in moka by the moka session (asked from
+  here): `{ok, notes, problems: [{file, message}]}`, `file` relative to the
+  config folder or null; exit 0 / 1 / 2. A fresh folder gets only `roles/`,
+  `sandboxes/` and `prompts/` (no `servers.toml`).
+- **One gate in `Moka`** (`hold` / `ready`): `moka list`, `moka check` and
+  every session start wait for the app's startup (the shell's environment
+  read, the folder settled, the import chosen), then run with that
+  environment and `MOKA_CONFIG_DIR`.
+- **The user's own config** to import is `MOKA_CONFIG_DIR` as mokaccino
+  was started with it, else `XDG_CONFIG_HOME/moka`. The import is built in
+  a temporary folder, then renamed: the folder exists only once complete,
+  so a failed import is asked again next start.
+- **The shell's environment:** `$SHELL -l -i -c` prints `env -0` between
+  two random markers; 5 s at most, else nothing. A variable mokaccino lacks
+  is taken from the shell, PATH is the shell's, the rest is kept (whoever
+  started mokaccino meant it); `SHLVL`, `PWD`, `OLDPWD`, `_` are the
+  shell's own. `MOKACCINO_SHELL_ENV=0` turns it off (the headless driver).
+- **A new session starts with the settings last picked** (kept in
+  `XDG_STATE_HOME/mokaccino/last-settings.json`): moka serve keeps no last
+  choice, and mokaccino's folder has no `state.toml` (not imported: it is
+  moka's disposable state). With none at all, moka's default model, else
+  the first it lists, as moka's TUI picks one.

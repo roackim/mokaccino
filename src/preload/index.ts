@@ -35,6 +35,14 @@ const api = {
   /** Changes settings between turns; a running moka restarts with them. */
   configure: (id: string, change: Partial<Record<keyof Settings, string | null>>): Promise<void> =>
     ipcRenderer.invoke('core:configure', id, change),
+  /**
+   * mokaccino's own moka config folder: `offer` while the user's own moka
+   * config waits to be imported or not (no moka starts until then).
+   */
+  mokaSetup: (): Promise<{ state: 'ready' | 'offer' | 'fresh'; source: string; folder: string }> =>
+    ipcRenderer.invoke('moka:setup'),
+  /** Imports the user's moka config into mokaccino's folder, or starts from moka's defaults. */
+  mokaChoose: (how: 'import' | 'fresh'): Promise<void> => ipcRenderer.invoke('moka:choose', how),
   /** The session's events numbered above `after`. */
   since: (id: string, after: number): Promise<Numbered[]> => ipcRenderer.invoke('core:since', id, after),
   /** Sends a message: starts a turn, or steers the running one. */

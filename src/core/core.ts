@@ -69,6 +69,8 @@ export class Core extends EventEmitter<CoreEvents> {
   private readonly moka: Moka
   private readonly store: Store
   private readonly entries = new Map<string, Entry>()
+  /** The settings last picked: a new session starts with them. */
+  private last: Settings = {}
   private projectList: Project[] = []
   /** The session on screen in a focused window, if any. */
   private viewing: string | null = null
@@ -82,6 +84,7 @@ export class Core extends EventEmitter<CoreEvents> {
   /** Reads the projects and the sessions from disk; empty ones (older versions saved them) go. */
   async load(): Promise<void> {
     this.projectList = await this.store.projects()
+    this.last = await this.store.lastSettings()
     for (const [id, meta] of await this.store.sessions()) {
       if (this.entries.has(id)) continue
       if (!meta.title && (await this.moka.readFile(this.store.conversation(id))) === undefined) {
@@ -135,12 +138,27 @@ export class Core extends EventEmitter<CoreEvents> {
    * A new session in a project of the sidebar; moka starts on its first
    * message. It is written to disk only then: an empty session is not kept.
    */
+  /**
+   * A new session, with `settings` over the ones last picked. With no server
+   * at all (nothing picked yet: moka serve keeps no last choice), moka's
+   * default model, else the first it lists, as moka's TUI picks one.
+   */
   async create(path: string, settings: Settings = {}): Promise<SessionInfo> {
     const project = this.projectList.find((known) => known.path === path)
     if (!project) throw new Error('no such project')
+    const chosen: Settings = { ...this.last, ...settings }
+    if (!chosen.server) {
+      const { items } = await this.moka.list(['models'], path).catch(() => ({ items: [] as unknown[] }))
+      const models = items.filter(
+        (item): item is { server: string; name: string; default?: boolean } =>
+          typeof item === 'object' && item !== null && typeof (item as { server?: unknown }).server === 'string',
+      )
+      const model = models.find((item) => item.default) ?? models[0]
+      if (model) Object.assign(chosen, { server: model.server, model: model.name })
+    }
     const now = new Date().toISOString()
     const id = randomUUID()
-    const meta: SessionMeta = { project, settings: { ...settings }, created: now, updated: now }
+    const meta: SessionMeta = { project, settings: chosen, created: now, updated: now }
     const entry = this.add(id, meta)
     entry.empty = true
     entry.restored = Promise.resolve() // nothing to read yet
@@ -259,6 +277,9 @@ export class Core extends EventEmitter<CoreEvents> {
     }
     Object.assign(entry.meta.settings, settings)
     await this.save(entry)
+    // What the next session starts with.
+    this.last = { ...entry.meta.settings }
+    await this.store.saveLastSettings(this.last)
     if (entry.session.status !== 'idle') return
     await entry.session.close()
     entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))

@@ -78,6 +78,10 @@ Look at the screenshots before saying something works.
   contains `text`: `Mode` also matches `Model: …`; use `Mode:`.
 - Typing goes through `Input.insertText`, keys through `ui.key`.
 - `run.launch()` again on the same `run` = the app reopened (quit first).
+- The test moka config is written into mokaccino's own folder
+  (`XDG_CONFIG_HOME/mokaccino/moka`); `headless({ toImport: true })` writes
+  it as the user's own instead, and the app first offers to import it. The
+  user's shell environment is not read (`MOKACCINO_SHELL_ENV=0`).
 
 ## Gotchas met so far
 

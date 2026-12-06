@@ -118,6 +118,11 @@ export class Session extends EventEmitter<SessionEvents> {
       throw new Error(`session is ${this._status}`)
     }
     const { moka, cwd } = this.options
+    // The app's startup first (the shell's environment, the config folder).
+    await moka.ready()
+    if (this._status !== 'stopped' && this._status !== 'crashed') {
+      throw new Error(`session is ${this._status}`)
+    }
     this.stderr = ''
     this._ready = undefined
     const child = moka.spawn(['serve', ...this.flags(load)], cwd)

@@ -178,6 +178,15 @@ they show a state. Few icons; a text label when an icon is unclear.
   tool line, aligned with the name, always shown (not only expanded), same
   size and click as in messages.
 
+## First start: the moka setup
+
+When the user has a moka config and mokaccino's own folder does not exist
+yet, a dialog over the dimmed, blurred window (as the full-size image):
+"Your moka setup", a sentence on why (the terminal moka stays as it is),
+the folder copied from in mono, then "Start from moka's defaults" and
+"Import" (primary). An error stays in the dialog, in `failed`. Nothing
+else is asked: without a moka config, the folder is made silently.
+
 ## Message actions
 
 On hover, small icon buttons (muted, brighter on hover), never shifting
