@@ -1,3 +1,4 @@
+import { Check, TriangleAlert } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, on, Show, Switch, untrack } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import type { Answers, Question } from '../../../core/events'
@@ -37,7 +38,7 @@ export function Pending(props: PendingProps) {
         ref={panel}
         id="pending"
         tabIndex={-1}
-        class="mx-auto max-w-[860px] rounded-box border border-attention/70 bg-panel p-4 shadow-xl shadow-black"
+        class="mx-auto max-w-[860px] rounded-box border border-attention/70 bg-bg px-3.5 py-3"
       >
         <Switch>
           <Match when={props.waiting.kind === 'approval' && props.waiting.tool}>
@@ -122,11 +123,25 @@ function Approval(props: PendingProps & { tool: Tool }) {
   )
 }
 
+/**
+ * The agent's questions, as moka shows them: one at a time, tabs along the
+ * top (`[Language] · Colors · Send`), numbered options, your own answer
+ * under them, and a last tab that recaps the answers and sends them.
+ *
+ * Keys: ↑ ↓ move, 1–9 or Enter pick (a single-answer question then moves on),
+ * ← → change tabs; in your own answer, Enter moves on.
+ */
 function Form(props: PendingProps & { form: Questions }) {
   // One empty answer per question, once: the form is new for each set of questions.
   const [answers, setAnswers] = createStore<Answers>(
     untrack(() => Object.fromEntries(props.form.items.map((item) => [item.id, { choices: [], text: '' }]))),
   )
+  const items = () => props.form.items
+  /** The tab shown: a question's index, or `items().length` for Send. */
+  const [tab, setTab] = createSignal(0)
+  const onSend = () => tab() === items().length
+  const go = (to: number) => setTab(Math.max(0, Math.min(items().length, to)))
+  const answered = (item: Question) => !!(answers[item.id]?.choices.length || answers[item.id]?.text.trim())
   const send = () => {
     props.onAnswer(JSON.parse(JSON.stringify(answers)) as Answers)
     props.onDone()
@@ -135,87 +150,222 @@ function Form(props: PendingProps & { form: Questions }) {
     props.onAnswer(null)
     props.onDone()
   }
+  let root!: HTMLDivElement
+  // A new tab takes the focus (its options, its own answer, or Send): keys never fall through to the input.
+  createEffect(on(tab, () => queueMicrotask(() => focusFirst(root)), { defer: true }))
 
   return (
-    <form
-      onSubmit={(event) => {
+    <div
+      ref={root}
+      onKeyDown={(event) => {
+        if (event.ctrlKey || event.altKey || event.metaKey) return
+        // In your own answer, ← → move the cursor.
+        if (event.target instanceof HTMLInputElement) return
+        if (event.key === 'ArrowLeft') go(tab() - 1)
+        else if (event.key === 'ArrowRight') go(tab() + 1)
+        else return
         event.preventDefault()
-        send()
       }}
     >
-      <div class="mb-2 text-[14px] text-attention">
-        The agent asks you
-      </div>
-      <div class="flex flex-col gap-3">
-        <For each={props.form.items}>
-          {(item, index) => (
-            <QuestionField
-              question={item}
-              first={index() === 0}
-              choices={answers[item.id]?.choices ?? []}
-              text={answers[item.id]?.text ?? ''}
-              onChoices={(choices) => setAnswers(item.id, 'choices', choices)}
-              onText={(text) => setAnswers(item.id, 'text', text)}
-            />
+      <div role="tablist" aria-label="The agent's questions" class="mb-2 flex flex-wrap items-center gap-x-1 text-[13px]">
+        <For each={[...items().map((item) => item.label || item.question), 'Send']}>
+          {(label, index) => (
+            <>
+              <Show when={index() > 0}>
+                <span class="text-muted">·</span>
+              </Show>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab() === index()}
+                class={`rounded-ui px-1 hover:bg-hover ${
+                  tab() === index()
+                    ? 'font-medium text-attention'
+                    : index() < items().length && answered(items()[index()]!)
+                      ? 'text-text'
+                      : 'text-muted'
+                }`}
+                onClick={() => setTab(index())}
+              >
+                {label}
+              </button>
+            </>
           )}
         </For>
       </div>
-      <div class="mt-3 flex gap-2">
-        <button type="submit" class="button-primary">
-          Send
-        </button>
-        <button type="button" class="button" onClick={dismiss}>
-          Dismiss
-        </button>
-      </div>
-    </form>
+      <Show
+        when={!onSend() && items()[tab()]}
+        keyed
+        fallback={<Recap items={items()} answers={answers} onPick={setTab} onSend={send} onDismiss={dismiss} />}
+      >
+        {(item) => (
+          <QuestionPage
+            question={item}
+            choices={answers[item.id]?.choices ?? []}
+            text={answers[item.id]?.text ?? ''}
+            onChoices={(choices) => setAnswers(item.id, 'choices', choices)}
+            onText={(text) => setAnswers(item.id, 'text', text)}
+            onNext={() => go(tab() + 1)}
+          />
+        )}
+      </Show>
+    </div>
   )
 }
 
-function QuestionField(props: {
+function QuestionPage(props: {
   question: Question
-  first: boolean
   choices: string[]
   text: string
   onChoices: (choices: string[]) => void
   onText: (text: string) => void
+  /** The answer is given: on to the next tab. */
+  onNext: () => void
 }) {
-  const toggle = (option: string) => {
+  const options = () => props.question.options
+  const [cursor, setCursor] = createSignal(
+    untrack(() => Math.max(0, props.question.options.findIndex((option) => props.choices.includes(option)))),
+  )
+  let own!: HTMLInputElement
+  const pick = (index: number) => {
+    const option = options()[index]
+    if (option === undefined) return
+    setCursor(index)
     const picked = props.choices.includes(option)
     if (props.question.multiple) {
       props.onChoices(picked ? props.choices.filter((choice) => choice !== option) : [...props.choices, option])
     } else {
-      props.onChoices(picked ? [] : [option])
+      props.onChoices([option])
+      props.onNext()
     }
   }
+
   return (
-    <fieldset class="flex flex-col gap-2">
-      <legend class="mb-1 text-[15px]">{props.question.question}</legend>
-      <Show when={props.question.options.length}>
-        <div class="flex flex-wrap gap-2" role={props.question.multiple ? 'group' : 'radiogroup'}>
-          <For each={props.question.options}>
-            {(option, index) => (
-              <button
-                type="button"
-                role={props.question.multiple ? 'checkbox' : 'radio'}
-                aria-checked={props.choices.includes(option)}
-                data-autofocus={props.first && index() === 0 ? '' : undefined}
-                class={props.choices.includes(option) ? 'button-primary' : 'button'}
-                onClick={() => toggle(option)}
-              >
-                {option}
-              </button>
-            )}
+    <div class="flex flex-col gap-1.5">
+      <p class="text-[14.5px] text-bright">{props.question.question}</p>
+      <Show when={options().length}>
+        <div
+          role={props.question.multiple ? 'group' : 'radiogroup'}
+          aria-label={props.question.question}
+          tabIndex={0}
+          data-autofocus
+          class="flex flex-col rounded-ui focus:outline-none"
+          onKeyDown={(event) => {
+            if (event.ctrlKey || event.altKey || event.metaKey) return
+            const number = Number(event.key)
+            if (event.key === 'ArrowDown') {
+              if (cursor() === options().length - 1) own.focus()
+              else setCursor(cursor() + 1)
+            } else if (event.key === 'ArrowUp') setCursor(Math.max(0, cursor() - 1))
+            else if (event.key === 'Enter' || event.key === ' ') pick(cursor())
+            else if (Number.isInteger(number) && number >= 1 && number <= options().length) pick(number - 1)
+            else return
+            event.preventDefault()
+          }}
+        >
+          <For each={options()}>
+            {(option, index) => {
+              const chosen = () => props.choices.includes(option)
+              return (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  role={props.question.multiple ? 'checkbox' : 'radio'}
+                  aria-checked={chosen()}
+                  class={`flex items-baseline gap-2 rounded-ui px-2 py-0.5 text-left text-[14px] hover:bg-hover ${
+                    cursor() === index() ? 'text-attention' : chosen() ? 'text-bright' : 'text-text'
+                  }`}
+                  onMouseEnter={() => setCursor(index())}
+                  onClick={() => pick(index())}
+                >
+                  <span class="w-5 shrink-0 text-right font-mono text-[12.5px] text-muted">{index() + 1}.</span>
+                  <Show when={props.question.multiple}>
+                    <span
+                      class={`flex size-4 shrink-0 items-center justify-center self-center rounded-[4px] border ${
+                        chosen() ? 'border-accent bg-accent text-bg' : 'border-edge'
+                      }`}
+                    >
+                      <Show when={chosen()}>
+                        <Check size={12} stroke-width={3} />
+                      </Show>
+                    </span>
+                  </Show>
+                  <span class="flex-1">{option}</span>
+                  <Show when={chosen() && !props.question.multiple}>
+                    <Check size={14} class="self-center text-done" />
+                  </Show>
+                </button>
+              )
+            }}
           </For>
         </div>
       </Show>
       <input
+        ref={own}
         class="field"
-        data-autofocus={props.first && !props.question.options.length ? '' : undefined}
-        placeholder={props.question.options.length ? 'Or write an answer' : 'Your answer'}
+        data-autofocus={options().length ? undefined : ''}
+        placeholder="Your own answer…"
         value={props.text}
         onInput={(event) => props.onText(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            props.onNext()
+          } else if (event.key === 'ArrowUp' && options().length) {
+            event.preventDefault()
+            setCursor(options().length - 1)
+            ;(event.currentTarget.parentElement?.querySelector('[data-autofocus]') as HTMLElement | null)?.focus()
+          }
+        }}
       />
-    </fieldset>
+    </div>
+  )
+}
+
+/** The last tab: each question and its answer (a click goes back to it), then Send. */
+function Recap(props: {
+  items: Question[]
+  answers: Answers
+  onPick: (tab: number) => void
+  onSend: () => void
+  onDismiss: () => void
+}) {
+  const answer = (item: Question) =>
+    [...(props.answers[item.id]?.choices ?? []), props.answers[item.id]?.text.trim() ?? ''].filter(Boolean).join(', ')
+  const unanswered = () => props.items.filter((item) => !answer(item))
+  return (
+    <div class="flex flex-col gap-2">
+      <div class="flex flex-col">
+        <For each={props.items}>
+          {(item, index) => (
+            <button
+              type="button"
+              class="flex items-baseline gap-3 rounded-ui px-2 py-0.5 text-left text-[13.5px] hover:bg-hover"
+              onClick={() => props.onPick(index())}
+            >
+              <span class="w-40 shrink-0 truncate text-muted">{item.label || item.question}</span>
+              <span class={answer(item) ? 'text-bright' : 'text-muted italic'}>{answer(item) || 'no answer'}</span>
+            </button>
+          )}
+        </For>
+      </div>
+      <Show when={unanswered().length}>
+        <p role="alert" class="flex items-center gap-1.5 px-2 text-[12.5px] text-attention">
+          <TriangleAlert size={13} class="shrink-0" />
+          {unanswered().length === 1
+            ? '1 question is not answered: the agent will be told it was left unanswered.'
+            : `${unanswered().length} questions are not answered: the agent will be told they were left unanswered.`}
+        </p>
+      </Show>
+      {/* Send where the eye ends, as the message input's. */}
+      <div class="flex justify-end gap-2">
+        <button type="button" class="button" onClick={() => props.onDismiss()}>
+          Dismiss
+        </button>
+        <button type="button" data-autofocus class="button-primary" onClick={() => props.onSend()}>
+          {unanswered().length ? 'Send anyway' : 'Send'}
+        </button>
+      </div>
+    </div>
   )
 }

@@ -688,3 +688,16 @@ Decisions made while building, phase by phase, that `design_base.md`,
 - **Settings rows wrap** when narrow: the controls go under the label
   rather than squeezing it to a word per line.
 
+## moka's config, 10e: restart to apply
+
+- **A config version in the core**, one more at each save; a session whose
+  moka started before the last save is `stale` (sent with its info). A
+  stopped or crashed session is never stale: it reads the config when it
+  starts.
+- **Restart** closes the moka and starts it with `--load`, as a settings
+  change does: the conversation goes on; its background commands die.
+  Between turns only.
+- **Ctrl+=** zooms in (the user's request): Electron's Zoom In is Ctrl+Plus,
+  typed with Shift on most keyboards. Not checked headless (the driver fixes
+  the page's size): checked on the desktop by the user.
+

@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, DEFAULT_PREFS, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
@@ -355,6 +356,27 @@ export function App() {
                     onDone={() => input.focus()}
                   />
                 )}
+              </Show>
+              {/* moka's config was saved: this session's moka still has the old one. Restarting is up to the user. */}
+              <Show when={session.stale}>
+                <div class="px-4 pb-2">
+                  <div
+                    role="status"
+                    class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-[12.5px] text-muted"
+                  >
+                    <RefreshCw size={13} class="shrink-0" />
+                    <span class="flex-1">moka's config changed: restart this session to apply it. The conversation goes on.</span>
+                    <button
+                      type="button"
+                      class="button h-7"
+                      disabled={running()}
+                      title={running() ? 'After this turn' : "Restart this session's moka"}
+                      onClick={() => void api.restart(session.id).catch(() => {})}
+                    >
+                      Restart
+                    </button>
+                  </div>
+                </div>
               </Show>
               <Input
                 ref={(area) => (input = area)}

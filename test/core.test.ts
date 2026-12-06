@@ -455,3 +455,31 @@ describe('new sessions', () => {
   })
 })
 
+
+describe("moka's config saved", () => {
+  it('marks the running sessions until they restart; the conversation goes on', async () => {
+    env.model.script([{ text: 'one' }], [{ text: 'two' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const running = await core.create(env.project, settings)
+    const idle = await core.create(env.project, settings)
+    const ended = turnEnded(core, running.id)
+    await core.prompt(running.id, 'first')
+    await ended
+
+    core.configChanged()
+    const info = (id: string) => core.list().find((item) => item.id === id)!
+    expect(info(running.id).stale).toBe(true)
+    // Not started: it reads the new config when it starts.
+    expect(info(idle.id).stale).toBe(false)
+
+    await core.restart(running.id)
+    await vi.waitFor(() => expect(info(running.id).status).toBe('idle'))
+    expect(info(running.id).stale).toBe(false)
+    const again = turnEnded(core, running.id)
+    await core.prompt(running.id, 'second')
+    await again
+    const users = (await core.since(running.id, 0)).filter(({ event }) => event.type === 'User')
+    expect(users).toHaveLength(2)
+  })
+})

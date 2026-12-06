@@ -101,6 +101,12 @@ function createWindow(): BrowserWindow {
   // Back in the window: the taskbar stops asking for it.
   created.on('focus', () => created.flashFrame(false))
   created.webContents.on('did-finish-load', () => created.setTitle(title()))
+  // Ctrl+= zooms in too: Electron's Zoom In is Ctrl+Plus, which most keyboards type with Shift.
+  created.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt || input.shift || input.key !== '=') return
+    event.preventDefault()
+    created.webContents.setZoomLevel(created.webContents.getZoomLevel() + 0.5)
+  })
   created.on('closed', () => {
     if (window === created) window = undefined
   })
@@ -173,6 +179,7 @@ function serve(): void {
   handle('core:files', (id) => core.files(String(id)))
   handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
   handle('core:configure', (id, change) => core.configure(String(id), change))
+  handle('core:restart', (id) => core.restart(String(id)))
   handle('core:since', (id, after) => core.since(String(id), Number(after) || 0))
   handle('core:prompt', (id, text, images) => {
     if (typeof text !== 'string') throw new Error('a message is text')
@@ -214,6 +221,7 @@ function serve(): void {
       const { rest } = await readContext(mokaFolder)
       await writeConfigFile(mokaFolder, CONTEXT_FILE, contextToml(checkContext(value), rest))
     } else throw new Error('unknown part')
+    core.configChanged()
     return { problems: await checkConfig() }
   })
   handle('moka:setup', async () => ({ state: await setup, source: mokaSource, folder: mokaFolder }))

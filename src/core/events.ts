@@ -309,6 +309,8 @@ export interface SessionInfo {
   activity: Activity | null
   /** Its last turn ended (done or failed) while the user was not looking at it. */
   unseen: boolean
+  /** Its moka runs with moka's config as it was before a save in the settings: a restart applies it. */
+  stale: boolean
   /** ISO dates. */
   created: string
   updated: string

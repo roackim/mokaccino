@@ -526,6 +526,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void }) {
                         label={tool.label}
                         name={tool.name}
                         value={role().tools[tool.name] ?? 'no'}
+                        neverAsks={tool.name === 'ask'}
                         onChange={(level) => setDrafts('roles', index, 'tools', tool.name, level)}
                       />
                     )}
@@ -696,12 +697,17 @@ function RoleColor(props: { prefs: Prefs; value: string; onChange: (color: strin
 
 /** A role's tools at a glance: green when they run at once, orange when they ask; off ones are left out. */
 function ToolsSummary(props: { tools: Record<string, ToolLevel> }) {
+  /** `ask` never asks (moka does not confirm its questions): ask = yes. */
+  const level = (name: string) => {
+    const value = props.tools[name] ?? 'no'
+    return name === 'ask' && value === 'ask' ? 'yes' : value
+  }
   return (
-    <For each={ROLE_TOOLS.filter((tool) => (props.tools[tool.name] ?? 'no') !== 'no')}>
+    <For each={ROLE_TOOLS.filter((tool) => level(tool.name) !== 'no')}>
       {(tool) => (
         <span
-          title={`${tool.name}: ${props.tools[tool.name] === 'yes' ? 'runs' : 'asks'}`}
-          class={`ml-1 ${props.tools[tool.name] === 'yes' ? 'text-done' : 'text-doing'}`}
+          title={`${tool.name}: ${level(tool.name) === 'yes' ? 'runs' : 'asks'}`}
+          class={`ml-1 ${level(tool.name) === 'yes' ? 'text-done' : 'text-doing'}`}
         >
           {tool.name}
         </span>
@@ -710,13 +716,28 @@ function ToolsSummary(props: { tools: Record<string, ToolLevel> }) {
   )
 }
 
-function LevelRow(props: { label: string; name: string; value: ToolLevel; onChange: (level: ToolLevel) => void }) {
+/**
+ * A tool's level. `neverAsks`: a tool moka never asks approval for (its
+ * questions to you): Off or Yes only, its `ask` shown as Yes.
+ */
+function LevelRow(props: {
+  label: string
+  name: string
+  value: ToolLevel
+  neverAsks?: boolean
+  onChange: (level: ToolLevel) => void
+}) {
   return (
     <div class="flex items-center gap-3 px-3 py-1.5">
       <span class="flex-1 text-[13px] text-text">
         {props.label} <span class="font-mono text-[11.5px] text-muted">{props.name}</span>
       </span>
-      <Segmented label={props.label} value={props.value} options={LEVEL_OPTIONS} onChange={(level) => props.onChange(level as ToolLevel)} />
+      <Segmented
+        label={props.label}
+        value={props.neverAsks && props.value === 'ask' ? 'yes' : props.value}
+        options={props.neverAsks ? LEVEL_OPTIONS.filter((option) => option.value !== 'ask') : LEVEL_OPTIONS}
+        onChange={(level) => props.onChange(level as ToolLevel)}
+      />
     </div>
   )
 }

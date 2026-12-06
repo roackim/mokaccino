@@ -63,6 +63,8 @@ interface Entry {
   writing?: Promise<void>
   /** What the running turn is doing (sent with the session's info). */
   activity: Activity | null
+  /** The config version its moka started with (`Core.config`). */
+  config?: number
   /** A turn ended (or moka died) while the user was not looking at the session. */
   unseen: boolean
   /** The status last told, to see what changed. */
@@ -86,6 +88,8 @@ export class Core extends EventEmitter<CoreEvents> {
   private projectList: Project[] = []
   /** The session on screen in a focused window, if any. */
   private viewing: string | null = null
+  /** moka's config version: one more at each save from the settings. */
+  private config = 0
 
   constructor(options: CoreOptions) {
     super()
@@ -303,6 +307,27 @@ export class Core extends EventEmitter<CoreEvents> {
     this.last = { ...entry.meta.settings }
     await this.store.saveLastSettings(this.last)
     if (entry.session.status !== 'idle') return
+    await this.relaunch(entry)
+  }
+
+  /**
+   * moka's config was saved (the settings): each running moka still has the
+   * old one, and says so (`stale`) until restarted. Nothing restarts by itself.
+   */
+  configChanged(): void {
+    this.config++
+    for (const entry of this.entries.values()) this.emit('session', this.info(entry))
+  }
+
+  /** Restarts a session's moka between turns, to apply moka's config (`--load`: the conversation goes on). */
+  async restart(id: string): Promise<void> {
+    const entry = this.entry(id)
+    if (entry.session.status === 'idle') await this.relaunch(entry)
+    else if (!['stopped', 'crashed'].includes(entry.session.status)) throw new Error('a session restarts between turns')
+  }
+
+  /** Closes a running moka and starts it again (its background commands die with it). */
+  private async relaunch(entry: Entry): Promise<void> {
     await entry.session.close()
     entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
     await entry.starting.catch(() => {})
@@ -427,6 +452,7 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   private async start(entry: Entry): Promise<void> {
+    entry.config = this.config
     const file = this.store.conversation(entry.id)
     const exists = (await this.moka.readFile(file)) !== undefined
     await entry.session.start(exists ? file : undefined)
@@ -505,6 +531,7 @@ export class Core extends EventEmitter<CoreEvents> {
       settings: { ...meta.settings },
       activity: entry.activity,
       unseen: entry.unseen,
+      stale: !['stopped', 'crashed'].includes(session.status) && (entry.config ?? this.config) < this.config,
       created: meta.created,
       updated: meta.updated,
     }

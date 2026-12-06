@@ -24,7 +24,7 @@ that has a token.
 | Token | Value | Use |
 |---|---|---|
 | `bg` | `#000000` | the window, the sidebar and the transcript |
-| `panel` | `#0a0a0a` | the composer, the pending panel, pickers, code blocks, expanded tool output |
+| `panel` | `#0a0a0a` | the composer, pickers, code blocks, expanded tool output |
 | `raised` | `#141414` | the user's messages, hovered rows |
 | `hover` | `#1c1c1c` | the active session, hovered controls and options |
 | `line` | `#1c1c1c` | 1 px separators and frames |
@@ -161,6 +161,29 @@ they show a state. Few icons; a text label when an icon is unclear.
   output" when there is none. An edit shows its diff.
 - An approval or a question is marked at its place in the transcript and
   pinned above the input until answered, with an `attention` border.
+  Black inside (no fill of its own).
+- **The questions in the transcript:** no box. One line per question on
+  the trail, as tool lines: the question icon (`attention` while waiting,
+  green when answered, muted when dismissed), the question (`text`,
+  truncated), the answer on the right (bright; "waiting for you" in
+  `attention`; "dismissed", "not answered" muted). "Ask again" on hover,
+  right of the lines.
+- **The agent's questions** (as moka's TUI): one at a time. Tabs along the
+  top, `Language · Topics · Send`, separated by `·`: the current one
+  `attention`, medium weight, answered ones `text`, the others muted. Then the
+  question (bright), its options as a numbered list (the highlighted one
+  `attention`; a chosen one with a green check, or a checkbox when several
+  can be picked: `edge` border, accent filled with a check when checked;
+  no hint text), and "Your own answer…" under them. The Send tab recaps
+  each question and its answer (a click goes back to it; "no answer"
+  muted, italic), then Dismiss and Send on the right (as the message
+  input's send). With unanswered questions: a
+  warning line (`attention`, a triangle: "2 questions are not answered:
+  the agent will be told they were left unanswered.") and the button reads
+  "Send anyway". Keys: ↑ ↓ move, 1–9 or Enter pick (a single-answer
+  question then moves on), ← → change tabs, Enter in your own answer moves
+  on. Each tab takes the focus: keys never fall through to the message
+  input.
 
 ## Images
 
@@ -223,7 +246,8 @@ while the pages change, saved with **Save**, then checked by moka.
   bottom right, Duplicate beside it for a role). Then "Add …", the file's
   path (mono, muted).
 - **Roles:** name, color (a picker and the text), description, prompt;
-  Tools: one line per tool and per MCP server, Off / Ask / Yes; Command
+  Tools: one line per tool and per MCP server, Off / Ask / Yes (Off / Yes
+  for `ask`: moka never asks approval for its questions); Command
   rules: Ask first, Refuse (one per line); Technical: requires a sandbox,
   keep thinking, command time limit.
 - **A role's color:** picked as the accent is: none (the accent), the
@@ -238,6 +262,20 @@ while the pages change, saved with **Save**, then checked by moka.
   (`bg`, `edge` border): an accent dot, "Unsaved changes", Revert,
   Save. After saving: "Saved. New sessions use it; an open session keeps
   its moka until it restarts." and whether moka found problems.
+
+## moka's config changed
+
+After a save in Settings › moka, each session whose moka is running shows,
+above the input, a line in a `line` box (muted, a refresh icon): "moka's
+config changed: restart this session to apply it. The conversation goes
+on." and **Restart** (a plain button; disabled during a turn, "After this
+turn"). Nothing restarts by itself; a session not started reads the new
+config when it starts.
+
+## Zoom
+
+Ctrl+= zooms in as Ctrl+Plus does (Electron's own Zoom In needs Shift on
+most keyboards).
 
 ## Message actions
 

@@ -53,6 +53,8 @@ const api = {
   /** Changes settings between turns; a running moka restarts with them. */
   configure: (id: string, change: Partial<Record<keyof Settings, string | null>>): Promise<void> =>
     ipcRenderer.invoke('core:configure', id, change),
+  /** Restarts the session's moka between turns, so it reads moka's config again; the conversation goes on. */
+  restart: (id: string): Promise<void> => ipcRenderer.invoke('core:restart', id),
   /**
    * mokaccino's own moka config folder: `offer` while the user's own moka
    * config waits to be imported or not (no moka starts until then).
