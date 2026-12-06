@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Core } from '../src/core/core'
 import type { Numbered, Status } from '../src/core/events'
+import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
 import { MODEL } from './fake-model'
 import { mokaEnv, type MokaEnv } from './moka-env'
 
@@ -504,5 +505,100 @@ describe("moka's config saved", () => {
     await again
     const users = (await core.since(running.id, 0)).filter(({ event }) => event.type === 'User')
     expect(users).toHaveLength(2)
+  })
+})
+
+describe('sandbox setup', () => {
+  /** A core whose setup role goes in the test's moka config, as main writes it. */
+  async function setupCore(): Promise<Core> {
+    const folder = env.moka.env['MOKA_CONFIG_DIR']!
+    const core = new Core({
+      moka: env.moka,
+      stateDir: join(env.root, 'mokaccino'),
+      prepareSetup: () => writeSetupRole(folder),
+    })
+    cores.push(core)
+    await core.load()
+    await core.addProject(env.project)
+    return core
+  }
+
+  it('runs its own hidden role, fixed, on the host, and keeps the last settings', async () => {
+    const core = await setupCore()
+    const from = await core.create(env.project, settings)
+    await core.configure(from.id, { role: 'asker' })
+    const setup = await core.createSetup(from.id, 'box')
+    expect(setup.settings).toMatchObject({ server: 'fake', model: MODEL, role: SETUP_ROLE, sandbox: null })
+    expect(setup.setup).toEqual({ origin: from.id, sandbox: 'box', changes: [] })
+    // moka lists it nowhere: not a mode to pick.
+    const { items } = await core.choices(from.id, 'roles')
+    expect(items.map((item) => (item as { name: string }).name)).not.toContain(SETUP_ROLE)
+    await expect(core.configure(setup.id, { role: 'chat' })).rejects.toThrow('fixed')
+    await expect(core.configure(setup.id, { sandbox: 'box' })).rejects.toThrow('fixed')
+    // Its model changes; the next session still starts as the user left it.
+    await core.configure(setup.id, { effort: 'high' })
+    expect((await core.create(env.project)).settings).toMatchObject({ role: 'asker', effort: 'high' })
+
+    // moka starts with it: its prompt is the system prompt, with the real folder.
+    env.model.script([{ text: 'Which backend?' }])
+    const ended = turnEnded(core, setup.id)
+    await core.prompt(setup.id, 'a sandbox for python')
+    await ended
+    const system = JSON.stringify(env.model.requests.at(-1)?.messages[0])
+    expect(system).toContain('setting up sandboxes')
+    expect(system).toContain(env.moka.env['MOKA_CONFIG_DIR'])
+  })
+
+  it('shows what a turn made, and uses it in the session it came from', async () => {
+    const core = await setupCore()
+    const from = await core.create(env.project, settings)
+    const setup = await core.createSetup(from.id)
+    const file = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes', 'box.toml')
+    env.model.script(
+      [{ tool: 'write', args: { path: file, content: 'type = "bubblewrap"\ndescription = "A test box"\n' }, id: 'w1' }],
+      [{ text: 'Ready.' }],
+    )
+    core.on('session', (info) => info.id === setup.id && info.status === 'approval' && void core.approve(info.id, 'w1').catch(() => {}))
+    await core.prompt(setup.id, 'a bubblewrap box')
+    await vi.waitFor(
+      () => {
+        const info = core.list().find((one) => one.id === setup.id)
+        expect(info?.setup?.changes).toEqual([
+          { name: 'box', type: 'bubblewrap', description: 'A test box', built: null, problems: [] },
+        ])
+      },
+      { timeout: 10000 },
+    )
+
+    // A turn that changes nothing keeps the card.
+    env.model.script([{ text: 'Nothing to do.' }])
+    const quiet = turnEnded(core, setup.id)
+    await core.prompt(setup.id, 'thanks')
+    await quiet
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(core.list().find((one) => one.id === setup.id)?.setup?.changes).toHaveLength(1)
+
+    expect(await core.useSandbox(setup.id, 'box')).toBe(from.id)
+    expect(core.list().find((one) => one.id === from.id)?.settings.sandbox).toBe('box')
+    // Kept across a restart of the app.
+    expect((await open()).list().find((one) => one.id === setup.id)?.setup?.changes[0]?.name).toBe('box')
+  })
+
+  it('names what moka finds wrong in a sandbox file', async () => {
+    const core = await setupCore()
+    const from = await core.create(env.project, settings)
+    const setup = await core.createSetup(from.id)
+    const file = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes', 'bad.toml')
+    env.model.script([{ tool: 'write', args: { path: file, content: 'type = "nope"\n' }, id: 'w1' }], [{ text: 'Done.' }])
+    core.on('session', (info) => info.id === setup.id && info.status === 'approval' && void core.approve(info.id, 'w1').catch(() => {}))
+    await core.prompt(setup.id, 'make one')
+    await vi.waitFor(
+      () => {
+        const change = core.list().find((one) => one.id === setup.id)?.setup?.changes[0]
+        expect(change?.name).toBe('bad')
+        expect(change?.problems.length).toBeGreaterThan(0)
+      },
+      { timeout: 10000 },
+    )
   })
 })

@@ -59,3 +59,66 @@ Each entry: the date, the decision, why, and what it rules out.
   reports).
 - Keys stored by mokaccino (in plain files or the keyring), for now.
 - Sessions restarted without the user asking.
+
+---
+
+## 2026-12-06 — Sandboxes: set up by an agent, in a normal session
+
+**Decided**
+
+1. **A mokaccino role, `_mokaconfig`**, in mokaccino's moka config
+   (`roles/_mokaconfig.toml`): ask on bash and write, no sandbox, so it
+   reaches the config folder. Its `prompt` is mokaccino's own config text
+   (not moka's `!moka-config`): where the files are (mokaccino's real
+   config path), the three backends, the sandbox keys, building with podman
+   or docker itself, MCP and settings; no slash commands. moka sends a
+   role's prompt as the system prompt, so it is never typed and never
+   shown in the chat; a new `mokaconfig` session shows one muted line
+   saying what it is for.
+2. **mokaccino writes this file and always rewrites it** (its first line
+   says so: copy it under another name to customize), as moka keeps
+   `!moka-config` in sync. A deliberate exception to "moka generates the
+   defaults" (entry above, point 3): it is mokaccino's tool, not a moka
+   default.
+3. **The user chooses the backend** (bubblewrap, podman or docker, among
+   those installed) and the agent manages both halves: runtime (the
+   sandbox file) and build (the Containerfile, built by the agent through
+   bash, with the user's approval).
+4. **Started from the sandbox picker:** "New sandbox…" and "Edit '<name>'…"
+   open a new dedicated session (a normal one: transcript, input, approvals,
+   question form, all reused) with `mokaconfig` and no sandbox; Edit
+   pre-fills the input. The session remembers the one it came from.
+5. **At the end of each turn** of that session, mokaccino compares the
+   sandbox list with before; on a change it runs `moka check` and shows a
+   card: "Use it in '<origin>'" (switches that session and goes back to
+   it), or the problem with "Send to the agent" (into the input).
+6. **The role exists only for that mode:** moka lists no role whose file
+   starts with `_` (but loads it by name), so it is in no role picker, not
+   in `moka check`, and does not stop moka from seeding its built-in roles;
+   Settings → Roles neither shows nor removes such files (and refuses names
+   starting with `_`). In a setup session the role
+   and sandbox pickers are locked ("Sandbox setup", "no sandbox"); model and
+   effort stay free. The session is saved as a setup session, with the one
+   it came from, for good. The user sees no prompt, no `!`: only a muted
+   line at the top and an example in the empty input.
+7. **Global sandboxes only for now.** Local ones need moka to create the
+   project folder (its hash): later, with moka.
+
+**Why**
+
+- Reuses everything built for sessions; the only new UI is the card.
+- The user is a programmer: they choose the backend; the agent does the
+  writing and building, errors stay in its own context.
+- Mirrors the user's moka workflow (an ask role plus the config prompt),
+  minus the slash commands and the manual switch back.
+
+**Rules out**
+
+- A sandbox form or a separate chat panel in Settings, for now.
+- mokaccino building or pulling images itself.
+- Roles set up this way (the Roles form is enough).
+
+**Later**
+
+- `!prompts` in mokaccino (its own design); the config text could then
+  become a `!mokaconfig` prompt used with any ask role.

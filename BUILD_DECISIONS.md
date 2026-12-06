@@ -763,3 +763,49 @@ Decisions made while building, phase by phase, that `design_base.md`,
   capital M. The title is the largest line on Ubuntu; "Done" alone did not
   say what was done or by what. The body: the project, then the session's
   title (the user's order).
+
+## Sandbox setup sessions
+
+The decision is in FOUNDATIONAL_DECISIONS.md ("Sandboxes: set up by an
+agent"); these are the choices made building it.
+
+- **The role is `_mokaconfig`**: moka hides `_` files from every list but
+  loads them by name, so hiding needed nothing in moka. It is written by
+  main (`prepareSetup`) after a `moka check` (moka seeds its built-in roles
+  only into a folder with no role: written first, ours would have stopped
+  that), when a setup session is created and before one starts (an upgrade
+  brings the new prompt). Written only when its text differs.
+- **The prompt is moka's `!moka-config`, narrowed**: sandboxes only (other
+  files: the settings' forms), the real config path, global sandboxes, the
+  sandbox keys and a starter, the build command for the agent to run, no
+  slash commands. It asks the agent to write the sandbox file last, once
+  the image is built, so a half-made sandbox is never offered.
+- **Tools**: read and ask yes; write, edit and bash ask; `tool_timeout`
+  30 minutes (image builds).
+- **What a turn changed**: at a new turn (not steering) the core notes
+  each sandbox as `moka list sandboxes` gives it (with `image_present`)
+  and the files of the global sandboxes folder (name, date, size); at the
+  turn's end, again. A sandbox that differs is a change; then
+  `moka check` gives its file's problems. A file moka does not load is
+  shown with its problems; one gone, as removed. The changes are kept in
+  `session.json` (the card survives a restart), each sandbox once, latest
+  state.
+- **The card**, under the transcript, hidden while a turn runs or a
+  message is edited: ready (green shield, "Use it in “origin”", the
+  accent button; disabled while that session runs; "In use" once it is),
+  not ready (yellow, the problems, "Send to the agent": the problems into
+  the input, not sent), removed (muted).
+- **"Use it"** sets the sandbox in the origin session (the same path as
+  the picker: a running moka restarts) and shows that session.
+- **Locks**: the core refuses a role or sandbox change in a setup
+  session; the bar shows "Sandbox setup" and "no sandbox" as plain labels.
+  Its model and effort change, and become the next session's, but not its
+  role and sandbox.
+- **Entry points**: "New sandbox…" and "Edit “name”…" (when a sandbox is
+  on), under "set up with the agent" in the sandbox picker. Edit pre-fills
+  "Change the sandbox name: ". A setup session takes the project, server,
+  model and effort of the session it is opened from.
+- **The empty setup session** says what happens, and the input shows an
+  example ("e.g. podman, Python 3.12 and uv, network on").
+- **Not done**: no mark in the sidebar for setup sessions (titled by
+  their first message, like any); project-local sandboxes.

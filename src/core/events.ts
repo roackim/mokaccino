@@ -319,6 +319,30 @@ export interface SessionInfo {
   /** ISO dates. */
   created: string
   updated: string
+  /** A sandbox setup session (its role and sandbox are fixed). */
+  setup?: SetupInfo
+}
+
+/** A sandbox setup session (FOUNDATIONAL_DECISIONS.md): where it came from, and what its turns changed. */
+export interface SetupInfo {
+  /** The session it was started from: "Use it" sets the sandbox there. */
+  origin?: string
+  /** Started to change this sandbox (else to make a new one). */
+  sandbox?: string
+  /** The sandboxes its turns added, changed or removed, as they are now. */
+  changes: SandboxChange[]
+}
+
+export interface SandboxChange {
+  name: string
+  /** Its file is gone. */
+  removed?: boolean
+  type?: string
+  description?: string | null
+  /** A container's image is built; null: no image (bubblewrap); undefined: unknown (moka does not load it). */
+  built?: boolean | null
+  /** What moka finds wrong in its file. */
+  problems: string[]
 }
 
 /** moka's server types (its `providers.REGISTRY`), as the form offers them. */

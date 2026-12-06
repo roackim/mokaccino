@@ -292,6 +292,22 @@ on." and **Restart** (a plain button; disabled during a turn, "After this
 turn"). Nothing restarts by itself; a session not started reads the new
 config when it starts.
 
+## Sandbox setup
+
+The sandbox picker ends with a group, "set up with the agent": **New
+sandbox…** (plus icon) and, when a sandbox is on, **Edit “name”…** (pencil).
+Each opens a setup session. Empty, it says "Sandbox setup", the project,
+and one muted paragraph on what happens; the input's hint is an example.
+In the bar, its mode and sandbox are plain labels, not pickers: a wrench
+and "Sandbox setup", the `doing` shield-off and "no sandbox".
+
+After a turn that changed sandboxes, one `line` box per sandbox under the
+transcript: a green shield, the name in mono, "ready", the type, the
+description, and **Use it in “session”** (primary) on the right; or a
+yellow triangle, the problems in mono yellow, and **Send to the agent**
+(plain); or a muted bin and "removed". Once used: a green check and "In use
+in “session”".
+
 ## Zoom
 
 Ctrl+= zooms in as Ctrl+Plus does (Electron's own Zoom In needs Shift on

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
 import {
   checkContext,
   checkMcp,
@@ -136,6 +137,16 @@ describe('roles', () => {
     expect(roles).toMatchObject([{ name: 'old', rest: { future: 1 }, tools: { read: 'yes', bash: 'no' } }])
     expect(errors).toEqual([expect.stringMatching(/^roles\/bad\.toml: /)])
     expect(roleToml(roles[0]!)).toContain('future = 1')
+  })
+
+  it("leave moka's hidden ones alone (the sandbox setup role)", async () => {
+    const folder = temp()
+    await writeSetupRole(folder)
+    await writeRoles(folder, checkRoles([role('careful')]))
+    expect((await readRoles(folder)).roles.map((r) => r.name)).toEqual(['careful'])
+    await writeRoles(folder, [])
+    expect(readFileSync(join(folder, 'roles', `${SETUP_ROLE}.toml`), 'utf8')).toContain('Managed by mokaccino')
+    expect(() => checkRoles([role('_mine')])).toThrow(/"_"/)
   })
 
   it('are checked as the window sends them', () => {

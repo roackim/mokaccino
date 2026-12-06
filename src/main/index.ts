@@ -32,6 +32,7 @@ import {
   userMokaConfigDir,
   writeConfigFile,
   withShellEnv,
+  writeSetupRole,
   type Attention,
   type MokaSetup,
   type SessionInfo,
@@ -47,7 +48,15 @@ const configHome = process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 const mokaFolder = mokaConfigDir(configHome)
 const mokaSource = userMokaConfigDir(process.env)
 const moka = new Moka({ command: process.env['MOKA'] ? [process.env['MOKA']] : undefined })
-const core = new Core({ moka, stateDir })
+const core = new Core({
+  moka,
+  stateDir,
+  // moka first fills the folder (its built-in roles only go in a folder with no role), then the setup role.
+  prepareSetup: async () => {
+    await checkConfig()
+    await writeSetupRole(mokaFolder)
+  },
+})
 /** mokaccino's own settings: `XDG_CONFIG_HOME/mokaccino/settings.json`. */
 const prefs = new PrefsStore(join(configHome, 'mokaccino', 'settings.json'))
 
@@ -169,6 +178,8 @@ function serve(): void {
   })
   handle('core:removeProject', (path) => core.removeProject(String(path)))
   handle('core:create', (path) => core.create(String(path)))
+  handle('core:setup', (from, sandbox) => core.createSetup(String(from), typeof sandbox === 'string' ? sandbox : undefined))
+  handle('core:useSandbox', (id, name) => core.useSandbox(String(id), String(name)))
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
   handle('core:delete', (id) => core.delete(String(id)))
   handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))

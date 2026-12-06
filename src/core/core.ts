@@ -9,7 +9,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { isAbsolute } from 'node:path'
+import { readdir, stat } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import { IMAGE_MARKER, IMAGE_TYPES, type PastedImage } from './events'
 import type {
   Activity,
@@ -20,13 +21,16 @@ import type {
   Choices,
   NamedChoice,
   Project,
+  SandboxChange,
   SessionInfo,
   Settings,
+  SetupInfo,
 } from './events'
 import { readRoles } from './moka-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { Session, type Numbered } from './session'
+import { SETUP_ROLE } from './setup-role'
 import { Store, type SessionMeta } from './store'
 
 export type { SessionInfo }
@@ -70,17 +74,25 @@ interface Entry {
   status: SessionInfo['status']
   /** Past events are being read back from the file: they change nothing (no call, no date, no settings). */
   replaying?: boolean
+  /** A setup session's sandboxes as its running turn found them, to see what the turn changed. */
+  before?: Promise<SandboxState>
 }
+
+/** Each sandbox as moka lists it, and its files (date and size), by name. */
+type SandboxState = Map<string, { row?: Record<string, unknown>; files: string[] }>
 
 export interface CoreOptions {
   moka: Moka
   /** `XDG_STATE_HOME/mokaccino`. */
   stateDir: string
+  /** Makes the sandbox setup role ready (written in moka's config), before a setup session starts. */
+  prepareSetup?: () => Promise<void>
 }
 
 export class Core extends EventEmitter<CoreEvents> {
   private readonly moka: Moka
   private readonly store: Store
+  private readonly prepareSetup: () => Promise<void>
   private readonly entries = new Map<string, Entry>()
   /** The settings last picked: a new session starts with them. */
   private last: Settings = {}
@@ -94,6 +106,7 @@ export class Core extends EventEmitter<CoreEvents> {
     super()
     this.moka = options.moka
     this.store = new Store(options.stateDir)
+    this.prepareSetup = options.prepareSetup ?? (async () => {})
   }
 
   /** Reads the projects and the sessions from disk; empty ones (older versions saved them) go. */
@@ -158,7 +171,7 @@ export class Core extends EventEmitter<CoreEvents> {
    * at all (nothing picked yet: moka serve keeps no last choice), moka's
    * default model, else the first it lists, as moka's TUI picks one.
    */
-  async create(path: string, settings: Settings = {}): Promise<SessionInfo> {
+  async create(path: string, settings: Settings = {}, setup?: SetupInfo): Promise<SessionInfo> {
     const project = this.projectList.find((known) => known.path === path)
     if (!project) throw new Error('no such project')
     const chosen: Settings = { ...this.last, ...settings }
@@ -173,12 +186,41 @@ export class Core extends EventEmitter<CoreEvents> {
     }
     const now = new Date().toISOString()
     const id = randomUUID()
-    const meta: SessionMeta = { project, settings: chosen, created: now, updated: now, seen: now }
+    const meta: SessionMeta = { project, settings: chosen, created: now, updated: now, seen: now, ...(setup && { setup }) }
     const entry = this.add(id, meta)
     entry.empty = true
     entry.restored = Promise.resolve() // nothing to read yet
     this.emit('session', this.info(entry))
     return this.info(entry)
+  }
+
+  /**
+   * A sandbox setup session, from session `from` (its project and model):
+   * mokaccino's setup role, no sandbox (it writes moka's config). `sandbox`:
+   * started to change that one.
+   */
+  async createSetup(from: string, sandbox?: string): Promise<SessionInfo> {
+    const origin = this.entry(from)
+    if (sandbox !== undefined) checked(sandbox, 'sandbox')
+    await this.prepareSetup()
+    const { server, model, effort } = origin.meta.settings
+    return this.create(
+      origin.meta.project.path,
+      { server, model, effort, role: SETUP_ROLE, sandbox: null },
+      { origin: origin.id, ...(sandbox && { sandbox }), changes: [] },
+    )
+  }
+
+  /**
+   * "Use it": the sandbox `name`, made by setup session `id`, becomes the
+   * sandbox of the session it came from (between that one's turns). Returns
+   * that session's id.
+   */
+  async useSandbox(id: string, name: string): Promise<string> {
+    const origin = this.entry(id).meta.setup?.origin
+    if (!origin || !this.entries.has(origin)) throw new Error('the session it came from is gone')
+    await this.configure(origin, { sandbox: checked(name, 'sandbox') })
+    return origin
   }
 
   /** The session's events numbered above `after`; a past one's come from its file. */
@@ -225,6 +267,8 @@ export class Core extends EventEmitter<CoreEvents> {
     const attached = checkImages(images, message)
     const { session, meta } = entry
     if (!(await this.running(entry))) return
+    // A new turn (not steering): the sandboxes as they are, to compare at its end.
+    if (meta.setup && session.status === 'idle') await this.beginSetupTurn(entry)
     if (!meta.title) meta.title = titleOf(message.replace(IMAGE_MARKER, 'image'))
     meta.updated = new Date().toISOString()
     entry.empty = false
@@ -268,6 +312,7 @@ export class Core extends EventEmitter<CoreEvents> {
     if (!(await this.running(entry))) return
     await entry.session.rewind({ call: checked(call, 'tool call id') })
     await this.reread(entry)
+    if (entry.meta.setup) await this.beginSetupTurn(entry)
     await entry.session.resume()
   }
 
@@ -300,10 +345,14 @@ export class Core extends EventEmitter<CoreEvents> {
     if (!['stopped', 'idle', 'crashed'].includes(entry.session.status)) {
       throw new Error('settings change between turns')
     }
+    if (entry.meta.setup && ('role' in settings || 'sandbox' in settings)) {
+      throw new Error("a setup session's role and sandbox are fixed")
+    }
     Object.assign(entry.meta.settings, settings)
     await this.save(entry)
-    // What the next session starts with.
-    this.last = { ...entry.meta.settings }
+    // What the next session starts with (a setup session's role and sandbox are its own).
+    const { server, model, effort } = entry.meta.settings
+    this.last = entry.meta.setup ? { ...this.last, server, model, effort } : { ...entry.meta.settings }
     await this.store.saveLastSettings(this.last)
     if (entry.session.status !== 'idle') return
     await this.relaunch(entry)
@@ -391,6 +440,7 @@ export class Core extends EventEmitter<CoreEvents> {
     })
     // Saved before the seen date existed: as seen (no wall of news).
     meta.seen ??= meta.ended ?? meta.updated
+    if (meta.setup && !Array.isArray(meta.setup.changes)) meta.setup.changes = []
     const entry: Entry = { id, session, meta, activity: null, status: session.status }
     this.entries.set(id, entry)
     session.on('event', (numbered) => {
@@ -415,6 +465,7 @@ export class Core extends EventEmitter<CoreEvents> {
         // Stopped by the user: nothing to call them for, nothing new.
         if (event.outcome !== 'stopped') this.ended(entry, event.outcome)
         void this.save(entry)
+        if (meta.setup) void this.endSetupTurn(entry)
       }
     })
     session.on('status', () => {
@@ -466,6 +517,8 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   private async start(entry: Entry): Promise<void> {
+    // The setup role as this version of mokaccino writes it (it may be older, or gone).
+    if (entry.meta.setup) await this.prepareSetup()
     entry.config = this.config
     const file = this.store.conversation(entry.id)
     const exists = (await this.moka.readFile(file)) !== undefined
@@ -509,6 +562,84 @@ export class Core extends EventEmitter<CoreEvents> {
     return entry.restored
   }
 
+  /** Notes the sandboxes as a setup turn starts (once per turn: steering keeps the first). */
+  private async beginSetupTurn(entry: Entry): Promise<void> {
+    entry.before = this.sandboxState(entry).catch(() => new Map())
+    await entry.before
+  }
+
+  /**
+   * A setup turn ended: the sandboxes it added, changed or removed, with what
+   * `moka check` finds in them, go in the session's changes (the card).
+   */
+  private async endSetupTurn(entry: Entry): Promise<void> {
+    const before = await entry.before
+    entry.before = undefined
+    const setup = entry.meta.setup
+    if (!before || !setup) return
+    const after = await this.sandboxState(entry).catch(() => undefined)
+    if (!after) return
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
+      (name) => JSON.stringify(before.get(name)) !== JSON.stringify(after.get(name)),
+    )
+    if (!changed.length) return
+    const { problems } = await this.moka.check(entry.meta.project.path).catch(() => ({ problems: [] }))
+    const found = (name: string) =>
+      problems.filter((problem) => problem.file === `sandboxes/${name}.toml`).map((problem) => problem.message)
+    for (const name of changed) {
+      const now = after.get(name)
+      const row = now?.row
+      const file = now?.files.some((one) => one.startsWith(`${name}.toml:`))
+      let change: SandboxChange | undefined
+      if (row) {
+        const image = typeof row['image'] === 'string' && row['image']
+        change = {
+          name,
+          type: typeof row['type'] === 'string' ? row['type'] : undefined,
+          description: typeof row['description'] === 'string' ? row['description'] : null,
+          built: image ? row['image_present'] === true : null,
+          problems: found(name),
+        }
+      } else if (file) {
+        // A file moka does not load.
+        const why = found(name)
+        change = { name, problems: why.length ? why : ['moka does not load this sandbox'] }
+      } else if (before.get(name)?.row || setup.changes.some((known) => known.name === name)) {
+        change = { name, removed: true, problems: [] }
+      }
+      if (!change) continue
+      const at = setup.changes.findIndex((known) => known.name === name)
+      if (at >= 0) setup.changes[at] = change
+      else setup.changes.push(change)
+    }
+    await this.save(entry)
+  }
+
+  /** The sandboxes moka lists for the session's project, and the files of the global sandboxes folder. */
+  private async sandboxState(entry: Entry): Promise<SandboxState> {
+    const state: SandboxState = new Map()
+    const { items } = await this.moka.list(['sandboxes'], entry.meta.project.path)
+    for (const item of items) {
+      const row = item as Record<string, unknown>
+      if (typeof row['name'] === 'string') state.set(row['name'], { row, files: [] })
+    }
+    const folder = this.moka.env['MOKA_CONFIG_DIR']
+    if (!folder) return state
+    const sandboxes = join(folder, 'sandboxes')
+    const files = await readdir(sandboxes).catch(() => [] as string[])
+    for (const file of files.sort()) {
+      // `<name>.toml`, `<name>.Containerfile`…: the sandbox's own files.
+      const name = file.split('.')[0]
+      if (!name || file.endsWith('.tmp')) continue
+      const info = await stat(join(sandboxes, file)).catch(() => undefined)
+      if (!info?.isFile()) continue
+      const known = state.get(name) ?? { files: [] }
+      known.files.push(`${file}:${info.mtimeMs}:${info.size}`)
+      state.set(name, known)
+    }
+    return state
+  }
+
   private async titleFromConversation(entry: Entry): Promise<void> {
     await this.restore(entry)
     const first = entry.session.since().find(({ event }) => event.type === 'User')
@@ -548,6 +679,7 @@ export class Core extends EventEmitter<CoreEvents> {
       stale: !['stopped', 'crashed'].includes(session.status) && (entry.config ?? this.config) < this.config,
       created: meta.created,
       updated: meta.updated,
+      ...(meta.setup && { setup: structuredClone(meta.setup) }),
     }
   }
 }

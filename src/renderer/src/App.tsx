@@ -9,6 +9,7 @@ import { fromShown, refusal, toDraft } from './images'
 import { unmention } from './mentions'
 import { Home } from './components/Home'
 import { SettingsPage } from './components/SettingsPage'
+import { SetupCard } from './components/SetupCard'
 import { ActionsProvider } from './components/Actions'
 import { Input } from './components/Input'
 import { Pending, type AnswerBinding } from './components/Pending'
@@ -214,6 +215,19 @@ export function App() {
     setSessions(info.id, info)
     select(info.id)
   }
+  /** A sandbox setup session from session `from` (to change `sandbox`, else a new one): opened, its input ready. */
+  const setup = async (from: string, sandbox?: string) => {
+    const info = await api.setup(from, sandbox)
+    setSessions(info.id, info)
+    if (sandbox) setDrafts(info.id, `Change the sandbox ${sandbox}: `)
+    select(info.id)
+    queueMicrotask(() => input?.setSelectionRange(input.value.length, input.value.length))
+  }
+  /** "Use it": the sandbox goes to the session the setup came from, which is shown. */
+  const useSandbox = async (id: string, name: string) => {
+    const origin = await api.useSandbox(id, name).catch(() => undefined)
+    if (origin && sessions[origin]) select(origin)
+  }
   const openProject = async () => {
     const project = await api.openProject()
     if (project) await create(project)
@@ -378,8 +392,15 @@ export function App() {
                       when={view()?.transcript.items.length}
                       fallback={
                         <div class="pt-[30vh] text-center text-muted">
-                          <div class="text-text">{session.title || 'New session'}</div>
+                          <div class="text-text">{session.setup ? 'Sandbox setup' : session.title || 'New session'}</div>
                           <div class="font-mono text-[12px]">{session.project.path}</div>
+                          <Show when={session.setup}>
+                            <div class="mx-auto mt-3 max-w-md text-[13px]">
+                              Describe the sandbox you need: the agent asks what it must, writes the files and builds the
+                              image, asking before each command. Then use it in “
+                              {(session.setup?.origin && sessions[session.setup.origin]?.title) || 'New session'}” in one click.
+                            </div>
+                          </Show>
                         </div>
                       }
                     >
@@ -392,6 +413,18 @@ export function App() {
                       >
                         <Transcript transcript={view()!.transcript} running={running()} cut={editing[session.id]?.id} />
                       </ActionsProvider>
+                    </Show>
+                    {/* A setup session: the sandboxes its turns made, to use or to fix. */}
+                    <Show when={!running() && !editing[session.id] && session.setup?.changes.length}>
+                      <SetupCard
+                        changes={session.setup!.changes}
+                        origin={session.setup!.origin ? sessions[session.setup!.origin] : undefined}
+                        onUse={(name) => void useSandbox(session.id, name)}
+                        onSend={(text) => {
+                          setDrafts(session.id, text)
+                          queueMicrotask(() => input?.focus())
+                        }}
+                      />
                     </Show>
                   </div>
                 </div>
@@ -466,6 +499,11 @@ export function App() {
                   return true
                 }}
                 running={running()}
+                placeholder={
+                  session.setup && !view()?.transcript.items.length
+                    ? 'e.g. podman, Python 3.12 and uv, network on'
+                    : undefined
+                }
                 send={prefs().send}
                 images={draftImages[session.id] ?? []}
                 refused={
@@ -499,6 +537,7 @@ export function App() {
                     busy={running()}
                     onOpen={() => loadLists(session.id)}
                     onChange={(change) => configure(session.id, change)}
+                    onSetup={(sandbox) => void setup(session.id, sandbox)}
                   />
                 }
               />

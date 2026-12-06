@@ -39,6 +39,10 @@ const api = {
   removeProject: (path: string): Promise<void> => ipcRenderer.invoke('core:removeProject', path),
   /** A new session in a project; moka starts on its first message. */
   create: (path: string): Promise<SessionInfo> => ipcRenderer.invoke('core:create', path),
+  /** A sandbox setup session, from session `from` (to change `sandbox`, else a new one). */
+  setup: (from: string, sandbox?: string): Promise<SessionInfo> => ipcRenderer.invoke('core:setup', from, sandbox),
+  /** Sets sandbox `name` in the session setup session `id` came from; returns that session's id. */
+  useSandbox: (id: string, name: string): Promise<string> => ipcRenderer.invoke('core:useSandbox', id, name),
   /** Renames a session; an empty title goes back to the first message. */
   rename: (id: string, title: string): Promise<void> => ipcRenderer.invoke('core:rename', id, title),
   /** Sends `text` in place of the user's message `message`; what followed it goes (between turns). */

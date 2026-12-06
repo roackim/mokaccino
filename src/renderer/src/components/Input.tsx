@@ -8,6 +8,8 @@ import { paint } from './SettingsRow'
 
 export interface InputProps {
   running: boolean
+  /** The empty input's hint (default: Message). */
+  placeholder?: string
   /** What sends: Enter (Shift+Enter: new line; with `alt-enter`, Alt+Enter too), or Ctrl+Enter (Enter: new line). */
   send: 'enter' | 'alt-enter' | 'ctrl-enter'
   /** The draft, kept by the app (the pending panel reads it). */
@@ -180,7 +182,7 @@ export function Input(props: InputProps) {
               }}
               rows={1}
               class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
-              placeholder={props.answering?.placeholder ?? (props.running ? 'Steer' : 'Message')}
+              placeholder={props.answering?.placeholder ?? (props.running ? 'Steer' : (props.placeholder ?? 'Message'))}
               readOnly={props.answering?.readOnly}
               value={text()}
               onInput={(event) => {

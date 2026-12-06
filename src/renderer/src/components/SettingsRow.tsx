@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, Gauge, Shield, ShieldOff, UserRoundCog } from 'lucide-solid'
+import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, UserRoundCog, Wrench } from 'lucide-solid'
 import { createRenderEffect, createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
@@ -22,7 +22,13 @@ export interface SettingsRowProps {
   busy: boolean
   onOpen: () => void
   onChange: (change: Change) => void
+  /** Opens a sandbox setup session: to change `sandbox`, else to make a new one. */
+  onSetup?: (sandbox?: string) => void
 }
+
+/** The sandbox picker's setup rows: their keys can be no sandbox's name. */
+const NEW_SANDBOX = '\u0001new'
+const EDIT_SANDBOX = '\u0001edit'
 
 /** The session's model among moka's, or its default one when the session names none. */
 export function modelOf(settings: Settings, models: ModelChoice[] | undefined): ModelChoice | undefined {
@@ -88,52 +94,78 @@ export function SettingsRow(props: SettingsRowProps) {
           onPick={(key) => props.onChange({ effort: key || null })}
         />
       </Show>
-      <Picker
-        label="Mode"
-        title="Mode"
-        icon={UserRoundCog}
-        disabled={disabled()}
-        onOpen={props.onOpen}
-        value={role() ?? 'mode'}
-        color={props.roles?.find((item) => item.name === role())?.color}
-        options={(props.roles ?? []).map((item) => ({
-          key: item.name,
-          label: item.name,
-          color: item.color ?? undefined,
-          description: item.description ?? undefined,
-          selected: item.name === role(),
-        }))}
-        empty={props.roles ? 'No modes' : 'Loading…'}
-        onPick={(key) => props.onChange({ role: key })}
-      />
-      <Picker
-        label="Sandbox"
-        title="Sandbox"
-        icon={sandbox() === null ? ShieldOff : Shield}
-        tone={sandbox() === null ? 'text-doing' : 'text-done'}
-        disabled={disabled()}
-        onOpen={props.onOpen}
-        value={sandbox() ?? 'no sandbox'}
-        options={[
-          {
-            key: '',
-            label: 'no sandbox',
-            description: 'Tools run on this machine, unconfined',
-            selected: sandbox() === null,
-            icon: ShieldOff,
-            tone: 'text-doing',
-          },
-          ...(props.sandboxes ?? []).map((item) => ({
+      {/* A setup session: its role and sandbox are fixed (mokaccino's setup role, on the host). */}
+      <Show when={props.session.setup}>
+        <span class="flex h-7 items-center gap-1 px-2 text-text" title="This session sets up sandboxes: its mode and sandbox are fixed">
+          <Wrench size={13} class="shrink-0 text-muted" />
+          Sandbox setup
+        </span>
+        <span class="flex h-7 items-center gap-1 px-2 text-doing" title="It writes moka's config: tools run on this machine, each command and write asked first">
+          <ShieldOff size={13} class="shrink-0" />
+          no sandbox
+        </span>
+      </Show>
+      <Show when={!props.session.setup}>
+        <Picker
+          label="Mode"
+          title="Mode"
+          icon={UserRoundCog}
+          disabled={disabled()}
+          onOpen={props.onOpen}
+          value={role() ?? 'mode'}
+          color={props.roles?.find((item) => item.name === role())?.color}
+          options={(props.roles ?? []).map((item) => ({
             key: item.name,
             label: item.name,
-            description: item.description ?? 'Tools run inside the sandbox',
-            selected: item.name === sandbox(),
-            icon: Shield,
-            tone: 'text-done',
-          })),
-        ]}
-        onPick={(key) => props.onChange({ sandbox: key || null })}
-      />
+            color: item.color ?? undefined,
+            description: item.description ?? undefined,
+            selected: item.name === role(),
+          }))}
+          empty={props.roles ? 'No modes' : 'Loading…'}
+          onPick={(key) => props.onChange({ role: key })}
+        />
+        <Picker
+          label="Sandbox"
+          title="Sandbox"
+          icon={sandbox() === null ? ShieldOff : Shield}
+          tone={sandbox() === null ? 'text-doing' : 'text-done'}
+          disabled={disabled()}
+          onOpen={props.onOpen}
+          value={sandbox() ?? 'no sandbox'}
+          options={[
+            {
+              key: '',
+              label: 'no sandbox',
+              description: 'Tools run on this machine, unconfined',
+              selected: sandbox() === null,
+              icon: ShieldOff,
+              tone: 'text-doing',
+            },
+            ...(props.sandboxes ?? []).map((item) => ({
+              key: item.name,
+              label: item.name,
+              description: item.description ?? 'Tools run inside the sandbox',
+              selected: item.name === sandbox(),
+              icon: Shield,
+              tone: 'text-done',
+            })),
+            // Set up with the agent, in a session of its own.
+            ...(props.onSetup
+              ? [
+                  { key: NEW_SANDBOX, label: 'New sandbox…', group: 'set up with the agent', selected: false, icon: Plus },
+                  ...(sandbox() !== null
+                    ? [{ key: EDIT_SANDBOX, label: `Edit “${sandbox()}”…`, group: 'set up with the agent', selected: false, icon: Pencil }]
+                    : []),
+                ]
+              : []),
+          ]}
+          onPick={(key) => {
+            if (key === NEW_SANDBOX) props.onSetup?.()
+            else if (key === EDIT_SANDBOX) props.onSetup?.(sandbox()!)
+            else props.onChange({ sandbox: key || null })
+          }}
+        />
+      </Show>
     </div>
   )
 }

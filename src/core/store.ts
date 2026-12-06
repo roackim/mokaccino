@@ -13,7 +13,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Project, Settings, TurnOutcome } from './events'
+import type { Project, Settings, SetupInfo, TurnOutcome } from './events'
 
 export interface SessionMeta {
   project: Project
@@ -27,6 +27,8 @@ export interface SessionMeta {
   /** ISO dates: when its last turn ended (done or failed), and when the user last had it on screen. Later `ended`: not seen. */
   ended?: string
   seen?: string
+  /** A sandbox setup session. */
+  setup?: SetupInfo
 }
 
 export class Store {

@@ -164,11 +164,16 @@ const ROLE_SHOWN = new Set([
 ])
 const LEVELS: readonly ToolLevel[] = ['no', 'ask', 'yes']
 
-/** Every role file of the folder; a file that is not TOML is named in `errors` and left out. */
+/** A file moka lists nowhere (`_` or `.` first): mokaccino's sandbox setup role. Neither shown nor removed. */
+function hidden(file: string): boolean {
+  return file.startsWith('_') || file.startsWith('.')
+}
+
+/** Every role file of the folder (but hidden ones); a file that is not TOML is named in `errors` and left out. */
 export async function readRoles(folder: string): Promise<{ roles: RoleEntry[]; errors: string[] }> {
   let names: string[]
   try {
-    names = (await readdir(join(folder, ROLES_DIR))).filter((file) => file.endsWith('.toml')).sort()
+    names = (await readdir(join(folder, ROLES_DIR))).filter((file) => file.endsWith('.toml') && !hidden(file)).sort()
   } catch {
     return { roles: [], errors: [] }
   }
@@ -253,7 +258,7 @@ export function checkRoles(value: unknown): RoleEntry[] {
     if (!isTable(item)) throw new Error('bad role')
     const name = typeof item['name'] === 'string' ? item['name'].trim() : ''
     if (!NAME.test(name)) throw new Error(`a role's name is letters, digits, ".", "_" or "-": "${name}"`)
-    if (name.startsWith('.')) throw new Error(`a role's name cannot start with ".": "${name}"`)
+    if (hidden(name)) throw new Error(`a role's name cannot start with "." or "_" (moka hides those): "${name}"`)
     if (seen.has(name)) throw new Error(`two roles are named "${name}"`)
     seen.add(name)
     const text = (key: string, most: number): string => {
@@ -307,7 +312,7 @@ export async function writeRoles(folder: string, roles: RoleEntry[]): Promise<vo
     // none
   }
   for (const file of files) {
-    if (!file.endsWith('.toml') || kept.has(file)) continue
+    if (!file.endsWith('.toml') || kept.has(file) || hidden(file)) continue
     const path = join(folder, ROLES_DIR, file)
     await rename(path, `${path}.removed`)
   }
