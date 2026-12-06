@@ -182,6 +182,8 @@ function serve(): void {
   handle('core:useSandbox', (id, name) => core.useSandbox(String(id), String(name)))
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
   handle('core:delete', (id) => core.delete(String(id)))
+  // The page's zoom, in percent (shown as it changes).
+  handle('app:zoom', () => Math.round((window?.webContents.getZoomFactor() ?? 1) * 100))
   handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))
   handle('core:edit', (id, message, text, images) => {
     if (typeof text !== 'string') throw new Error('a message is text')

@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, UserRoundCog, Wrench } from 'lucide-solid'
+import { Bot, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, UserRoundCog, Wrench } from 'lucide-solid'
 import { createRenderEffect, createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
@@ -117,7 +117,6 @@ export function SettingsRow(props: SettingsRowProps) {
           options={(props.roles ?? []).map((item) => ({
             key: item.name,
             label: item.name,
-            color: item.color ?? undefined,
             description: item.description ?? undefined,
             selected: item.name === role(),
           }))}
@@ -139,7 +138,6 @@ export function SettingsRow(props: SettingsRowProps) {
               description: 'Tools run on this machine, unconfined',
               selected: sandbox() === null,
               icon: ShieldOff,
-              tone: 'text-doing',
             },
             ...(props.sandboxes ?? []).map((item) => ({
               key: item.name,
@@ -147,7 +145,6 @@ export function SettingsRow(props: SettingsRowProps) {
               description: item.description ?? 'Tools run inside the sandbox',
               selected: item.name === sandbox(),
               icon: Shield,
-              tone: 'text-done',
             })),
             // Set up with the agent, in a session of its own.
             ...(props.onSetup
@@ -218,10 +215,6 @@ interface Option {
   description?: string
   selected: boolean
   icon?: (props: { size: number; class: string }) => JSX.Element
-  /** The icon's and label's color when the choice is a state (no sandbox: `doing`; a sandbox: `done`). */
-  tone?: string
-  /** A color of its own (a role's), `#rrggbb`, for the label. */
-  color?: string
 }
 
 /** A bar item: shows its value, opens a list upward; arrows, Enter and Esc work in it. */
@@ -321,9 +314,9 @@ function Picker(props: {
           ref={list}
           role="listbox"
           aria-label={props.label}
-          class="pop absolute right-0 bottom-full z-10 mb-2 max-h-[60vh] w-80 overflow-y-auto rounded-box border border-edge bg-panel p-1.5 text-[13px] text-text shadow-2xl shadow-black"
+          class="pop absolute right-0 bottom-full z-10 mb-2 max-h-[60vh] w-96 overflow-y-auto rounded-box border border-edge bg-panel p-1 text-[13px] text-text shadow-2xl shadow-black"
         >
-          <div class="flex items-baseline px-2.5 pt-1 pb-2 text-[11px] font-medium tracking-wide text-muted uppercase">
+          <div class="flex items-baseline px-2 pt-1 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">
             {props.title}
           </div>
           <Show when={props.error}>
@@ -336,7 +329,7 @@ function Picker(props: {
                 <>
                   <Show when={group().name}>
                     <div
-                      class={`px-2.5 pb-1 font-mono text-[11px] text-muted ${index ? 'mt-1 border-t border-line pt-2' : ''}`}
+                      class={`px-2 pb-0.5 font-mono text-[11px] text-muted ${index ? 'mt-1 border-t border-line pt-1.5' : ''}`}
                     >
                       {group().name}
                     </div>
@@ -362,38 +355,23 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
       type="button"
       role="option"
       aria-selected={props.option.selected}
-      class="flex w-full items-start gap-2 rounded-ui px-2 py-1.5 text-left hover:bg-hover focus:bg-hover focus:outline-none"
+      title={props.option.description ?? undefined}
+      class="flex h-7 w-full items-center gap-2 rounded-ui px-2 text-left hover:bg-hover focus:bg-hover focus:outline-none"
       onClick={() => props.onPick()}
     >
-      {/* The check marks the current choice; its slot keeps the labels aligned. */}
-      <span class="flex h-5 w-3.5 shrink-0 items-center">
-        <Show when={props.option.selected}>
-          <Check size={14} class="text-accent" />
-        </Show>
-      </span>
       <Show when={props.option.icon}>
-        {(icon) => (
-          <span class="flex h-5 shrink-0 items-center">
-            <Dynamic component={icon()} size={14} class={props.option.tone ?? 'text-muted'} />
-          </span>
-        )}
+        {(icon) => <Dynamic component={icon()} size={14} class={`shrink-0 ${props.option.selected ? 'text-accent' : 'text-muted'}`} />}
       </Show>
-      <span class="flex min-w-0 flex-1 flex-col">
-        <span class="flex h-5 items-center gap-2">
-          <span
-            class={`truncate whitespace-nowrap ${props.option.tone ?? 'text-bright'} ${props.option.selected ? 'font-medium' : ''}`}
-            ref={(element) => paint(element, 'color', () => props.option.color)}
-          >
-            {props.option.label}
-          </span>
-          <Show when={props.option.detail}>
-            <span class="ml-auto shrink-0 pl-2 font-mono text-[11.5px] text-muted">{props.option.detail}</span>
-          </Show>
-        </span>
-        <Show when={props.option.description}>
-          <span class="line-clamp-2 text-[12px] leading-snug text-muted">{props.option.description}</span>
-        </Show>
+      {/* One line: the name (the current choice in the accent, the others white), then its description (whole on hover). */}
+      <span
+        class={`max-w-[65%] shrink-0 truncate whitespace-nowrap ${props.option.selected ? 'font-medium text-accent' : 'text-bright'}`}
+      >
+        {props.option.label}
       </span>
+      <span class="min-w-0 flex-1 truncate text-[12px] text-muted">{props.option.description}</span>
+      <Show when={props.option.detail}>
+        <span class="shrink-0 pl-2 font-mono text-[11.5px] text-muted">{props.option.detail}</span>
+      </Show>
     </button>
   )
 }

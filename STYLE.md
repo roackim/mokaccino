@@ -130,12 +130,13 @@ they show a state. Few icons; a text label when an icon is unclear.
   effort, a person with a cog for the mode, a shield for the sandbox:
   `doing` with no sandbox, `done` with one, in its list too); each opens its picker upward
   and is disabled while a turn runs.
-- **Pickers:** 320 px wide, a small uppercase title ("Model", "Reasoning
-  effort", "Mode", "Sandbox"), a short fade and rise on opening. A row:
-  a check (`accent`) on the current choice, in a slot every row keeps so
-  labels align; an icon when the choice is a state (the sandbox shields);
-  the name on one line, its description under it (`muted`, two lines at
-  most); a model's context size on the right in mono. Models are grouped
+- **Pickers:** 384 px wide, a small uppercase title ("Model", "Reasoning
+  effort", "Mode", "Sandbox"), a short fade and rise on opening. A row is
+  one line, 28 px: an icon when the choice is a state (the sandbox
+  shields, `muted`); the name, white, the current choice in the `accent`
+  and medium weight (no check mark, and no sandbox or role colors in the
+  list: the bar keeps them, as the session's state); its description after it (`muted`, cut, whole
+  on hover); a model's context size on the right in mono. Models are grouped
   by server (the server name in mono, a line between groups). moka's
   default counts as chosen until the session has its own.
 
@@ -311,7 +312,9 @@ in “session”".
 ## Zoom
 
 Ctrl+= zooms in as Ctrl+Plus does (Electron's own Zoom In needs Shift on
-most keyboards).
+most keyboards). Each zoom change shows the new zoom, `110%`, for a moment
+at the top right (mono, in a small `panel` box); a move to a screen of
+another scale shows nothing.
 
 ## Message actions
 

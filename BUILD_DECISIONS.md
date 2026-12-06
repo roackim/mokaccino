@@ -809,3 +809,20 @@ agent"); these are the choices made building it.
   example ("e.g. podman, Python 3.12 and uv, network on").
 - **Not done**: no mark in the sidebar for setup sessions (titled by
   their first message, like any); project-local sandboxes.
+
+## Compact pickers, the zoom shown
+
+- **A picker's choice is one line, 28 px**: the name, then its description
+  muted and cut (whole on hover), a model's context on the right. Was two
+  lines and 6 px padding (the user: far too tall). The list is 384 px wide
+  (was 320) so descriptions fit; a name takes 65 % at most.
+- **No check mark on the current choice** (the user: it looked bad): it
+  is in the accent (its icon too) and medium weight; the others white.
+  The user offered yellow: yellow means "needs you" everywhere else, the
+  accent already meant the choice. The list drops the sandbox tones and
+  role colors (one rule for every list); the bar keeps them.
+- **The zoom shows as it changes**: the window sees its pixel ratio change
+  (any zoom: keys, menu, wheel) and asks main for the zoom factor; shown
+  1.2 s, only if it differs from the last one (a screen of another scale
+  changes the ratio, not the zoom). Not verified headless: simulated keys
+  do not reach Electron's zoom.

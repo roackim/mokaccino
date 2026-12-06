@@ -298,6 +298,30 @@ export function App() {
   // The core calls the user for any session but the one they are looking at.
   createEffect(() => void api.view(away() ? null : (active() ?? null)))
 
+  // Zoomed in or out (the pixel ratio changes): the new zoom shows a moment at the top right.
+  const [zoom, setZoom] = createSignal<number>()
+  let zoomKnown: number | undefined
+  let zoomHide: ReturnType<typeof setTimeout> | undefined
+  void api.zoom().then((percent) => (zoomKnown = percent))
+  let ratio = window.devicePixelRatio
+  const onResize = () => {
+    if (window.devicePixelRatio === ratio) return
+    ratio = window.devicePixelRatio
+    void api.zoom().then((percent) => {
+      // A move to a screen of another scale changes the ratio, not the zoom.
+      if (percent === zoomKnown) return
+      zoomKnown = percent
+      setZoom(percent)
+      clearTimeout(zoomHide)
+      zoomHide = setTimeout(() => setZoom(undefined), 1200)
+    })
+  }
+  window.addEventListener('resize', onResize)
+  onCleanup(() => {
+    window.removeEventListener('resize', onResize)
+    clearTimeout(zoomHide)
+  })
+
   // The sidebar's width, dragged by its edge, kept between runs.
   const [width, setWidth] = createSignal(Number(localStorage.getItem('sidebar-width')) || 256)
   const resize = (event: PointerEvent) => {
@@ -545,6 +569,14 @@ export function App() {
           )}
         </Show>
       </main>
+      <Show when={zoom()}>
+        <div
+          role="status"
+          class="pointer-events-none fixed top-3 right-3 z-50 rounded-ui border border-edge bg-panel px-2.5 py-1 font-mono text-[12px] text-bright shadow-xl shadow-black"
+        >
+          {zoom()}%
+        </div>
+      </Show>
       <Lightbox />
       <MokaSetup />
     </div>

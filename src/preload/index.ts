@@ -111,6 +111,8 @@ const api = {
   setPrefs: (change: Partial<Prefs>): Promise<Prefs> => ipcRenderer.invoke('app:setPrefs', change),
   /** The settings changed. */
   onPrefs: (listener: (prefs: Prefs) => void): Unsubscribe => subscribe('app:prefs', listener),
+  /** The window's zoom, in percent. */
+  zoom: (): Promise<number> => ipcRenderer.invoke('app:zoom'),
   /** Puts text on the clipboard. */
   copy: (text: string): Promise<void> => ipcRenderer.invoke('app:copy', text),
 }
