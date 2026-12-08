@@ -46,15 +46,16 @@ meets WCAG AA contrast on `bg` and `panel`.
 
 | Token | Font | Use |
 |---|---|---|
-| `font-ui` | Ubuntu (installed), else Inter (bundled) | UI and prose |
-| `font-mono` | Ubuntu Mono (installed), else Cascadia Mono (bundled) | code, diffs, tool commands and output |
+| `font-ui` | Ubuntu (bundled) | UI and prose |
+| `font-mono` | Ubuntu Mono (bundled) | code, diffs, tool commands and output |
 
-- Ubuntu and Ubuntu Mono by default (the user's choice); the settings pick
-  any installed font. Where a font is missing, the bundled one shows.
-- Inter and Cascadia **Mono** are bundled, under the SIL Open Font License
-  1.1 (the license text ships with them; never sold on their own).
-  Cascadia Mono, not Cascadia Code: its ligatures (`!=` as `≠`) mislead in
-  diffs and commands.
+- Ubuntu and Ubuntu Mono (the user's choice) are bundled, so every
+  machine shows them; the settings pick any installed font instead, and
+  where that one is missing the bundled one shows.
+- Bundled under the Ubuntu Font Licence 1.0 (the licence text ships with
+  them; never sold on their own). Weights: Ubuntu 400 (and italic), 500,
+  700 (600 shows as 700); Ubuntu Mono 400, 700. No ligatures (`!=` stays
+  `!=`).
 - **One type scale**, from one base, `--size` (16 px, the web's default
   text size: readable on large screens without zooming). Five sizes,
   nothing in between:
@@ -405,7 +406,7 @@ as it came), then a small live preview: the input, a switch, a picked
 choice, a link, a button, selected text. Then the interface and code
 fonts: a field showing the font in its own face; it opens a list under it,
 a search at the top, each font drawn in its face, the bundled one first
-("Inter (default)"), the chosen one checked. The code font lists monospace
+("Ubuntu (bundled)"), the chosen one checked. The code font lists monospace
 fonts only. A name typed but not listed can be used ("Use “…”", last).
 Picking applies at once. Rows that do nothing at the moment are dimmed.
 

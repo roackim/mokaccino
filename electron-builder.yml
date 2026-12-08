@@ -17,10 +17,8 @@ extraResources:
     to: moka
     filter: ['moka', 'start', 'lib/**', '!lib/bin/**', '!**/__pycache__/**']
   # The licenses of what ships inside (Electron's and Chromium's come with Electron).
-  - from: node_modules/@fontsource-variable/inter/LICENSE
-    to: licenses/Inter (OFL).txt
-  - from: node_modules/@fontsource-variable/cascadia-mono/LICENSE
-    to: licenses/Cascadia Mono (OFL).txt
+  - from: node_modules/@fontsource/ubuntu/LICENSE
+    to: licenses/Ubuntu and Ubuntu Mono (Ubuntu Font Licence).txt
   - from: node_modules/lucide-solid/LICENSE
     to: licenses/Lucide (ISC).txt
   - from: vendor/moka/LICENSE

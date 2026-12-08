@@ -24,7 +24,7 @@ it points to.
   host, sessions kept there, the dialog, the sidebar). Next: 11e, a dropped
   connection. Tried by the user on a real host from the window
   (2026-12-08): a remote project and a session work.
-- **Next:** the user's `small.todo`. The `.deb` (0.9.0) is built; a full
+- **Next:** the user's `small.todo`. The `.deb` (0.10.0) is built; a full
   release (publishing, updates) waits until the user asks.
 - **Not checked yet:** the native "open project" folder dialog and real
   desktop notifications (neither can be driven headless).
@@ -79,7 +79,7 @@ MOKA=~/Projects/moka-chat/.venv/bin/moka npm run dev   # against moka's repo ins
 
 ```sh
 npm run dist                                   # → dist/mokaccino_<version>_amd64.deb
-sudo apt install ./dist/mokaccino_0.9.0_amd64.deb
+sudo apt install ./dist/mokaccino_0.10.0_amd64.deb
 ```
 
 It installs in `/opt/mokaccino` with its AppArmor profile (Chromium's

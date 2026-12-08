@@ -142,8 +142,8 @@ export function SettingsPage(props: {
                 <FontPicker
                   label="Interface font"
                   value={props.prefs.fontUi}
-                  bundled="Inter"
-                  css="'Inter Variable', system-ui, sans-serif"
+                  bundled="Ubuntu"
+                  css="'Ubuntu', system-ui, sans-serif"
                   onPick={(fontUi) => set({ fontUi })}
                 />
               </Row>
@@ -151,8 +151,8 @@ export function SettingsPage(props: {
                 <FontPicker
                   label="Code font"
                   value={props.prefs.fontMono}
-                  bundled="Cascadia Mono"
-                  css="'Cascadia Mono Variable', ui-monospace, monospace"
+                  bundled="Ubuntu Mono"
+                  css="'Ubuntu Mono', ui-monospace, monospace"
                   mono
                   onPick={(fontMono) => set({ fontMono })}
                 />

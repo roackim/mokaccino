@@ -1,6 +1,11 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/cascadia-mono';
+/* The bundled fonts, Ubuntu and Ubuntu Mono (Ubuntu Font Licence): the weights the window uses (600 shows as 700). */
+@import '@fontsource/ubuntu/400.css';
+@import '@fontsource/ubuntu/400-italic.css';
+@import '@fontsource/ubuntu/500.css';
+@import '@fontsource/ubuntu/700.css';
+@import '@fontsource/ubuntu-mono/400.css';
+@import '@fontsource/ubuntu-mono/700.css';
 
 /* A desktop app: hover styles always apply, not only where the system says it has a mouse. */
 @custom-variant hover (&:hover);
@@ -27,8 +32,8 @@
   --color-failed: #ff6464;
 
   /* Bundled (OFL 1.1): the app looks the same on every machine. */
-  --font-ui: 'Inter Variable', system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono Variable', ui-monospace, monospace;
+  --font-ui: 'Ubuntu', system-ui, sans-serif;
+  --font-mono: 'Ubuntu Mono', ui-monospace, monospace;
 
   --radius-ui: 6px;
   --radius-box: 10px;

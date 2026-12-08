@@ -12,7 +12,7 @@ Linux only for now.
 Download the `.deb` from the releases, then:
 
 ```sh
-sudo apt install ./mokaccino_0.9.0_amd64.deb
+sudo apt install ./mokaccino_<version>_amd64.deb
 ```
 
 Ubuntu 24.04 or later, with `python3` (3.11 or later).

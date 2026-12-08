@@ -312,9 +312,9 @@ export function App() {
   createEffect(() => {
     const root = document.documentElement.style
     const { fontUi, fontMono } = prefs()
-    if (fontUi) root.setProperty('--font-ui', `"${fontUi}", 'Inter Variable', system-ui, sans-serif`)
+    if (fontUi) root.setProperty('--font-ui', `"${fontUi}", 'Ubuntu', system-ui, sans-serif`)
     else root.removeProperty('--font-ui')
-    if (fontMono) root.setProperty('--font-mono', `"${fontMono}", 'Cascadia Mono Variable', ui-monospace, monospace`)
+    if (fontMono) root.setProperty('--font-mono', `"${fontMono}", 'Ubuntu Mono', ui-monospace, monospace`)
     else root.removeProperty('--font-mono')
   })
 

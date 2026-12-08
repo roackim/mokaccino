@@ -982,3 +982,16 @@ these are the choices made building it (`src/core/remote.ts`,
   never touched. Confirmed in place as a session's delete ("Delete 3
   sessions?"). A remote project's delete waits for its host to be
   reached (its sessions are listed there): `Core.deleteProject`.
+
+## The .deb, 0.10.0: Ubuntu fonts bundled
+
+- **Version 0.10.0** (the user): remote projects, the type scale, hiding
+  and deleting projects, picker colors since 0.9.0.
+- **Ubuntu and Ubuntu Mono are bundled** (the user asked, rather than the
+  package recommending `fonts-ubuntu`), in place of Inter and Cascadia
+  Mono: the same look on every machine, no fonts shipped that are not
+  shown. Fontsource's static files (`@fontsource/ubuntu`, `ubuntu-mono`),
+  only the weights used; the Ubuntu Font Licence ships in
+  `resources/licenses`. The font prefs default to empty (the bundled one).
+- **No license for mokaccino yet** (the user: decide later); the package
+  says "unknown".
