@@ -53,6 +53,11 @@ export interface HeadlessOptions {
    * lets Chromium's sandbox start (Ubuntu 24+).
    */
   packaged?: string
+  /**
+   * Remote hosts go through `test/fake-ssh`: any host is a home folder of
+   * its own (`<root>/host-home`), `unreachable` refuses.
+   */
+  remote?: boolean
 }
 
 export async function headless(options: HeadlessOptions = {}) {
@@ -88,10 +93,14 @@ export async function headless(options: HeadlessOptions = {}) {
   mkdirSync(join(root, 'state', 'mokaccino'), { recursive: true })
   writeFileSync(join(root, 'state', 'mokaccino', 'projects.json'), JSON.stringify({ projects }))
 
+  const hostHome = join(root, 'host-home')
+  if (options.remote) mkdirSync(join(hostHome, 'code', 'webshop'), { recursive: true })
   let port = 9400
   return {
     model,
     root,
+    /** The fake remote host's home (`remote`). */
+    hostHome,
     projects: projects.map((project) => project.path),
     /** Starts the app (again: the same state, as after quitting). */
     launch: () =>
@@ -106,6 +115,7 @@ export async function headless(options: HeadlessOptions = {}) {
         XDG_CONFIG_HOME: join(root, 'xdg-config'),
         // No way to the desktop's notifications: none pops up on the user's screen.
         DBUS_SESSION_BUS_ADDRESS: 'disabled:',
+        ...(options.remote && { MOKACCINO_SSH: join(ROOT, 'test', 'fake-ssh'), FAKE_SSH_HOME: hostHome }),
       }),
     async dispose() {
       await model.close()

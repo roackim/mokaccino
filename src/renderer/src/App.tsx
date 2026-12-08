@@ -1,9 +1,10 @@
 import { Pencil, RefreshCw } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, DEFAULT_PREFS, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { accentColor, DEFAULT_PREFS, projectKey, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
+import { RemoteProject } from './components/RemoteProject'
 import { modelOf, SettingsRow, type Change } from './components/SettingsRow'
 import { fromShown, refusal, toDraft } from './images'
 import { unmention } from './mentions'
@@ -38,6 +39,10 @@ interface View {
 
 export function App() {
   const [projects, setProjects] = createSignal<Project[]>([])
+  /** Each remote host of a project, as the core reaches it. */
+  const [hosts, setHosts] = createSignal<Record<string, HostState>>({})
+  /** The remote project dialog is open. */
+  const [remoteOpen, setRemoteOpen] = createSignal(false)
   const [sessions, setSessions] = createStore<Record<string, SessionInfo>>({})
   const [active, setActive] = createSignal<string>()
   /** The settings page is open (in place of home or a session). */
@@ -139,15 +144,16 @@ export function App() {
 
   /** Asks moka for the project's lists; again each time a picker opens (servers come and go). */
   const loadLists = (id: string) => {
-    const path = sessions[id]?.project.path
-    if (!path) return
+    const project = sessions[id]?.project
+    if (!project) return
+    const path = projectKey(project)
     void api.choices(id, 'models').then(({ items, error }) => setLists(path, { models: items as ModelChoice[], error }))
     void api.choices(id, 'roles').then(({ items }) => setLists(path, { roles: items as NamedChoice[] }))
     void api.choices(id, 'sandboxes').then(({ items }) => setLists(path, { sandboxes: items as NamedChoice[] }))
   }
   /** The session's role's own color, if it has one (its outline, its name in the picker). */
   const roleColor = (session: SessionInfo) => {
-    const roles = lists[session.project.path]?.roles
+    const roles = lists[projectKey(session.project)]?.roles
     const name = session.settings.role ?? roles?.find((item) => item.default)?.name
     return roles?.find((item) => item.name === name)?.color
   }
@@ -157,7 +163,8 @@ export function App() {
   }
 
   const select = (id: string) => {
-    if (!lists[sessions[id]?.project.path ?? '']) loadLists(id)
+    const project = sessions[id]?.project
+    if (!project || !lists[projectKey(project)]) loadLists(id)
     setSettingsOpen(false)
     setActive(id)
     stick = true
@@ -182,6 +189,8 @@ export function App() {
       // The deleted session was on screen: back home.
       if (active() === id) setActive(undefined)
     })
+    const offHosts = api.onHosts(setHosts)
+    void api.hosts().then(setHosts)
     const offProjects = api.onProjects((list) => {
       setProjects(list)
       // The sessions of a project shown again come back.
@@ -203,6 +212,7 @@ export function App() {
       offSession()
       offRemoved()
       offProjects()
+      offHosts()
     })
     const [list, all] = await Promise.all([api.projects(), api.sessions()])
     setProjects(list)
@@ -211,7 +221,9 @@ export function App() {
   })
 
   const create = async (project: Project) => {
-    const info = await api.create(project.path)
+    // A remote host may not answer: its state in the sidebar says why.
+    const info = await api.create(project).catch(() => undefined)
+    if (!info) return
     setSessions(info.id, info)
     select(info.id)
   }
@@ -234,9 +246,11 @@ export function App() {
   }
   const removeProject = async (project: Project) => {
     const name = project.path.split('/').filter(Boolean).at(-1)
-    if (!confirm(`Remove ${name} from the sidebar? Its sessions stop and stay on disk.`)) return
-    await api.removeProject(project.path)
-    if (current()?.project.path === project.path) setActive(undefined)
+    const kept = project.host === 'local' ? 'on disk' : `on ${project.host}`
+    if (!confirm(`Remove ${name} from the sidebar? Its sessions stop and stay ${kept}.`)) return
+    await api.removeProject(project)
+    const shown = current()?.project
+    if (shown && projectKey(shown) === projectKey(project)) setActive(undefined)
   }
   const stop = () => {
     const id = active()
@@ -351,6 +365,9 @@ export function App() {
           onSelect={select}
           onCreate={(project) => void create(project)}
           onOpenProject={() => void openProject()}
+          onOpenRemote={() => setRemoteOpen(true)}
+          hosts={hosts()}
+          onReach={(host) => void api.reach(host).catch(() => {})}
           onRemoveProject={(project) => void removeProject(project)}
           onRename={(id, title) => void api.rename(id, title)}
           onDelete={(id) => void api.remove(id)}
@@ -389,6 +406,8 @@ export function App() {
                 onSelect={select}
                 onCreate={(project) => void create(project)}
                 onOpenProject={() => void openProject()}
+                onOpenRemote={() => setRemoteOpen(true)}
+                hosts={hosts()}
               />
             </Show>
           }
@@ -417,7 +436,7 @@ export function App() {
                       fallback={
                         <div class="pt-[30vh] text-center text-muted">
                           <div class="text-text">{session.setup ? 'Sandbox setup' : session.title || 'New session'}</div>
-                          <div class="font-mono text-[12px]">{session.project.path}</div>
+                          <div class="font-mono text-[12px]">{projectKey(session.project)}</div>
                           <Show when={session.setup}>
                             <div class="mx-auto mt-3 max-w-md text-[13px]">
                               Describe the sandbox you need: the agent asks what it must, writes the files and builds the
@@ -533,7 +552,7 @@ export function App() {
                 refused={
                   answering()
                     ? undefined
-                    : refusal(drafts[session.id] ?? '', modelOf(session.settings, lists[session.project.path]?.models))
+                    : refusal(drafts[session.id] ?? '', modelOf(session.settings, lists[projectKey(session.project)]?.models))
                 }
                 onImage={(image) => setDraftImages(session.id, (list) => [...(list ?? []), image])}
                 onSend={(text) => {
@@ -555,7 +574,7 @@ export function App() {
                 footer={
                   <SettingsRow
                     session={current()!}
-                    {...lists[session.project.path]}
+                    {...lists[projectKey(session.project)]}
                     context={view()?.transcript.context ?? null}
                     estimated={view()?.transcript.estimated ?? false}
                     busy={running()}
@@ -579,6 +598,15 @@ export function App() {
       </Show>
       <Lightbox />
       <MokaSetup />
+      <Show when={remoteOpen()}>
+        <RemoteProject
+          onClose={() => setRemoteOpen(false)}
+          onAdded={(project) => {
+            setRemoteOpen(false)
+            void create(project)
+          }}
+        />
+      </Show>
     </div>
   )
 }

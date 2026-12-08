@@ -219,6 +219,44 @@ body {
   outline: none;
 }
 
+/*
+ * The sidebar's tree: each session hangs from its project on a branch, 1px
+ * `edge`: a line down and a tick to the row's middle (├), the last one a
+ * rounded elbow (└). Rows are 24px high.
+ */
+.branch {
+  position: relative;
+  padding-left: 10px;
+}
+.branch::before,
+.branch::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  border-color: var(--color-edge);
+  pointer-events: none;
+}
+.branch::before {
+  top: 0;
+  bottom: 0;
+  border-left-width: 1px;
+}
+.branch::after {
+  top: 12px;
+  width: 8px;
+  border-top-width: 1px;
+}
+.branch:last-child::before {
+  bottom: auto;
+  height: 12px;
+  width: 8px;
+  border-bottom-width: 1px;
+  border-bottom-left-radius: 4px;
+}
+.branch:last-child::after {
+  display: none;
+}
+
 /* A popup list appears: a short fade and rise. */
 .pop {
   animation: pop 0.12s ease-out;

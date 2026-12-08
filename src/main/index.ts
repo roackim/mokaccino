@@ -24,6 +24,8 @@ import {
   loginShellEnv,
   Moka,
   mokaCommand,
+  RemoteMoka,
+  sshHosts,
   mokaConfigDir,
   mokaSetup,
   PrefsStore,
@@ -48,12 +50,11 @@ const configHome = process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 /** mokaccino's own moka config (FOUNDATIONAL_DECISIONS.md), and the user's, to import from. */
 const mokaFolder = mokaConfigDir(configHome)
 const mokaSource = userMokaConfigDir(process.env)
-/** mokaccino's own moka: in the package's resources, or built in the project (`npm run moka`); `MOKA` first. */
-const moka = new Moka({
-  command: mokaCommand(
-    app.isPackaged ? join(process.resourcesPath, 'moka', 'moka') : join(app.getAppPath(), 'build', 'moka', 'moka'),
-  ),
-})
+/** mokaccino's own moka (the bundle): in the package's resources, or built in the project (`npm run moka`). */
+const bundle = app.isPackaged ? join(process.resourcesPath, 'moka') : join(app.getAppPath(), 'build', 'moka')
+/** The moka of this machine: `MOKA` first, else the bundle's. */
+const moka = new Moka({ command: mokaCommand(join(bundle, 'moka')) })
+const sshCommand = !app.isPackaged ? process.env['MOKACCINO_SSH']?.split(' ') : undefined
 const core = new Core({
   moka,
   stateDir,
@@ -62,6 +63,9 @@ const core = new Core({
     await checkConfig()
     await writeSetupRole(mokaFolder)
   },
+  // The bundle is what gets installed on a remote host (FOUNDATIONAL_DECISIONS.md, remote projects).
+  // MOKACCINO_SSH (not in the package): another ssh, the headless driver's fake host.
+  remote: (host) => new RemoteMoka({ host, bundle, base: moka, ssh: sshCommand }),
 })
 /** mokaccino's own settings: `XDG_CONFIG_HOME/mokaccino/settings.json`. */
 const prefs = new PrefsStore(join(configHome, 'mokaccino', 'settings.json'))
@@ -182,8 +186,14 @@ function serve(): void {
     const [path] = picked.filePaths
     return picked.canceled || !path ? null : core.addProject(path)
   })
-  handle('core:removeProject', (path) => core.removeProject(String(path)))
-  handle('core:create', (path) => core.create(String(path)))
+  handle('core:removeProject', (path, host) => core.removeProject(String(path), String(host ?? 'local')))
+  handle('core:create', (path, host) => core.create({ host: String(host ?? 'local'), path: String(path) }))
+  // Remote projects: the hosts of ~/.ssh/config, a host's folders, adding one, reaching it again.
+  handle('core:sshHosts', () => sshHosts(homedir()))
+  handle('core:hosts', () => core.hosts())
+  handle('core:folders', (host, path) => core.folders(String(host), path ?? '~'))
+  handle('core:addRemote', (host, path) => core.addProject(String(path), String(host)))
+  handle('core:reach', (host) => core.reach(String(host)))
   handle('core:setup', (from, sandbox) => core.createSetup(String(from), typeof sandbox === 'string' ? sandbox : undefined))
   handle('core:useSandbox', (id, name) => core.useSandbox(String(id), String(name)))
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
@@ -258,6 +268,7 @@ function serve(): void {
     window?.webContents.send('core:session', info)
     badge()
   })
+  core.on('hosts', (hosts) => window?.webContents.send('core:hosts', hosts))
   core.on('projects', (projects) => {
     window?.webContents.send('core:projects', projects)
     badge()

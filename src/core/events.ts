@@ -216,12 +216,25 @@ export interface NamedChoice {
 export type Answers = Record<string, Answer>
 
 /**
- * A project: a folder on a host. v1 has one host, this machine; the path
- * belongs to the host and is never resolved here.
+ * A project: a folder on a host, `local` (this machine) or an ssh host
+ * (FOUNDATIONAL_DECISIONS.md, "Remote projects over SSH"); the path belongs
+ * to the host and is never resolved here.
  */
 export interface Project {
-  host: 'local'
+  host: string
   path: string
+}
+
+/** One string per project: its path, after `host:` when it is not local. */
+export function projectKey(project: Project): string {
+  return project.host === 'local' ? project.path : `${project.host}:${project.path}`
+}
+
+/** A remote host, as the core reaches it: its sessions are listed once it is `ready`. */
+export interface HostState {
+  state: 'connecting' | 'ready' | 'unreachable'
+  /** Why it is unreachable. */
+  error?: string
 }
 
 /** Why a session needs the user: it waits for an approval or an answer, or its turn ended. */

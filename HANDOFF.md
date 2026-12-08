@@ -3,7 +3,7 @@
 Where the build stands and how to carry on. Read this first, then the docs
 it points to.
 
-## Where things stand (2026-12-05)
+## Where things stand (2026-12-08)
 
 - **Done:** phases 0–6 of `PLAN.md` (core, live transcript, approvals and
   questions, projects and sessions, settings bar), then a long UI pass with
@@ -20,8 +20,11 @@ it points to.
   postponed: the findings are in `BUILD_DECISIONS.md`.
 - **Images**: paste or drop into a message (inline thumbnails), shown in
   the transcript, through moka serve's `prompt` `images`.
-- **Next:** the user's `small.todo`. Phase 9 (the `.deb` release) is
-  postponed by the user (2026-12-05): do not start it unasked.
+- **Remote projects (phase 11, 2026-12-08):** 11a–11d built (moka on a
+  host, sessions kept there, the dialog, the sidebar). Next: 11e, a dropped
+  connection. Not yet tried on a real host: `scripts/try-remote.sh <host>`.
+- **Next:** the user's `small.todo`. The `.deb` (0.9.0) is built; a full
+  release (publishing, updates) waits until the user asks.
 - **Not checked yet:** the native "open project" folder dialog and real
   desktop notifications (neither can be driven headless).
 - **The user's own list:** `small.todo` (not committed): feedback gathered
@@ -38,6 +41,7 @@ it points to.
 | `FOUNDATIONAL_DECISIONS.md` | the big decisions agreed with the user; binding: read it first, change one only with the user |
 | `BUILD_DECISIONS.md` | every decision, per phase: add to it as you go |
 | `MOKA_ISSUES.md` | moka bugs met while building: add to it as you go |
+| `IDEAS.md` | features for later, agreed as "not now": add when the user says so |
 | `CONFIG_KEYS.md` | hard-coded choices that should become settings: add to it as you go |
 
 ## Working with the user

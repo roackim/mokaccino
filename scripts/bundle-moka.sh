@@ -5,6 +5,7 @@
 #     lib/    moka and its dependencies, as vendor/moka/uv.lock pins them,
 #             for Python 3.11 and later (plain Python files)
 #     moka    the launcher: python3 -I build/moka/moka <args>
+#     start   the door on a remote host (scripts/remote-start.py)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 src=vendor/moka
@@ -37,4 +38,5 @@ from moka_code.main import main  # noqa: E402
 
 sys.exit(main())
 PY
+cp scripts/remote-start.py "$out/start"
 echo "moka $(cd "$src" && git describe --always --dirty) bundled in $out"

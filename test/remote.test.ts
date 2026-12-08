@@ -1,0 +1,268 @@
+/**
+ * moka on a remote host, through a fake ssh (`test/fake-ssh`): a command runs
+ * in a home folder of its own with a bare environment, as on another machine.
+ * Needs mokaccino's own moka (`npm run moka`): that is what gets installed.
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Core } from '../src/core/core'
+import { Moka } from '../src/core/moka'
+import { checkHost, RemoteMoka } from '../src/core/remote'
+import { Session } from '../src/core/session'
+import { MODEL } from './fake-model'
+import { mokaEnv, next, tokens, type MokaEnv } from './moka-env'
+
+const BUNDLE = join(process.cwd(), 'build', 'moka')
+const SSH = [join(process.cwd(), 'test', 'fake-ssh')]
+const KEY = 'sk-secret-from-this-machine'
+
+let env: MokaEnv
+let home: string
+let remotes: RemoteMoka[]
+
+beforeEach(async () => {
+  env = await mokaEnv()
+  home = join(env.root, 'host-home')
+  mkdirSync(home)
+  remotes = []
+})
+
+afterEach(async () => {
+  for (const remote of remotes) remote.close()
+  await env.dispose()
+})
+
+/** A remote moka on the fake host; `local`: variables of this machine. */
+function remote(local: Record<string, string> = {}, host = 'buddy'): RemoteMoka {
+  const moka = new RemoteMoka({
+    host,
+    bundle: BUNDLE,
+    ssh: SSH,
+    env: { ...env.moka.env, FAKE_SSH_HOME: home, ...local },
+  })
+  remotes.push(moka)
+  return moka
+}
+
+/** Every file under `folder`, with its text. */
+function everything(folder: string): string {
+  let all = ''
+  for (const entry of readdirSync(folder, { withFileTypes: true, recursive: true })) {
+    if (entry.isFile()) all += readFileSync(join(entry.parentPath, entry.name), 'utf8')
+  }
+  return all
+}
+
+describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote host', () => {
+  it('gets moka installed once, in a folder per bundle', async () => {
+    const moka = remote()
+    await moka.ready()
+    expect(moka.home).toBe(home)
+    const versions = readdirSync(join(home, '.mokaccino-server')).filter((name) => name !== 'config')
+    expect(versions).toHaveLength(1)
+    const installed = join(home, '.mokaccino-server', versions[0]!)
+    expect(existsSync(join(installed, 'start'))).toBe(true)
+    expect(existsSync(join(installed, 'lib', 'moka_code'))).toBe(true)
+    expect(existsSync(join(installed, 'requirements.txt'))).toBe(false)
+
+    const before = statSync(installed).mtimeMs
+    await remote().ready()
+    expect(statSync(installed).mtimeMs).toBe(before)
+  })
+
+  it('gets the config, its keys never written there; moka runs with them', async () => {
+    const config = env.moka.env['MOKA_CONFIG_DIR']!
+    const servers = readFileSync(join(config, 'servers.toml'), 'utf8')
+    writeFileSync(join(config, 'servers.toml'), servers.replace('[servers.fake]\n', '[servers.fake]\napi_key = "$FAKE_KEY"\n'))
+    // moka's own state on the host stays.
+    mkdirSync(join(home, '.mokaccino-server', 'config'), { recursive: true })
+    writeFileSync(join(home, '.mokaccino-server', 'config', 'state.toml'), '# the host\'s\n')
+
+    const moka = remote({ FAKE_KEY: KEY, HOME: '/not/the/host' })
+    env.model.script([{ text: 'from afar' }])
+    const session = new Session({
+      moka,
+      cwd: env.project,
+      settings: { server: 'fake', model: MODEL, role: 'chat', sandbox: null },
+    })
+    try {
+      await session.start()
+      await session.prompt('hi')
+      await next(session, 'TurnEnded')
+      expect(tokens(session)).toBe('from afar')
+    } finally {
+      await session.close()
+    }
+    expect(env.model.authorizations).toEqual([`Bearer ${KEY}`])
+
+    const sent = join(home, '.mokaccino-server', 'config')
+    expect(readFileSync(join(sent, 'servers.toml'), 'utf8')).toContain('api_key = "$FAKE_KEY"')
+    expect(existsSync(join(sent, 'roles', 'chat.toml'))).toBe(true)
+    expect(readFileSync(join(sent, 'state.toml'), 'utf8')).toBe('# the host\'s\n')
+    expect(everything(home)).not.toContain(KEY)
+  })
+
+  it('gets a key written in the config as a variable', async () => {
+    const config = env.moka.env['MOKA_CONFIG_DIR']!
+    const servers = readFileSync(join(config, 'servers.toml'), 'utf8')
+    writeFileSync(join(config, 'servers.toml'), servers.replace('[servers.fake]\n', `[servers.fake]\napi_key = "${KEY}"\n`))
+
+    const moka = remote()
+    env.model.script([{ text: 'ok' }])
+    const session = new Session({ moka, cwd: env.project, settings: { server: 'fake', model: MODEL, role: 'chat', sandbox: null } })
+    try {
+      await session.start()
+      await session.prompt('hi')
+      await next(session, 'TurnEnded')
+    } finally {
+      await session.close()
+    }
+    expect(env.model.authorizations).toEqual([`Bearer ${KEY}`])
+    expect(readFileSync(join(home, '.mokaccino-server', 'config', 'servers.toml'), 'utf8')).toContain(
+      'api_key = "$MOKACCINO_KEY_FAKE"',
+    )
+    expect(everything(home)).not.toContain(KEY)
+  })
+
+  it("gives moka the host's login environment, the keys over it", async () => {
+    // A startup file that adds a tool to PATH, exports a variable and prints a banner.
+    mkdirSync(join(home, 'tools'))
+    writeFileSync(join(home, 'tools', 'hostonly'), '#!/bin/sh\necho "tool ran"\n', { mode: 0o755 })
+    writeFileSync(
+      join(home, '.profile'),
+      'echo "Welcome to buddy"\nexport PATH="$HOME/tools:$PATH"\nexport FROM_PROFILE=yes\nexport FAKE_KEY=host-own\n',
+    )
+    const config = env.moka.env['MOKA_CONFIG_DIR']!
+    const servers = readFileSync(join(config, 'servers.toml'), 'utf8')
+    writeFileSync(join(config, 'servers.toml'), servers.replace('[servers.fake]\n', '[servers.fake]\napi_key = "$FAKE_KEY"\n'))
+
+    const moka = remote({ FAKE_SSH_SHELL: '/bin/sh', FAKE_KEY: KEY })
+    env.model.script(
+      [{ tool: 'bash', args: { command: 'hostonly; echo "profile=$FROM_PROFILE"' }, id: 'c1' }],
+      [{ text: 'ok' }],
+    )
+    const session = new Session({ moka, cwd: env.project, settings: { server: 'fake', model: MODEL, role: 'asker', sandbox: null } })
+    try {
+      await session.start()
+      await session.prompt('go')
+      await next(session, 'PermissionRequest')
+      await session.approve('c1')
+      await next(session, 'TurnEnded')
+    } finally {
+      await session.close()
+    }
+    const result = JSON.stringify(env.model.requests.at(-1)?.messages)
+    expect(result).toContain('tool ran')
+    expect(result).toContain('profile=yes')
+    expect(result).not.toContain('Welcome to buddy')
+    // This machine's key wins over the host's own.
+    expect(env.model.authorizations[0]).toBe(`Bearer ${KEY}`)
+  })
+
+  it('lists moka\'s choices there', async () => {
+    const { items, error } = await remote().list(['models'], env.project)
+    expect(error).toBeUndefined()
+    expect(items).toContainEqual(expect.objectContaining({ server: 'fake', name: MODEL }))
+  })
+
+  it('reads, writes and removes files, and lists folders', async () => {
+    const moka = remote()
+    expect(await moka.readFile('sessions/one/session.json')).toBeUndefined()
+    await moka.writeFile('sessions/one/session.json', '{"title": "été"}\n')
+    expect(await moka.readFile('sessions/one/session.json')).toBe('{"title": "été"}\n')
+    expect(await moka.readFile(join(home, '.mokaccino-server', 'sessions', 'one', 'session.json'))).toBe(
+      '{"title": "été"}\n',
+    )
+    await moka.removeFile('sessions/one')
+    expect(existsSync(join(home, '.mokaccino-server', 'sessions', 'one'))).toBe(false)
+
+    mkdirSync(join(home, 'code', 'b'), { recursive: true })
+    mkdirSync(join(home, 'code', 'a'))
+    writeFileSync(join(home, 'code', 'file'), '')
+    expect(await moka.folders('~/code')).toEqual({ path: join(home, 'code'), folders: ['a', 'b'] })
+    await expect(moka.folders('~/nowhere')).rejects.toThrow('cannot list')
+  })
+
+  it('says why it cannot be reached', async () => {
+    await expect(remote({}, 'unreachable').ready()).rejects.toThrow('unreachable: ')
+  })
+
+  it('takes a host name, never an option', () => {
+    expect(checkHost('gpu1')).toBe('gpu1')
+    expect(checkHost('me@box.example.org')).toBe('me@box.example.org')
+    for (const bad of ['-oProxyCommand=x', '', 'a b', 'local', 'a;b', 7]) expect(() => checkHost(bad)).toThrow('bad host')
+  })
+})
+
+describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
+  const settings = { server: 'fake', model: MODEL, role: 'chat', sandbox: null }
+  let cores: Core[]
+
+  beforeEach(() => {
+    cores = []
+  })
+
+  afterEach(async () => {
+    await Promise.all(cores.map((core) => core.close()))
+  })
+
+  /** A core whose remote hosts go through the fake ssh (a new one = the app reopened). */
+  async function open(): Promise<Core> {
+    const local = new Moka({ command: env.moka.command as string[], env: { ...env.moka.env, FAKE_SSH_HOME: home } })
+    const core = new Core({
+      moka: local,
+      stateDir: join(env.root, 'mokaccino'),
+      remote: (host) => new RemoteMoka({ host, bundle: BUNDLE, ssh: SSH, base: local }),
+    })
+    cores.push(core)
+    await core.load()
+    return core
+  }
+
+  it('keeps its sessions on the host, and finds them again', async () => {
+    env.model.script([{ text: 'hello from buddy' }])
+    const core = await open()
+    const project = await core.addProject(env.project, 'buddy')
+    expect(project).toEqual({ host: 'buddy', path: env.project })
+    expect(core.hosts()).toEqual({ buddy: { state: 'ready' } })
+
+    const { id } = await core.create(project, settings)
+    const ended = new Promise<void>((resolve) =>
+      core.on('event', (from, { event }) => from === id && event.type === 'TurnEnded' && resolve()),
+    )
+    await core.prompt(id, 'hi')
+    await ended
+    expect(core.conversation(id)).toBe(`~/.mokaccino-server/sessions/${id}/conversation.json`)
+    const kept = join(home, '.mokaccino-server', 'sessions', id)
+    expect(JSON.parse(readFileSync(join(kept, 'session.json'), 'utf8'))).toMatchObject({ title: 'hi', project })
+    await core.close()
+    expect(existsSync(join(kept, 'conversation.json'))).toBe(true)
+    expect(existsSync(join(env.root, 'mokaccino', 'sessions', id))).toBe(false)
+
+    const again = await open()
+    expect(again.projects()).toEqual([project])
+    await again.reach('buddy')
+    expect(again.list()).toEqual([expect.objectContaining({ id, title: 'hi', project })])
+    const events = await again.since(id, 0)
+    expect(events.map(({ event }) => event.type)).toContain('User')
+
+    await again.delete(id)
+    expect(existsSync(kept)).toBe(false)
+  })
+
+  it('lists the folders of the host', async () => {
+    mkdirSync(join(home, 'work'))
+    const core = await open()
+    expect(await core.folders('buddy')).toEqual({ path: home, folders: ['.mokaccino-server', 'work'] })
+    await expect(core.folders('buddy', 'relative')).rejects.toThrow('absolute')
+  })
+
+  it('stays in the sidebar when its host cannot be reached, and says why', async () => {
+    const core = await open()
+    await expect(core.addProject('/srv/app', 'unreachable')).rejects.toThrow('Connection refused')
+    expect(core.projects()).toEqual([{ host: 'unreachable', path: '/srv/app' }])
+    expect(core.hosts()['unreachable']).toMatchObject({ state: 'unreachable', error: expect.stringContaining('refused') })
+    await expect(core.create({ host: 'unreachable', path: '/srv/app' }, settings)).rejects.toThrow('refused')
+  })
+})

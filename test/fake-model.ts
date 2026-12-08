@@ -30,6 +30,8 @@ export const CONTEXT_WINDOW = 32768
 
 export class FakeModel {
   readonly requests: ChatRequest[] = []
+  /** Each chat request's `Authorization` header (the key moka sent). */
+  readonly authorizations: (string | undefined)[] = []
   private readonly replies: Reply[] = []
   private server?: Server
   private calls = 0
@@ -66,6 +68,7 @@ export class FakeModel {
     }
     if (req.method === 'POST' && req.url === '/v1/chat/completions') {
       this.requests.push(JSON.parse(await body(req)) as ChatRequest)
+      this.authorizations.push(req.headers.authorization)
       const reply = this.replies.shift()
       if (!reply) return json(res, 500, { error: { message: 'no reply scripted' } })
       if (!Array.isArray(reply)) {

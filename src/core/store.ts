@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Project, Settings, SetupInfo, TurnOutcome } from './events'
+import { checkHost, type RemoteMoka } from './remote'
 
 export interface SessionMeta {
   project: Project
@@ -31,7 +32,18 @@ export interface SessionMeta {
   setup?: SetupInfo
 }
 
-export class Store {
+/** Where a host's sessions are kept: this machine's, or a remote host's (`HostStore`). */
+export interface SessionStore {
+  /** Every readable session, by id (a broken one is skipped). */
+  sessions(): Promise<Map<string, SessionMeta>>
+  saveSession(id: string, meta: SessionMeta): Promise<void>
+  /** Deletes session `id`'s folder and what is left in it. */
+  removeSession(id: string): Promise<void>
+  /** The conversation file of session `id` (moka writes it), where moka runs. */
+  conversation(id: string): string
+}
+
+export class Store implements SessionStore {
   constructor(readonly dir: string) {}
 
   async projects(): Promise<Project[]> {
@@ -114,8 +126,48 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * The sessions of a remote host, kept there as here (FOUNDATIONAL_DECISIONS.md):
+ * `~/.mokaccino-server/sessions/<id>/`, `session.json` and `conversation.json`.
+ */
+export class HostStore implements SessionStore {
+  constructor(private readonly moka: RemoteMoka) {}
+
+  async sessions(): Promise<Map<string, SessionMeta>> {
+    const found = new Map<string, SessionMeta>()
+    for (const [id, text] of Object.entries(await this.moka.sessions())) {
+      try {
+        const meta: unknown = JSON.parse(text)
+        if (isMeta(meta)) found.set(id, meta)
+      } catch {
+        // a broken one is skipped
+      }
+    }
+    return found
+  }
+
+  async saveSession(id: string, meta: SessionMeta): Promise<void> {
+    await this.moka.writeFile(`sessions/${id}/session.json`, JSON.stringify(meta, null, 2) + '\n')
+  }
+
+  async removeSession(id: string): Promise<void> {
+    await this.moka.removeFile(`sessions/${id}`)
+  }
+
+  conversation(id: string): string {
+    return `~/.mokaccino-server/sessions/${id}/conversation.json`
+  }
+}
+
 function isProject(value: unknown): value is Project {
-  return isObject(value) && value['host'] === 'local' && typeof value['path'] === 'string'
+  if (!isObject(value) || typeof value['path'] !== 'string') return false
+  if (value['host'] === 'local') return true
+  try {
+    checkHost(value['host'])
+    return true
+  } catch {
+    return false
+  }
 }
 
 function isMeta(value: unknown): value is SessionMeta {

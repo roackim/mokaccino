@@ -140,6 +140,28 @@ they show a state. Few icons; a text label when an icon is unclear.
   by server (the server name in mono, a line between groups). moka's
   default counts as chosen until the session has its own.
 
+## Remote projects
+
+- **Opening one:** a folder with an arrow going in (Lucide `folder-input`) next
+  to the open-project button (and
+  "Open a remote project" on the home page) opens a dialog. First the
+  host: a field, and under it the hosts of `~/.ssh/config` (filtered as
+  you type, one click connects). "Connecting to gpu1…" with a spinner
+  while mokaccino reaches it (the first time it copies moka there). Then
+  the host's folders, from its home: the path in a field (Enter goes
+  there), `..`, the folders (one click goes in), hidden ones behind a
+  checkbox, and "Open <folder>". "Another host" goes back. Errors in
+  `failed`, as ssh says them.
+- **In the sidebar:** `folder-input` in place of the folder (as the
+  open-remote button), the host on the right of the row, 12 px `muted`
+  (cut before the name is). While the host is being reached:
+  `folder-sync`, the name `muted`. When it cannot be: `folder-x`, the name
+  `muted`, and ↻ (its error on hover, a click tries again): no sessions,
+  no "+", until it answers. On the home page its "New session" is disabled
+  then, and a remote project reads `name:host`.
+- **The tree:** each session hangs from its project on a branch, 1 px
+  `edge`: ├ for each, a rounded └ for the last ("more…" included).
+
 ## Transcript
 
 - The user's message: a `raised` bubble on the right, its top right

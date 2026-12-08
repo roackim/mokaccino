@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry } from '../core/events'
+import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState } from '../core/events'
 
 /** The parts of moka's config the settings edit, as saved. */
 export interface MokaParts {
@@ -36,9 +36,21 @@ const api = {
   projects: (): Promise<Project[]> => ipcRenderer.invoke('core:projects'),
   /** Asks for a folder and adds it to the sidebar; null when none was picked. */
   openProject: (): Promise<Project | null> => ipcRenderer.invoke('core:openProject'),
-  removeProject: (path: string): Promise<void> => ipcRenderer.invoke('core:removeProject', path),
+  removeProject: (project: Project): Promise<void> => ipcRenderer.invoke('core:removeProject', project.path, project.host),
   /** A new session in a project; moka starts on its first message. */
-  create: (path: string): Promise<SessionInfo> => ipcRenderer.invoke('core:create', path),
+  create: (project: Project): Promise<SessionInfo> => ipcRenderer.invoke('core:create', project.path, project.host),
+  /** The hosts the user's `~/.ssh/config` names (suggestions). */
+  sshHosts: (): Promise<string[]> => ipcRenderer.invoke('core:sshHosts'),
+  /** Each remote host of a project, and how it is reached. */
+  hosts: (): Promise<Record<string, HostState>> => ipcRenderer.invoke('core:hosts'),
+  /** The folders in a folder of `host` (`~`: its home), resolved; reaches it (installs moka there once). */
+  folders: (host: string, path = '~'): Promise<{ path: string; folders: string[] }> =>
+    ipcRenderer.invoke('core:folders', host, path),
+  /** Adds a folder of `host` as a project; resolves once the host is reached. */
+  addRemote: (host: string, path: string): Promise<Project> => ipcRenderer.invoke('core:addRemote', host, path),
+  /** Reaches an unreachable host again (its sessions come back). */
+  reach: (host: string): Promise<void> => ipcRenderer.invoke('core:reach', host),
+  onHosts: (listener: (hosts: Record<string, HostState>) => void): Unsubscribe => subscribe('core:hosts', listener),
   /** A sandbox setup session, from session `from` (to change `sandbox`, else a new one). */
   setup: (from: string, sandbox?: string): Promise<SessionInfo> => ipcRenderer.invoke('core:setup', from, sandbox),
   /** Sets sandbox `name` in the session setup session `id` came from; returns that session's id. */

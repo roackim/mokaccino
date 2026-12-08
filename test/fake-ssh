@@ -1,0 +1,14 @@
+#!/bin/sh
+# ssh in the tests (src/core/remote.ts): the options are skipped up to `--`,
+# then comes the host, then the command, run by sh in $FAKE_SSH_HOME with a
+# bare environment, as a remote host would: nothing of mokaccino's reaches
+# it but what goes down the connection. No command: the shared connection,
+# which a fake host does not need.
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+shift
+host=$1
+shift
+[ $# -eq 0 ] && exit 0
+[ "$host" = "unreachable" ] && { echo "ssh: connect to host unreachable port 22: Connection refused" >&2; exit 255; }
+# FAKE_SSH_SHELL: the user's login shell there (its startup files read by `start`'s hello).
+cd "$FAKE_SSH_HOME" && exec env -i HOME="$FAKE_SSH_HOME" PATH="$PATH" ${FAKE_SSH_SHELL:+SHELL="$FAKE_SSH_SHELL"} sh -c "$*"

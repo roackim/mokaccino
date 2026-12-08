@@ -14,6 +14,7 @@ import { isAbsolute, join } from 'node:path'
 import { IMAGE_MARKER, IMAGE_TYPES, type PastedImage } from './events'
 import type {
   Activity,
+  HostState,
   Answers,
   Attention,
   SessionEvent,
@@ -29,9 +30,10 @@ import type {
 import { readRoles } from './moka-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
+import { checkHost, type RemoteMoka } from './remote'
 import { Session, type Numbered } from './session'
 import { SETUP_ROLE } from './setup-role'
-import { Store, type SessionMeta } from './store'
+import { HostStore, Store, type SessionMeta, type SessionStore } from './store'
 
 export type { SessionInfo }
 
@@ -48,12 +50,16 @@ export interface CoreEvents {
   projects: [Project[]]
   /** A session was deleted. */
   removed: [string]
+  /** A remote host's state changed (all of them, by host). */
+  hosts: [Record<string, HostState>]
   /** A session the user is not looking at now needs them (each time it starts to). */
   attention: [SessionInfo, Attention]
 }
 
 interface Entry {
   id: string
+  /** Where it runs and is kept: `local`, or its project's ssh host. */
+  host: string
   session: Session
   meta: SessionMeta
   /** The conversation file has been read into the session's events. */
@@ -87,12 +93,25 @@ export interface CoreOptions {
   stateDir: string
   /** Makes the sandbox setup role ready (written in moka's config), before a setup session starts. */
   prepareSetup?: () => Promise<void>
+  /** moka on a remote host (`RemoteMoka`, with `moka` as its base); none: remote projects cannot run. */
+  remote?: (host: string) => RemoteMoka
+}
+
+/** A remote host: its moka, its sessions' store, how it is reached. */
+interface Host {
+  moka: RemoteMoka
+  store: HostStore
+  state: HostState
+  /** Its sessions being listed. */
+  loading?: Promise<void>
 }
 
 export class Core extends EventEmitter<CoreEvents> {
   private readonly moka: Moka
   private readonly store: Store
   private readonly prepareSetup: () => Promise<void>
+  private readonly remote?: (host: string) => RemoteMoka
+  private readonly remotes = new Map<string, Host>()
   private readonly entries = new Map<string, Entry>()
   /** The settings last picked: a new session starts with them. */
   private last: Settings = {}
@@ -107,6 +126,7 @@ export class Core extends EventEmitter<CoreEvents> {
     this.moka = options.moka
     this.store = new Store(options.stateDir)
     this.prepareSetup = options.prepareSetup ?? (async () => {})
+    this.remote = options.remote
   }
 
   /** Reads the projects and the sessions from disk; empty ones (older versions saved them) go. */
@@ -115,27 +135,108 @@ export class Core extends EventEmitter<CoreEvents> {
     this.last = await this.store.lastSettings()
     for (const [id, meta] of await this.store.sessions()) {
       if (this.entries.has(id)) continue
+      if (meta.project.host !== 'local') continue
       if (!meta.title && (await this.moka.readFile(this.store.conversation(id))) === undefined) {
         await this.store.removeSession(id)
         continue
       }
       this.add(id, meta)
     }
+    // Remote hosts are reached in the background: their sessions come when they answer.
+    for (const host of new Set(this.projectList.map((project) => project.host))) {
+      if (host !== 'local') void this.reach(host).catch(() => {})
+    }
+  }
+
+  /** Every remote host of a project, and how it is reached. */
+  hosts(): Record<string, HostState> {
+    return Object.fromEntries([...this.remotes].map(([host, known]) => [host, { ...known.state }]))
+  }
+
+  /**
+   * Reaches a remote host (again, if it was unreachable) and lists its
+   * sessions. Rejects when it cannot be reached; its state says why.
+   */
+  async reach(host: string): Promise<void> {
+    const known = this.hostOf(checkHost(host))
+    if (known.state.state === 'ready') return
+    known.loading ??= (async () => {
+      this.setHost(known, host, { state: 'connecting' })
+      try {
+        for (const [id, meta] of await known.store.sessions()) {
+          if (this.entries.has(id) || meta.project.host !== host) continue
+          if (!meta.title && (await known.moka.readFile(known.store.conversation(id))) === undefined) {
+            await known.store.removeSession(id)
+            continue
+          }
+          this.emit('session', this.info(this.add(id, meta)))
+        }
+        this.setHost(known, host, { state: 'ready' })
+      } catch (error) {
+        this.setHost(known, host, { state: 'unreachable', error: (error as Error).message })
+        throw error
+      } finally {
+        known.loading = undefined
+      }
+    })()
+    await known.loading
+  }
+
+  /** The folders in a folder of a remote host (`~` by default), for the folder explorer; reaches it. */
+  async folders(host: string, path: unknown = '~'): Promise<{ path: string; folders: string[] }> {
+    const where = text(path, 'path')
+    if (where !== '~' && !where.startsWith('/') && !where.startsWith('~/')) throw new Error('a folder is an absolute path')
+    return this.hostOf(checkHost(host)).moka.folders(where)
+  }
+
+  private hostOf(host: string): Host {
+    let known = this.remotes.get(host)
+    if (!known) {
+      if (!this.remote) throw new Error('remote hosts are not available')
+      const moka = this.remote(host)
+      known = { moka, store: new HostStore(moka), state: { state: 'connecting' } }
+      this.remotes.set(host, known)
+    }
+    return known
+  }
+
+  private setHost(known: Host, host: string, state: HostState): void {
+    known.state = state
+    if (state.state === 'unreachable') {
+      // Its sessions cannot be reached: out of the sidebar until it answers.
+      for (const entry of [...this.entries.values()]) {
+        if (entry.host !== host || entry.session.status !== 'stopped') continue
+        this.entries.delete(entry.id)
+        this.emit('removed', entry.id)
+      }
+    }
+    this.emit('hosts', this.hosts())
+    this.emit('projects', this.projects())
+  }
+
+  private mokaOf(host: string): Moka {
+    return host === 'local' ? this.moka : this.hostOf(host).moka
+  }
+
+  private storeOf(host: string): SessionStore {
+    return host === 'local' ? this.store : this.hostOf(host).store
   }
 
   projects(): Project[] {
     return [...this.projectList]
   }
 
-  /** Adds a project to the sidebar (once). */
-  async addProject(path: string): Promise<Project> {
-    if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('a project is an absolute path')
-    const project: Project = { host: 'local', path }
+  /** Adds a project to the sidebar (once): a folder of this machine, or of an ssh host (then reached). */
+  async addProject(path: string, host = 'local'): Promise<Project> {
+    if (typeof path !== 'string' || !isAbsolute(path) || path.length > 4096) throw new Error('a project is an absolute path')
+    if (host !== 'local') checkHost(host)
+    const project: Project = { host, path }
     if (!this.projectList.some((known) => same(known, project))) {
       this.projectList = [...this.projectList, project]
       await this.store.saveProjects(this.projectList)
       this.emit('projects', this.projects())
     }
+    if (host !== 'local') await this.reach(host)
     return project
   }
 
@@ -143,8 +244,8 @@ export class Core extends EventEmitter<CoreEvents> {
    * Removes a project from the sidebar. Its sessions stop (saving) and stay
    * on disk: opening the project again brings them back.
    */
-  async removeProject(path: string): Promise<void> {
-    const project: Project = { host: 'local', path }
+  async removeProject(path: string, host = 'local'): Promise<void> {
+    const project: Project = { host: String(host), path }
     await Promise.all(
       [...this.entries.values()]
         .filter(({ meta }) => same(meta.project, project))
@@ -171,12 +272,16 @@ export class Core extends EventEmitter<CoreEvents> {
    * at all (nothing picked yet: moka serve keeps no last choice), moka's
    * default model, else the first it lists, as moka's TUI picks one.
    */
-  async create(path: string, settings: Settings = {}, setup?: SetupInfo): Promise<SessionInfo> {
-    const project = this.projectList.find((known) => known.path === path)
+  async create(where: string | Project, settings: Settings = {}, setup?: SetupInfo): Promise<SessionInfo> {
+    const wanted: Project = typeof where === 'string' ? { host: 'local', path: where } : where
+    const project = this.projectList.find((known) => same(known, wanted))
     if (!project) throw new Error('no such project')
+    if (project.host !== 'local') await this.reach(project.host)
     const chosen: Settings = { ...this.last, ...settings }
     if (!chosen.server) {
-      const { items } = await this.moka.list(['models'], path).catch(() => ({ items: [] as unknown[] }))
+      const { items } = await this.mokaOf(project.host)
+        .list(['models'], project.path)
+        .catch(() => ({ items: [] as unknown[] }))
       const models = items.filter(
         (item): item is { server: string; name: string; default?: boolean } =>
           typeof item === 'object' && item !== null && typeof (item as { server?: unknown }).server === 'string',
@@ -201,11 +306,12 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   async createSetup(from: string, sandbox?: string): Promise<SessionInfo> {
     const origin = this.entry(from)
+    if (origin.host !== 'local') throw new Error('sandboxes are set up in local projects for now')
     if (sandbox !== undefined) checked(sandbox, 'sandbox')
     await this.prepareSetup()
     const { server, model, effort } = origin.meta.settings
     return this.create(
-      origin.meta.project.path,
+      origin.meta.project,
       { server, model, effort, role: SETUP_ROLE, sandbox: null },
       { origin: origin.id, ...(sandbox && { sandbox }), changes: [] },
     )
@@ -250,8 +356,9 @@ export class Core extends EventEmitter<CoreEvents> {
     await entry.starting?.catch(() => {})
     await entry.session.close()
     await entry.writing
-    await this.moka.removeFile(this.store.conversation(id))
-    await this.store.removeSession(id)
+    const store = this.storeOf(entry.host)
+    await this.mokaOf(entry.host).removeFile(store.conversation(id))
+    await store.removeSession(id)
     this.emit('removed', id)
   }
 
@@ -318,9 +425,9 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** What moka offers for this session (`moka list <what> --json`, in its project). */
   async choices(id: string, what: ChoiceKind): Promise<Choices> {
-    const { meta } = this.entry(id)
+    const { meta, host } = this.entry(id)
     if (!['servers', 'models', 'roles', 'sandboxes'].includes(what)) throw new Error('bad choice')
-    const choices = await this.moka.list([what], meta.project.path)
+    const choices = await this.mokaOf(host).list([what], meta.project.path)
     const folder = this.moka.env['MOKA_CONFIG_DIR']
     if (what !== 'roles' || !folder) return choices
     // moka does not list a role's color: read from the role files (mokaccino's own folder).
@@ -364,6 +471,7 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   configChanged(): void {
     this.config++
+    for (const { moka } of this.remotes.values()) moka.configChanged()
     for (const entry of this.entries.values()) this.emit('session', this.info(entry))
   }
 
@@ -424,24 +532,27 @@ export class Core extends EventEmitter<CoreEvents> {
   /** Closes every moka: each stops, saves and exits. */
   async close(): Promise<void> {
     await Promise.all([...this.entries.values()].map(({ session }) => session.close()))
+    for (const { moka } of this.remotes.values()) moka.close()
   }
 
-  /** Where session `id`'s conversation is (moka writes it). */
+  /** Where session `id`'s conversation is (moka writes it), on its host. */
   conversation(id: string): string {
-    return this.store.conversation(this.entry(id).id)
+    const entry = this.entry(id)
+    return this.storeOf(entry.host).conversation(entry.id)
   }
 
   private add(id: string, meta: SessionMeta): Entry {
+    const host = meta.project.host
     const session = new Session({
-      moka: this.moka,
+      moka: this.mokaOf(host),
       cwd: meta.project.path,
       settings: meta.settings,
-      save: this.store.conversation(id),
+      save: this.storeOf(host).conversation(id),
     })
     // Saved before the seen date existed: as seen (no wall of news).
     meta.seen ??= meta.ended ?? meta.updated
     if (meta.setup && !Array.isArray(meta.setup.changes)) meta.setup.changes = []
-    const entry: Entry = { id, session, meta, activity: null, status: session.status }
+    const entry: Entry = { id, host, session, meta, activity: null, status: session.status }
     this.entries.set(id, entry)
     session.on('event', (numbered) => {
       this.emit('event', id, numbered)
@@ -520,8 +631,8 @@ export class Core extends EventEmitter<CoreEvents> {
     // The setup role as this version of mokaccino writes it (it may be older, or gone).
     if (entry.meta.setup) await this.prepareSetup()
     entry.config = this.config
-    const file = this.store.conversation(entry.id)
-    const exists = (await this.moka.readFile(file)) !== undefined
+    const file = this.storeOf(entry.host).conversation(entry.id)
+    const exists = (await this.mokaOf(entry.host).readFile(file)) !== undefined
     await entry.session.start(exists ? file : undefined)
   }
 
@@ -534,7 +645,7 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** The cut conversation, read back from the file moka just saved, replaces the session's events. */
   private async reread(entry: Entry): Promise<void> {
-    const text = (await this.moka.readFile(this.store.conversation(entry.id))) ?? ''
+    const text = (await this.mokaOf(entry.host).readFile(this.storeOf(entry.host).conversation(entry.id))) ?? ''
     entry.replaying = true
     try {
       entry.session.reset(text ? readConversation(text) : [])
@@ -546,7 +657,7 @@ export class Core extends EventEmitter<CoreEvents> {
   /** Reads the conversation file into the session's events, once. */
   private restore(entry: Entry): Promise<void> {
     entry.restored ??= (async () => {
-      const text = await this.moka.readFile(this.store.conversation(entry.id))
+      const text = await this.mokaOf(entry.host).readFile(this.storeOf(entry.host).conversation(entry.id))
       if (text === undefined) return
       entry.replaying = true
       try {
@@ -651,7 +762,7 @@ export class Core extends EventEmitter<CoreEvents> {
     if (!entry.empty) {
       // One write at a time, each with the latest meta; a delete waits for them.
       const write = (entry.writing ?? Promise.resolve()).then(() =>
-        entry.deleted ? undefined : this.store.saveSession(entry.id, entry.meta),
+        entry.deleted ? undefined : this.storeOf(entry.host).saveSession(entry.id, entry.meta),
       )
       entry.writing = write.catch(() => {})
       await write

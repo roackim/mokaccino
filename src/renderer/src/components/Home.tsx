@@ -1,6 +1,6 @@
-import { Coffee, FolderPlus, Plus } from 'lucide-solid'
+import { Coffee, FolderPlus, FolderInput, Plus } from 'lucide-solid'
 import { For, Show } from 'solid-js'
-import type { Project, SessionInfo } from '../../../core/events'
+import type { HostState, Project, SessionInfo } from '../../../core/events'
 import { ago } from '../format'
 import { SessionIcon } from './Sidebar'
 
@@ -14,6 +14,9 @@ export interface HomeProps {
   onSelect: (id: string) => void
   onCreate: (project: Project) => void
   onOpenProject: () => void
+  onOpenRemote: () => void
+  /** Each remote host of a project, as it is reached: a new session waits for it. */
+  hosts: Record<string, HostState>
 }
 
 /** What the window shows with no session open: the mark, recent sessions, a way to start. */
@@ -33,9 +36,14 @@ export function Home(props: HomeProps) {
           fallback={
             <div class="flex flex-col items-center gap-3">
               <p class="text-text">Open a project folder to start your first session.</p>
-              <button type="button" class="button-primary" onClick={() => props.onOpenProject()}>
-                <FolderPlus size={15} /> Open a project
-              </button>
+              <div class="flex gap-2">
+                <button type="button" class="button-primary" onClick={() => props.onOpenProject()}>
+                  <FolderPlus size={15} /> Open a project
+                </button>
+                <button type="button" class="button" onClick={() => props.onOpenRemote()}>
+                  <FolderInput size={15} /> Open a remote project
+                </button>
+              </div>
             </div>
           }
         >
@@ -51,7 +59,10 @@ export function Home(props: HomeProps) {
                   >
                     <SessionIcon session={session} drafted={props.drafted(session.id)} />
                     <span class="min-w-0 flex-1 truncate text-bright">{session.title || 'New session'}</span>
-                    <span class="shrink-0 text-[12px] text-muted">{name(session.project)}</span>
+                    <span class="shrink-0 text-[12px] text-muted">
+                      {name(session.project)}
+                      <Show when={session.project.host !== 'local'}>:{session.project.host}</Show>
+                    </span>
                     <span class="w-16 shrink-0 text-right text-[12px] text-muted">{ago(session.updated)}</span>
                     <Show when={index() < 9}>
                       <kbd class="hidden w-12 shrink-0 text-right font-mono text-[11px] text-muted group-hover:block">
@@ -69,13 +80,25 @@ export function Home(props: HomeProps) {
             <div class="flex flex-wrap gap-2 px-2">
               <For each={props.projects}>
                 {(project) => (
-                  <button type="button" class="button" title={project.path} onClick={() => props.onCreate(project)}>
+                  <button
+                    type="button"
+                    class="button"
+                    title={project.host === 'local' ? project.path : `${project.host}:${project.path}`}
+                    disabled={project.host !== 'local' && props.hosts[project.host]?.state !== 'ready'}
+                    onClick={() => props.onCreate(project)}
+                  >
                     <Plus size={14} class="text-muted" /> {name(project)}
+                    <Show when={project.host !== 'local'}>
+                      <span class="-ml-1 text-muted">:{project.host}</span>
+                    </Show>
                   </button>
                 )}
               </For>
               <button type="button" class="button text-muted" onClick={() => props.onOpenProject()}>
                 <FolderPlus size={14} /> Open a project
+              </button>
+              <button type="button" class="button text-muted" onClick={() => props.onOpenRemote()}>
+                <FolderInput size={14} /> Open a remote project
               </button>
             </div>
           </section>

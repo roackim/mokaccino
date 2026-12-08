@@ -5,6 +5,7 @@
  */
 export * from './events'
 export { Moka, mokaCommand, type MokaCheck, type MokaOptions } from './moka'
+export { checkHost, RemoteMoka, sshHosts, type RemoteOptions } from './remote'
 export {
   freshMokaConfig,
   importMokaConfig,

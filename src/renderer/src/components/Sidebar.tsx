@@ -5,19 +5,23 @@ import {
   ChevronRight,
   Folder,
   FolderPlus,
+  FolderInput,
+  FolderSync,
+  FolderX,
   Hand,
   LoaderCircle,
   MessageCircleQuestion,
   Pencil,
   PenLine,
   Plus,
+  RefreshCw,
   Settings as Gear,
   Shrink,
   Trash2,
   X,
 } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
-import type { Project, SessionInfo } from '../../../core/events'
+import { projectKey, type HostState, type Project, type SessionInfo } from '../../../core/events'
 import { ToolIcon } from './ToolLine'
 
 export interface SidebarProps {
@@ -32,6 +36,12 @@ export interface SidebarProps {
   onSelect: (id: string) => void
   onCreate: (project: Project) => void
   onOpenProject: () => void
+  /** Opens the remote project dialog. */
+  onOpenRemote: () => void
+  /** Each remote host of a project, as it is reached. */
+  hosts: Record<string, HostState>
+  /** Tries an unreachable host again. */
+  onReach: (host: string) => void
   onRemoveProject: (project: Project) => void
   onRename: (id: string, title: string) => void
   onDelete: (id: string) => void
@@ -95,6 +105,15 @@ export function Sidebar(props: SidebarProps) {
           </button>
           <button
             type="button"
+            class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
+            title="Open a remote project folder"
+            aria-label="Open remote project"
+            onClick={() => props.onOpenRemote()}
+          >
+            <FolderInput size={15} />
+          </button>
+          <button
+            type="button"
             class={`flex size-7 items-center justify-center rounded-ui hover:bg-hover hover:text-bright ${props.page === 'settings' ? 'bg-hover text-bright' : 'text-muted'}`}
             title="Settings (Ctrl+,)"
             aria-label="Settings"
@@ -111,7 +130,7 @@ export function Sidebar(props: SidebarProps) {
             <ProjectGroup
               {...props}
               project={project}
-              sessions={props.sessions.filter((session) => session.project.path === project.path)}
+              sessions={props.sessions.filter((session) => projectKey(session.project) === projectKey(project))}
             />
           )}
         </For>
@@ -125,20 +144,35 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
   const [all, setAll] = createSignal(false)
   const shown = () => (all() ? props.sessions : props.sessions.slice(0, props.few))
   const name = () => props.project.path.split('/').filter(Boolean).at(-1) ?? props.project.path
+  const remote = () => props.project.host !== 'local'
+  /** A remote project's host, as it is reached (`ready` once its sessions are listed). */
+  const reach = (): HostState =>
+    remote() ? (props.hosts[props.project.host] ?? { state: 'connecting' }) : { state: 'ready' }
 
   return (
     <div>
       <div class="group flex h-6 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
         <button
           type="button"
-          class="flex min-w-0 flex-1 items-center gap-1 text-left"
-          title={props.project.path}
+          class="flex min-w-20 flex-1 items-center gap-1 text-left"
+          title={remote() ? `${props.project.host}:${props.project.path}` : props.project.path}
           aria-expanded={!collapsed()}
           onClick={() => setCollapsed(!collapsed())}
         >
           <span class="text-muted">{collapsed() ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</span>
-          <Folder size={14} class="shrink-0 text-muted" />
-          <span class="ml-1 truncate text-bright">{name()}</span>
+          {/* A remote project: a folder with an arrow in (as the open-remote button); its host on the right. */}
+          <Switch fallback={<Folder size={14} class="shrink-0 text-muted" />}>
+            <Match when={remote() && reach().state === 'connecting'}>
+              <FolderSync size={14} class="shrink-0 text-muted" aria-label="Connecting" />
+            </Match>
+            <Match when={remote() && reach().state === 'unreachable'}>
+              <FolderX size={14} class="shrink-0 text-muted" />
+            </Match>
+            <Match when={remote()}>
+              <FolderInput size={14} class="shrink-0 text-muted" />
+            </Match>
+          </Switch>
+          <span class={`ml-1 truncate ${reach().state === 'ready' ? 'text-bright' : 'text-muted'}`}>{name()}</span>
           {/* Folded: its most urgent session's sign, so nothing waits out of sight. */}
           <Show when={collapsed() && urgent(props.sessions)}>
             {(session) => (
@@ -148,10 +182,24 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
             )}
           </Show>
         </button>
+        <Show when={remote()}>
+          <span class="max-w-[40%] min-w-0 shrink-[4] truncate text-[12px] text-muted">{props.project.host}</span>
+        </Show>
+        <Show when={reach().state === 'unreachable'}>
+          <button
+            type="button"
+            class="flex size-5 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
+            title={`Unreachable: ${reach().error ?? 'not reached'}. Try again.`}
+            aria-label={`${props.project.host} is unreachable: try again`}
+            onClick={() => props.onReach(props.project.host)}
+          >
+            <RefreshCw size={13} />
+          </button>
+        </Show>
         <button
           type="button"
           class="hidden size-5 items-center justify-center rounded-ui text-muted group-hover:flex hover:bg-hover hover:text-bright"
-          title="Remove from the sidebar (its sessions stay on disk)"
+          title={remote() ? 'Remove from the sidebar (its sessions stay on the host)' : 'Remove from the sidebar (its sessions stay on disk)'}
           aria-label={`Remove ${name()} from the sidebar`}
           onClick={() => props.onRemoveProject(props.project)}
         >
@@ -159,7 +207,8 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
         </button>
         <button
           type="button"
-          class="flex size-5 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
+          class="flex size-5 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright disabled:invisible"
+          disabled={reach().state !== 'ready'}
           title="New session"
           aria-label={`New session in ${name()}`}
           onClick={() => props.onCreate(props.project)}
@@ -168,17 +217,25 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
         </button>
       </div>
       <Show when={!collapsed()}>
-        {/* The sessions, indented under their project along a guide line. */}
-        <div class="ml-[11px] border-l border-line pl-1">
-          <For each={shown()}>{(session) => <SessionRow {...props} session={session} />}</For>
+        {/* The sessions, each on a branch from its project (├, └ for the last), from under the chevron. */}
+        <div class="ml-[11px]">
+          <For each={shown()}>
+            {(session) => (
+              <div class="branch">
+                <SessionRow {...props} session={session} />
+              </div>
+            )}
+          </For>
           <Show when={props.sessions.length > props.few}>
-            <button
-              type="button"
-              class="h-6 w-full rounded-ui pl-[26px] text-left text-[12px] text-muted hover:text-text"
-              onClick={() => setAll(!all())}
-            >
-              {all() ? 'fewer' : `more… (${props.sessions.length - props.few})`}
-            </button>
+            <div class="branch">
+              <button
+                type="button"
+                class="h-6 w-full rounded-ui pl-[26px] text-left text-[12px] text-muted hover:text-text"
+                onClick={() => setAll(!all())}
+              >
+                {all() ? 'fewer' : `more… (${props.sessions.length - props.few})`}
+              </button>
+            </div>
           </Show>
         </div>
       </Show>

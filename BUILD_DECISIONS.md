@@ -867,3 +867,79 @@ its own moka"); these are the choices made building it.
   build runs a turn headless with its own moka
   (`/usr/bin/python3 -I …/resources/moka/moka serve`). Not checked here:
   the install (sudo), the AppArmor profile, the menu entry and dock icon.
+
+## Remote projects, 11a: moka on a host
+
+The decision is in FOUNDATIONAL_DECISIONS.md ("Remote projects over SSH");
+these are the choices made building it (`src/core/remote.ts`,
+`scripts/remote-start.py`).
+
+- **One door on the host**: `start`, shipped in the bundle next to moka.
+  Every command is `python3 -I ~/.mokaccino-server/<version>/start`, and
+  what to do is its first line of input, one JSON object: `hello`, `moka`
+  (then the connection is moka's), `read`, `write`, `remove`, `list`
+  (folders, for the explorer), `config`. So nothing is ever quoted for the
+  host's shell (bash, zsh, fish alike), and no key is on a command line.
+  The line is read byte by byte, so nothing of moka's input is swallowed
+  before `start` becomes moka (`exec`).
+- **The version** is a hash of the bundle's files (what is sent): a new
+  moka, or a new `start`, is installed in a new folder; an unchanged one is
+  not sent again. Installed with `tar` over ssh, unpacked aside then
+  renamed. Old versions are not cleaned up yet.
+- **The keys**: the variables named in `servers.toml` and `mcp.toml`
+  (`$NAME`, `${NAME}`, as moka reads them), with this machine's values,
+  except those that describe a machine (`HOME`, `PATH`, `XDG_*`, `LC_*`,
+  `SSH_*`…): the host's own apply. A key written in `servers.toml` is sent
+  as `$MOKACCINO_KEY_<SERVER>`. Not covered: the variables a sandbox passes
+  through by name (moka's sandbox `env`), which come from the host.
+- **The config sent**: `servers.toml`, `context.toml`, `mcp.toml`,
+  `roles/`, `sandboxes/`, built aside on the host then swapped in; moka's
+  `state.toml` and `projects/` there are left alone. Sent on the first use
+  of the host, and again after a save in the settings (`configChanged`).
+- **One shared connection** per host: mokaccino keeps its own
+  `ssh -M -N` (the master), and every command goes through its socket
+  (`ControlMaster=no`, `ControlPath` in `XDG_RUNTIME_DIR`), or connects on
+  its own while the master comes up. Not `ControlPersist`: its background
+  master keeps the first command's output open, and the command never
+  seems to end.
+- **`BatchMode=yes`**: ssh never asks anything (there is no terminal to ask
+  in); a host that wants a password says so, as an error. Keys, the agent
+  and `~/.ssh/config` work as in a terminal.
+- **The host's environment**: a command run by ssh gets a bare one (no
+  startup file read: `~/.profile`'s PATH, nvm, pyenv… missing for the
+  agent's commands and MCP servers). So `hello` asks the host's login
+  shell (`$SHELL -l -i`) for its environment once per connection, between
+  two marks (a banner a startup file prints is left out), 5 s at most, as
+  mokaccino does on its own machine; each moka gets it, the keys over it.
+  Not covered: `python3` itself is found on ssh's bare PATH (a pyenv-only
+  Python 3.11 is not seen).
+- **Tests**: `test/fake-ssh` runs the command in a home of its own with a
+  bare environment, so the tests see what a remote host would: moka
+  installed, the config sent, a real turn against the fake model with the
+  key, and the key in no file there.
+
+## Remote projects, 11b–11d: sessions on the host, adding a project
+
+- **A project's host** is in `Project.host` (`local` or an ssh host, as
+  `checkHost` allows: never an option). The window keys what it keeps per
+  project with `projectKey` (`host:path`).
+- **The core** keeps one `RemoteMoka` and one `HostStore` per host (made
+  on first use), the local moka as their base (its startup, its
+  environment). Each session runs and is kept where its project's host
+  says; `projects.json` and the last settings stay here.
+- **On the host** a session is `~/.mokaccino-server/sessions/<id>/`, the
+  same files as here. moka gets `--save ~/.mokaccino-server/…` and `start`
+  expands a `~/` argument (the home is the host's). `start`'s `sessions`
+  lists every `session.json` in one round trip.
+- **Reaching a host** happens in the background at startup, for each host
+  of a project: its sessions join the sidebar when it answers. A host is
+  `connecting`, `ready` or `unreachable` (with ssh's words); unreachable,
+  its stopped sessions leave the window until `reach` succeeds (the
+  "unreachable ↻" button).
+- **Not for remote projects yet:** sandbox setup sessions (they watch the
+  sandboxes of this machine's config); the `@file` picker works (moka lists
+  the files where it runs).
+- **The ssh hosts suggested** come from `~/.ssh/config`: `Host` names
+  without patterns, following `Include` (plain paths, `folder/*`).
+- **The headless driver** takes `remote: true`: `MOKACCINO_SSH` (read only
+  when not packaged) points the app at `test/fake-ssh`.
