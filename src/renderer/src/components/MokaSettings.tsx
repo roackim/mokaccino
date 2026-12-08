@@ -4,7 +4,7 @@
  * pages change, saved with its Save button, then checked by moka.
  */
 import { Ban, Check, ChevronRight, Copy, Plus, Trash2, TriangleAlert } from 'lucide-solid'
-import { createSignal, For, Index, onMount, Show, untrack, type JSX } from 'solid-js'
+import { createEffect, createSignal, For, Index, on, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, reconcile, unwrap } from 'solid-js/store'
 import {
   ACCENTS,
@@ -449,9 +449,14 @@ export function MokaServersPage(props: { onSaved: () => void }) {
 
 // -- roles ------------------------------------------------------------------
 
-export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void }) {
+export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?: { name: string } }) {
   const [open, setOpen] = createSignal<number>()
   const roles = () => drafts.roles ?? []
+  // Opened on a role (from the right panel): that one unfolded, once the roles are there.
+  createEffect(on([() => props.focus, () => roles().length], ([focus]) => {
+    const index = focus ? roles().findIndex((role) => role.name === focus.name) : -1
+    if (index >= 0) setOpen(index)
+  }))
   /** The MCP servers a role can allow: those of mcp.toml, and any the role names. */
   const mcpNames = (role: RoleEntry) => [...new Set([...(drafts.mcp ?? []).map((server) => server.name), ...Object.keys(role.mcps)])]
   const about = (name: string) => mokaProblems('roles').filter((problem) => problem.file === `roles/${name}.toml`)

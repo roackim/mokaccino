@@ -1,5 +1,5 @@
-import { BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, RefreshCw } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, type JSX } from 'solid-js'
+import { BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, UserCog } from 'lucide-solid'
+import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, DEFAULT_PREFS, projectKey, SIDEBAR_SIZES, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
@@ -18,6 +18,9 @@ import { QueuedMessages } from './components/QueuedMessages'
 import { RightBar, type PanelKind } from './components/RightBar'
 import { FilesPanel } from './components/FilesPanel'
 import { ChangesPanel } from './components/ChangesPanel'
+import { RolePanel } from './components/RolePanel'
+import { MokaRolesPage } from './components/MokaSettings'
+import { MokaSandboxesPage } from './components/SandboxesPage'
 import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
 import { GitDiffView } from './components/DiffViews'
@@ -493,6 +496,42 @@ export function App() {
     if (current() && projectKey(current()!.project) === key) return current()!.id
     return ordered().find((session) => projectKey(session.project) === key)?.id
   }
+  /**
+   * Shows a project, as a click on one of its chats does: its tabs as they
+   * were (its latest chat opened when it has none), its right panel.
+   */
+  const showProject = (project: Project) => {
+    const key = projectKey(project)
+    setSettingsOpen(false)
+    setShown(key)
+    if (layouts()[key]?.groups.some((group) => group.tabs.length)) {
+      settleActive()
+      const id = projectSession()
+      if (id && !lists[key]) loadLists(id)
+      return
+    }
+    const latest = ordered().find((session) => projectKey(session.project) === key)
+    if (latest) select(latest.id)
+    else setActive(undefined)
+  }
+  /** Which role or sandbox a config tab unfolds (a new object each time: opened again, unfolded again). */
+  const [configFocus, setConfigFocus] = createSignal<{ roles?: { name: string }; sandboxes?: { name: string } }>({})
+  const openConfig = (page: 'roles' | 'sandboxes', name?: string) => {
+    if (name) setConfigFocus((now) => ({ ...now, [page]: { name } }))
+    openView({ kind: 'config', page })
+  }
+  /** moka's config was saved: its lists are dropped, the project's asked again. */
+  const mokaSaved = () => {
+    setLists(reconcile({}))
+    const id = projectSession()
+    if (id) loadLists(id)
+  }
+  // The project on screen: its lists (roles, sandboxes) asked for once.
+  createEffect(() => {
+    const key = shown()
+    const id = projectSession()
+    if (key && id && !untrack(() => lists[key])) loadLists(id)
+  })
   /** Opens a file or a diff in the focused group of the project on screen (as VS Code: one group until a tab is dragged). */
   const openView = (tab: Tab) => {
     const key = shown()
@@ -605,12 +644,41 @@ export function App() {
         tone: state === 'running' ? 'text-doing' : state === 'attention' ? 'text-attention' : undefined,
       }
     }
+    if (tab.kind === 'config') {
+      const roles = tab.page === 'roles'
+      return { label: roles ? 'Roles' : 'Sandboxes', title: roles ? "moka's roles" : "moka's sandboxes", icon: roles ? UserCog : Shield }
+    }
     if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows }
     const shape = fileShape(tab.path)
     return { label: baseName(tab.path), title: tab.path, icon: shape === 'image' ? FileImage : FileText }
   }
   const tabContent = (tab: Tab): JSX.Element => {
     if (tab.kind === 'chat') return <ChatPane id={tab.id} />
+    if (tab.kind === 'config')
+      return (
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <div class="mx-auto flex max-w-[680px] flex-col gap-6 px-8 pt-8 pb-24">
+            <Show
+              when={tab.page === 'roles'}
+              fallback={
+                <MokaSandboxesPage
+                  onSaved={mokaSaved}
+                  sessions={ordered()}
+                  hosts={hosts()}
+                  canAgent={(host) => !!setupFrom(host)}
+                  onAgent={(host, sandbox, text) => {
+                    const from = setupFrom(host)
+                    if (from) void setup(from, sandbox, text)
+                  }}
+                  focus={configFocus().sandboxes}
+                />
+              }
+            >
+              <MokaRolesPage prefs={prefs()} onSaved={mokaSaved} focus={configFocus().roles} />
+            </Show>
+          </div>
+        </div>
+      )
     const key = tabKey(tab)
     const session = projectSession()
     if (!session) return undefined
@@ -620,7 +688,7 @@ export function App() {
   }
   /** The shown tab's buttons, at the end of its row. */
   const tabActions = (tab: Tab): JSX.Element => {
-    if (tab.kind === 'chat') return undefined
+    if (tab.kind === 'chat' || tab.kind === 'config') return undefined
     const key = tabKey(tab)
     const markdown = tab.kind === 'file' && fileShape(tab.path) === 'markdown'
     return (
@@ -884,6 +952,8 @@ export function App() {
           onRename={(id, title) => void api.rename(id, title)}
           onDelete={(id) => void api.remove(id)}
           onHome={home}
+          shown={shown()}
+          onShowProject={showProject}
           onSettings={openSettings}
           page={settingsOpen() ? 'settings' : shown() ? 'session' : 'home'}
           few={prefs().sidebarSessions}
@@ -917,17 +987,34 @@ export function App() {
                 />
               }
             >
-              <Home
-                recent={prefs().recentSessions}
-                projects={projects()}
-                sessions={ordered()}
-                drafted={(id) => !!drafts[id]?.trim()}
-                onSelect={select}
-                onCreate={(project) => void create(project)}
-                onOpenProject={() => void openProject()}
-                onOpenRemote={() => setRemoteOpen(true)}
-                hosts={hosts()}
-              />
+              {/* A project on screen with no tab open: what to start with. */}
+              <Show
+                when={shownProject()}
+                fallback={
+                <Home
+                  recent={prefs().recentSessions}
+                  projects={projects()}
+                  sessions={ordered()}
+                  drafted={(id) => !!drafts[id]?.trim()}
+                  onSelect={select}
+                  onCreate={(project) => void create(project)}
+                  onOpenProject={() => void openProject()}
+                  onOpenRemote={() => setRemoteOpen(true)}
+                  hosts={hosts()}
+                />
+                }
+              >
+                {(project) => (
+                  <div class="flex flex-1 flex-col items-center justify-center gap-3 text-muted">
+                    <div class="text-read text-text">{baseName(project().path)}</div>
+                    <button type="button" class="button h-8 gap-1.5" onClick={() => void create(project())}>
+                      <Plus size={14} />
+                      New session
+                    </button>
+                    <div class="text-small">Ctrl+E opens a file · Ctrl+B the right panel</div>
+                  </div>
+                )}
+              </Show>
             </Show>
           }
         >
@@ -994,7 +1081,20 @@ export function App() {
                   />
                 )}
               </Show>
-            ) : undefined
+            ) : (
+              <Show when={shown()} keyed>
+                {(key) => (
+                  <RolePanel
+                    chat={current() && projectKey(current()!.project) === key ? current() : undefined}
+                    offered={lists[key]?.sandboxes}
+                    roles={lists[key]?.roles}
+                    onOpenRole={(name) => openConfig('roles', name)}
+                    onOpenSandbox={(name) => openConfig('sandboxes', name)}
+                    onNewSandbox={projectSession() ? () => void setup(projectSession()!) : undefined}
+                  />
+                )}
+              </Show>
+            )
           }
           open={panel()}
           onOpen={openPanel}

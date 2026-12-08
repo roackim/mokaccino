@@ -6,7 +6,12 @@
  * new layout.
  */
 
-export type Tab = { kind: 'chat'; id: string } | { kind: 'file'; path: string } | { kind: 'diff'; path: string }
+export type Tab =
+  | { kind: 'chat'; id: string }
+  | { kind: 'file'; path: string }
+  | { kind: 'diff'; path: string }
+  /** moka's roles or sandboxes, edited as in the settings (one tab each). */
+  | { kind: 'config'; page: 'roles' | 'sandboxes' }
 
 export interface Group {
   tabs: Tab[]
@@ -25,7 +30,8 @@ export interface Layout {
 /** At most this many groups side by side. */
 export const MAX_GROUPS = 4
 
-export const tabKey = (tab: Tab): string => (tab.kind === 'chat' ? `chat:${tab.id}` : `${tab.kind}:${tab.path}`)
+export const tabKey = (tab: Tab): string =>
+  tab.kind === 'chat' ? `chat:${tab.id}` : tab.kind === 'config' ? `config:${tab.page}` : `${tab.kind}:${tab.path}`
 
 export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], size: 1 }], focused: 0 })
 
@@ -183,7 +189,8 @@ export function readLayout(value: unknown): Layout | undefined {
       tabs: (Array.isArray(group?.tabs) ? group.tabs : []).filter(
         (tab: Tab) =>
           (tab?.kind === 'chat' && typeof tab.id === 'string') ||
-          ((tab?.kind === 'file' || tab?.kind === 'diff') && typeof tab.path === 'string'),
+          ((tab?.kind === 'file' || tab?.kind === 'diff') && typeof tab.path === 'string') ||
+          (tab?.kind === 'config' && (tab.page === 'roles' || tab.page === 'sandboxes')),
       ),
       active: typeof group?.active === 'string' ? group.active : undefined,
       size: typeof group?.size === 'number' && group.size > 0 ? group.size : 1,

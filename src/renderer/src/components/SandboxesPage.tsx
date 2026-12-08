@@ -5,7 +5,7 @@
  * are (a draft, Save, then moka checks), or handed to the agent.
  */
 import { Check, Copy, Monitor, RefreshCw, Server, Shield, TriangleAlert, Wrench } from 'lucide-solid'
-import { createEffect, createSignal, For, Index, onMount, Show, untrack, type JSX } from 'solid-js'
+import { createEffect, createSignal, For, Index, on, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, reconcile, unwrap } from 'solid-js/store'
 import {
   SANDBOX_TYPES,
@@ -91,9 +91,15 @@ export function MokaSandboxesPage(props: {
   canAgent: (host: string) => boolean
   /** Opens a setup session on `host`: to change `sandbox` (else a new one), its input holding `text`. */
   onAgent: (host: string, sandbox?: string, text?: string) => void
+  /** Opened on a sandbox (from the right panel): that one unfolded. */
+  focus?: { name: string }
 }) {
   const [open, setOpen] = createSignal<number>()
   const sandboxes = () => drafts.sandboxes ?? []
+  createEffect(on([() => props.focus, () => sandboxes().length], ([focus]) => {
+    const index = focus ? sandboxes().findIndex((one) => one.name === focus.name) : -1
+    if (index >= 0) setOpen(index)
+  }))
   const hosts = () => ['local', ...Object.keys(props.hosts).sort()]
   onMount(() => {
     if (!machines['local'] || 'error' in machines['local']) ask('local')

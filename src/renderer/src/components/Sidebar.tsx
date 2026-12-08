@@ -50,6 +50,10 @@ export interface SidebarProps {
   onDelete: (id: string) => void
   /** Shows the home page. */
   onHome: () => void
+  /** The project on screen (its key), if any. */
+  shown?: string
+  /** Shows a project (its tabs, its right panel), as a click on one of its sessions does. */
+  onShowProject: (project: Project) => void
   /** Shows the settings page. */
   onSettings: () => void
   /** What the main view shows. */
@@ -174,7 +178,11 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
               : `${props.project.host}:${props.project.path}${reach().state === 'unreachable' ? ` (unreachable: ${reach().error ?? 'not reached'})` : ''}`
           }
           aria-expanded={!collapsed()}
-          onClick={() => setCollapsed(!collapsed())}
+          onClick={() => {
+            // Shown, and its sessions unfolded; a click on the project on screen folds it.
+            if (props.shown === projectKey(props.project) || collapsed()) setCollapsed(!collapsed())
+            props.onShowProject(props.project)
+          }}
         >
           <span class="text-muted">{collapsed() ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</span>
           {/* A remote project: a folder with an arrow in (as the open-remote button); its host in the tooltip. */}

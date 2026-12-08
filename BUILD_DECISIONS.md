@@ -1237,3 +1237,18 @@ the workspace entry's change).
   a place on no screen any more is dropped and the size fitted to the
   main screen, centered. The first time: 85 % of the main screen's work
   area, at most 1800 × 1120, centered (was 1200 × 800). At least 800 × 560.
+
+## A project click shows it; the Role & sandbox panel (2026-12-09)
+
+- **A project's row** shows the project as a click on one of its chats
+  does: its tabs as they were, else its latest chat, else a start screen
+  (its name, New session). It also unfolds it; a click on the project on
+  screen folds it.
+- **Role & sandbox panel**: the chat's role and sandbox, then the
+  sandboxes (this project's own, then the global ones), then the roles
+  (global: moka has no local roles yet). A row opens the settings page as
+  a tab (`config:roles`, `config:sandboxes`), unfolded on it; + makes one
+  (the form), "+ Agent" a sandbox with a setup session. The forms are the
+  settings' own: one place to keep right.
+- A project with no chat has no right panel content yet: the core reads
+  files through a session.
