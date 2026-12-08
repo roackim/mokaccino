@@ -158,3 +158,72 @@ Each entry: the date, the decision, why, and what it rules out.
   AppArmor profile).
 - A new moka without a mokaccino release (the submodule is bumped on
   purpose).
+
+---
+
+## 2026-12-08 — Remote projects over SSH
+
+**Decided**
+
+1. **A host is reached with plain `ssh`**, as the user's `~/.ssh/config`
+   says (keys, agent, jump hosts): mokaccino stores no password and no
+   key. WSL may come later through the same place in the core
+   (`src/core/moka.ts`), as a different prefix.
+2. **mokaccino installs its own moka on the host**, in
+   `~/.mokaccino-server/<version>/` (moka and the launcher), one folder per
+   mokaccino version, as VS Code does with `~/.vscode-server`. The host
+   needs `python3 (>= 3.11)`; no moka installed there is ever used.
+3. **The config is the user's local one**, mokaccino's moka config folder,
+   sent to the host for the mokas it starts there: a project behaves the
+   same on any host. moka's own state on the host (`state.toml`,
+   `projects/`) is left alone.
+4. **API keys are never written on the host.** In the config a key is a
+   reference (`api_key = "$NAME"`). When mokaccino starts a moka on the host
+   (a session, `moka list`, `moka check`), the first line it sends down the
+   SSH connection holds the values of the variables the config names; the
+   launcher reads it and starts moka with them in its environment. Sent
+   once per moka started, gone when it stops. Variables not sent come from
+   the host's own environment.
+5. **Sessions are kept as for a local project, on the host**:
+   `~/.mokaccino-server/sessions/<id>/` (`session.json`,
+   `conversation.json`), the same files as local; moka saves there
+   directly, nothing is copied back. The project list (`projects.json`)
+   stays on the user's machine. An unreachable host shows its projects as
+   unreachable, without sessions, until it answers.
+6. **A remote folder is picked with a simple explorer** listing the host's
+   folders over SSH (`ls`).
+7. **A dropped connection**: mokaccino shows it, reconnects, and resumes
+   the session from its last save; a turn cut in the middle is lost.
+8. **Later, not now: project configs.** A project may get a config of its
+   own, either inheriting the user's (adding to it, replacing parts) or
+   standalone. mokaccino builds the folder moka gets from them, for local
+   and remote projects alike. Open: where it lives (mokaccino's folder or
+   the project's `.moka/`), and what inheriting replaces. Nothing built now
+   may rule it out.
+
+**Why**
+
+- Same as local: one config, one way of keeping sessions, on any host.
+- The user's SSH setup already says how to reach each host; mokaccino
+  adds nothing to trust.
+- The moka that runs is the one mokaccino was tested with (as for the
+  `.deb`).
+- Keys on a command line can be read by any user of the host (`ps`);
+  `SendEnv` needs each server's admin; a file stays on disk and in
+  backups. The SSH connection itself leaks nothing.
+- Sessions on the host: no syncing, and the same history from any
+  machine that opens the host.
+
+**Rules out**
+
+- Passwords or keys stored by mokaccino; a connection other than `ssh`.
+- Using a moka installed on the host by other means.
+- Keys on the host's disk or in a remote command line.
+- Copies of remote sessions on the user's machine: a host gone takes its
+  history with it.
+- For now: sessions that survive a dropped connection (a relay on the host
+  keeping moka alive may come later; it would hold the keys in memory or in
+  `$XDG_RUNTIME_DIR`, never on disk).
+
+Later idea, not decided: mokaccino forwarding the model calls itself
+(`IDEAS.md`).
