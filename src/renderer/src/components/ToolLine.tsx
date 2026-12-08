@@ -58,7 +58,7 @@ export function ToolLine(props: { tool: Tool }) {
   }
 
   return (
-    <div class="trail font-mono text-label">
+    <div class="trail font-mono text-label" id={`call-${props.tool.id}`}>
       <button
         type="button"
         class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"

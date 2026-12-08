@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
-import { parseGitStatus, READ_LIMIT, relativeInside } from '../src/core/project-files'
+import { gitDiffArgs, parseGitStatus, READ_LIMIT, relativeInside } from '../src/core/project-files'
 import { RemoteMoka } from '../src/core/remote'
 
 const BUNDLE = join(process.cwd(), 'build', 'moka')
@@ -84,6 +84,10 @@ describe.each(machines)('on %s', (where, make) => {
       { path: 'new.txt', status: '?' },
     ])
     expect(state.ignored).toEqual(['build/'])
+
+    const diff = await moka.projectGit(project, gitDiffArgs('a.md'))
+    expect(diff).toContain('-# A\n+# A, changed')
+    expect(await moka.projectGit(project, gitDiffArgs('new.txt'))).toBe('')
   })
 
   it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('never reads outside the project', async () => {

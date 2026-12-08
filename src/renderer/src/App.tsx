@@ -17,8 +17,9 @@ import { Pending, type AnswerBinding } from './components/Pending'
 import { QueuedMessages } from './components/QueuedMessages'
 import { RightBar, type PanelKind } from './components/RightBar'
 import { FilesPanel } from './components/FilesPanel'
+import { ChangesPanel } from './components/ChangesPanel'
 import { Views } from './components/Views'
-import { viewId, type SessionViews, type View as Opened } from './views'
+import { sessionEdits, viewId, type SessionViews, type View as Opened } from './views'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -461,9 +462,21 @@ export function App() {
     const next = now.active === key ? open[Math.min(at, open.length - 1)] : open.find((one) => viewId(one) === now.active)
     setOpened(id, reconcile({ open, active: next ? viewId(next) : undefined }))
   }
-  const activeFile = () => {
+  const activeView = () => {
     const shown = shownViews()
-    return shown?.open.find((one) => viewId(one) === shown.active)?.path
+    return shown?.open.find((one) => viewId(one) === shown.active)
+  }
+  const activeFile = () => (activeView()?.kind === 'file' ? activeView()!.path : undefined)
+  // The files this session's tools changed, from its transcript.
+  const edits = createMemo(() => {
+    const session = current()
+    return session ? sessionEdits(view()?.transcript.items ?? [], session.project.path) : new Map()
+  })
+  /** A tool call's line in the chat, brought into sight (its edit opened by the user from the Changes panel). */
+  const jump = (call: string) => {
+    const line = document.getElementById(`call-${call}`)
+    line?.scrollIntoView({ block: 'center' })
+    line?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
   }
   // A turn of the session on screen ended: what it changed is read again.
   const [refresh, setRefresh] = createSignal(0)
@@ -757,6 +770,9 @@ export function App() {
             onSelect={(key) => setOpened(active()!, 'active', key)}
             onClose={closeView}
             refresh={refresh()}
+            edits={(path) => edits().get(path) ?? []}
+            onJump={jump}
+            onOpenFile={(path) => openView({ kind: 'file', path })}
           />
         )}
       </Show>
@@ -770,6 +786,19 @@ export function App() {
                     session={id}
                     current={activeFile()}
                     onOpen={(path) => openView({ kind: 'file', path })}
+                    refresh={refresh()}
+                  />
+                )}
+              </Show>
+            ) : kind === 'changes' ? (
+              <Show when={active()} keyed>
+                {(id) => (
+                  <ChangesPanel
+                    session={id}
+                    edited={[...edits()].map(([path, list]) => ({ path, count: list.length }))}
+                    current={activeView() && viewId(activeView()!)}
+                    onOpenDiff={(path) => openView({ kind: 'diff', path })}
+                    onOpenEdits={(path) => openView({ kind: 'edits', path })}
                     refresh={refresh()}
                   />
                 )}

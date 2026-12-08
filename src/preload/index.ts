@@ -77,6 +77,8 @@ const api = {
   bytes: (id: string, path: string): Promise<FileBytes> => ipcRenderer.invoke('core:bytes', id, path),
   /** The project's repository (branch, changed and ignored files); null when it is not in one. */
   git: (id: string): Promise<GitState | null> => ipcRenderer.invoke('core:git', id),
+  /** One file against the last commit, a unified diff ("" untracked or unchanged; null: no repository or commit). */
+  diff: (id: string, path: string): Promise<string | null> => ipcRenderer.invoke('core:diff', id, path),
   /** What moka offers for the session: servers, models, roles (modes) or sandboxes. */
   choices: (id: string, what: ChoiceKind): Promise<Choices> => ipcRenderer.invoke('core:choices', id, what),
   /** Changes settings between turns; a running moka restarts with them. */

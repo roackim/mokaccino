@@ -1146,3 +1146,18 @@ icons); this pass builds the strip and an empty panel.
   settings row under the composer is cut: Ctrl+H frees the room.
 - **The stale bundle**: the remote test failing earlier was `build/moka`
   older than `scripts/remote-start.py`; `npm run moka` after changing it.
+
+## Workspace, phase 3: the Changes panel and diffs (2026-12-08)
+
+- **Changes panel**: "This session" first (what the agent did is what the
+  user checks), then "Uncommitted" (git). Read again when a turn ends.
+- **This session's edits** come from the transcript (`sessionEdits`):
+  `edit` and `write` calls that completed, their path made relative to the
+  project; a path outside it is left out. No core change.
+- **Two views**: `diff` (a file against the last commit: `git diff HEAD --
+  <path>`, through the same `git` op; an untracked file shown whole, as
+  added) and `edits` (one diff per edit of the session, with "Show in the
+  chat": the tool line, `id="call-<id>"`, scrolled to the middle and
+  focused, no animation).
+- **A `write` has no diff from moka**: its content is shown as added lines.
+  Flagged to the user as a moka change (moka knows the old content).

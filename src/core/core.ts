@@ -31,7 +31,7 @@ import type {
   SetupInfo,
 } from './events'
 import { readRoles, writeConfigFile } from './moka-files'
-import { GIT_STATUS, parseGitStatus, type DirEntry, type FileBytes, type GitState } from './project-files'
+import { GIT_STATUS, gitDiffArgs, parseGitStatus, type DirEntry, type FileBytes, type GitState } from './project-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
@@ -418,6 +418,16 @@ export class Core extends EventEmitter<CoreEvents> {
   async bytes(id: string, path: string): Promise<FileBytes> {
     const { host, meta } = this.entry(id)
     return this.mokaOf(host).projectBytes(meta.project.path, String(path))
+  }
+
+  /**
+   * One file against the last commit (`git diff HEAD`), as a unified diff:
+   * "" when it has not changed or git does not know it (untracked), null
+   * when there is no repository or no commit yet.
+   */
+  async diff(id: string, path: string): Promise<string | null> {
+    const { host, meta } = this.entry(id)
+    return this.mokaOf(host).projectGit(meta.project.path, gitDiffArgs(String(path)))
   }
 
   /** The session's project's repository: its branch and changed files; null when it is not in one. */

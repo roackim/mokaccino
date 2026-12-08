@@ -23,6 +23,11 @@ export const READ_LIMIT = 10 * 1024 * 1024
 /** git's arguments for the state, the same on any host. */
 export const GIT_STATUS = ['status', '--porcelain=v2', '--branch', '-z', '--ignored=matching']
 
+/** git's arguments for one file against the last commit. */
+export function gitDiffArgs(path: string): string[] {
+  return ['diff', '--no-color', '--no-ext-diff', 'HEAD', '--', relativeInside(path)]
+}
+
 /**
  * A path relative to the project, cleaned: no leading `/`, no `.` or
  * `..` parts. Throws when it would leave the project.

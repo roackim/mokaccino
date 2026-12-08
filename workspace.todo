@@ -18,6 +18,8 @@ moka changes (flag to the user, ask before touching moka)
 [ ] same name in both scopes: local wins (today: an error, both unusable)
 [ ] moka creates a project's folder (only moka knows the hash)
 [ ] list the context files the agent reads (AGENTS.md...), e.g. in moka list
+[ ] a write's diff: moka sends none for `write` (it knows the old content);
+    mokaccino shows the written content as added lines meanwhile
 [x] read files of remote projects: no moka change, mokaccino's own `start`
     door on the host already does reads (entries, bytes, git ops added)
 
@@ -64,8 +66,8 @@ phase 2 — files, read-only
 [ ] reload a view when the agent changes its file
 
 phase 3 — diff viewer (reuse Diff.tsx)
-[ ] uncommitted changes: file vs last commit
-[ ] what this session changed (from its tool calls), linked to the tool line
+[x] uncommitted changes: file vs last commit
+[x] what this session changed (from its tool calls), linked to the tool line
 [ ] between two commits / branches (later)
 
 phase 4 — session config in the right panel

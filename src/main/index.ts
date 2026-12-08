@@ -224,6 +224,7 @@ function serve(): void {
   handle('core:entries', (id, path) => core.folder(String(id), String(path ?? '')))
   handle('core:bytes', (id, path) => core.bytes(String(id), String(path)))
   handle('core:git', (id) => core.git(String(id)))
+  handle('core:diff', (id, path) => core.diff(String(id), String(path)))
   handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
   handle('core:configure', (id, change) => core.configure(String(id), change))
   handle('core:restart', (id) => core.restart(String(id)))

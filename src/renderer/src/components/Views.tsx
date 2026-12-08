@@ -1,6 +1,7 @@
-import { File, FileImage, FileText, X } from 'lucide-solid'
-import { createEffect, For, Show } from 'solid-js'
-import { baseName, fileShape, viewId, type SessionViews, type View } from '../views'
+import { File, FileImage, FilePen, FileText, GitCompareArrows, X } from 'lucide-solid'
+import { createEffect, For, Match, Switch } from 'solid-js'
+import { baseName, fileShape, viewId, type SessionEdit, type SessionViews, type View } from '../views'
+import { EditsView, GitDiffView } from './DiffViews'
 import { FileView } from './FileView'
 
 export interface ViewsProps {
@@ -14,9 +15,17 @@ export interface ViewsProps {
   onClose: (id: string) => void
   /** Goes up when the project may have changed (a turn ended): files are read again. */
   refresh: number
+  /** This session's edits of a file. */
+  edits: (path: string) => SessionEdit[]
+  /** Shows a tool call's line in the chat. */
+  onJump: (call: string) => void
+  /** Opens a file as a view. */
+  onOpenFile: (path: string) => void
 }
 
 const iconOf = (view: View) => {
+  if (view.kind === 'diff') return GitCompareArrows
+  if (view.kind === 'edits') return FilePen
   const shape = fileShape(view.path)
   return shape === 'image' ? FileImage : shape === 'markdown' || shape === 'text' ? FileText : File
 }
@@ -54,7 +63,7 @@ export function Views(props: ViewsProps) {
                 }`}
                 role="tab"
                 aria-selected={current()}
-                title={view.path}
+                title={view.kind === 'diff' ? `${view.path}, against the last commit` : view.kind === 'edits' ? `${view.path}, this session's edits` : view.path}
                 onAuxClick={(event) => event.button === 1 && props.onClose(id)}
               >
                 <button type="button" class="flex items-center gap-1.5" onClick={() => props.onSelect(id)}>
@@ -77,9 +86,21 @@ export function Views(props: ViewsProps) {
           }}
         </For>
       </div>
-      <Show when={active()} keyed>
-        {(view) => <FileView session={props.session} path={view.path} refresh={props.refresh} />}
-      </Show>
+      <Switch>
+        <Match when={active()?.kind === 'file' && active()} keyed>
+          {(view) => <FileView session={props.session} path={view.path} refresh={props.refresh} />}
+        </Match>
+        <Match when={active()?.kind === 'diff' && active()} keyed>
+          {(view) => (
+            <GitDiffView session={props.session} path={view.path} refresh={props.refresh} onOpenFile={() => props.onOpenFile(view.path)} />
+          )}
+        </Match>
+        <Match when={active()?.kind === 'edits' && active()} keyed>
+          {(view) => (
+            <EditsView path={view.path} edits={props.edits(view.path)} onJump={props.onJump} onOpenFile={() => props.onOpenFile(view.path)} />
+          )}
+        </Match>
+      </Switch>
     </section>
   )
 }
