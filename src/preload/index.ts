@@ -37,6 +37,8 @@ const api = {
   /** Asks for a folder and adds it to the sidebar; null when none was picked. */
   openProject: (): Promise<Project | null> => ipcRenderer.invoke('core:openProject'),
   removeProject: (project: Project): Promise<void> => ipcRenderer.invoke('core:removeProject', project.path, project.host),
+  /** Deletes a project's sessions for good and removes it from the sidebar (its folder stays). */
+  deleteProject: (project: Project): Promise<void> => ipcRenderer.invoke('core:deleteProject', project.path, project.host),
   /** A new session in a project; moka starts on its first message. */
   create: (project: Project): Promise<SessionInfo> => ipcRenderer.invoke('core:create', project.path, project.host),
   /** The hosts the user's `~/.ssh/config` names (suggestions). */

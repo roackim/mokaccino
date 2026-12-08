@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, UserRoundCog, Wrench } from 'lucide-solid'
+import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, UserRoundCog, Wrench } from 'lucide-solid'
 import { createRenderEffect, createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
@@ -119,6 +119,8 @@ export function SettingsRow(props: SettingsRowProps) {
             label: item.name,
             description: item.description ?? undefined,
             selected: item.name === role(),
+            icon: UserRoundCog,
+            color: item.color ?? undefined,
           }))}
           empty={props.roles ? 'No modes' : 'Loading…'}
           onPick={(key) => props.onChange({ role: key })}
@@ -138,6 +140,7 @@ export function SettingsRow(props: SettingsRowProps) {
               description: 'Tools run on this machine, unconfined',
               selected: sandbox() === null,
               icon: ShieldOff,
+              tone: 'text-doing',
             },
             ...(props.sandboxes ?? []).map((item) => ({
               key: item.name,
@@ -145,6 +148,7 @@ export function SettingsRow(props: SettingsRowProps) {
               description: item.description ?? 'Tools run inside the sandbox',
               selected: item.name === sandbox(),
               icon: Shield,
+              tone: 'text-done',
             })),
             // Set up with the agent, in a session of its own.
             ...(props.onSetup
@@ -215,6 +219,10 @@ interface Option {
   description?: string
   selected: boolean
   icon?: (props: { size: number; class: string }) => JSX.Element
+  /** A state's color class (a sandbox's tone), for the icon and the name, as in the bar. */
+  tone?: string
+  /** The choice's own color (a role's), `#rrggbb`, for the icon and the name, as in the bar. */
+  color?: string
 }
 
 /** A bar item: shows its value, opens a list upward; arrows, Enter and Esc work in it. */
@@ -359,12 +367,24 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
       class="flex h-7 w-full items-center gap-2 rounded-ui px-2 text-left hover:bg-hover focus:bg-hover focus:outline-none"
       onClick={() => props.onPick()}
     >
+      {/* The current choice: a check, in a slot every row keeps so the names align. */}
+      <span class="flex w-3.5 shrink-0 justify-center">
+        <Show when={props.option.selected}>
+          <Check size={14} class="text-accent" />
+        </Show>
+      </span>
+      {/* A role's or a sandbox's color on its icon and name, as the bar shows it; else muted icon, white name. */}
       <Show when={props.option.icon}>
-        {(icon) => <Dynamic component={icon()} size={14} class={`shrink-0 ${props.option.selected ? 'text-accent' : 'text-muted'}`} />}
+        {(icon) => (
+          <span class="flex shrink-0" ref={(element) => paint(element, 'color', () => props.option.color)}>
+            <Dynamic component={icon()} size={14} class={props.option.color ? '' : (props.option.tone ?? 'text-muted')} />
+          </span>
+        )}
       </Show>
-      {/* One line: the name (the current choice in the accent, the others white), then its description (whole on hover). */}
+      {/* One line: the name (the current one in medium weight), then its description (whole on hover). */}
       <span
-        class={`max-w-[65%] shrink-0 truncate whitespace-nowrap ${props.option.selected ? 'font-medium text-accent' : 'text-bright'}`}
+        class={`max-w-[65%] shrink-0 truncate whitespace-nowrap ${props.option.selected ? 'font-medium' : ''} ${props.option.color ? '' : (props.option.tone ?? 'text-bright')}`}
+        ref={(element) => paint(element, 'color', () => props.option.color)}
       >
         {props.option.label}
       </span>

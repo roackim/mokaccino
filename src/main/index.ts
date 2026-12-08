@@ -197,6 +197,7 @@ function serve(): void {
     return picked.canceled || !path ? null : core.addProject(path)
   })
   handle('core:removeProject', (path, host) => core.removeProject(String(path), String(host ?? 'local')))
+  handle('core:deleteProject', (path, host) => core.deleteProject(String(path), String(host ?? 'local')))
   handle('core:create', (path, host) => core.create({ host: String(host ?? 'local'), path: String(path) }))
   // Remote projects: the hosts of ~/.ssh/config, a host's folders, adding one, reaching it again.
   handle('core:sshHosts', () => sshHosts(homedir()))

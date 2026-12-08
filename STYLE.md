@@ -130,9 +130,14 @@ they show a state. Few icons; a text label when an icon is unclear.
   never in a dialog. Projects and sessions share one kind of row button
   (24 px, 14 px icons): only on hover or keyboard focus (a click leaves
   none behind), floating over the end of the row on its background, so
-  nothing moves. Remove and delete in `failed`, always last, at the far
-  right; the rest `muted`. A project: new session (+), remove (×); a
-  session: rename (pencil), delete (trash). The resize edge shows a 2 px accent line only after a
+  nothing moves. Delete in `failed`, always last, at the far right; the
+  rest `muted`. A project: hide (eye-off: its sessions stop and stay,
+  opening it again brings them back; asks first only if a turn runs), new
+  session (+), delete (trash: its sessions for good, never its folder;
+  once a remote host is reached); a session: rename (pencil), delete
+  (trash). Deleting takes two clicks: the trash, then a red "Delete?"
+  ("Delete 3 sessions?" for a project) in its place, gone when the
+  pointer leaves or with Esc. The resize edge shows a 2 px accent line only after a
   short hover, and while dragging. Hover styles always apply (a desktop
   app).
 - **Transcript:** a centered column, at most about 860 px; code blocks and
@@ -150,11 +155,13 @@ they show a state. Few icons; a text label when an icon is unclear.
   and is disabled while a turn runs.
 - **Pickers:** 384 px wide, a small uppercase title ("Model", "Reasoning
   effort", "Mode", "Sandbox"), a short fade and rise on opening. A row is
-  one line, 28 px: an icon when the choice is a state (the sandbox
-  shields, `muted`); the name, white, the current choice in the `accent`
-  and medium weight (no check mark, and no sandbox or role colors in the
-  list: the bar keeps them, as the session's state); its description after it (`muted`, cut, whole
-  on hover); a model's context size on the right in mono. Models are grouped
+  one line, 28 px: a check (`accent`) on the current choice, in a slot
+  every row keeps so names align; an icon (a role's, the sandbox
+  shields); the name, medium weight when current. A role's color, and a
+  sandbox's tone (`doing` with none, `done` with one), go to its icon and
+  name, in the list as in the bar; other names white, other icons
+  `muted`. Then its description (`muted`, cut, whole on hover); a model's
+  context size on the right in mono. Models are grouped
   by server (the server name in mono, a line between groups). moka's
   default counts as chosen until the session has its own.
 

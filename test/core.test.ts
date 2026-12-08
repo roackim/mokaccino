@@ -160,6 +160,19 @@ describe('sessions', () => {
     expect(core.list().map((info) => info.id)).toEqual([id])
   })
 
+  it('of a deleted project are deleted for good, its folder kept', async () => {
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    await core.deleteProject(env.project)
+    expect(core.projects()).toEqual([])
+    // Gone from disk too: a fresh start finds nothing when the project comes back.
+    const again = await open()
+    await again.addProject(env.project)
+    expect(again.list().map((info) => info.id)).not.toContain(id)
+    expect(existsSync(env.project)).toBe(true)
+  })
+
   it('put a failed start in their events', async () => {
     const core = await open()
     await core.addProject(env.project)

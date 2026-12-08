@@ -14,7 +14,7 @@ import { SetupCard } from './components/SetupCard'
 import { ActionsProvider } from './components/Actions'
 import { Input } from './components/Input'
 import { Pending, type AnswerBinding } from './components/Pending'
-import { Sidebar } from './components/Sidebar'
+import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
 import { chime } from './chime'
@@ -244,13 +244,22 @@ export function App() {
     const project = await api.openProject()
     if (project) await create(project)
   }
-  const removeProject = async (project: Project) => {
+  /** Hides a project (nothing deleted); asks first only when one of its sessions has a turn running (it stops). */
+  const hideProject = async (project: Project) => {
     const name = project.path.split('/').filter(Boolean).at(-1)
-    const kept = project.host === 'local' ? 'on disk' : `on ${project.host}`
-    if (!confirm(`Remove ${name} from the sidebar? Its sessions stop and stay ${kept}.`)) return
+    const running = Object.values(sessions).some(
+      (session) => projectKey(session.project) === projectKey(project) && sessionState(session) === 'running',
+    )
+    if (running && !confirm(`Hide ${name}? Its running turns stop; its sessions stay.`)) return
     await api.removeProject(project)
     const shown = current()?.project
     if (shown && projectKey(shown) === projectKey(project)) setActive(undefined)
+  }
+  /** Deletes a project's sessions for good (confirmed in the sidebar) and hides it. */
+  const deleteProject = async (project: Project) => {
+    const shown = current()?.project
+    if (shown && projectKey(shown) === projectKey(project)) setActive(undefined)
+    await api.deleteProject(project).catch((error: Error) => alert(`Could not delete: ${error.message}`))
   }
   const stop = () => {
     const id = active()
@@ -368,7 +377,8 @@ export function App() {
           onOpenRemote={() => setRemoteOpen(true)}
           hosts={hosts()}
           onReach={(host) => void api.reach(host).catch(() => {})}
-          onRemoveProject={(project) => void removeProject(project)}
+          onHideProject={(project) => void hideProject(project)}
+          onDeleteProject={(project) => void deleteProject(project)}
           onRename={(id, title) => void api.rename(id, title)}
           onDelete={(id) => void api.remove(id)}
           onHome={home}

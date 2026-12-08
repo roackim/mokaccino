@@ -256,6 +256,20 @@ export class Core extends EventEmitter<CoreEvents> {
     this.emit('projects', this.projects())
   }
 
+  /**
+   * Deletes a project's sessions for good (each as `delete` does), then
+   * removes the project from the sidebar. Its folder is not touched. A
+   * remote project's host is reached first: its sessions are listed there.
+   */
+  async deleteProject(path: string, host = 'local'): Promise<void> {
+    const project: Project = { host: String(host), path }
+    if (project.host !== 'local') await this.reach(project.host)
+    for (const [id, { meta }] of [...this.entries]) {
+      if (same(meta.project, project)) await this.delete(id)
+    }
+    await this.removeProject(path, project.host)
+  }
+
   /** The sessions of the projects in the sidebar. */
   list(): SessionInfo[] {
     return [...this.entries.values()]

@@ -2,6 +2,7 @@ import {
   Brain,
   ChevronDown,
   Coffee,
+  EyeOff,
   ChevronRight,
   Folder,
   FolderPlus,
@@ -18,7 +19,6 @@ import {
   Settings as Gear,
   Shrink,
   Trash2,
-  X,
 } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { projectKey, type HostState, type Project, type SessionInfo } from '../../../core/events'
@@ -42,7 +42,10 @@ export interface SidebarProps {
   hosts: Record<string, HostState>
   /** Tries an unreachable host again. */
   onReach: (host: string) => void
-  onRemoveProject: (project: Project) => void
+  /** Hides a project: its sessions stop and stay; opening it again brings them back. */
+  onHideProject: (project: Project) => void
+  /** Deletes a project's sessions for good and hides it (its folder stays). */
+  onDeleteProject: (project: Project) => void
   onRename: (id: string, title: string) => void
   onDelete: (id: string) => void
   /** Shows the home page. */
@@ -142,6 +145,8 @@ export function Sidebar(props: SidebarProps) {
 function ProjectGroup(props: SidebarProps & { project: Project; sessions: SessionInfo[] }) {
   const [collapsed, setCollapsed] = createSignal(false)
   const [all, setAll] = createSignal(false)
+  // Deleting takes two clicks, as a session's: the trash, then "Delete 3 sessions?" (gone if the pointer leaves).
+  const [confirming, setConfirming] = createSignal(false)
   const shown = () => (all() ? props.sessions : props.sessions.slice(0, props.few))
   const name = () => props.project.path.split('/').filter(Boolean).at(-1) ?? props.project.path
   const remote = () => props.project.host !== 'local'
@@ -151,7 +156,10 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
 
   return (
     <div>
-      <div class="group relative flex h-7 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
+      <div
+        class="group relative flex h-7 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised"
+        onMouseLeave={() => setConfirming(false)}
+      >
         <button
           type="button"
           class="flex min-w-0 flex-1 items-center gap-1 text-left"
@@ -186,35 +194,65 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
             )}
           </Show>
         </button>
-        {/* On hover only, as a session's: the action (a new session, or try an unreachable host again), then
-            remove, red, at the far right, where a session's delete is. */}
-        <RowActions class="bg-raised">
-          <Switch>
-            <Match when={reach().state === 'ready'}>
-              <RowButton label={`New session in ${name()}`} onClick={() => props.onCreate(props.project)}>
-                <Plus size={14} />
-              </RowButton>
-            </Match>
-            <Match when={reach().state === 'unreachable'}>
+        {/* On hover only, as a session's: hide (deletes nothing), the action (a new session, or try an
+            unreachable host again), then delete, red, at the far right, where a session's delete is. */}
+        <Show
+          when={confirming()}
+          fallback={
+            <RowActions class="bg-raised">
               <RowButton
-                label={`Unreachable: ${reach().error ?? 'not reached'}. Try again.`}
-                onClick={() => props.onReach(props.project.host)}
+                label={`Hide ${name()}: its sessions stop and stay ${remote() ? 'on the host' : 'on disk'}; opening it again brings them back`}
+                onClick={() => props.onHideProject(props.project)}
               >
-                <RefreshCw size={14} />
+                <EyeOff size={14} />
               </RowButton>
-            </Match>
-            <Match when={reach().state === 'connecting'}>
-              <span class="size-6" />
-            </Match>
-          </Switch>
-          <RowButton
-            tone="danger"
-            label={remote() ? 'Remove from the sidebar (its sessions stay on the host)' : 'Remove from the sidebar (its sessions stay on disk)'}
-            onClick={() => props.onRemoveProject(props.project)}
+              <Switch>
+                <Match when={reach().state === 'ready'}>
+                  <RowButton label={`New session in ${name()}`} onClick={() => props.onCreate(props.project)}>
+                    <Plus size={14} />
+                  </RowButton>
+                </Match>
+                <Match when={reach().state === 'unreachable'}>
+                  <RowButton
+                    label={`Unreachable: ${reach().error ?? 'not reached'}. Try again.`}
+                    onClick={() => props.onReach(props.project.host)}
+                  >
+                    <RefreshCw size={14} />
+                  </RowButton>
+                </Match>
+                <Match when={reach().state === 'connecting'}>
+                  <span class="size-6" />
+                </Match>
+              </Switch>
+              {/* Only once its sessions are known (a remote host reached). */}
+              <Show when={reach().state === 'ready'} fallback={<span class="size-6" />}>
+                <RowButton
+                  tone="danger"
+                  label={`Delete ${name()}'s sessions for good (the folder stays)`}
+                  onClick={() => setConfirming(true)}
+                >
+                  <Trash2 size={14} />
+                </RowButton>
+              </Show>
+            </RowActions>
+          }
+        >
+          <button
+            type="button"
+            class="absolute top-1/2 right-1 h-6 -translate-y-1/2 rounded-ui bg-failed px-2 text-label font-medium text-bg hover:brightness-110"
+            ref={(element) => queueMicrotask(() => element.focus())}
+            onClick={() => {
+              setConfirming(false)
+              props.onDeleteProject(props.project)
+            }}
+            onBlur={() => setConfirming(false)}
+            onKeyDown={(event) => event.key === 'Escape' && setConfirming(false)}
           >
-            <X size={14} />
-          </RowButton>
-        </RowActions>
+            {props.sessions.length === 0
+              ? 'Delete?'
+              : `Delete ${props.sessions.length} session${props.sessions.length === 1 ? '' : 's'}?`}
+          </button>
+        </Show>
       </div>
       <Show when={!collapsed()}>
         {/* The sessions, each on a branch from its project (├, └ for the last), from under the chevron. */}

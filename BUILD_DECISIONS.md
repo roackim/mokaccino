@@ -960,3 +960,25 @@ these are the choices made building it (`src/core/remote.ts`,
   never over the next line.
 - **Zoom:** 10 % steps of 100 % (`src/main/zoom.ts`), for the keys and
   Ctrl+wheel, not Chromium's ×1.2 levels.
+
+## Picker colors and the check, back
+
+- **The current choice has its check again** (`accent`, in a left slot
+  every row keeps), and medium weight; its name is no longer in the
+  accent (the user asked for the check back).
+- **Roles and sandboxes show their colors in the list** as in the bar, on
+  the icon and the name: a role its own color (a person-cog icon per
+  role), a sandbox its tone. Supersedes "the list drops the sandbox
+  tones and role colors": the color says what the choice does, the check
+  which one is current, so they no longer compete.
+
+## A project: hide or delete
+
+- **Hide** (eye-off, first) is the old remove: the project leaves the
+  sidebar, its sessions stop and stay; opening it again brings them back.
+  It asks first only when one of its turns runs (it would stop).
+- **Delete** (trash, red, last) deletes the project's sessions for good,
+  each as a session's delete does, then hides the project. The folder is
+  never touched. Confirmed in place as a session's delete ("Delete 3
+  sessions?"). A remote project's delete waits for its host to be
+  reached (its sessions are listed there): `Core.deleteProject`.
