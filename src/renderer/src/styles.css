@@ -150,6 +150,14 @@ body {
 }
 
 /* Inline code naming a file of the project: a link to it (Transcript.tsx). */
+.tool-file {
+  cursor: pointer;
+}
+.tool-file:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .markdown :not(pre) > code.file-link {
   cursor: pointer;
   text-decoration: underline dotted var(--color-muted);
@@ -550,9 +558,29 @@ body {
   padding-bottom: 12px;
   white-space: pre;
 }
-.tab-view .diff .d2h-wrapper {
+/* A diff as code: faint bands over the lines (as tall as a line; over the sticky gutter too). */
+.code-view .diff-bands {
+  top: 12px;
+  z-index: 20;
   font-size: var(--text-code-view);
+  line-height: 1.5;
 }
+.code-view .diff-band {
+  height: 1.5em;
+}
+.code-view .diff-band-add {
+  background: color-mix(in srgb, var(--color-done) 14%, transparent);
+}
+.code-view .diff-band-del {
+  background: color-mix(in srgb, var(--color-failed) 14%, transparent);
+}
+.code-view .diff-band-gap {
+  background: var(--color-raised);
+}
+.code-view .diff-marks {
+  color: var(--color-muted);
+}
+
 .tab-view .diff .d2h-file-wrapper {
   border: 0;
   border-radius: 0;

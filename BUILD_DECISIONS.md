@@ -1252,3 +1252,16 @@ the workspace entry's change).
   settings' own: one place to keep right.
 - A project with no chat has no right panel content yet: the core reads
   files through a session.
+
+## The diff tab drawn as code; a tool line's file opens from its name (2026-12-09)
+
+- **A diff tab is the code viewer** (the user: "should really be based on
+  the code viewer"): git's diff parsed into rows (`diffRows`), drawn
+  highlighted at 18 px with the old and new line numbers and a +/- column
+  in the sticky gutter; added lines tinted `done`, removed `failed` (14 %,
+  over the gutter too, so the sticky gutter stays opaque); a gap line
+  between hunks. diff2html stays for the chat's diffs.
+- **A read, write or edit line**: its file name opens the file in a tab
+  (accent and underlined on hover); a click elsewhere on the line folds it
+  as before. The floating "Open the file" bar is gone (it covered the line
+  above).

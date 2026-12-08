@@ -1,6 +1,6 @@
-import { createResource, Match, Switch, type JSX } from 'solid-js'
-import { addedDiff, decodeText } from '../views'
-import { Diff } from './Diff'
+import { createResource, For, Match, Switch, type JSX } from 'solid-js'
+import { addedDiff, decodeText, diffRows, languageOf, type DiffRow } from '../views'
+import { CodeBlock } from './CodeBlock'
 
 /**
  * A file against the last commit: git's diff, or the whole file when git
@@ -19,7 +19,7 @@ export function GitDiffView(props: { session: string; path: string; refresh: num
     },
   )
   return (
-    <div class="tab-view min-h-0 flex-1 overflow-auto">
+    <div class="tab-view flex min-h-0 flex-1 flex-col overflow-auto">
       <Switch>
         <Match when={diff.error as Error | undefined}>{(error) => <Note>Cannot read it: {error().message}</Note>}</Match>
         <Match when={diff.loading && !diff.latest}>
@@ -31,7 +31,7 @@ export function GitDiffView(props: { session: string; path: string; refresh: num
         <Match when={diff() === ''}>
           <Note>No change since the last commit.</Note>
         </Match>
-        <Match when={diff()}>{(text) => <Diff diff={text()} />}</Match>
+        <Match when={diff()}>{(text) => <CodeDiff path={props.path} rows={diffRows(text())} />}</Match>
       </Switch>
     </div>
   )
@@ -39,4 +39,29 @@ export function GitDiffView(props: { session: string; path: string; refresh: num
 
 function Note(props: { children: JSX.Element }) {
   return <div class="p-4 text-label text-muted">{props.children}</div>
+}
+
+/**
+ * A diff drawn as the code viewer draws a file: highlighted, 18 px, the
+ * old and the new line numbers at the left (sticky), added lines tinted
+ * green, removed red, a gap line between hunks.
+ */
+function CodeDiff(props: { path: string; rows: DiffRow[] }) {
+  const column = (pick: (row: DiffRow) => number | undefined) =>
+    props.rows.map((row) => (row.kind === 'gap' ? '⋯' : (pick(row) ?? ''))).join('\n')
+  const marks = () => props.rows.map((row) => (row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' ')).join('\n')
+  return (
+    <div class="code-view relative flex min-h-full w-max min-w-full">
+      {/* The rows' colors, faint over the code and the gutter: one band a line. */}
+      <div class="diff-bands pointer-events-none absolute inset-x-0" aria-hidden="true">
+        <For each={props.rows}>{(row) => <div class={`diff-band diff-band-${row.kind}`} />}</For>
+      </div>
+      <div class="sticky left-0 z-10 flex bg-bg select-none" aria-hidden="true">
+        <div class="code-gutter pl-4 text-right text-muted">{column((row) => row.old)}</div>
+        <div class="code-gutter pl-3 text-right text-muted">{column((row) => row.new)}</div>
+        <div class="code-gutter diff-marks px-3">{marks()}</div>
+      </div>
+      <CodeBlock class="relative min-w-0 flex-1" lang={languageOf(props.path)} text={props.rows.map((row) => row.text).join('\n')} />
+    </div>
+  )
 }

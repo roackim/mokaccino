@@ -14,7 +14,7 @@ import { createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { callSummary, prettyArgs, resultStatus, streams } from '../tools'
 import type { Tool } from '../transcript'
-import { ActionBar, ActionButton, useActions } from './Actions'
+import { useActions } from './Actions'
 import { Diff } from './Diff'
 import { showImage } from './Lightbox'
 
@@ -71,16 +71,7 @@ export function ToolLine(props: { tool: Tool }) {
   }
 
   return (
-    <div class="group/tool trail relative font-mono text-label">
-      <Show when={file()}>
-        {(path) => (
-          <ActionBar class="hidden group-hover/tool:flex -top-3.5 right-6">
-            <ActionButton label="Open the file" onClick={() => actions!.openFile!(path())}>
-              <FileText size={14} />
-            </ActionButton>
-          </ActionBar>
-        )}
-      </Show>
+    <div class="trail font-mono text-label">
       <button
         type="button"
         class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"
@@ -91,7 +82,21 @@ export function ToolLine(props: { tool: Tool }) {
           <ToolIcon name={props.tool.name} class={tone()} />
         </span>
         <span class={`shrink-0 ${tone()}`}>{props.tool.name || '…'}</span>
-        <span class="min-w-0 truncate text-muted">{callSummary(props.tool.name, props.tool.args)}</span>
+        {/* A read, write or edit: its file opens in a tab on a click on its name (the rest of the line folds). */}
+        <Show when={file()} fallback={<span class="min-w-0 truncate text-muted">{callSummary(props.tool.name, props.tool.args)}</span>}>
+          {(path) => (
+            <span
+              class="tool-file min-w-0 truncate text-muted"
+              title={`Open ${path()}`}
+              onClick={(event) => {
+                event.stopPropagation()
+                actions!.openFile!(path())
+              }}
+            >
+              {callSummary(props.tool.name, props.tool.args)}
+            </span>
+          )}
+        </Show>
         <span class="ml-auto flex shrink-0 items-center gap-1 pl-2 font-ui text-small">
           <Switch>
             <Match when={props.tool.state === 'waiting'}>

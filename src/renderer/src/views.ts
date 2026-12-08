@@ -93,3 +93,38 @@ export function addedDiff(path: string, text: string): string {
   const lines = text.endsWith('\n') ? text.slice(0, -1).split('\n') : text.split('\n')
   return `--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join('\n')}\n`
 }
+
+/** One row of a diff drawn as code: a line kept, added or removed, or a gap between hunks. */
+export interface DiffRow {
+  kind: 'same' | 'add' | 'del' | 'gap'
+  /** Its number in the old file (kept and removed lines). */
+  old?: number
+  /** Its number in the new file (kept and added lines). */
+  new?: number
+  text: string
+}
+
+/** git's unified diff of one file as rows; headers dropped, a gap row between hunks. */
+export function diffRows(diff: string): DiffRow[] {
+  const rows: DiffRow[] = []
+  let old = 0
+  let now = 0
+  let inHunk = false
+  for (const line of diff.split('\n')) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)
+    if (hunk) {
+      if (inHunk) rows.push({ kind: 'gap', text: '' })
+      old = Number(hunk[1])
+      now = Number(hunk[2])
+      inHunk = true
+      continue
+    }
+    if (!inHunk || line.startsWith('\\')) continue
+    const mark = line[0]
+    const text = line.slice(1)
+    if (mark === '+') rows.push({ kind: 'add', new: now++, text })
+    else if (mark === '-') rows.push({ kind: 'del', old: old++, text })
+    else if (mark === ' ') rows.push({ kind: 'same', old: old++, new: now++, text })
+  }
+  return rows
+}

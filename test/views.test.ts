@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addedDiff, fileShape, languageOf, projectRelative, sizeText } from '../src/renderer/src/views'
+import { addedDiff, diffRows, fileShape, languageOf, projectRelative, sizeText } from '../src/renderer/src/views'
 
 describe('views', () => {
   it('takes paths into the project or leaves them out', () => {
@@ -25,5 +25,23 @@ describe('views', () => {
     expect(sizeText(512)).toBe('512 B')
     expect(sizeText(1536)).toBe('1.5 KB')
     expect(sizeText(20 * 1024 * 1024)).toBe('20 MB')
+  })
+})
+
+describe('diffRows', () => {
+  it('numbers kept, added and removed lines, with a gap between hunks', () => {
+    const diff = [
+      'diff --git a/x b/x', '--- a/x', '+++ b/x',
+      '@@ -1,2 +1,2 @@', ' a', '-b', '+B',
+      '@@ -10 +10,2 @@', ' j', '+k', '\\ No newline at end of file', '',
+    ].join('\n')
+    expect(diffRows(diff)).toEqual([
+      { kind: 'same', old: 1, new: 1, text: 'a' },
+      { kind: 'del', old: 2, text: 'b' },
+      { kind: 'add', new: 2, text: 'B' },
+      { kind: 'gap', text: '' },
+      { kind: 'same', old: 10, new: 10, text: 'j' },
+      { kind: 'add', new: 11, text: 'k' },
+    ])
   })
 })
