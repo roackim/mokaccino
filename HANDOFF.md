@@ -56,6 +56,11 @@ it points to.
   first.
 - **Stay in this repo.** moka's repo (`~/Projects/moka-chat`) and anything
   else: ask first, every time.
+- **IMPORTANT — flag moka changes.** Whenever something would be cleaner
+  with a change in moka (a new `moka serve` method, a key, a rule moka
+  should own instead of mokaccino working around it), tell the user: what
+  would change in moka and why it is cleaner. Do it even when a
+  mokaccino-only way works. Then ask before touching moka (rule above).
 - **Never open a visible window:** the user may be playing. Use the
   headless driver below.
 - **Plain words.** Explain what a thing does for the user, without jargon.

@@ -1,0 +1,88 @@
+This file tracks the "workspace" work: files, diffs and config beside the chat.
+Settled with the user on 2026-12-08. UI comes later: this lists needs, not looks.
+
+Legend: [ ] todo  [x] done  [-] dropped or postponed  [?] open question
+
+settled
+- views: things you open (file, diff, pdf, markdown, later a role or sandbox).
+  chat on the left, views on the right, as tabs.
+- right panel: how you find things to open (tree, changes, session config).
+  clicking an item opens it as a view.
+- local roles / sandboxes: a copy gets a new name (an extra option), or keeps
+  the same name and overrides the global one in that project (local wins).
+- editing: postponed.
+- we design the UI later; we won't show everything at once.
+
+moka changes (flag to the user, ask before touching moka)
+[ ] local roles: projects/<dir>_<hash>/roles/, like local sandboxes
+[ ] same name in both scopes: local wins (today: an error, both unusable)
+[ ] moka creates a project's folder (only moka knows the hash)
+[ ] list the context files the agent reads (AGENTS.md...), e.g. in moka list
+[?] read files of remote projects: a moka serve method (read_file, list_dir)
+    or mokaccino's own ssh? leaning moka
+
+phase 1 — views and the right panel
+layout settled (vscode-like), goes into STYLE.md once built:
+
+  sidebar | chat | views (tabs) | panel | icons
+
+  ┌────────┬──────────────┬─────────────────────┬──────────┬──┐
+  │sidebar │ chat         │ [a.ts] [diff b.ts]  │ files    │▣ │
+  │        │              │                     │ ▸ src    │⇄ │
+  │        │              │   the open view     │   a.ts   │⚙ │
+  │        │ ╭──────────╮ │                     │   b.ts   │  │
+  │        │ ╰──────────╯ │                     │          │  │
+  └────────┴──────────────┴─────────────────────┴──────────┴──┘
+
+- icons strip on the far right: click opens its panel, again closes it,
+  another switches. the panel stays open while browsing.
+- clicking an item opens it as a view between chat and panel.
+  closing the last tab closes the views. nothing open = today's app.
+- every edge resizable, widths remembered (as the sidebar's).
+- chat at least ~480 px with a view open.
+- views are per session (the diff stays beside its conversation).
+- nothing folds by itself: the user decides what is open.
+
+[x] design the layout with the user
+[x] the icons strip and the right panel (empty shell)
+[ ] the views area: tabs, split with the chat, resizable edges
+[ ] views kept per session
+[x] ctrl+b: toggle the right panel
+[x] ctrl+h: toggle the left sidebar (sessions)
+[ ] ctrl+e: quick open (see phase 2)
+
+phase 2 — files, read-only
+[ ] repo state: branch, ahead/behind, changed files with git markers
+[ ] file tree (ignored files dimmed, filter: changed only)
+[ ] viewer: code (shiki), rendered markdown, images, pdf
+[ ] local and remote projects alike (all through the core)
+[ ] ctrl+e: quick open (the @file list)
+[ ] clickable paths in the transcript open the file
+[ ] drag a file into the composer = @mention it
+[ ] reload a view when the agent changes its file
+
+phase 3 — diff viewer (reuse Diff.tsx)
+[ ] uncommitted changes: file vs last commit
+[ ] what this session changed (from its tool calls), linked to the tool line
+[ ] between two commits / branches (later)
+
+phase 4 — session config in the right panel
+[ ] the session's role and sandbox, shown whole (reuse the sandbox view)
+[ ] two sections: project / global
+[ ] edit there: draft, save, moka check, restart to apply
+
+phase 5 — local roles and sandboxes (needs the moka changes above)
+[ ] copy a global (or local) one to the project: new name or same name
+[ ] "overrides global coder" shown; sessions on that name marked restart
+[ ] origin: "from global coder, 2 changes", see diff, update from global,
+    promote to global
+[?] where the origin is kept (moka key in the file? mokaccino's own record?)
+
+postponed
+[-] editing: markdown first (rendered / source), then any file
+    [-] lock editing while a turn is changing that file
+[-] mark context files in the tree (needs moka, see above)
+
+dropped
+[-] "what the agent can do right now" one-line summary
+[-] git actions (stage, commit): the agent and the terminal do it

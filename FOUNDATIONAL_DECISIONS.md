@@ -272,3 +272,55 @@ by the user**.
 
 Later idea, not decided: mokaccino forwarding the model calls itself
 (`IDEAS.md`).
+
+---
+
+## 2026-12-08 — The workspace: views beside the chat
+
+Needs settled with the user; the UI is designed later, with them. The work
+is tracked in `workspace.todo`.
+
+**Decided**
+
+1. **Views beside the chat.** What the user opens (a file, a diff, a PDF,
+   rendered markdown, later a role or a sandbox) is a view: the chat on the
+   left, the views on the right, as tabs. A **right panel** is how the user
+   finds what to open (the file tree, the changes, the session's role and
+   sandbox); clicking an item opens it as a view, as do paths in the
+   transcript and quick open (Ctrl+E).
+2. **Local roles and sandboxes.** A global (or local) one is copied to the
+   project, either under a new name (an extra option there) or under the
+   same name, which overrides the global one in that project: **local
+   wins**. mokaccino shows what overrides what and where a copy came from.
+   Locals stay in the config folder (`projects/<folder>_<hash>/`), never in
+   the project: the agent can write the project and must not loosen its own
+   role or sandbox. **Needs moka:** local roles, local winning over a global
+   of the same name (today an error), and moka creating the project's
+   folder; each asked of the user before moka is touched.
+3. **mokaccino reads the project, it does not act on it.** It shows files,
+   the repo's state and diffs; it runs no git action (stage, commit: the
+   agent and the terminal do that). Editing files is postponed, to be
+   decided on its own.
+4. **Files are read through the core**, limited to the project's folder,
+   the same way for local and remote projects. Open: a `moka serve` method
+   (`read_file`, `list_dir`) or mokaccino's own `ssh`; leaning moka.
+
+**Why**
+
+- Reading a diff or a file while talking to the agent about it is the
+  point; a separate editor loses the session beside it.
+- "Copy and modify" is expected to replace the original; a new name stays
+  possible for a variant.
+- moka already keeps local sandboxes out of the workspace for the same
+  reason; roles set the approval mode, so they need the same protection.
+- One way to reach files keeps remote projects working as local ones and
+  the project limit in one place.
+
+**Rules out**
+
+- Opening files in an outside editor as the main way; views that hide the
+  chat.
+- Role or sandbox files kept in the project (committed in the repo).
+- Git actions from mokaccino; editing until decided.
+- File access from the renderer, or one way for local and another for
+  remote.
