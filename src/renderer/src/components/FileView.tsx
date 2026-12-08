@@ -56,11 +56,17 @@ export function FileView(props: { session: string; path: string; refresh: number
             )}
           </Match>
           <Match when={text() !== undefined}>
-            <CodeBlock
-              class="min-h-full"
-              lang={text()!.length > HIGHLIGHT_LIMIT ? 'text' : languageOf(props.path)}
-              text={text()!}
-            />
+            {/* The line numbers stay at the left when the code scrolls sideways. */}
+            <div class="code-view flex min-h-full w-max min-w-full">
+              <div class="code-gutter sticky left-0 z-10 bg-bg pr-4 pl-4 text-right text-muted select-none" aria-hidden="true">
+                {lineNumbers(text()!)}
+              </div>
+              <CodeBlock
+                class="min-w-0 flex-1"
+                lang={text()!.length > HIGHLIGHT_LIMIT ? 'text' : languageOf(props.path)}
+                text={text()!}
+              />
+            </div>
           </Match>
         </Switch>
       </div>
@@ -70,4 +76,10 @@ export function FileView(props: { session: string; path: string; refresh: number
 
 function Note(props: { children: JSX.Element }) {
   return <div class="p-4 text-label text-muted">{props.children}</div>
+}
+
+/** 1 to the text's last line, one a line (a final newline ends a line, it does not start one). */
+function lineNumbers(text: string): string {
+  const count = text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
+  return Array.from({ length: Math.max(1, count) }, (_, index) => index + 1).join('\n')
 }

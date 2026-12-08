@@ -524,19 +524,34 @@ body {
   caret-color: var(--color-bright);
 }
 
-/* -- a file or a diff in a tab: flat on the window's black, the interface's size -- */
+/* -- a file or a diff in a tab: flat on the window's black, larger than the chat's code -- */
 
-.tab-view .markdown pre {
+/* Ubuntu Mono runs small: code read in a tab is 18 px (the chat's is 14.9). */
+.tab-view {
+  --text-code-view: calc(var(--size) * 9 / 8);
+}
+.code-view .markdown pre {
   background: transparent;
   border: 0;
   border-radius: 0;
   margin: 0;
-  padding: 12px 16px;
-  min-height: 100%;
+  padding: 12px 16px 12px 0;
+  overflow: visible;
 }
-.tab-view .markdown code,
+.code-view .markdown pre,
+.code-view .markdown code,
+.code-view .code-gutter {
+  font-family: var(--font-mono);
+  font-size: var(--text-code-view);
+  line-height: 1.5;
+}
+.code-view .code-gutter {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  white-space: pre;
+}
 .tab-view .diff .d2h-wrapper {
-  font-size: var(--text-ui);
+  font-size: var(--text-code-view);
 }
 .tab-view .diff .d2h-file-wrapper {
   border: 0;

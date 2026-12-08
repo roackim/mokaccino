@@ -38,6 +38,8 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | ✓ `fontMono`: an installed monospace family (empty: bundled) | empty: Ubuntu Mono, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
 | Text size: the type scale's base (every size follows) | 16 px | `--size` in `src/renderer/src/styles.css` |
 | Transcript width | 860 px | `src/renderer/src/components/Transcript.tsx` |
+| Code size in a tab (files, diffs) | 18 px (9/8 of the base) | `--text-code-view` in `src/renderer/src/styles.css` |
+| Line numbers in a file tab | on | `src/renderer/src/components/FileView.tsx` |
 | ctx ring warning threshold | 80 % | `src/renderer/src/components/SettingsRow.tsx` |
 
 ## Sidebar and home

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeTab, closeWhere, emptyLayout, findTab, moveTab, openBeside, openChats, openTab, readLayout, resizeGroups, showTab, tabKey, type Layout } from '../src/renderer/src/layout'
+import { closeTab, closeWhere, emptyLayout, findTab, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, tabKey, type Layout } from '../src/renderer/src/layout'
 
 const chat = (id: string) => ({ kind: 'chat' as const, id })
 const file = (path: string) => ({ kind: 'file' as const, path })
@@ -68,17 +68,5 @@ describe('the project layout', () => {
       focused: 0,
     })
     expect(readLayout('x')).toBeUndefined()
-  })
-
-  it('opens a file beside a chat, keeping the chat in sight', () => {
-    let layout = openBeside(openTab(emptyLayout(), chat('a')), file('x'))
-    expect(keys(layout)).toEqual([['chat:a'], ['file:x']])
-    expect(layout.focused).toBe(1)
-    // The focused group shows a file: the next one goes there.
-    layout = openBeside(layout, file('y'))
-    expect(keys(layout)).toEqual([['chat:a'], ['file:x', 'file:y']])
-    // From the chat again: into the group beside it, not a new one.
-    layout = openBeside({ ...layout, focused: 0 }, file('z'))
-    expect(keys(layout)).toEqual([['chat:a'], ['file:x', 'file:y', 'file:z']])
   })
 })

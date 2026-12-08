@@ -72,7 +72,9 @@ phase 2 — files, read-only
 phase 1c — tabs as vscode (done 2026-12-08)
 [x] chats, files, diffs are tabs; groups; drag to split; per project
 [x] ctrl+w closes the tab
-[x] code / diff font bigger, flat black, no sub header
+[x] code / diff font bigger (18 px), flat black, no sub header, line numbers
+[x] tabs open in the focused group (one group until a drag), as vscode
+[x] window: opens as left last time; first time 85 % of the screen
 [ ] smarter behaviors (ideas): open chats in the group holding chats; ctrl+\ to
     split; ctrl+tab between tabs; keep a preview tab (italic) as vscode
 

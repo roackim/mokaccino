@@ -4,8 +4,9 @@
  */
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, session, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, screen, session, type IpcMainInvokeEvent } from 'electron'
 import { nextZoom } from './zoom'
+import { MIN, readWindowState, windowBounds, writeWindowState } from './window-state'
 import {
   checkContext,
   checkMcp,
@@ -103,9 +104,18 @@ moka.hold(
 let window: BrowserWindow | undefined
 
 function createWindow(): BrowserWindow {
+  // The size and place it had last time (window-state.ts), else most of the screen.
+  const bounds = windowBounds(
+    readWindowState(stateDir),
+    screen.getAllDisplays().map((display) => display.workArea),
+    screen.getPrimaryDisplay().workArea,
+  )
   const created = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: bounds.width,
+    height: bounds.height,
+    ...(bounds.x === undefined ? {} : { x: bounds.x, y: bounds.y }),
+    minWidth: MIN.width,
+    minHeight: MIN.height,
     show: false,
     backgroundColor: '#0c0c0d',
     autoHideMenuBar: true,
@@ -120,7 +130,15 @@ function createWindow(): BrowserWindow {
       autoplayPolicy: 'no-user-gesture-required',
     },
   })
-  created.once('ready-to-show', () => created.show())
+  created.once('ready-to-show', () => {
+    if (bounds.maximized) created.maximize()
+    created.show()
+  })
+  // Kept for the next run: the size and place it has when not maximized, and whether it is.
+  created.on('close', () => {
+    const normal = created.getNormalBounds()
+    writeWindowState(stateDir, { ...normal, maximized: created.isMaximized() })
+  })
   // Back in the window: the taskbar stops asking for it.
   created.on('focus', () => created.flashFrame(false))
   created.webContents.on('did-finish-load', () => created.setTitle(title()))

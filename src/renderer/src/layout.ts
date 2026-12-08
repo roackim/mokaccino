@@ -193,21 +193,3 @@ export function readLayout(value: unknown): Layout | undefined {
   return { groups: kept, focused: Math.min(Math.max(0, Number(focused) || 0), kept.length - 1) }
 }
 
-/**
- * Opens a file or a diff beside the chat: when the focused group shows a
- * chat, in the group next to it (the right one first), made if there is
- * none; else as `openTab`. The chat stays in sight; the new tab's group
- * gets the focus.
- */
-export function openBeside(layout: Layout, tab: Tab): Layout {
-  if (findTab(layout, tabKey(tab)) || shownTab(layout.groups[layout.focused])?.kind !== 'chat') return openTab(layout, tab)
-  const right = layout.focused + 1
-  if (layout.groups[right]) return openTab(layout, tab, right)
-  if (layout.groups.length >= MAX_GROUPS && layout.groups[layout.focused - 1]) return openTab(layout, tab, layout.focused - 1)
-  const next = copy(layout)
-  const split = next.groups[layout.focused]!
-  split.size /= 2
-  next.groups.splice(right, 0, { tabs: [tab], active: tabKey(tab), size: split.size })
-  next.focused = right
-  return next
-}

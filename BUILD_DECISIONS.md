@@ -1219,3 +1219,21 @@ the workspace entry's change).
   instead of running over the next group.
 - **Gone**: per-chat views, the "This session" list and the edits view
   (git says what changed in the shared tree), the tool line ids for them.
+
+## Tabs open where the focus is; code at 18 px with line numbers; the window's size (2026-12-09)
+
+- **One group until a tab is dragged** (the user: "same as VS Code"): a
+  file or diff opens in the focused group, even over a chat. `openBeside`
+  is gone.
+- **Code in a tab is 18 px** (`--text-code-view`, 9/8 of the base): the
+  user found 16 px still too small; Ubuntu Mono runs small. The chat's
+  code keeps 14.9 px. Diffs in a tab take the same size. A setting later
+  (`CONFIG_KEYS.md`).
+- **Line numbers**: a gutter beside the code, `muted`, not selectable,
+  sticky at the left when the code scrolls sideways; the whole view
+  scrolls both ways (the code block no longer scrolls on its own).
+- **The window** opens as it was left (`window.json` in the state folder:
+  size and place when not maximized, and whether it is), as VS Code does;
+  a place on no screen any more is dropped and the size fitted to the
+  main screen, centered. The first time: 85 % of the main screen's work
+  area, at most 1800 × 1120, centered (was 1200 × 800). At least 800 × 560.

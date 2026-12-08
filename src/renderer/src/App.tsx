@@ -23,7 +23,7 @@ import { FileView } from './components/FileView'
 import { GitDiffView } from './components/DiffViews'
 import { QuickOpen } from './components/QuickOpen'
 import { baseName, fileShape, projectRelative } from './views'
-import { closeTab, closeWhere, emptyLayout, focusGroup, moveTab, openBeside, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, type Layout, type Tab } from './layout'
+import { closeTab, closeWhere, emptyLayout, focusGroup, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, type Layout, type Tab } from './layout'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -493,10 +493,10 @@ export function App() {
     if (current() && projectKey(current()!.project) === key) return current()!.id
     return ordered().find((session) => projectKey(session.project) === key)?.id
   }
-  /** Opens a file or a diff in the project on screen: in the focused group, or beside the chat it shows. */
+  /** Opens a file or a diff in the focused group of the project on screen (as VS Code: one group until a tab is dragged). */
   const openView = (tab: Tab) => {
     const key = shown()
-    if (key) updateLayout(key, (now) => openBeside(now, tab))
+    if (key) updateLayout(key, (now) => openTab(now, tab))
   }
   /** The tab shown in the focused group. */
   const focusedTab = () => {

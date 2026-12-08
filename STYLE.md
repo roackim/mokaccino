@@ -157,9 +157,12 @@ they show a state. Few icons; a text label when an icon is unclear.
   `muted` icons. Drag a tab onto a row or a group's middle: into it; onto
   a group's left or right 30 %: a new group there (the drop area shows in
   `accent` at 10 %). The edge between groups moves the split, as the
-  sidebar's. A file or a diff opens beside a focused chat, else in the
-  focused group. Files and diffs fill their tab on the window's black, no
-  box, code at the interface's size (16 px).
+  sidebar's. What opens goes to the focused group: one group until a tab
+  is dragged. Files and diffs fill their tab on the window's black, no
+  box, code at 18 px (Ubuntu Mono runs small), line numbers `muted` in a
+  gutter that stays at the left.
+- **The window** opens as it was left; the first time on 85 % of the
+  screen (at most 1800 × 1120), centered.
 - **Right edge** (a project on screen): a 40 px strip of icons (Files,
   Changes, Role & sandbox), `muted`, the open one `bright` on `hover`. An
   icon opens its panel left of the strip; again closes it. The panel: an
