@@ -39,13 +39,13 @@ meanwhile). Met 2026-12-08.
 
 `test/test_transcript_replay.py::test_a_resumed_conversation_is_drawn_as_it_was_live`
 fails in moka's whole suite (a `TimeoutError` after a `CancelledError`)
-and passes run alone: on `main` as on `local-config`, every run
+and passes run alone: on `main` as on moka's `dev`, every run
 (2026-12-09). Something an earlier test leaves running, or a timing too
 tight under load.
 
 ## A project's role reports its errors as `roles/<name>.toml`
 
-With `local-config`'s project roles, an error in
+With the project roles (moka's `dev`), an error in
 `projects/<key>/roles/<name>.toml` is reported as `roles/<name>.toml`
 (`_role_from_dict` builds the place from the name). mokaccino matches
 problems to files by that place, so a broken project role would show on
