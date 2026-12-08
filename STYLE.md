@@ -503,6 +503,7 @@ means: it is on screen and the window has the focus.
 | Ctrl+1 … 9 | switch session |
 | Ctrl+B | show or hide the right panel (the last one opened) |
 | Ctrl+H | show or hide the sidebar |
+| Ctrl+E | open a file of the project (as a view) |
 | `@` (input) | file picker |
 
 An approval or question panel takes focus when it appears, unless the input

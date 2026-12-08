@@ -148,6 +148,17 @@ body {
   border-radius: 4px;
   padding: 0.1em 0.35em;
 }
+
+/* Inline code naming a file of the project: a link to it (Transcript.tsx). */
+.markdown :not(pre) > code.file-link {
+  cursor: pointer;
+  text-decoration: underline dotted var(--color-muted);
+  text-underline-offset: 3px;
+}
+.markdown :not(pre) > code.file-link:hover {
+  color: var(--color-accent);
+  text-decoration-color: currentColor;
+}
 .markdown pre {
   background: var(--color-panel);
   border-radius: var(--radius-box);

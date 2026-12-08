@@ -30,6 +30,18 @@ export function insertMention(text: string, start: number, cursor: number, path:
   return { text: text.slice(0, start) + written + after, cursor: cursorAt }
 }
 
+/** The MIME type of a project path dragged from the Files panel (a folder ends with `/`). */
+export const PATH_DRAG = 'application/x-mokaccino-path'
+
+/** `@path` put at `cursor` (a dropped file): a space before it when needed, one after a file. */
+export function dropMention(text: string, cursor: number, path: string): { text: string; cursor: number } {
+  const before = text.slice(0, cursor)
+  const after = text.slice(cursor)
+  const written = (before && !/\s$/.test(before) ? ' ' : '') + (/\s/.test(path) ? `@'${path}'` : `@${path}`)
+  const gap = path.endsWith('/') || after.startsWith(' ') ? '' : ' '
+  return { text: before + written + gap + after, cursor: before.length + written.length + gap.length }
+}
+
 // moka's MENTION_RE: `@'quoted path'`, `@"quoted path"` or `@plain\ path` (trailing punctuation is not part of it).
 const MENTION = /(?<!\S)@(?:'([^']+)'|"([^"]+)"|((?:\\ |\S)+?)(?=[.,;:!?)]*(?:\s|$)))/g
 

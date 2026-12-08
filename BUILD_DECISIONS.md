@@ -1161,3 +1161,21 @@ icons); this pass builds the strip and an empty panel.
   focused, no animation).
 - **A `write` has no diff from moka**: its content is shown as added lines.
   Flagged to the user as a moka change (moka knows the old content).
+
+## Workspace, phase 2b: quick open, paths in the chat, drag to mention (2026-12-08)
+
+- **Ctrl+E** (the user's choice, not VS Code's Ctrl+P): a box at the top,
+  the `@` picker's list (moka's `files`, folders left out) and its ranking;
+  ↑ ↓ (or Ctrl+N / Ctrl+P), Enter opens the file as a view, Esc or a click
+  outside closes it (Esc does not stop the turn). Again Ctrl+E closes it.
+- **Tool lines** of `read`, `write`, `edit` get "Open the file" on hover,
+  in the message action bar's style (floating, nothing moves).
+- **Inline code in replies** that names a file of the project becomes a
+  link: checked on hover against moka's `@` list (asked once per session
+  and per turn), a trailing `:line` or `:line:col` ignored; dotted
+  underline, the accent on hover. Code blocks are never links. A file
+  moka's list leaves out (past its depth or count) is not a link.
+- **Drag a row of the Files panel into the message**: `@path ` at the
+  cursor, as the `@` picker writes it (a folder ends with `/`, no space).
+- **Paths the agent writes** (absolute in the project, `./`) are made
+  relative to the project (`projectRelative`); others open nothing.

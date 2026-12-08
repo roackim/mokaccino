@@ -19,7 +19,8 @@ import { RightBar, type PanelKind } from './components/RightBar'
 import { FilesPanel } from './components/FilesPanel'
 import { ChangesPanel } from './components/ChangesPanel'
 import { Views } from './components/Views'
-import { sessionEdits, viewId, type SessionViews, type View as Opened } from './views'
+import { QuickOpen } from './components/QuickOpen'
+import { projectRelative, sessionEdits, viewId, type SessionViews, type View as Opened } from './views'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -317,6 +318,11 @@ export function App() {
       event.preventDefault()
       if (current()) openPanel(panel() ? null : (localStorage.getItem('panel-last') as PanelKind | null) ?? 'files')
     }
+    // Ctrl+E: open a file of the project (with a session on screen).
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'e') {
+      event.preventDefault()
+      if (current() && !settingsOpen()) setQuickOpen((open) => !open)
+    }
     // Ctrl+H: the sidebar.
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'h') {
       event.preventDefault()
@@ -482,6 +488,28 @@ export function App() {
   const [refresh, setRefresh] = createSignal(0)
   createEffect(on(running, (now, before) => before && !now && setRefresh((count) => count + 1), { defer: true }))
 
+  /** A path as the agent wrote it (relative or absolute), opened as a view when it is in the project. */
+  const openFile = (path: string) => {
+    const session = current()
+    const relative = session && projectRelative(path, session.project.path)
+    if (relative) openView({ kind: 'file', path: relative })
+  }
+  // The project's files (moka's `@` list), asked once per session and turn: is a path one of them?
+  const known = new Map<string, Promise<Set<string>>>()
+  createEffect(on(refresh, () => known.clear(), { defer: true }))
+  const isFile = async (path: string) => {
+    const session = current()
+    const relative = session && projectRelative(path, session.project.path)
+    if (!session || !relative) return false
+    let files = known.get(session.id)
+    if (!files) {
+      files = api.files(session.id).then((list) => new Set(list), () => new Set<string>())
+      known.set(session.id, files)
+    }
+    return (await files).has(relative)
+  }
+  const [quickOpen, setQuickOpen] = createSignal(false)
+
   const [viewsWidth, setViewsWidth] = createSignal(Number(localStorage.getItem('views-width')) || VIEWS_WIDTH)
   const resizeViews = (event: PointerEvent) => {
     event.preventDefault()
@@ -610,6 +638,8 @@ export function App() {
                           busy: running,
                           edit: (message) => startEdit(session.id, message),
                           redo: (call) => void api.redo(session.id, call),
+                          openFile,
+                          isFile,
                         }}
                       >
                         <Transcript transcript={view()!.transcript} running={running()} cut={editing[session.id]?.id} />
@@ -819,6 +849,9 @@ export function App() {
         >
           {zoom()}%
         </div>
+      </Show>
+      <Show when={quickOpen() && active()} keyed>
+        {(id) => <QuickOpen session={id} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} />}
       </Show>
       <Lightbox />
       <MokaSetup />

@@ -2,7 +2,7 @@ import { CornerDownLeft, File, Folder, Square } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, For, Show, type JSX } from 'solid-js'
 import type { PastedImage } from '../../../core/events'
 import { toSent } from '../images'
-import { insertMention, mentionAt, rank, unmention } from '../mentions'
+import { dropMention, insertMention, mentionAt, PATH_DRAG, rank, unmention } from '../mentions'
 import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'
 import { paint } from './SettingsRow'
 
@@ -204,9 +204,20 @@ export function Input(props: InputProps) {
                 if (!props.answering) attach(area, files, props.images, props.onImage)
               }}
               onDragOver={(event) => {
-                if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+                if (event.dataTransfer?.types.includes('Files') || event.dataTransfer?.types.includes(PATH_DRAG)) event.preventDefault()
               }}
               onDrop={(event) => {
+                // A file or folder of the project, from the Files panel: mentioned, as `@` would.
+                const path = event.dataTransfer?.getData(PATH_DRAG)
+                if (path) {
+                  event.preventDefault()
+                  const done = dropMention(text(), area.selectionStart, path)
+                  setText(done.text)
+                  area.value = done.text
+                  area.setSelectionRange(done.cursor, done.cursor)
+                  area.focus()
+                  return
+                }
                 const files = droppedImages(event)
                 event.preventDefault()
                 if (files.length && !props.answering) attach(area, files, props.images, props.onImage)

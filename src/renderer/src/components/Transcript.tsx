@@ -21,8 +21,34 @@ export function Transcript(props: { transcript: Model; running: boolean; cut?: s
     return at < 0 ? all : all.slice(0, at)
   }
   const last = () => props.transcript.items.at(-1)
+  const actions = useActions()
+  /** Inline code in a reply that names a file of the project: a link to it (checked on hover). */
+  const pathIn = (target: EventTarget | null): HTMLElement | undefined => {
+    const code = (target as HTMLElement | null)?.closest?.('.markdown code')
+    return code instanceof HTMLElement && !code.closest('pre') ? code : undefined
+  }
+  const linkable = (code: HTMLElement) => (code.textContent ?? '').trim().replace(/:\d+(:\d+)?$/, '')
   return (
-    <div class="mx-auto flex max-w-[860px] flex-col gap-0.5 px-6 pt-8 pb-6">
+    <div
+      class="mx-auto flex max-w-[860px] flex-col gap-0.5 px-6 pt-8 pb-6"
+      onMouseOver={(event) => {
+        const code = pathIn(event.target)
+        if (!code || code.dataset['file'] !== undefined || !actions?.isFile) return
+        const path = linkable(code)
+        code.dataset['file'] = ''
+        if (/^[\w.@~/-][\w.@~/ -]*$/.test(path) && /[./]/.test(path))
+          void actions.isFile(path).then((found) => {
+            if (!found) return
+            code.dataset['file'] = path
+            code.classList.add('file-link')
+            code.title = `Open ${path}`
+          })
+      }}
+      onClick={(event) => {
+        const code = pathIn(event.target)
+        if (code?.dataset['file']) actions?.openFile?.(code.dataset['file'])
+      }}
+    >
       <For each={items()}>{(item) => <Entry item={item} streaming={props.running && item === last()} />}</For>
     </div>
   )

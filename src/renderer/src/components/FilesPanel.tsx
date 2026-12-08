@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitBranch, Refresh
 import { createEffect, createMemo, createResource, For, on, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import type { DirEntry, GitFile, GitState } from '../../../core/events'
+import { PATH_DRAG } from '../mentions'
 
 export interface FilesPanelProps {
   session: string
@@ -101,6 +102,12 @@ export function FilesPanel(props: FilesPanelProps) {
                         }`}
                         ref={(element) => element.style.setProperty('padding-left', `${8 + inner.depth * 12}px`)}
                         title={path}
+                        draggable="true"
+                        onDragStart={(event) => {
+                          event.dataTransfer?.setData(PATH_DRAG, entry.dir ? `${path}/` : path)
+                          event.dataTransfer?.setData('text/plain', path)
+                          if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
+                        }}
                         onClick={() => (entry.dir ? toggle(path) : props.onOpen(path))}
                       >
                         <span class="flex w-3 shrink-0 justify-center text-muted">

@@ -14,6 +14,7 @@ import { createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { callSummary, prettyArgs, resultStatus, streams } from '../tools'
 import type { Tool } from '../transcript'
+import { ActionBar, ActionButton, useActions } from './Actions'
 import { Diff } from './Diff'
 import { showImage } from './Lightbox'
 
@@ -57,8 +58,29 @@ export function ToolLine(props: { tool: Tool }) {
     return 'text-done'
   }
 
+  const actions = useActions()
+  /** The file a read, write or edit names: openable as a view. */
+  const file = () => {
+    if (!actions?.openFile || !['read', 'write', 'edit'].includes(props.tool.name)) return undefined
+    try {
+      const path = (JSON.parse(props.tool.args) as { path?: unknown }).path
+      return typeof path === 'string' && path ? path : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   return (
-    <div class="trail font-mono text-label" id={`call-${props.tool.id}`}>
+    <div class="group/tool trail relative font-mono text-label" id={`call-${props.tool.id}`}>
+      <Show when={file()}>
+        {(path) => (
+          <ActionBar class="hidden group-hover/tool:flex -top-3.5 right-6">
+            <ActionButton label="Open the file" onClick={() => actions!.openFile!(path())}>
+              <FileText size={14} />
+            </ActionButton>
+          </ActionBar>
+        )}
+      </Show>
       <button
         type="button"
         class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"

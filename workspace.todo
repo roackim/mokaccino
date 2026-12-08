@@ -51,7 +51,7 @@ layout settled (vscode-like), goes into STYLE.md once built:
 [x] views kept per session
 [x] ctrl+b: toggle the right panel
 [x] ctrl+h: toggle the left sidebar (sessions)
-[ ] ctrl+e: quick open (see phase 2)
+[x] ctrl+e: quick open (see phase 2)
 
 phase 2 — files, read-only
 [x] repo state: branch, ahead/behind, changed files with git markers
@@ -60,10 +60,10 @@ phase 2 — files, read-only
 [x] viewer: code (shiki), rendered markdown (+ source), images
 [ ] viewer: pdf
 [x] local and remote projects alike (core; remote through start)
-[ ] ctrl+e: quick open (the @file list)
-[ ] clickable paths in the transcript open the file
-[ ] drag a file into the composer = @mention it
-[ ] reload a view when the agent changes its file
+[x] ctrl+e: quick open (the @file list)
+[x] clickable paths in the transcript open the file (tool lines, inline code)
+[x] drag a file into the composer = @mention it
+[x] reload a view when the agent changes its file (at the end of each turn)
 
 phase 3 — diff viewer (reuse Diff.tsx)
 [x] uncommitted changes: file vs last commit

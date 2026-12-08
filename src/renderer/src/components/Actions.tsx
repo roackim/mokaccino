@@ -9,6 +9,10 @@ export interface MessageActions {
   edit: (id: string) => void
   /** Asks the form whose first ask call is `call` again (its answer and what followed go). */
   redo: (call: string) => void
+  /** Opens a file of the project as a view (a path as the agent wrote it: relative or absolute). */
+  openFile?: (path: string) => void
+  /** Whether `path` (as the agent wrote it) names a file of the project. */
+  isFile?: (path: string) => Promise<boolean>
 }
 
 const Context = createContext<MessageActions>()

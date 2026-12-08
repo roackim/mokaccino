@@ -1,6 +1,6 @@
 /** `@path` mentions: finding the one being typed, ranking files, inserting, stripping on send. */
 import { describe, expect, it } from 'vitest'
-import { insertMention, mentionAt, rank, unmention } from '../src/renderer/src/mentions'
+import { dropMention, insertMention, mentionAt, rank, unmention } from '../src/renderer/src/mentions'
 
 describe('mentions', () => {
   it('are found at the cursor, after a space or at the start', () => {
@@ -31,5 +31,15 @@ describe('mentions', () => {
     expect(rank(paths, 'srcmain')[0]).toBe('src/main.ts')
     expect(rank(paths, 'zzz')).toEqual([])
     expect(rank(paths, '').slice(0, 4)).toEqual(['docs/', 'src/', 'README.md', 'scripts/make.sh'])
+  })
+})
+
+describe('a file dropped into the message', () => {
+  it('is mentioned where the cursor is, spaced from what is around it', () => {
+    expect(dropMention('', 0, 'src/a.ts')).toEqual({ text: '@src/a.ts ', cursor: 10 })
+    expect(dropMention('look at', 7, 'a.ts')).toEqual({ text: 'look at @a.ts ', cursor: 14 })
+    expect(dropMention('see  now', 4, 'a.ts')).toEqual({ text: 'see @a.ts now', cursor: 9 })
+    expect(dropMention('x', 1, 'src/')).toEqual({ text: 'x @src/', cursor: 7 })
+    expect(dropMention('', 0, 'my file.md')).toEqual({ text: "@'my file.md' ", cursor: 14 })
   })
 })
