@@ -186,8 +186,10 @@ they show a state. Few icons; a text label when an icon is unclear.
   corner square (a chat bubble, from the right); 16 px above it, 12 below.
   Its copy and edit buttons float under it on hover, taking no room.
 - Replies: no bullets. Thinking and tool lines sit close together, joined
-  by a thin `edge` line through their icons (a trail, across model
-  requests, 2 px); prose stands apart from them; more space separates turns.
+  by a thin `edge` line between their icons (a trail, across model
+  requests, 2 px), stopping 3 px short of each icon: no box around an
+  icon, and the line shows over a hovered row; prose stands apart from
+  them; more space separates turns.
   An expanded line draws its trail down beside its details; a click on
   that stretch folds it (brighter on hover).
 - Thinking: one `muted` line, a brain icon and "Thought for 12s", expands on

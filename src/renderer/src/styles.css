@@ -181,25 +181,41 @@ body {
   position: relative;
   z-index: 1;
   display: flex;
-  background: var(--color-bg);
   padding: 2px 0;
 }
-.trail + .trail::before,
-.trail:has(+ .trail)::after {
+/*
+ * The line is drawn on each line's header row (its first child): from the
+ * row's top to 3 px above the icon, and from 3 px under it to the row's
+ * bottom (the icon's glyph is 14 px, in the row's middle). Over the row's
+ * hover, never hidden behind a box around the icon. Expanded, the fold
+ * (below) carries it on beside the details.
+ */
+.trail > :first-child {
+  position: relative;
+}
+.trail + .trail > :first-child::before,
+.trail:has(+ .trail) > :first-child:not([aria-expanded='true'])::after {
   content: '';
   position: absolute;
-  left: 6px;
+  z-index: 1;
+  left: 12px;
   width: 2px;
   border-radius: 1px;
   background: var(--color-edge);
+  pointer-events: none;
 }
-.trail + .trail::before {
-  top: -2px;
-  height: 15px;
+.trail + .trail > :first-child::before {
+  top: 0;
+  bottom: calc(50% + 10px);
 }
-.trail:has(+ .trail)::after {
-  top: 13px;
-  bottom: -2px;
+.trail:has(+ .trail) > :first-child:not([aria-expanded='true'])::after {
+  top: calc(50% + 10px);
+  bottom: 0;
+}
+/* A question's row has no margin to the left: its icon is at the edge. */
+.trail > div:first-child::before,
+.trail > div:first-child::after {
+  left: 6px;
 }
 
 /*
@@ -214,6 +230,10 @@ body {
   bottom: 6px;
   width: 22px;
   cursor: pointer;
+}
+/* Down to the next line, when one follows. */
+.trail:has(+ .trail) > .trail-fold {
+  bottom: 0;
 }
 .trail-fold::before {
   content: '';
