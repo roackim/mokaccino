@@ -1179,3 +1179,43 @@ icons); this pass builds the strip and an empty panel.
   cursor, as the `@` picker writes it (a folder ends with `/`, no space).
 - **Paths the agent writes** (absolute in the project, `./`) are made
   relative to the project (`projectRelative`); others open nothing.
+
+## Workspace: VS Code's tabs, per project (2026-12-08)
+
+The user asked for it after trying the views (`FOUNDATIONAL_DECISIONS.md`,
+the workspace entry's change).
+
+- **`layout.ts`**: a project's groups (tabs, the shown one, a width
+  weight) and the focused group, as plain functions with tests. Kept in
+  `localStorage` (`layouts`, by project); a malformed one is dropped.
+- **A chat is a component** (`ChatPane`, inside `App`): each open chat tab
+  has its own scroller, "keep to the bottom" and input (`panes`, by chat),
+  its own answer binding for questions. `active` is the chat in focus: the
+  focused group's, else one still shown, else one still open. Global keys
+  (Esc, y / n) act on it.
+- **Opening**: a chat from the sidebar is shown where its tab is, else
+  opened in the focused group. A file or diff opens beside a focused chat
+  (the group to its right, made if none: the chat stays in sight), else in
+  the focused group (`openBeside`). At most 4 groups.
+- **Dragging a tab**: onto a tab row or the middle of a group: into it;
+  onto its left or right 30 %: a new group there (half its width). A
+  group left empty goes, its width to its neighbor. The edge between two
+  groups moves the split (15–85 % of the pair).
+- **Closing**: × on hover or on the shown tab, a middle click, Ctrl+W
+  (taken in the main process so the window's menu does not close the
+  window; the window also takes it, for CDP-driven keys). A chat's tab
+  closing leaves the chat as it is. No tab left: home.
+- **The tab row**: flat, 36 px, no boxes; the shown tab bright with a line
+  under it (the accent in the focused group when split); a chat's icon in
+  its state color. The shown file's buttons (markdown source / rendered,
+  open the file from a diff, read again) at the row's end; no header
+  under it repeating the name.
+- **Files and diffs in a tab**: the window's black, no box, the interface's
+  size (16 px, was 14.9 px) for code and diffs; diff2html's file header
+  hidden (the tab names the file).
+- **Panels** read through a chat of the project (the one in focus, else
+  its latest): the core reads files through a session.
+- **A narrow chat**: its settings row shrinks to its icons (names cut)
+  instead of running over the next group.
+- **Gone**: per-chat views, the "This session" list and the edits view
+  (git says what changed in the shared tree), the tool line ids for them.

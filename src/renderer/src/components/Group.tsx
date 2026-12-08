@@ -1,0 +1,168 @@
+import { X } from 'lucide-solid'
+import { createSignal, For, Show, type Component, type JSX } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
+import { tabKey, type Group as GroupModel, type Tab } from '../layout'
+
+/** The MIME type of a tab being dragged (its key). */
+const TAB_DRAG = 'application/x-mokaccino-tab'
+
+/** The tab being dragged, if any: every group shows where it would land. */
+const [dragged, setDragged] = createSignal<string>()
+
+/** How a tab shows in the row. */
+export interface TabLook {
+  label: string
+  title: string
+  icon: Component<{ size?: number; class?: string }>
+  /** A color class for the icon (a chat's state). */
+  tone?: string
+}
+
+export interface GroupProps {
+  group: GroupModel
+  focused: boolean
+  /** More than one group: the focused one marks its shown tab with the accent. */
+  split: boolean
+  look: (tab: Tab) => TabLook
+  /** What the shown tab holds. */
+  content: (tab: Tab) => JSX.Element
+  /** Buttons at the end of the row, for the shown tab. */
+  actions?: (tab: Tab) => JSX.Element
+  onFocus: () => void
+  onShow: (key: string) => void
+  onClose: (key: string) => void
+  /** A tab dropped here: into this group (at `index`), or beside it. */
+  onDrop: (key: string, side: 'left' | 'right' | 'center', index?: number) => void
+}
+
+/** One group: its row of tabs and the shown tab under it. A tab dragged to a side splits. */
+export function Group(props: GroupProps) {
+  const shown = () => props.group.tabs.find((tab) => tabKey(tab) === props.group.active) ?? props.group.tabs[0]
+  const [side, setSide] = createSignal<'left' | 'right' | 'center'>()
+
+  const sideAt = (event: DragEvent, element: HTMLElement) => {
+    const box = element.getBoundingClientRect()
+    const x = (event.clientX - box.left) / box.width
+    return x < 0.3 ? 'left' : x > 0.7 ? 'right' : 'center'
+  }
+
+  return (
+    <section
+      class="flex min-h-0 min-w-0 flex-1 flex-col"
+      aria-label="Tabs"
+      onPointerDown={() => props.onFocus()}
+      onFocusIn={() => props.onFocus()}
+    >
+      <div
+        class="flex h-9 shrink-0 items-stretch border-b border-line"
+        onDragOver={(event) => {
+          if (!event.dataTransfer?.types.includes(TAB_DRAG)) return
+          event.preventDefault()
+          setSide(undefined)
+        }}
+        onDrop={(event) => {
+          const key = event.dataTransfer?.getData(TAB_DRAG)
+          if (!key) return
+          event.preventDefault()
+          props.onDrop(key, 'center', props.group.tabs.length)
+        }}
+      >
+        <div class="no-scrollbar flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden" role="tablist">
+          <For each={props.group.tabs}>
+            {(tab, index) => {
+              const key = tabKey(tab)
+              const look = () => props.look(tab)
+              const isShown = () => shown() && tabKey(shown()!) === key
+              return (
+                <div
+                  class={`group/tab relative flex shrink-0 cursor-default items-center gap-1.5 pr-1.5 pl-3 text-ui ${
+                    isShown() ? 'text-bright' : 'text-muted hover:text-text'
+                  }`}
+                  role="tab"
+                  aria-selected={isShown()}
+                  title={look().title}
+                  draggable="true"
+                  onDragStart={(event) => {
+                    event.dataTransfer?.setData(TAB_DRAG, key)
+                    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+                    setDragged(key)
+                  }}
+                  onDragEnd={() => setDragged(undefined)}
+                  onDragOver={(event) => {
+                    if (event.dataTransfer?.types.includes(TAB_DRAG)) event.preventDefault()
+                  }}
+                  onDrop={(event) => {
+                    const moved = event.dataTransfer?.getData(TAB_DRAG)
+                    if (!moved) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    props.onDrop(moved, 'center', index())
+                  }}
+                  onClick={() => props.onShow(key)}
+                  onAuxClick={(event) => event.button === 1 && props.onClose(key)}
+                >
+                  <Dynamic component={look().icon} size={14} class={`shrink-0 ${look().tone ?? ''}`} />
+                  <span class="max-w-52 truncate">{look().label}</span>
+                  <button
+                    type="button"
+                    class={`flex h-5 w-5 items-center justify-center rounded-ui hover:bg-hover ${
+                      isShown() ? '' : 'invisible group-hover/tab:visible'
+                    }`}
+                    title="Close (Ctrl+W)"
+                    aria-label={`Close ${look().label}`}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      props.onClose(key)
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                  {/* The shown tab: a line under it, the accent in the focused group when split. */}
+                  <Show when={isShown()}>
+                    <span
+                      class={`absolute right-0 bottom-[-1px] left-0 h-0.5 ${props.focused && props.split ? 'bg-accent' : 'bg-text'}`}
+                    />
+                  </Show>
+                </div>
+              )
+            }}
+          </For>
+        </div>
+        <Show when={shown() && props.actions}>
+          <div class="flex shrink-0 items-center gap-0.5 px-1.5 text-muted">{props.actions!(shown()!)}</div>
+        </Show>
+      </div>
+      <div
+        class="relative flex min-h-0 flex-1 flex-col"
+        onDragOver={(event) => {
+          if (!event.dataTransfer?.types.includes(TAB_DRAG)) return
+          event.preventDefault()
+          setSide(sideAt(event, event.currentTarget))
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSide(undefined)
+        }}
+        onDrop={(event) => {
+          const key = event.dataTransfer?.getData(TAB_DRAG)
+          const where = side()
+          setSide(undefined)
+          if (!key || !where) return
+          event.preventDefault()
+          props.onDrop(key, where)
+        }}
+      >
+        <Show when={shown()} keyed>
+          {(tab) => props.content(tab)}
+        </Show>
+        {/* Where a dragged tab would land: a half for a new group beside, the whole for this one. */}
+        <Show when={dragged() && side()}>
+          <div
+            class={`pointer-events-none absolute inset-y-0 z-20 bg-accent/10 ring-1 ring-accent/40 ring-inset ${
+              side() === 'left' ? 'left-0 w-1/2' : side() === 'right' ? 'right-0 w-1/2' : 'inset-x-0'
+            }`}
+          />
+        </Show>
+      </div>
+    </section>
+  )
+}

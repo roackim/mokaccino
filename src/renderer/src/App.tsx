@@ -1,5 +1,5 @@
-import { Pencil, RefreshCw } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
+import { BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, RefreshCw } from 'lucide-solid'
+import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, DEFAULT_PREFS, projectKey, SIDEBAR_SIZES, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
@@ -18,9 +18,12 @@ import { QueuedMessages } from './components/QueuedMessages'
 import { RightBar, type PanelKind } from './components/RightBar'
 import { FilesPanel } from './components/FilesPanel'
 import { ChangesPanel } from './components/ChangesPanel'
-import { Views } from './components/Views'
+import { Group, type TabLook } from './components/Group'
+import { FileView } from './components/FileView'
+import { GitDiffView } from './components/DiffViews'
 import { QuickOpen } from './components/QuickOpen'
-import { projectRelative, sessionEdits, viewId, type SessionViews, type View as Opened } from './views'
+import { baseName, fileShape, projectRelative } from './views'
+import { closeTab, closeWhere, emptyLayout, focusGroup, moveTab, openBeside, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, type Layout, type Tab } from './layout'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -55,12 +58,13 @@ export function App() {
   const [active, setActive] = createSignal<string>()
   /** The settings page is open (in place of home or a session). */
   const [settingsOpen, setSettingsOpen] = createSignal(false)
-  /** The agent's questions are open: the input is the current one's own answer (the draft is set aside). */
-  const [answering, setAnswering] = createSignal<AnswerBinding | null>(null)
+  /** Per chat: the agent's questions are open, the input is its own answer (the draft is set aside). */
+  const [answerings, setAnswerings] = createSignal<Record<string, AnswerBinding | null>>({})
+  const answering = () => (active() ? (answerings()[active()!] ?? null) : null)
   // The questions are done: the input is the message again, and has the focus (its box may be new).
-  createEffect(on(answering, (now, before) => before && !now && queueMicrotask(() => input?.focus()), { defer: true }))
+  createEffect(on(answering, (now, before) => before && !now && queueMicrotask(() => inputOf()?.focus()), { defer: true }))
   const [prefs, setPrefs] = createSignal<Prefs>(DEFAULT_PREFS)
-  const home = () => (setSettingsOpen(false), setActive(undefined))
+  const home = () => (setSettingsOpen(false), setActive(undefined), setShown(undefined))
   /** The session the settings were opened from, to go back to. */
   let beforeSettings: string | undefined
   const openSettings = () => {
@@ -100,11 +104,12 @@ export function App() {
     })
     setDrafts(session, toDraft(item.text))
     setDraftImages(session, (item.images ?? []).flatMap((image) => fromShown(image) ?? []))
-    stick = true
+    const pane = paneOf(session)
+    pane.stick = true
     queueMicrotask(() => {
-      if (scroller) scroller.scrollTop = scroller.scrollHeight
-      input?.focus()
-      input?.setSelectionRange(input.value.length, input.value.length)
+      if (pane.scroller) pane.scroller.scrollTop = pane.scroller.scrollHeight
+      pane.input?.focus()
+      pane.input?.setSelectionRange(pane.input.value.length, pane.input.value.length)
     })
   }
   /** Ends an edit (cancelled or sent): the draft set aside comes back. */
@@ -114,7 +119,7 @@ export function App() {
     setEditing(session, undefined!)
     setDrafts(session, was.draft)
     setDraftImages(session, was.images)
-    queueMicrotask(() => input?.focus())
+    queueMicrotask(() => paneOf(session).input?.focus())
   }
   const [lists, setLists] = createStore<Record<string, Lists>>({})
   const views = new Map<string, View>()
@@ -143,12 +148,16 @@ export function App() {
     }
     return view
   }
-  const view = createMemo(() => (active() ? viewOf(active()!) : undefined))
-  const pending = () => (view() ? waiting(view()!.transcript) : undefined)
 
-  let scroller: HTMLDivElement | undefined
-  let input!: HTMLTextAreaElement
-  let stick = true
+  /** Each open chat's own: its scroller, whether it keeps to the bottom, its message input. */
+  const panes = new Map<string, { scroller?: HTMLDivElement; stick: boolean; input?: HTMLTextAreaElement }>()
+  const paneOf = (id: string) => {
+    let pane = panes.get(id)
+    if (!pane) panes.set(id, (pane = { stick: true }))
+    return pane
+  }
+  /** The message input of the chat in focus. */
+  const inputOf = () => (active() ? panes.get(active()!)?.input : undefined)
 
   /** Asks moka for the project's lists; again each time a picker opens (servers come and go). */
   const loadLists = (id: string) => {
@@ -172,11 +181,16 @@ export function App() {
 
   const select = (id: string) => {
     const project = sessions[id]?.project
-    if (!project || !lists[projectKey(project)]) loadLists(id)
+    if (!project) return
+    if (!lists[projectKey(project)]) loadLists(id)
     setSettingsOpen(false)
+    // Its tab, in its project's layout: shown where it is, else opened in the focused group.
+    const key = projectKey(project)
+    setShown(key)
+    updateLayout(key, (layout) => openTab(layout, { kind: 'chat', id }))
     setActive(id)
-    stick = true
-    queueMicrotask(() => input?.focus())
+    paneOf(id).stick = true
+    queueMicrotask(() => paneOf(id).input?.focus())
   }
 
   onMount(async () => {
@@ -194,8 +208,10 @@ export function App() {
       setDraftImages(id, undefined!)
       setEditing(id, undefined!)
       setSessions(id, undefined!)
-      // The deleted session was on screen: back home.
-      if (active() === id) setActive(undefined)
+      // Its tab closes, in every project; nothing left on screen: back home.
+      setLayouts((all) => Object.fromEntries(Object.entries(all).map(([key, one]) => [key, closeWhere(one, (tab) => tab.kind === 'chat' && tab.id === id)])))
+      if (shown() && !layout()?.groups.some((group) => group.tabs.length)) home()
+      else if (active() === id) settleActive()
     })
     const offHosts = api.onHosts(setHosts)
     void api.hosts().then(setHosts)
@@ -209,6 +225,12 @@ export function App() {
     const offShow = api.onShow((id) => {
       if (sessions[id]) select(id)
     })
+    // Ctrl+W: the tab in the focused group closes (the window does not).
+    // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each Ctrl+W
+    const offCloseTab = api.onCloseTab(() => {
+      const tab = focusedTab()
+      if (tab && !settingsOpen()) closeTabKey(tabKey(tab))
+    })
     const offChime = api.onChime(chime)
     const offPrefs = api.onPrefs(setPrefs)
     void api.prefs().then(setPrefs)
@@ -216,6 +238,7 @@ export function App() {
       offChime()
       offPrefs()
       offShow()
+      offCloseTab()
       offEvent()
       offSession()
       offRemoved()
@@ -252,7 +275,10 @@ export function App() {
     const draft = text ?? (sandbox ? `Change the sandbox ${sandbox}: ` : undefined)
     if (draft) setDrafts(info.id, draft)
     select(info.id)
-    queueMicrotask(() => input?.setSelectionRange(input.value.length, input.value.length))
+    queueMicrotask(() => {
+      const area = paneOf(info.id).input
+      area?.setSelectionRange(area.value.length, area.value.length)
+    })
   }
   /**
    * The session a setup session on `host` starts from (its project, model):
@@ -282,13 +308,11 @@ export function App() {
     )
     if (running && !confirm(`Hide ${name}? Its running turns stop; its sessions stay.`)) return
     await api.removeProject(project)
-    const shown = current()?.project
-    if (shown && projectKey(shown) === projectKey(project)) setActive(undefined)
+    if (shown() === projectKey(project)) home()
   }
   /** Deletes a project's sessions for good (confirmed in the sidebar) and hides it. */
   const deleteProject = async (project: Project) => {
-    const shown = current()?.project
-    if (shown && projectKey(shown) === projectKey(project)) setActive(undefined)
+    if (shown() === projectKey(project)) home()
     await api.deleteProject(project).catch((error: Error) => alert(`Could not delete: ${error.message}`))
   }
   const stop = () => {
@@ -316,18 +340,24 @@ export function App() {
     // Ctrl+B: the right panel, the last one shown (with a session on screen).
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
       event.preventDefault()
-      if (current()) openPanel(panel() ? null : (localStorage.getItem('panel-last') as PanelKind | null) ?? 'files')
+      if (shown() && !settingsOpen()) openPanel(panel() ? null : (localStorage.getItem('panel-last') as PanelKind | null) ?? 'files')
     }
     // Ctrl+E: open a file of the project (with a session on screen).
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'e') {
       event.preventDefault()
-      if (current() && !settingsOpen()) setQuickOpen((open) => !open)
+      if (shown() && !settingsOpen()) setQuickOpen((open) => !open)
     }
     // Ctrl+H: the sidebar.
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'h') {
       event.preventDefault()
       setSidebarShown((shown) => !shown)
       localStorage.setItem('sidebar-hidden', sidebarShown() ? '' : '1')
+    }
+    // Ctrl+W: the main process takes it first (the window must not close); this is in case it did not.
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'w') {
+      event.preventDefault()
+      const tab = focusedTab()
+      if (tab && !settingsOpen()) closeTabKey(tabKey(tab))
     }
     // Ctrl+1 … 9: the sidebar's sessions, in order.
     if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
@@ -436,96 +466,400 @@ export function App() {
     handle.addEventListener('pointerup', done, { once: true })
   }
 
-  // Views: what the user opened beside the chat, per session, kept between runs.
-  const VIEWS_WIDTH = 640
-  const CHAT_MIN = 400
-  const [opened, setOpened] = createStore<Record<string, SessionViews>>(
+  // The project on screen, and each project's tabs (layout.ts), kept between runs.
+  const [shown, setShown] = createSignal<string>()
+  const [layouts, setLayouts] = createSignal<Record<string, Layout>>(
     (() => {
       try {
-        return JSON.parse(localStorage.getItem('views') ?? '{}') as Record<string, SessionViews>
+        const stored = JSON.parse(localStorage.getItem('layouts') ?? '{}') as Record<string, unknown>
+        return Object.fromEntries(Object.entries(stored).flatMap(([key, value]) => (readLayout(value) ? [[key, readLayout(value)!]] : [])))
       } catch {
         return {}
       }
     })(),
   )
-  createEffect(() => localStorage.setItem('views', JSON.stringify(opened)))
-  const shownViews = () => (active() && opened[active()!]?.open.length ? opened[active()!] : undefined)
-  const openView = (view: Opened) => {
-    const id = active()
-    if (!id) return
-    const key = viewId(view)
-    setOpened(id, (now) => ({
-      open: now?.open.some((one) => viewId(one) === key) ? now.open : [...(now?.open ?? []), view],
-      active: key,
-    }))
+  createEffect(() => localStorage.setItem('layouts', JSON.stringify(layouts())))
+  const updateLayout = (key: string, change: (layout: Layout) => Layout) =>
+    setLayouts((all) => ({ ...all, [key]: change(all[key] ?? emptyLayout()) }))
+  const layout = () => (shown() ? layouts()[shown()!] : undefined)
+  const shownProject = () => projects().find((project) => projectKey(project) === shown())
+  /**
+   * A chat of the project on screen, for what the core reads through one
+   * (files, git): the one in focus, else the project's latest.
+   */
+  const projectSession = () => {
+    const key = shown()
+    if (!key) return undefined
+    if (current() && projectKey(current()!.project) === key) return current()!.id
+    return ordered().find((session) => projectKey(session.project) === key)?.id
   }
-  const closeView = (key: string) => {
-    const id = active()
-    const now = id ? opened[id] : undefined
-    if (!id || !now) return
-    const at = now.open.findIndex((one) => viewId(one) === key)
-    const open = now.open.filter((one) => viewId(one) !== key)
-    const next = now.active === key ? open[Math.min(at, open.length - 1)] : open.find((one) => viewId(one) === now.active)
-    setOpened(id, reconcile({ open, active: next ? viewId(next) : undefined }))
+  /** Opens a file or a diff in the project on screen: in the focused group, or beside the chat it shows. */
+  const openView = (tab: Tab) => {
+    const key = shown()
+    if (key) updateLayout(key, (now) => openBeside(now, tab))
   }
-  const activeView = () => {
-    const shown = shownViews()
-    return shown?.open.find((one) => viewId(one) === shown.active)
+  /** The tab shown in the focused group. */
+  const focusedTab = () => {
+    const now = layout()
+    return now ? shownTab(now.groups[now.focused]) : undefined
   }
-  const activeFile = () => (activeView()?.kind === 'file' ? activeView()!.path : undefined)
-  // The files this session's tools changed, from its transcript.
-  const edits = createMemo(() => {
-    const session = current()
-    return session ? sessionEdits(view()?.transcript.items ?? [], session.project.path) : new Map()
-  })
-  /** A tool call's line in the chat, brought into sight (its edit opened by the user from the Changes panel). */
-  const jump = (call: string) => {
-    const line = document.getElementById(`call-${call}`)
-    line?.scrollIntoView({ block: 'center' })
-    line?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+  /** After the layout changed: the chat in focus is the focused group's, else one still open, else none. */
+  const settleActive = () => {
+    const now = layout()
+    const tab = focusedTab()
+    if (tab?.kind === 'chat') return setActive(tab.id)
+    const open = openChats(now)
+    if (active() && open.includes(active()!)) return
+    const visible = now?.groups.map((group) => shownTab(group)).find((one) => one?.kind === 'chat')
+    setActive(visible?.kind === 'chat' ? visible.id : open[0])
   }
-  // A turn of the session on screen ended: what it changed is read again.
+  const focusGroupAt = (index: number) => {
+    const key = shown()
+    if (!key || layout()?.focused === index) {
+      const tab = focusedTab()
+      if (tab?.kind === 'chat' && active() !== tab.id) setActive(tab.id)
+      return
+    }
+    updateLayout(key, (now) => focusGroup(now, index))
+    settleActive()
+  }
+  const showTabKey = (key: string) => {
+    const project = shown()
+    if (!project) return
+    updateLayout(project, (now) => showTab(now, key))
+    settleActive()
+    const tab = focusedTab()
+    if (tab?.kind === 'chat') {
+      paneOf(tab.id).stick = true
+      queueMicrotask(() => paneOf(tab.id).input?.focus())
+    }
+  }
+  /** Closes a tab (a chat goes on; only its tab closes). No tab left: home. */
+  const closeTabKey = (key: string) => {
+    const project = shown()
+    if (!project) return
+    updateLayout(project, (now) => closeTab(now, key))
+    if (!layout()?.groups.some((group) => group.tabs.length)) return home()
+    settleActive()
+  }
+  const dropTab = (key: string, group: number, side: 'left' | 'right' | 'center', index?: number) => {
+    const project = shown()
+    if (!project) return
+    updateLayout(project, (now) => moveTab(now, key, group, side, index))
+    settleActive()
+  }
+  // Each project's chats that are running: one that stops ends a turn, and what it changed is read again.
   const [refresh, setRefresh] = createSignal(0)
-  createEffect(on(running, (now, before) => before && !now && setRefresh((count) => count + 1), { defer: true }))
+  const runningHere = createMemo(() =>
+    ordered()
+      .filter((session) => projectKey(session.project) === shown() && ['starting', 'running', 'approval', 'question'].includes(session.status))
+      .map((session) => session.id)
+      .join(' '),
+  )
+  createEffect(
+    on(
+      runningHere,
+      (now, before) => {
+        if (before && before.split(' ').some((id) => !now.split(' ').includes(id))) setRefresh((count) => count + 1)
+      },
+      { defer: true },
+    ),
+  )
+  /** Per tab: markdown shown as its source, and a count that reads it again. */
+  const [tabState, setTabState] = createStore<Record<string, { source?: boolean; again: number }>>({})
 
   /** A path as the agent wrote it (relative or absolute), opened as a view when it is in the project. */
   const openFile = (path: string) => {
-    const session = current()
-    const relative = session && projectRelative(path, session.project.path)
+    const project = shownProject()
+    const relative = project && projectRelative(path, project.path)
     if (relative) openView({ kind: 'file', path: relative })
   }
-  // The project's files (moka's `@` list), asked once per session and turn: is a path one of them?
+  // The project's files (moka's `@` list), asked once per project and turn: is a path one of them?
   const known = new Map<string, Promise<Set<string>>>()
   createEffect(on(refresh, () => known.clear(), { defer: true }))
   const isFile = async (path: string) => {
-    const session = current()
-    const relative = session && projectRelative(path, session.project.path)
-    if (!session || !relative) return false
-    let files = known.get(session.id)
+    const project = shownProject()
+    const session = projectSession()
+    const relative = project && projectRelative(path, project.path)
+    if (!project || !session || !relative) return false
+    const key = projectKey(project)
+    let files = known.get(key)
     if (!files) {
-      files = api.files(session.id).then((list) => new Set(list), () => new Set<string>())
-      known.set(session.id, files)
+      files = api.files(session).then((list) => new Set(list), () => new Set<string>())
+      known.set(key, files)
     }
     return (await files).has(relative)
   }
   const [quickOpen, setQuickOpen] = createSignal(false)
 
-  const [viewsWidth, setViewsWidth] = createSignal(Number(localStorage.getItem('views-width')) || VIEWS_WIDTH)
-  const resizeViews = (event: PointerEvent) => {
+  /** How a tab shows: a chat by its title and state, a file or a diff by its name. */
+  const tabLook = (tab: Tab): TabLook => {
+    if (tab.kind === 'chat') {
+      const session = sessions[tab.id]
+      const state = session ? sessionState(session) : 'none'
+      const label = session?.setup ? 'Sandbox setup' : session?.title || 'New session'
+      return {
+        label,
+        title: label,
+        icon: MessageSquare,
+        tone: state === 'running' ? 'text-doing' : state === 'attention' ? 'text-attention' : undefined,
+      }
+    }
+    if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows }
+    const shape = fileShape(tab.path)
+    return { label: baseName(tab.path), title: tab.path, icon: shape === 'image' ? FileImage : FileText }
+  }
+  const tabContent = (tab: Tab): JSX.Element => {
+    if (tab.kind === 'chat') return <ChatPane id={tab.id} />
+    const key = tabKey(tab)
+    const session = projectSession()
+    if (!session) return undefined
+    const again = () => refresh() + (tabState[key]?.again ?? 0)
+    if (tab.kind === 'diff') return <GitDiffView session={session} path={tab.path} refresh={again()} />
+    return <FileView session={session} path={tab.path} refresh={again()} source={!!tabState[key]?.source} />
+  }
+  /** The shown tab's buttons, at the end of its row. */
+  const tabActions = (tab: Tab): JSX.Element => {
+    if (tab.kind === 'chat') return undefined
+    const key = tabKey(tab)
+    const markdown = tab.kind === 'file' && fileShape(tab.path) === 'markdown'
+    return (
+      <>
+        <Show when={markdown}>
+          <RowButton
+            title={tabState[key]?.source ? 'Show it rendered' : 'Show its source'}
+            onClick={() => setTabState(key, (now) => ({ again: now?.again ?? 0, source: !now?.source }))}
+          >
+            {tabState[key]?.source ? <BookOpen size={14} /> : <Code size={14} />}
+          </RowButton>
+        </Show>
+        <Show when={tab.kind === 'diff'}>
+          <RowButton title="Open the file" onClick={() => openView({ kind: 'file', path: tab.kind === 'diff' ? tab.path : '' })}>
+            <FileText size={14} />
+          </RowButton>
+        </Show>
+        <RowButton title="Read it again" onClick={() => setTabState(key, (now) => ({ ...now, again: (now?.again ?? 0) + 1 }))}>
+          <RefreshCw size={13} />
+        </RowButton>
+      </>
+    )
+  }
+  /** Drags the edge between groups `left` and `left + 1`. */
+  const resizeGroupsAt = (event: PointerEvent, left: number) => {
     event.preventDefault()
     const handle = event.currentTarget as HTMLElement
     handle.setPointerCapture(event.pointerId)
-    const move = (moved: PointerEvent) => {
-      const right = STRIP_WIDTH + (panel() ? panelWidth() : 0)
-      const most = window.innerWidth - right - (sidebarShown() ? width() : 0) - CHAT_MIN
-      setViewsWidth(Math.round(Math.max(240, Math.min(most, window.innerWidth - right - moved.clientX))))
-    }
-    const done = () => {
-      handle.removeEventListener('pointermove', move)
-      localStorage.setItem('views-width', String(viewsWidth()))
-    }
+    const right = handle.parentElement!
+    const both = right.getBoundingClientRect().width + (right.previousElementSibling?.getBoundingClientRect().width ?? 0)
+    const start = event.clientX
+    const before = layout()
+    const project = shown()
+    if (!before || !project) return
+    const move = (moved: PointerEvent) => updateLayout(project, () => resizeGroups(before, left, (moved.clientX - start) / both))
     handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', done, { once: true })
+    handle.addEventListener('pointerup', () => handle.removeEventListener('pointermove', move), { once: true })
+  }
+
+  /** A chat in its tab: its transcript, what waits for the user, its message input. One per open tab. */
+  function ChatPane(p: { id: string }) {
+    const session = () => sessions[p.id]!
+    const chat = () => viewOf(p.id)
+    const busy = () => ['starting', 'running', 'approval', 'question'].includes(sessions[p.id]?.status ?? '')
+    const pend = () => waiting(chat().transcript)
+    const answer = () => answerings()[p.id] ?? null
+    // eslint-disable-next-line solid/reactivity -- a pane is made for one chat; another chat, another pane
+    const pane = paneOf(p.id)
+    let root!: HTMLDivElement
+    return (
+      <div ref={root} class="flex min-h-0 flex-1 flex-col">
+        <Show when={sessions[p.id]}>
+        {/* The transcript fades into the black above the composer as it scrolls. */}
+        <div class="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={(element) => {
+              pane.scroller = element
+              const observer = new ResizeObserver(() => {
+                if (pane.stick) element.scrollTop = element.scrollHeight
+              })
+              queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
+              onCleanup(() => observer.disconnect())
+            }}
+            class="flex-1 overflow-y-auto"
+            onScroll={() => {
+              if (pane.scroller) pane.stick = pane.scroller.scrollHeight - pane.scroller.scrollTop - pane.scroller.clientHeight < 40
+            }}
+          >
+            <div>
+              <Show
+                when={chat()?.transcript.items.length}
+                fallback={
+                  <div class="pt-[30vh] text-center text-muted">
+                    <div class="text-text">{session().setup ? 'Sandbox setup' : session().title || 'New session'}</div>
+                    <div class="font-mono text-small">{projectKey(session().project)}</div>
+                    <Show when={session().setup}>
+                      <div class="mx-auto mt-3 max-w-md text-label">
+                        Describe the sandbox you need: the agent asks what it must, writes the files and builds the
+                        image, asking before each command. Then use it in “
+                        {(session().setup?.origin && sessions[session().setup!.origin!]?.title) || 'New session'}” in one click.
+                      </div>
+                    </Show>
+                  </div>
+                }
+              >
+                <ActionsProvider
+                  value={{
+                    busy: running,
+                    edit: (message) => startEdit(session().id, message),
+                    redo: (call) => void api.redo(session().id, call),
+                    openFile,
+                    isFile,
+                  }}
+                >
+                  <Transcript transcript={chat()!.transcript} running={busy()} cut={editing[session().id]?.id} />
+                </ActionsProvider>
+              </Show>
+              {/* A setup session: the sandboxes its turns made, to use or to fix. */}
+              <Show when={!busy() && !editing[session().id] && session().setup?.changes.length}>
+                <SetupCard
+                  changes={session().setup!.changes}
+                  origin={session().setup!.origin ? sessions[session().setup!.origin!] : undefined}
+                  onUse={(name) => void useSandbox(session().id, name)}
+                  onSend={(text) => {
+                    setDrafts(session().id, text)
+                    queueMicrotask(() => pane.input?.focus())
+                  }}
+                />
+              </Show>
+            </div>
+          </div>
+          <div class="pointer-events-none absolute right-3 bottom-0 left-0 h-10 bg-linear-to-t from-bg to-transparent" />
+        </div>
+        {/* Sent while the turn runs, not read yet: apart, with a way to send at once. */}
+        <Show when={chat()?.transcript.queued.length}>
+          <QueuedMessages
+            queued={chat()!.transcript.queued}
+            waiting={!!pend()}
+            onSendNow={() => void api.stop(session().id)}
+          />
+        </Show>
+        <Show when={pend()}>
+          {(now) => (
+            <Pending
+              waiting={now()}
+              draft={!!drafts[session().id]?.trim()}
+              onApprove={(call) => void api.approve(session().id, call)}
+              onDeny={(call, reason) => void api.deny(session().id, call, reason)}
+              onAnswer={(answers) => void api.answer(session().id, answers && cleanAnswers(answers))}
+              onDone={() => pane.input?.focus()}
+              focusInput={() => pane.input?.focus()}
+              onAnswering={(binding) => setAnswerings((all) => ({ ...all, [p.id]: binding }))}
+            />
+          )}
+        </Show>
+        {/* moka's config was saved: this session's moka still has the old one. Restarting is up to the user. */}
+        <Show when={session().stale}>
+          <div class="px-4 pb-2">
+            <div
+              role="status"
+              class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
+            >
+              <RefreshCw size={13} class="shrink-0" />
+              <span class="flex-1">moka's config changed: restart this session to apply it. The conversation goes on.</span>
+              <button
+                type="button"
+                class="button h-7"
+                disabled={busy()}
+                title={busy() ? 'After this turn' : "Restart this session's moka"}
+                onClick={() => void api.restart(session().id).catch(() => {})}
+              >
+                Restart
+              </button>
+            </div>
+          </div>
+        </Show>
+        {/* A message being edited: what sending drops, and the way back. */}
+        <Show when={editing[session().id]}>
+          {(edit) => (
+            <div class="px-4 pb-2">
+              <div
+                role="status"
+                class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
+              >
+                <Pencil size={13} class="shrink-0" />
+                <span class="flex-1">
+                  {edit().after
+                    ? `Editing a message: the ${edit().after === 1 ? 'message' : `${edit().after} messages`} after it will be discarded when you send.`
+                    : 'Editing your last message.'}
+                </span>
+                <button type="button" class="button h-7" title="Cancel (Esc)" onClick={() => endEdit(session().id)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </Show>
+        <Input
+          ref={(area) => (pane.input = area)}
+          outline={roleColor(session())}
+          answering={answer() ?? undefined}
+          text={answer()?.text ?? drafts[session().id] ?? ''}
+          onText={(text) => (answer() ? answer()!.setText(text) : setDrafts(session().id, text))}
+          onTab={() => {
+            const panel = root.querySelector<HTMLElement>('#pending')
+            if (!panel) return false
+            ;(panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus()
+            return true
+          }}
+          running={busy()}
+          placeholder={
+            session().setup && !chat()?.transcript.items.length
+              ? 'e.g. podman, Python 3.12 and uv, network on'
+              : undefined
+          }
+          send={prefs().send}
+          images={draftImages[session().id] ?? []}
+          refused={
+            answer()
+              ? undefined
+              : refusal(drafts[session().id] ?? '', modelOf(session().settings, lists[projectKey(session().project)]?.models))
+          }
+          onImage={(image) => setDraftImages(session().id, (list) => [...(list ?? []), image])}
+          onSend={(text) => {
+            // Plain objects: a store's proxies cannot be sent to the main process.
+            const images = (draftImages[session().id] ?? []).map((image) => ({ ...image }))
+            const edit = editing[session().id]
+            if (edit) {
+              if (edit.compacted && !confirm('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.')) return false
+              endEdit(session().id)
+              pane.stick = true
+              void api.edit(session().id, edit.id, text, images)
+              return
+            }
+            setDraftImages(session().id, undefined!)
+            void api.prompt(session().id, text, images)
+          }}
+          onFiles={() => api.files(session().id)}
+          onStop={() => busy() && void api.stop(p.id)}
+          footer={
+            <SettingsRow
+              session={session()}
+              {...lists[projectKey(session().project)]}
+              context={chat()?.transcript.context ?? null}
+              estimated={chat()?.transcript.estimated ?? false}
+              busy={busy()}
+              onOpen={() => loadLists(session().id)}
+              onChange={(change) => configure(session().id, change)}
+              onSetup={(sandbox) => void setup(session().id, sandbox)}
+              onManage={() => {
+                setSettingsPage('sandboxes')
+                openSettings()
+              }}
+            />
+          }
+        />
+        </Show>
+      </div>
+    )
   }
 
   return (
@@ -551,16 +885,15 @@ export function App() {
           onDelete={(id) => void api.remove(id)}
           onHome={home}
           onSettings={openSettings}
-          page={settingsOpen() ? 'settings' : active() ? 'session' : 'home'}
+          page={settingsOpen() ? 'settings' : shown() ? 'session' : 'home'}
           few={prefs().sidebarSessions}
           scale={SIDEBAR_SIZES[prefs().sidebarSize]}
           drafted={(id) => !!drafts[id]?.trim()}
         />
       </div>
-      <main class={`flex flex-1 flex-col ${shownViews() && current() && !settingsOpen() ? 'min-w-[400px]' : 'min-w-0'}`}>
+      <main class="flex min-w-0 flex-1">
         <Show
-          when={current()}
-          keyed
+          when={!settingsOpen() && layout()?.groups.some((group) => group.tabs.length) && layout()}
           fallback={
             <Show
               when={!settingsOpen()}
@@ -598,237 +931,65 @@ export function App() {
             </Show>
           }
         >
-          {(session) => (
-            <>
-              {/* The transcript fades into the black above the composer as it scrolls. */}
-              <div class="relative flex min-h-0 flex-1 flex-col">
+          {(now) => (
+            <Index each={now().groups}>
+              {(group, index) => (
                 <div
-                  ref={(element) => {
-                    scroller = element
-                    const observer = new ResizeObserver(() => {
-                      if (stick) element.scrollTop = element.scrollHeight
-                    })
-                    queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
-                    onCleanup(() => observer.disconnect())
-                  }}
-                  class="flex-1 overflow-y-auto"
-                  onScroll={() => {
-                    if (scroller) stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
-                  }}
+                  class={`relative flex min-w-[240px] flex-col ${index ? 'border-l border-line' : ''}`}
+                  ref={(element) => createEffect(() => element.style.setProperty('flex', `${group().size} 1 0px`))}
                 >
-                  <div>
-                    <Show
-                      when={view()?.transcript.items.length}
-                      fallback={
-                        <div class="pt-[30vh] text-center text-muted">
-                          <div class="text-text">{session.setup ? 'Sandbox setup' : session.title || 'New session'}</div>
-                          <div class="font-mono text-small">{projectKey(session.project)}</div>
-                          <Show when={session.setup}>
-                            <div class="mx-auto mt-3 max-w-md text-label">
-                              Describe the sandbox you need: the agent asks what it must, writes the files and builds the
-                              image, asking before each command. Then use it in “
-                              {(session.setup?.origin && sessions[session.setup.origin]?.title) || 'New session'}” in one click.
-                            </div>
-                          </Show>
-                        </div>
-                      }
-                    >
-                      <ActionsProvider
-                        value={{
-                          busy: running,
-                          edit: (message) => startEdit(session.id, message),
-                          redo: (call) => void api.redo(session.id, call),
-                          openFile,
-                          isFile,
-                        }}
-                      >
-                        <Transcript transcript={view()!.transcript} running={running()} cut={editing[session.id]?.id} />
-                      </ActionsProvider>
-                    </Show>
-                    {/* A setup session: the sandboxes its turns made, to use or to fix. */}
-                    <Show when={!running() && !editing[session.id] && session.setup?.changes.length}>
-                      <SetupCard
-                        changes={session.setup!.changes}
-                        origin={session.setup!.origin ? sessions[session.setup!.origin] : undefined}
-                        onUse={(name) => void useSandbox(session.id, name)}
-                        onSend={(text) => {
-                          setDrafts(session.id, text)
-                          queueMicrotask(() => input?.focus())
-                        }}
-                      />
-                    </Show>
-                  </div>
-                </div>
-                <div class="pointer-events-none absolute right-3 bottom-0 left-0 h-10 bg-linear-to-t from-bg to-transparent" />
-              </div>
-              {/* Sent while the turn runs, not read yet: apart, with a way to send at once. */}
-              <Show when={view()?.transcript.queued.length}>
-                <QueuedMessages
-                  queued={view()!.transcript.queued}
-                  waiting={!!pending()}
-                  onSendNow={() => void api.stop(session.id)}
-                />
-              </Show>
-              <Show when={pending()}>
-                {(now) => (
-                  <Pending
-                    waiting={now()}
-                    draft={!!drafts[session.id]?.trim()}
-                    onApprove={(call) => void api.approve(session.id, call)}
-                    onDeny={(call, reason) => void api.deny(session.id, call, reason)}
-                    onAnswer={(answers) => void api.answer(session.id, answers && cleanAnswers(answers))}
-                    onDone={() => input.focus()}
-                    focusInput={() => input.focus()}
-                    onAnswering={setAnswering}
-                  />
-                )}
-              </Show>
-              {/* moka's config was saved: this session's moka still has the old one. Restarting is up to the user. */}
-              <Show when={session.stale}>
-                <div class="px-4 pb-2">
-                  <div
-                    role="status"
-                    class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
-                  >
-                    <RefreshCw size={13} class="shrink-0" />
-                    <span class="flex-1">moka's config changed: restart this session to apply it. The conversation goes on.</span>
-                    <button
-                      type="button"
-                      class="button h-7"
-                      disabled={running()}
-                      title={running() ? 'After this turn' : "Restart this session's moka"}
-                      onClick={() => void api.restart(session.id).catch(() => {})}
-                    >
-                      Restart
-                    </button>
-                  </div>
-                </div>
-              </Show>
-              {/* A message being edited: what sending drops, and the way back. */}
-              <Show when={editing[session.id]}>
-                {(edit) => (
-                  <div class="px-4 pb-2">
+                  {/* Between two groups: the sidebar's edge, which moves the split. */}
+                  <Show when={index}>
                     <div
-                      role="status"
-                      class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
+                      class="group/edge absolute top-0 bottom-0 -left-[4.5px] z-10 w-2 cursor-col-resize"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="Resize the groups"
+                      onPointerDown={(event) => resizeGroupsAt(event, index - 1)}
                     >
-                      <Pencil size={13} class="shrink-0" />
-                      <span class="flex-1">
-                        {edit().after
-                          ? `Editing a message: the ${edit().after === 1 ? 'message' : `${edit().after} messages`} after it will be discarded when you send.`
-                          : 'Editing your last message.'}
-                      </span>
-                      <button type="button" class="button h-7" title="Cancel (Esc)" onClick={() => endEdit(session.id)}>
-                        Cancel
-                      </button>
+                      <div class="mx-auto h-full w-0.5 transition-colors duration-150 group-hover/edge:bg-accent group-hover/edge:delay-200 group-active/edge:bg-accent group-active/edge:delay-0" />
                     </div>
-                  </div>
-                )}
-              </Show>
-              <Input
-                ref={(area) => (input = area)}
-                outline={roleColor(session)}
-                answering={answering() ?? undefined}
-                text={answering()?.text ?? drafts[session.id] ?? ''}
-                onText={(text) => (answering() ? answering()!.setText(text) : setDrafts(session.id, text))}
-                onTab={() => {
-                  const panel = document.getElementById('pending')
-                  if (!panel) return false
-                  ;(panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus()
-                  return true
-                }}
-                running={running()}
-                placeholder={
-                  session.setup && !view()?.transcript.items.length
-                    ? 'e.g. podman, Python 3.12 and uv, network on'
-                    : undefined
-                }
-                send={prefs().send}
-                images={draftImages[session.id] ?? []}
-                refused={
-                  answering()
-                    ? undefined
-                    : refusal(drafts[session.id] ?? '', modelOf(session.settings, lists[projectKey(session.project)]?.models))
-                }
-                onImage={(image) => setDraftImages(session.id, (list) => [...(list ?? []), image])}
-                onSend={(text) => {
-                  // Plain objects: a store's proxies cannot be sent to the main process.
-                  const images = (draftImages[session.id] ?? []).map((image) => ({ ...image }))
-                  const edit = editing[session.id]
-                  if (edit) {
-                    if (edit.compacted && !confirm('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.')) return false
-                    endEdit(session.id)
-                    stick = true
-                    void api.edit(session.id, edit.id, text, images)
-                    return
-                  }
-                  setDraftImages(session.id, undefined!)
-                  void api.prompt(session.id, text, images)
-                }}
-                onFiles={() => api.files(session.id)}
-                onStop={stop}
-                footer={
-                  <SettingsRow
-                    session={current()!}
-                    {...lists[projectKey(session.project)]}
-                    context={view()?.transcript.context ?? null}
-                    estimated={view()?.transcript.estimated ?? false}
-                    busy={running()}
-                    onOpen={() => loadLists(session.id)}
-                    onChange={(change) => configure(session.id, change)}
-                    onSetup={(sandbox) => void setup(session.id, sandbox)}
-                    onManage={() => {
-                      setSettingsPage('sandboxes')
-                      openSettings()
-                    }}
+                  </Show>
+                  <Group
+                    group={group()}
+                    focused={now().focused === index}
+                    split={now().groups.length > 1}
+                    look={tabLook}
+                    content={tabContent}
+                    actions={tabActions}
+                    onFocus={() => focusGroupAt(index)}
+                    onShow={showTabKey}
+                    onClose={closeTabKey}
+                    onDrop={(key, side, at) => dropTab(key, index, side, at)}
                   />
-                }
-              />
-            </>
+                </div>
+              )}
+            </Index>
           )}
         </Show>
       </main>
-      {/* With a session on screen: its views beside the chat, then the strip of icons at the right edge and its panel. */}
-      <Show when={current() && !settingsOpen() && shownViews()}>
-        {(shown) => (
-          <Views
-            session={active()!}
-            views={shown()}
-            width={viewsWidth()}
-            onResize={resizeViews}
-            onResetWidth={() => (setViewsWidth(VIEWS_WIDTH), localStorage.removeItem('views-width'))}
-            onSelect={(key) => setOpened(active()!, 'active', key)}
-            onClose={closeView}
-            refresh={refresh()}
-            edits={(path) => edits().get(path) ?? []}
-            onJump={jump}
-            onOpenFile={(path) => openView({ kind: 'file', path })}
-          />
-        )}
-      </Show>
-      <Show when={current() && !settingsOpen()}>
+      {/* With a project on screen: the strip of icons at the right edge, and its panel. */}
+      <Show when={shown() && !settingsOpen()}>
         <RightBar
           content={(kind) =>
             kind === 'files' ? (
-              <Show when={active()} keyed>
+              <Show when={shown() && projectSession()} keyed>
                 {(id) => (
                   <FilesPanel
                     session={id}
-                    current={activeFile()}
+                    current={focusedTab()?.kind === 'file' ? (focusedTab() as { path: string }).path : undefined}
                     onOpen={(path) => openView({ kind: 'file', path })}
                     refresh={refresh()}
                   />
                 )}
               </Show>
             ) : kind === 'changes' ? (
-              <Show when={active()} keyed>
+              <Show when={shown() && projectSession()} keyed>
                 {(id) => (
                   <ChangesPanel
                     session={id}
-                    edited={[...edits()].map(([path, list]) => ({ path, count: list.length }))}
-                    current={activeView() && viewId(activeView()!)}
+                    current={focusedTab() && tabKey(focusedTab()!)}
                     onOpenDiff={(path) => openView({ kind: 'diff', path })}
-                    onOpenEdits={(path) => openView({ kind: 'edits', path })}
                     refresh={refresh()}
                   />
                 )}
@@ -850,7 +1011,7 @@ export function App() {
           {zoom()}%
         </div>
       </Show>
-      <Show when={quickOpen() && active()} keyed>
+      <Show when={quickOpen() && projectSession()} keyed>
         {(id) => <QuickOpen session={id} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} />}
       </Show>
       <Lightbox />
@@ -872,5 +1033,20 @@ export function App() {
 function cleanAnswers(answers: Answers): Answers {
   return Object.fromEntries(
     Object.entries(answers).map(([id, answer]) => [id, { ...answer, text: unmention(answer.text) }]),
+  )
+}
+
+/** A small icon button in a tab row. */
+function RowButton(props: { title: string; onClick: () => void; children: JSX.Element }) {
+  return (
+    <button
+      type="button"
+      class="flex h-7 w-7 items-center justify-center rounded-ui hover:bg-hover hover:text-text"
+      title={props.title}
+      aria-label={props.title}
+      onClick={() => props.onClick()}
+    >
+      {props.children}
+    </button>
   )
 }

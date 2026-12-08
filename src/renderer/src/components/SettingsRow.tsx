@@ -306,7 +306,7 @@ function Picker(props: {
   return (
     <div
       ref={root}
-      class="relative"
+      class="relative min-w-0"
       onKeyDown={(event) => open() && move(event)}
       // Focus gone elsewhere (Tab, a click on the input) closes; gone nowhere (a window switch) does not.
       onFocusOut={(event) => {
@@ -316,7 +316,7 @@ function Picker(props: {
     >
       <button
         type="button"
-        class="flex h-7 min-w-0 items-center gap-1 rounded-ui px-2 text-text enabled:hover:bg-hover enabled:hover:text-bright disabled:opacity-40 aria-expanded:bg-hover aria-expanded:text-bright"
+        class="flex h-7 max-w-full min-w-0 items-center gap-1 rounded-ui px-2 text-text enabled:hover:bg-hover enabled:hover:text-bright disabled:opacity-40 aria-expanded:bg-hover aria-expanded:text-bright"
         title={props.disabled ? `${props.label}: settings change between turns` : props.label}
         aria-label={`${props.label}: ${props.value}`}
         aria-haspopup="listbox"

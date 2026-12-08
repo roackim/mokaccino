@@ -6,8 +6,8 @@ export type PanelKind = 'files' | 'changes' | 'session'
 
 const PANELS: { kind: PanelKind; title: string; icon: Component<{ size?: number }>; empty: string }[] = [
   { kind: 'files', title: 'Files', icon: FolderTree, empty: "The project's files and the repository's state." },
-  { kind: 'changes', title: 'Changes', icon: GitCompareArrows, empty: 'What changed: uncommitted, and by this session.' },
-  { kind: 'session', title: 'Session', icon: SlidersHorizontal, empty: "This session's role and sandbox, project and global." },
+  { kind: 'changes', title: 'Changes', icon: GitCompareArrows, empty: 'What changed since the last commit.' },
+  { kind: 'session', title: 'Role & sandbox', icon: SlidersHorizontal, empty: "The chat's role and sandbox, the project's and the global ones." },
 ]
 
 export interface RightBarProps {

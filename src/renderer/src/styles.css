@@ -523,3 +523,34 @@ body {
   color: transparent !important;
   caret-color: var(--color-bright);
 }
+
+/* -- a file or a diff in a tab: flat on the window's black, the interface's size -- */
+
+.tab-view .markdown pre {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: 12px 16px;
+  min-height: 100%;
+}
+.tab-view .markdown code,
+.tab-view .diff .d2h-wrapper {
+  font-size: var(--text-ui);
+}
+.tab-view .diff .d2h-file-wrapper {
+  border: 0;
+  border-radius: 0;
+}
+/* The tab says which file it is. */
+.tab-view .diff .d2h-file-header {
+  display: none;
+}
+.tab-view .diff :is(.d2h-code-linenumber, .d2h-code-side-linenumber, .d2h-info) {
+  background: var(--color-bg);
+}
+
+/* A row that scrolls sideways without showing a bar (tab rows). */
+.no-scrollbar {
+  scrollbar-width: none;
+}

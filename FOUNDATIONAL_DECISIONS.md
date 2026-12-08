@@ -280,6 +280,15 @@ Later idea, not decided: mokaccino forwarding the model calls itself
 Needs settled with the user; the UI is designed later, with them. The work
 is tracked in `workspace.todo`.
 
+**Changed, 2026-12-08 (the user, after trying it):** point 1 is now
+**tabs as VS Code's**: a tab is a tab (a chat, a file, a file against the
+last commit), in groups side by side; a tab dragged to a side of a group
+splits it, and what opens goes to the focused group (beside a chat it
+shows, so the chat stays in sight). **Everything is per project**, not
+per chat: with no worktrees every chat shares one working tree, so the
+tabs, and what changed (git only; no "this chat's edits" list), are the
+project's. Ctrl+W closes the tab, not the window.
+
 **Decided**
 
 1. **Views beside the chat.** What the user opens (a file, a diff, a PDF,

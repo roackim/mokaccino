@@ -4,6 +4,10 @@ Settled with the user on 2026-12-08. UI comes later: this lists needs, not looks
 Legend: [ ] todo  [x] done  [-] dropped or postponed  [?] open question
 
 settled
+- CHANGED (user, after trying it): tabs as VS Code's, per project. a tab is a
+  tab (chat, file, diff); groups side by side; drag a tab to a side to split;
+  opens go to the focused group (beside a focused chat). no per-chat lists:
+  no worktrees, so what changed is git's, project wide.
 - views: things you open (file, diff, pdf, markdown, later a role or sandbox).
   chat on the left, views on the right, as tabs.
 - right panel: how you find things to open (tree, changes, session config).
@@ -65,9 +69,16 @@ phase 2 — files, read-only
 [x] drag a file into the composer = @mention it
 [x] reload a view when the agent changes its file (at the end of each turn)
 
+phase 1c — tabs as vscode (done 2026-12-08)
+[x] chats, files, diffs are tabs; groups; drag to split; per project
+[x] ctrl+w closes the tab
+[x] code / diff font bigger, flat black, no sub header
+[ ] smarter behaviors (ideas): open chats in the group holding chats; ctrl+\ to
+    split; ctrl+tab between tabs; keep a preview tab (italic) as vscode
+
 phase 3 — diff viewer (reuse Diff.tsx)
 [x] uncommitted changes: file vs last commit
-[x] what this session changed (from its tool calls), linked to the tool line
+[-] what this session changed: dropped (no worktrees: git, project wide)
 [ ] between two commits / branches (later)
 
 phase 4 — session config in the right panel

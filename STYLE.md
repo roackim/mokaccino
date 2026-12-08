@@ -146,14 +146,34 @@ they show a state. Few icons; a text label when an icon is unclear.
   pointer leaves or with Esc. The resize edge shows a 2 px accent line only after a
   short hover, and while dragging. Hover styles always apply (a desktop
   app).
-- **Right edge** (with a session on screen): a 40 px strip of icons
-  (Files, Changes, Session), `muted`, the open one `bright` on `hover`.
-  An icon opens its panel left of the strip; again closes it. The panel:
-  an uppercase title, 260 px, resized by its left edge as the sidebar
-  (180–480 px, kept). Views will open between the chat and the panel
-  (`workspace.todo`).
+- **Tabs, as VS Code** (a project on screen): a chat, a file and a file
+  against the last commit are all tabs, in groups side by side, per
+  project. A tab row: 36 px, flat, a line under it; a tab is its icon (a
+  chat's in its state color: `doing`, `attention`) and its name, the shown
+  one `bright` with a 2 px line under it (`accent` in the focused group
+  when there are several, else `text`), the others `muted`; × on hover and
+  on the shown tab, a middle click closes, Ctrl+W too. The shown file's
+  buttons (source / rendered, open the file, read again) at the row's end,
+  `muted` icons. Drag a tab onto a row or a group's middle: into it; onto
+  a group's left or right 30 %: a new group there (the drop area shows in
+  `accent` at 10 %). The edge between groups moves the split, as the
+  sidebar's. A file or a diff opens beside a focused chat, else in the
+  focused group. Files and diffs fill their tab on the window's black, no
+  box, code at the interface's size (16 px).
+- **Right edge** (a project on screen): a 40 px strip of icons (Files,
+  Changes, Role & sandbox), `muted`, the open one `bright` on `hover`. An
+  icon opens its panel left of the strip; again closes it. The panel: an
+  uppercase title, 260 px, resized by its left edge as the sidebar
+  (180–480 px, kept). **Files**: the branch (↑ ahead, ↓ behind, how many
+  changed), then the tree, 24 px rows indented 12 px a level, folders read
+  when opened; git's letter at the right (M modified `attention`, U
+  untracked and A added `done`, D deleted and ! conflicted `failed`), the
+  name in the same color, folders holding a change `attention`, ignored
+  files dimmed. A row drags into the message as `@path`. **Changes**: the
+  uncommitted files (git), each opening its diff.
 - **Transcript:** a centered column, at most about 860 px; code blocks and
-  diffs may be wider. One session on screen at a time.
+  diffs may be wider. In a narrow tab the settings under the composer
+  keep only their icons.
 - **No top bar, no bottom bar.** The composer is one rounded box with the
   message and a send button (↵), which becomes stop (■) while a turn runs
   and the message is empty. Unfocused, its text is muted; focused, it is

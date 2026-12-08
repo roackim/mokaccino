@@ -71,7 +71,7 @@ export function ToolLine(props: { tool: Tool }) {
   }
 
   return (
-    <div class="group/tool trail relative font-mono text-label" id={`call-${props.tool.id}`}>
+    <div class="group/tool trail relative font-mono text-label">
       <Show when={file()}>
         {(path) => (
           <ActionBar class="hidden group-hover/tool:flex -top-3.5 right-6">

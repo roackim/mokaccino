@@ -128,6 +128,12 @@ function createWindow(): BrowserWindow {
   // 110, 125, 150…): Ctrl+= or Ctrl+Plus in, Ctrl+- out, and Ctrl+wheel.
   created.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return
+    // Ctrl+W closes the tab on screen, as VS Code (the menu's own Ctrl+W would close the window).
+    if (input.key.toLowerCase() === 'w' && !input.shift) {
+      event.preventDefault()
+      created.webContents.send('app:closeTab')
+      return
+    }
     const step = input.key === '=' || input.key === '+' ? 1 : input.key === '-' || input.key === '_' ? -1 : 0
     if (!step) return
     event.preventDefault()

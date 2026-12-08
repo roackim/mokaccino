@@ -131,6 +131,8 @@ const api = {
   view: (id: string | null): Promise<void> => ipcRenderer.invoke('core:view', id),
   /** A notification was clicked: show this session. */
   onShow: (listener: (id: string) => void): Unsubscribe => subscribe('app:show', listener),
+  /** Ctrl+W: close the tab on screen (the main process keeps it from closing the window). */
+  onCloseTab: (listener: () => void): Unsubscribe => subscribe('app:closeTab', listener),
   /** A call went out for `why`: its `tone` at `volume` (0–100), if it outranks what rings. */
   onChime: (listener: (why: Attention, tone: Tone, volume: number) => void): Unsubscribe =>
     subscribe('app:chime', listener),
