@@ -125,6 +125,10 @@ correctly"). Add a profile for that checkout's
 
 ## Gotchas met so far
 
+- **`scripts/remote-start.py` changed: `npm run moka`.** The tests (and
+  remote hosts) run the copy in `build/moka/start`; a stale one fails the
+  remote tests with no clear message.
+
 - **CSP:** inline `style` attributes are blocked. Set styles through the
   CSSOM (`element.style.setProperty`) or SVG attributes.
 - **Tailwind:** `hover:` is redefined as plain `:hover` in `styles.css`

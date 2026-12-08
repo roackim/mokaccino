@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import type { SandboxType } from './events'
 import { BACKEND_PROGRAMS, Moka, type MokaOptions } from './moka'
+import { READ_LIMIT, relativeInside, sortEntries, type DirEntry, type FileBytes } from './project-files'
 import { SETUP_ROLE, setupRoleToml } from './setup-role'
 
 /** What mokaccino owns in moka's config folder, sent to the host (`OWNED` in remote-start.py). */
@@ -145,6 +146,18 @@ export class RemoteMoka extends Moka {
   /** Writes a file on the host whole (aside, then renamed). */
   async writeFile(path: string, text: string): Promise<void> {
     await this.must({ op: 'write', path, text })
+  }
+
+  override async projectEntries(root: string, path: string): Promise<DirEntry[]> {
+    return sortEntries(JSON.parse(await this.must({ op: 'entries', root, path: relativeInside(path) })) as DirEntry[])
+  }
+
+  override async projectBytes(root: string, path: string): Promise<FileBytes> {
+    return JSON.parse(await this.must({ op: 'bytes', root, path: relativeInside(path), limit: READ_LIMIT })) as FileBytes
+  }
+
+  override async projectGit(root: string, args: string[]): Promise<string | null> {
+    return (JSON.parse(await this.must({ op: 'git', root, args })) as { out: string | null }).out
   }
 
   /** The folders in a folder of the host (the folder explorer); `path` resolved, `~` by default. */

@@ -1,5 +1,5 @@
 import { FolderTree, GitCompareArrows, SlidersHorizontal } from 'lucide-solid'
-import { For, Show, createEffect, type Component } from 'solid-js'
+import { For, Show, createEffect, type Component, type JSX } from 'solid-js'
 
 /** The panels the strip of icons opens, at the window's right edge. */
 export type PanelKind = 'files' | 'changes' | 'session'
@@ -19,6 +19,8 @@ export interface RightBarProps {
   width: number
   onResize: (event: PointerEvent) => void
   onResetWidth: () => void
+  /** What a panel holds; nothing yet: what it will hold, in one line. */
+  content: (kind: PanelKind) => JSX.Element | undefined
 }
 
 /** The strip of icons at the right edge, and the panel its icons open (Ctrl+B shows or hides it). */
@@ -47,7 +49,7 @@ export function RightBar(props: RightBarProps) {
             <div class="flex h-10 shrink-0 items-center px-4 text-small font-medium tracking-wide text-muted uppercase">
               {panel().title}
             </div>
-            <div class="px-4 text-label text-muted">{panel().empty}</div>
+            {props.content(panel().kind) ?? <div class="px-4 text-label text-muted">{panel().empty}</div>}
           </aside>
         )}
       </Show>

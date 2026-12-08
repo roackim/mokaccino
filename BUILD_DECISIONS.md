@@ -1112,3 +1112,37 @@ icons); this pass builds the strip and an empty panel.
   the panel; nothing without a session on screen. **Ctrl+H** hides or shows
   the sidebar (the user's choice; VS Code's Ctrl+B is the right panel's
   here). Neither has a default action in Chromium's text fields on Linux.
+
+## Workspace, phases 1b and 2a: views, reading a project's files (2026-12-08)
+
+- **Reading goes through mokaccino's own door, not moka.** A remote host
+  already runs `start` (`scripts/remote-start.py`) for mokaccino's reads
+  and writes; three ops join it: `entries` (a folder), `bytes` (a file,
+  base64, up to 10 MB, else only its size) and `git` (`status`, `diff`,
+  `show` only; options that write or run something refused). Locally the
+  same in `src/core/project-files.ts`. Both refuse a path that leaves the
+  project, by `..` or by a link (realpath compared), and an absolute one.
+  No moka change needed: moka's `files` (the `@` list) follows its context
+  limits (depth, count), which a tree must not.
+- **`.git` is never listed** (as VS Code). Ignored files are listed,
+  dimmed: `git status --ignored=matching` gives them.
+- **Git state** is `git status --porcelain=v2 --branch -z`, read into one
+  letter per file (the work tree's change first): M, A, D, R, untracked
+  (shown U, green), conflicted (shown !, red). Folders holding a change are
+  yellow, as VS Code.
+- **The tree** reads a folder when it is opened; a turn that ends (of the
+  session on screen) reads the open folders and git again, as does the
+  panel's refresh button.
+- **Views** (`components/Views.tsx`, `views.ts`): tabs per session, kept in
+  `localStorage` (`views`), between the chat and the panel. A tab closes
+  with its ×, or a middle click. Only files for now: code (Shiki, from the
+  extension or the file name; plain past 300 KB), markdown rendered with a
+  Source toggle, images (`data:` URLs, already allowed by the CSP); PDF and
+  other binaries say what they are.
+- **Widths**: views 640 px by default, resized by their left edge, kept;
+  the chat keeps at least 400 px (not 480: at 1200 px the sidebar, chat,
+  views and panel did not fit and the window scrolled sideways), the views
+  240 px. The root no longer scrolls sideways. On a narrow window the
+  settings row under the composer is cut: Ctrl+H frees the room.
+- **The stale bundle**: the remote test failing earlier was `build/moka`
+  older than `scripts/remote-start.py`; `npm run moka` after changing it.

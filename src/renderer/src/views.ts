@@ -1,0 +1,97 @@
+/**
+ * Views: what the user opens beside the chat (workspace.todo, phase 1),
+ * kept per session as tabs. Only files for now; diffs come next.
+ */
+
+export interface FileViewSpec {
+  kind: 'file'
+  /** Relative to the project. */
+  path: string
+}
+
+export type View = FileViewSpec
+
+/** A session's open views, and the one on screen. */
+export interface SessionViews {
+  open: View[]
+  active?: string
+}
+
+export const viewId = (view: View): string => `${view.kind}:${view.path}`
+
+export const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+
+/** What a file is shown as, from its name. */
+export type FileShape = 'image' | 'markdown' | 'pdf' | 'text'
+
+const IMAGES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  svg: 'image/svg+xml',
+}
+
+const extension = (path: string): string => {
+  const name = baseName(path)
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
+}
+
+export function fileShape(path: string): FileShape {
+  const ext = extension(path)
+  if (ext in IMAGES) return 'image'
+  if (ext === 'md' || ext === 'markdown' || ext === 'mdx') return 'markdown'
+  if (ext === 'pdf') return 'pdf'
+  return 'text'
+}
+
+export const imageType = (path: string): string => IMAGES[extension(path)] ?? 'application/octet-stream'
+
+/** Names Shiki knows by the whole file name, not its extension. */
+const NAMED: Record<string, string> = {
+  dockerfile: 'dockerfile',
+  containerfile: 'dockerfile',
+  makefile: 'makefile',
+  'cmakelists.txt': 'cmake',
+  '.gitignore': 'gitignore',
+  '.bashrc': 'bash',
+  '.zshrc': 'zsh',
+  '.profile': 'bash',
+}
+
+/** The language a code block is highlighted in: Shiki takes most extensions as aliases. */
+export function languageOf(path: string): string {
+  const name = baseName(path).toLowerCase()
+  if (NAMED[name]) return NAMED[name]
+  if (name.endsWith('.containerfile') || name.endsWith('.dockerfile')) return 'dockerfile'
+  return extension(path) || 'text'
+}
+
+/** Bytes as people read them: 12 B, 3.4 KB, 12 MB. */
+export function sizeText(size: number): string {
+  if (size < 1024) return `${size} B`
+  const units = ['KB', 'MB', 'GB']
+  let value = size / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`
+}
+
+/** A file's text, or null when it is not UTF-8 text (a NUL byte, an invalid sequence). */
+export function decodeText(base64: string): string | null {
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+  if (bytes.subarray(0, 8000).includes(0)) return null
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}

@@ -4,6 +4,7 @@
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState, SandboxEntry, SandboxFile, SandboxMachine } from '../core/events'
+import type { DirEntry, FileBytes, GitState } from '../core/events'
 
 /** The parts of moka's config the settings edit, as saved. */
 export interface MokaParts {
@@ -70,6 +71,12 @@ const api = {
   redo: (id: string, call: string): Promise<void> => ipcRenderer.invoke('core:redo', id, call),
   /** The project's files and folders for the `@` picker (folders end with `/`); starts moka if needed. */
   files: (id: string): Promise<string[]> => ipcRenderer.invoke('core:files', id),
+  /** A folder of the session's project ('' the project): its entries, folders first. Read only. */
+  entries: (id: string, path: string): Promise<DirEntry[]> => ipcRenderer.invoke('core:entries', id, path),
+  /** A file of the session's project: its size and bytes (base64), unless too big. Read only. */
+  bytes: (id: string, path: string): Promise<FileBytes> => ipcRenderer.invoke('core:bytes', id, path),
+  /** The project's repository (branch, changed and ignored files); null when it is not in one. */
+  git: (id: string): Promise<GitState | null> => ipcRenderer.invoke('core:git', id),
   /** What moka offers for the session: servers, models, roles (modes) or sandboxes. */
   choices: (id: string, what: ChoiceKind): Promise<Choices> => ipcRenderer.invoke('core:choices', id, what),
   /** Changes settings between turns; a running moka restarts with them. */

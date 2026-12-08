@@ -18,8 +18,8 @@ moka changes (flag to the user, ask before touching moka)
 [ ] same name in both scopes: local wins (today: an error, both unusable)
 [ ] moka creates a project's folder (only moka knows the hash)
 [ ] list the context files the agent reads (AGENTS.md...), e.g. in moka list
-[?] read files of remote projects: a moka serve method (read_file, list_dir)
-    or mokaccino's own ssh? leaning moka
+[x] read files of remote projects: no moka change, mokaccino's own `start`
+    door on the host already does reads (entries, bytes, git ops added)
 
 phase 1 — views and the right panel
 layout settled (vscode-like), goes into STYLE.md once built:
@@ -45,17 +45,19 @@ layout settled (vscode-like), goes into STYLE.md once built:
 
 [x] design the layout with the user
 [x] the icons strip and the right panel (empty shell)
-[ ] the views area: tabs, split with the chat, resizable edges
-[ ] views kept per session
+[x] the views area: tabs, split with the chat, resizable edges
+[x] views kept per session
 [x] ctrl+b: toggle the right panel
 [x] ctrl+h: toggle the left sidebar (sessions)
 [ ] ctrl+e: quick open (see phase 2)
 
 phase 2 — files, read-only
-[ ] repo state: branch, ahead/behind, changed files with git markers
-[ ] file tree (ignored files dimmed, filter: changed only)
-[ ] viewer: code (shiki), rendered markdown, images, pdf
-[ ] local and remote projects alike (all through the core)
+[x] repo state: branch, ahead/behind, changed files with git markers
+[x] file tree (ignored files dimmed)
+[ ] tree filter: changed only
+[x] viewer: code (shiki), rendered markdown (+ source), images
+[ ] viewer: pdf
+[x] local and remote projects alike (core; remote through start)
 [ ] ctrl+e: quick open (the @file list)
 [ ] clickable paths in the transcript open the file
 [ ] drag a file into the composer = @mention it

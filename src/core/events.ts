@@ -548,3 +548,37 @@ export interface McpEntry {
   rest: Record<string, unknown>
 }
 
+// The workspace: a project's files, read (src/core/project-files.ts).
+
+/** One entry of a folder: a folder or anything else (a file, a link to one). */
+export interface DirEntry {
+  name: string
+  dir: boolean
+}
+
+/** A file's size and, unless it is over the limit, its bytes (base64). */
+export interface FileBytes {
+  size: number
+  data?: string
+}
+
+/** A changed file, as git status says: one letter for what changed. */
+export interface GitFile {
+  path: string
+  /** M modified, A added, D deleted, R renamed, ? untracked, U conflicted. */
+  status: 'M' | 'A' | 'D' | 'R' | '?' | 'U'
+  /** A rename's old path. */
+  from?: string
+}
+
+/** The repository's state; null when the project is not in one. */
+export interface GitState {
+  /** The branch, or null when detached. */
+  branch: string | null
+  /** Commits ahead of and behind its upstream (0 without one). */
+  ahead: number
+  behind: number
+  files: GitFile[]
+  /** What `.gitignore` leaves out: files, and folders ending with `/`. */
+  ignored: string[]
+}

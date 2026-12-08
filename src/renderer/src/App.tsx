@@ -16,6 +16,9 @@ import { Input } from './components/Input'
 import { Pending, type AnswerBinding } from './components/Pending'
 import { QueuedMessages } from './components/QueuedMessages'
 import { RightBar, type PanelKind } from './components/RightBar'
+import { FilesPanel } from './components/FilesPanel'
+import { Views } from './components/Views'
+import { viewId, type SessionViews, type View as Opened } from './views'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -426,8 +429,66 @@ export function App() {
     handle.addEventListener('pointerup', done, { once: true })
   }
 
+  // Views: what the user opened beside the chat, per session, kept between runs.
+  const VIEWS_WIDTH = 640
+  const CHAT_MIN = 400
+  const [opened, setOpened] = createStore<Record<string, SessionViews>>(
+    (() => {
+      try {
+        return JSON.parse(localStorage.getItem('views') ?? '{}') as Record<string, SessionViews>
+      } catch {
+        return {}
+      }
+    })(),
+  )
+  createEffect(() => localStorage.setItem('views', JSON.stringify(opened)))
+  const shownViews = () => (active() && opened[active()!]?.open.length ? opened[active()!] : undefined)
+  const openView = (view: Opened) => {
+    const id = active()
+    if (!id) return
+    const key = viewId(view)
+    setOpened(id, (now) => ({
+      open: now?.open.some((one) => viewId(one) === key) ? now.open : [...(now?.open ?? []), view],
+      active: key,
+    }))
+  }
+  const closeView = (key: string) => {
+    const id = active()
+    const now = id ? opened[id] : undefined
+    if (!id || !now) return
+    const at = now.open.findIndex((one) => viewId(one) === key)
+    const open = now.open.filter((one) => viewId(one) !== key)
+    const next = now.active === key ? open[Math.min(at, open.length - 1)] : open.find((one) => viewId(one) === now.active)
+    setOpened(id, reconcile({ open, active: next ? viewId(next) : undefined }))
+  }
+  const activeFile = () => {
+    const shown = shownViews()
+    return shown?.open.find((one) => viewId(one) === shown.active)?.path
+  }
+  // A turn of the session on screen ended: what it changed is read again.
+  const [refresh, setRefresh] = createSignal(0)
+  createEffect(on(running, (now, before) => before && !now && setRefresh((count) => count + 1), { defer: true }))
+
+  const [viewsWidth, setViewsWidth] = createSignal(Number(localStorage.getItem('views-width')) || VIEWS_WIDTH)
+  const resizeViews = (event: PointerEvent) => {
+    event.preventDefault()
+    const handle = event.currentTarget as HTMLElement
+    handle.setPointerCapture(event.pointerId)
+    const move = (moved: PointerEvent) => {
+      const right = STRIP_WIDTH + (panel() ? panelWidth() : 0)
+      const most = window.innerWidth - right - (sidebarShown() ? width() : 0) - CHAT_MIN
+      setViewsWidth(Math.round(Math.max(240, Math.min(most, window.innerWidth - right - moved.clientX))))
+    }
+    const done = () => {
+      handle.removeEventListener('pointermove', move)
+      localStorage.setItem('views-width', String(viewsWidth()))
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', done, { once: true })
+  }
+
   return (
-    <div class={`flex h-full ${away() ? 'away' : ''}`}>
+    <div class={`flex h-full overflow-hidden ${away() ? 'away' : ''}`}>
       {/* The settings cover the whole window: the sidebar is hidden (kept, with its state). */}
       <div class={settingsOpen() || !sidebarShown() ? 'hidden' : 'contents'}>
         <Sidebar
@@ -455,7 +516,7 @@ export function App() {
           drafted={(id) => !!drafts[id]?.trim()}
         />
       </div>
-      <main class="flex min-w-0 flex-1 flex-col">
+      <main class={`flex flex-1 flex-col ${shownViews() && current() && !settingsOpen() ? 'min-w-[400px]' : 'min-w-0'}`}>
         <Show
           when={current()}
           keyed
@@ -684,9 +745,37 @@ export function App() {
           )}
         </Show>
       </main>
-      {/* With a session on screen: the strip of icons at the right edge, and its panel. */}
+      {/* With a session on screen: its views beside the chat, then the strip of icons at the right edge and its panel. */}
+      <Show when={current() && !settingsOpen() && shownViews()}>
+        {(shown) => (
+          <Views
+            session={active()!}
+            views={shown()}
+            width={viewsWidth()}
+            onResize={resizeViews}
+            onResetWidth={() => (setViewsWidth(VIEWS_WIDTH), localStorage.removeItem('views-width'))}
+            onSelect={(key) => setOpened(active()!, 'active', key)}
+            onClose={closeView}
+            refresh={refresh()}
+          />
+        )}
+      </Show>
       <Show when={current() && !settingsOpen()}>
         <RightBar
+          content={(kind) =>
+            kind === 'files' ? (
+              <Show when={active()} keyed>
+                {(id) => (
+                  <FilesPanel
+                    session={id}
+                    current={activeFile()}
+                    onOpen={(path) => openView({ kind: 'file', path })}
+                    refresh={refresh()}
+                  />
+                )}
+              </Show>
+            ) : undefined
+          }
           open={panel()}
           onOpen={openPanel}
           width={panelWidth()}

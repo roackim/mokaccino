@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import type { SandboxType } from './events'
+import { localBytes, localEntries, localGit, type DirEntry, type FileBytes } from './project-files'
 
 /** Each sandbox backend's program. */
 export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwrap', podman: 'podman', docker: 'docker' }
@@ -122,6 +123,22 @@ export class Moka {
       Object.entries(BACKEND_PROGRAMS).map(async ([type, program]) => [type, await found(program)] as const),
     )
     return Object.fromEntries(entries) as Record<SandboxType, boolean>
+  }
+
+  /** A folder of a project where moka runs, its entries (read only, never outside `root`). */
+  async projectEntries(root: string, path: string): Promise<DirEntry[]> {
+    return localEntries(root, path)
+  }
+
+  /** A file of a project where moka runs: its bytes, unless too big (never outside `root`). */
+  async projectBytes(root: string, path: string): Promise<FileBytes> {
+    return localBytes(root, path)
+  }
+
+  /** git in a project where moka runs (status, diff, show): its output; null when not a repository. */
+  async projectGit(root: string, args: string[]): Promise<string | null> {
+    await this.ready()
+    return localGit(root, args)
   }
 
   /** Deletes a file where moka runs (a conversation); nothing when there is none. */

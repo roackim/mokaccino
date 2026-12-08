@@ -17,6 +17,14 @@ secret is ever on a command line.
     {"op": "config", "files"}             -> moka's config, replaced (see below)
     {"op": "texts", "path"}               -> {name: text}: a folder's text files
     {"op": "which", "programs"}           -> {program: true/false}: on the PATH
+    {"op": "entries", "root", "path"}     -> [{"name", "dir"}]: a project's folder
+    {"op": "bytes", "root", "path", "limit"} -> {"size", "data"?}: a project's
+                                             file, base64, unless over the limit
+    {"op": "git", "root", "args"}         -> {"out"}, or {"out": null}: not a
+                                             repository (status, diff, show only)
+
+`root` is a project's folder; `path` is relative to it and never leaves it,
+by `..` or by a link (exit 4). The same rules as src/core/project-files.ts.
 
 Paths are absolute, else relative to `~/.mokaccino-server`; a path or a
 moka argument starting with `~/` is in the host's home. `env` holds the
@@ -30,6 +38,7 @@ login shell for its environment, once per connection, as mokaccino does on
 its own machine (src/core/shell-env.ts); mokaccino sends it back with each
 moka, under the keys.
 """
+import base64
 import json
 import os
 import shutil
@@ -148,6 +157,35 @@ def config(files):
         shutil.rmtree(building, ignore_errors=True)
 
 
+def inside(root, path):
+    """`path` in the project `root`, links resolved; exit 4 when outside."""
+    base = os.path.realpath(where(root))
+    if os.path.isabs(path):
+        fail("not a path in the project: " + path, 4)
+    full = os.path.realpath(os.path.join(base, path or "."))
+    if full != base and not full.startswith(base + os.sep):
+        fail("outside the project: " + path, 4)
+    return full
+
+
+#: git's commands the workspace runs, and options that would write or run something.
+GIT_COMMANDS = ("status", "diff", "show")
+GIT_REFUSED = ("--output", "--ext-diff", "--textconv", "-c", "--exec-path", "--git-dir", "--work-tree")
+
+
+def git(root, args):
+    if not args or args[0] not in GIT_COMMANDS or any(str(arg).startswith(GIT_REFUSED) for arg in args):
+        fail("git: not allowed: " + " ".join(map(str, args)), 2)
+    env = dict(login_env() or os.environ)
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    try:
+        done = subprocess.run(["git", "-C", inside(root, ""), "--no-pager"] + [str(arg) for arg in args],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+    except OSError:
+        return None
+    return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
+
+
 def main():
     os.umask(0o077)
     try:
@@ -221,6 +259,26 @@ def main():
         env = login_env() or os.environ
         path = env.get("PATH", os.defpath)
         reply({str(name): shutil.which(str(name), path=path) is not None for name in request["programs"]})
+    elif op == "entries":
+        folder = inside(request["root"], request.get("path", ""))
+        try:
+            found = [{"name": entry.name, "dir": entry.is_dir()} for entry in os.scandir(folder) if entry.name != ".git"]
+        except OSError as error:
+            fail("cannot list %s: %s" % (request.get("path", ""), error.strerror), 3)
+        found.sort(key=lambda entry: (not entry["dir"], entry["name"]))
+        reply(found)
+    elif op == "bytes":
+        path = inside(request["root"], request["path"])
+        if not os.path.isfile(path):
+            fail("not a file: " + request["path"], 3)
+        size = os.path.getsize(path)
+        if size > int(request["limit"]):
+            reply({"size": size})
+        else:
+            with open(path, "rb") as source:
+                reply({"size": size, "data": base64.b64encode(source.read()).decode("ascii")})
+    elif op == "git":
+        reply({"out": git(request["root"], request["args"])})
     else:
         fail("unknown op: " + str(op), 2)
 

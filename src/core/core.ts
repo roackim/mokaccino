@@ -31,6 +31,7 @@ import type {
   SetupInfo,
 } from './events'
 import { readRoles, writeConfigFile } from './moka-files'
+import { GIT_STATUS, parseGitStatus, type DirEntry, type FileBytes, type GitState } from './project-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
@@ -405,6 +406,25 @@ export class Core extends EventEmitter<CoreEvents> {
     entry.empty = false
     await this.save(entry)
     await session.prompt(message, attached)
+  }
+
+  /** A folder of the session's project (relative; '' the project itself): its entries, folders first. */
+  async folder(id: string, path: string): Promise<DirEntry[]> {
+    const { host, meta } = this.entry(id)
+    return this.mokaOf(host).projectEntries(meta.project.path, String(path ?? ''))
+  }
+
+  /** A file of the session's project: its size and bytes (base64), unless over `READ_LIMIT`. */
+  async bytes(id: string, path: string): Promise<FileBytes> {
+    const { host, meta } = this.entry(id)
+    return this.mokaOf(host).projectBytes(meta.project.path, String(path))
+  }
+
+  /** The session's project's repository: its branch and changed files; null when it is not in one. */
+  async git(id: string): Promise<GitState | null> {
+    const { host, meta } = this.entry(id)
+    const output = await this.mokaOf(host).projectGit(meta.project.path, GIT_STATUS)
+    return output === null ? null : parseGitStatus(output)
   }
 
   /**
