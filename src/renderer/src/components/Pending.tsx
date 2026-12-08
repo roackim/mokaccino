@@ -110,9 +110,9 @@ function Approval(props: PendingProps & { tool: Tool }) {
         event.preventDefault()
       }}
     >
-      <div class="mb-2 flex items-baseline gap-2 text-[14px]">
+      <div class="mb-2 flex items-baseline gap-2 text-ui">
         <span class="text-attention">Approve this tool call?</span>
-        <span class="flex items-center gap-1.5 self-center font-mono text-[13px] text-doing">
+        <span class="flex items-center gap-1.5 self-center font-mono text-label text-doing">
           <ToolIcon name={props.tool.name} class="text-muted" />
           {props.tool.name}
         </span>
@@ -120,7 +120,7 @@ function Approval(props: PendingProps & { tool: Tool }) {
       <Show
         when={props.tool.diff}
         fallback={
-          <pre class="max-h-64 overflow-auto rounded-ui border border-line bg-bg p-3 font-mono text-[13px] whitespace-pre-wrap">
+          <pre class="max-h-64 overflow-auto rounded-ui border border-line bg-bg p-3 font-mono text-label whitespace-pre-wrap">
             {props.tool.name === 'bash' ? callSummary('bash', props.tool.args) : prettyArgs(props.tool.args)}
           </pre>
         }
@@ -223,7 +223,7 @@ function Form(props: PendingProps & { form: Questions }) {
       }}
     >
       {/* Who asks, then the steps (several questions only), and ✕ to dismiss from anywhere. */}
-      <div class="-mx-3.5 mb-2.5 flex items-center gap-x-1.5 border-b border-line px-3.5 pb-2 text-[13px]">
+      <div class="-mx-3.5 mb-2.5 flex items-center gap-x-1.5 border-b border-line px-3.5 pb-2 text-label">
         <ToolIcon name="ask" class="text-attention" />
         <span class="pr-1 font-medium text-attention">{single() ? 'Question' : 'Questions'}</span>
         <Show when={!single()}>
@@ -314,7 +314,7 @@ function QuestionPage(props: {
 
   return (
     <div class="flex flex-col gap-1.5">
-      <p class="text-[14.5px] text-bright">{props.question.question}</p>
+      <p class="text-ui text-bright">{props.question.question}</p>
       <Show when={options().length}>
         <div
           role={props.question.multiple ? 'group' : 'radiogroup'}
@@ -350,13 +350,13 @@ function QuestionPage(props: {
                   tabIndex={-1}
                   role={props.question.multiple ? 'checkbox' : 'radio'}
                   aria-checked={chosen()}
-                  class={`flex items-baseline gap-2 rounded-ui px-2 py-0.5 text-left text-[14px] hover:bg-hover ${
+                  class={`flex items-baseline gap-2 rounded-ui px-2 py-0.5 text-left text-ui hover:bg-hover ${
                     cursor() === index() ? 'text-attention' : chosen() ? 'text-bright' : 'text-text'
                   }`}
                   onMouseEnter={() => setCursor(index())}
                   onClick={() => pick(index())}
                 >
-                  <span class="w-5 shrink-0 text-right font-mono text-[12.5px] text-muted">{index() + 1}.</span>
+                  <span class="w-5 shrink-0 text-right font-mono text-small text-muted">{index() + 1}.</span>
                   <Show when={props.question.multiple}>
                     <span
                       class={`flex size-4 shrink-0 items-center justify-center self-center rounded-[4px] border ${
@@ -400,7 +400,7 @@ function Recap(props: {
           {(item, index) => (
             <button
               type="button"
-              class="flex items-baseline gap-3 rounded-ui px-2 py-0.5 text-left text-[13.5px] hover:bg-hover"
+              class="flex items-baseline gap-3 rounded-ui px-2 py-0.5 text-left text-label hover:bg-hover"
               onClick={() => props.onPick(index())}
             >
               <span class="w-40 shrink-0 truncate text-text">{item.label || item.question}</span>
@@ -410,7 +410,7 @@ function Recap(props: {
         </For>
       </div>
       <Show when={unanswered().length}>
-        <p role="alert" class="flex items-center gap-1.5 px-2 text-[12.5px] text-attention">
+        <p role="alert" class="flex items-center gap-1.5 px-2 text-small text-attention">
           <TriangleAlert size={13} class="shrink-0" />
           {unanswered().length === 1
             ? '1 question is not answered: the agent will be told it was left unanswered.'

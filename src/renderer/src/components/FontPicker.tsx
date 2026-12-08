@@ -128,10 +128,10 @@ export function FontPicker(props: {
         <ChevronDown size={13} class="shrink-0 text-muted" />
       </button>
       <Show when={open()}>
-        <div class="pop absolute top-full right-0 z-20 mt-1 flex max-h-80 w-72 flex-col rounded-box border border-edge bg-panel p-1.5 text-[13px] shadow-2xl shadow-black">
+        <div class="pop absolute top-full right-0 z-20 mt-1 flex max-h-80 w-72 flex-col rounded-box border border-edge bg-panel p-1.5 text-label shadow-2xl shadow-black">
           <input
             ref={search}
-            class="field mb-1.5 h-7 text-[13px]"
+            class="field mb-1.5 h-7 text-label"
             placeholder="Search the fonts…"
             aria-label={`Search: ${props.label}`}
             value={query()}
@@ -145,7 +145,7 @@ export function FontPicker(props: {
           />
           <div role="listbox" aria-label={props.label} class="min-h-0 flex-1 overflow-y-auto">
             <Show when={!query().trim()}>
-              <Option family="" label={`${props.bundled} (default)`} css={props.css} chosen={!props.value} onPick={pick} />
+              <Option family="" label={`${props.bundled} (bundled)`} css={props.css} chosen={!props.value} onPick={pick} />
             </Show>
             <For each={matches()}>
               {(family) => <Option family={family} label={family} css={props.css} chosen={family === props.value} onPick={pick} />}

@@ -291,7 +291,11 @@ export interface Prefs {
   sidebarSessions: number
   /** Recent sessions on the home page (0: none). */
   recentSessions: number
-  /** An installed font's family for the interface, and for code (monospace); empty: the bundled one (Inter, Cascadia Mono). */
+  /**
+   * An installed font's family for the interface, and for code (monospace):
+   * Ubuntu and Ubuntu Mono by default; empty, or not installed: the bundled
+   * one (Inter, Cascadia Mono).
+   */
   fontUi: string
   fontMono: string
 }
@@ -308,8 +312,8 @@ export const DEFAULT_PREFS: Prefs = {
   send: 'enter',
   sidebarSessions: 5,
   recentSessions: 6,
-  fontUi: '',
-  fontMono: '',
+  fontUi: 'Ubuntu',
+  fontMono: 'Ubuntu Mono',
 }
 
 

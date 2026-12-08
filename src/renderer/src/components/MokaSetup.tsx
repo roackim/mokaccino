@@ -32,15 +32,15 @@ export function MokaSetup() {
           <div
             role="dialog"
             aria-labelledby="moka-setup-title"
-            class="flex w-[480px] max-w-full flex-col gap-3 rounded-box border border-edge bg-panel p-5 text-[14px]"
+            class="flex w-[480px] max-w-full flex-col gap-3 rounded-box border border-edge bg-panel p-5 text-ui"
           >
-            <h2 id="moka-setup-title" class="text-[15px] text-bright">Your moka setup</h2>
+            <h2 id="moka-setup-title" class="text-read text-bright">Your moka setup</h2>
             <p class="text-text">
               mokaccino keeps its own moka config, so the moka you run in a terminal stays as it is. Import yours?
             </p>
             <p class="text-muted">
               Servers, roles, context, MCP and sandboxes are copied from{' '}
-              <span class="font-mono text-[12px] text-text">{from()}</span>. That folder is not changed.
+              <span class="font-mono text-small text-text">{from()}</span>. That folder is not changed.
             </p>
             <Show when={error()}>
               <p role="alert" class="text-failed">

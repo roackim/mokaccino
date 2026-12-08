@@ -58,7 +58,7 @@ export function ToolLine(props: { tool: Tool }) {
   }
 
   return (
-    <div class="trail font-mono text-[13px]">
+    <div class="trail font-mono text-label">
       <button
         type="button"
         class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"
@@ -70,7 +70,7 @@ export function ToolLine(props: { tool: Tool }) {
         </span>
         <span class={`shrink-0 ${tone()}`}>{props.tool.name || '…'}</span>
         <span class="min-w-0 truncate text-muted">{callSummary(props.tool.name, props.tool.args)}</span>
-        <span class="ml-auto flex shrink-0 items-center gap-1 pl-2 font-ui text-[12px]">
+        <span class="ml-auto flex shrink-0 items-center gap-1 pl-2 font-ui text-small">
           <Switch>
             <Match when={props.tool.state === 'waiting'}>
               <span class="text-attention">waiting for you</span>
@@ -162,19 +162,19 @@ function ToolDetails(props: { tool: Tool; output: string }) {
         when={props.output}
         fallback={
           <Show when={props.tool.state === 'done'}>
-            <div class="px-3 py-2 font-ui text-[12px] text-muted">No output</div>
+            <div class="px-3 py-2 font-ui text-small text-muted">No output</div>
           </Show>
         }
       >
         <div class="group/out relative">
-          <div class="max-h-80 overflow-auto px-3 py-2.5 text-[12.5px] leading-relaxed">
+          <div class="max-h-80 overflow-auto px-3 py-2.5 text-small leading-relaxed">
             <For each={streams(props.output)}>
               {(stream, index) => (
                 <>
                   {/* A label only when it tells something: errors, or more than one stream. */}
                   <Show when={stream.name === 'stderr' || (stream.name && streams(props.output).length > 1)}>
                     <div
-                      class={`font-ui text-[11px] tracking-wide uppercase ${index() ? 'mt-2' : ''} ${stream.name === 'stderr' ? 'text-failed/80' : 'text-muted'}`}
+                      class={`font-ui text-meta tracking-wide uppercase ${index() ? 'mt-2' : ''} ${stream.name === 'stderr' ? 'text-failed/80' : 'text-muted'}`}
                     >
                       {stream.name}
                     </div>

@@ -41,6 +41,8 @@ linux:
     entry:
       Name: Mokaccino
 deb:
+  # The archive section: development tools (not `default`).
+  packageCategory: devel
   # electron-builder's own list (Ubuntu's t64 libraries still provide these names), and python3 for moka.
   depends:
     - libgtk-3-0

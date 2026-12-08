@@ -67,7 +67,7 @@ function Thumbnail(props: { text: string; n: number; url: string | undefined }) 
   return (
     <span class="relative whitespace-nowrap">
       <span class="text-transparent">{props.text}</span>
-      <span class="absolute inset-x-0 top-1/2 flex h-[1.3em] -translate-y-1/2 items-center gap-1 overflow-hidden rounded-[5px] border border-edge bg-raised pr-1 text-[11px] leading-none text-muted">
+      <span class="absolute inset-x-0 top-1/2 flex h-[1.3em] -translate-y-1/2 items-center gap-1 overflow-hidden rounded-[5px] border border-edge bg-raised pr-1 text-meta leading-none text-muted">
         <Show when={props.url} fallback={<Image size={12} class="mx-1 shrink-0" />}>
           {(url) => <img src={url()} alt="" class="h-full w-8 shrink-0 object-cover" />}
         </Show>

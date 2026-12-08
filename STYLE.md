@@ -46,16 +46,29 @@ meets WCAG AA contrast on `bg` and `panel`.
 
 | Token | Font | Use |
 |---|---|---|
-| `font-ui` | Inter | UI and prose |
-| `font-mono` | Cascadia Mono | code, diffs, tool commands and output |
+| `font-ui` | Ubuntu (installed), else Inter (bundled) | UI and prose |
+| `font-mono` | Ubuntu Mono (installed), else Cascadia Mono (bundled) | code, diffs, tool commands and output |
 
-- Both are bundled, so the app looks the same on every machine. Cascadia
-  **Mono**, not Cascadia Code: its ligatures (`!=` as `≠`) mislead in diffs
-  and commands.
-- Both are under the SIL Open Font License 1.1: bundling is allowed; the
-  license text ships with the fonts; the fonts are never sold on their own.
-- Sizes: 12 px (bars, metadata), 14 px (UI), 15 px (transcript prose),
-  18 / 20 px (markdown headings).
+- Ubuntu and Ubuntu Mono by default (the user's choice); the settings pick
+  any installed font. Where a font is missing, the bundled one shows.
+- Inter and Cascadia **Mono** are bundled, under the SIL Open Font License
+  1.1 (the license text ships with them; never sold on their own).
+  Cascadia Mono, not Cascadia Code: its ligatures (`!=` as `≠`) mislead in
+  diffs and commands.
+- **One type scale**, from one base, `--size` (16 px, the web's default
+  text size: readable on large screens without zooming). Five sizes,
+  nothing in between:
+
+  | Token | Size | Use |
+  |---|---|---|
+  | `text-meta` | 0.8 × (12.8 px) | keyboard hints, counts, small marks |
+  | `text-small` | 13/15 × (13.9 px) | the bars under the composer, metadata, dates, picker titles |
+  | `text-label` | 14/15 × (14.9 px) | secondary text, descriptions, tool lines, fields, code |
+  | `text-ui` | 1 × (16 px) | the interface: the sidebar, buttons, settings |
+  | `text-read` | 16/15 × (17.1 px) | the conversation, the composer, titles |
+
+  Markdown headings are 1.3 em and 1.15 em of the conversation; the home
+  page's mark is 40 px. The sidebar is never smaller than the interface.
 
 ### Space, shape, motion
 
@@ -114,7 +127,12 @@ they show a state. Few icons; a text label when an icon is unclear.
   a new done, then running). Seen and ended are dates saved with each
   session: news survives a restart. On hover a session shows rename
   (pencil) and delete (trash); delete asks once more inline ("Delete?"),
-  never in a dialog. The resize edge shows a 2 px accent line only after a
+  never in a dialog. Projects and sessions share one kind of row button
+  (24 px, 14 px icons): only on hover or keyboard focus (a click leaves
+  none behind), floating over the end of the row on its background, so
+  nothing moves. Remove and delete in `failed`, always last, at the far
+  right; the rest `muted`. A project: new session (+), remove (×); a
+  session: rename (pencil), delete (trash). The resize edge shows a 2 px accent line only after a
   short hover, and while dragging. Hover styles always apply (a desktop
   app).
 - **Transcript:** a centered column, at most about 860 px; code blocks and
@@ -153,12 +171,12 @@ they show a state. Few icons; a text label when an icon is unclear.
   checkbox, and "Open <folder>". "Another host" goes back. Errors in
   `failed`, as ssh says them.
 - **In the sidebar:** `folder-input` in place of the folder (as the
-  open-remote button), the host on the right of the row, 12 px `muted`
-  (cut before the name is). While the host is being reached:
-  `folder-sync`, the name `muted`. When it cannot be: `folder-x`, the name
-  `muted`, and ↻ (its error on hover, a click tries again): no sessions,
-  no "+", until it answers. On the home page its "New session" is disabled
-  then, and a remote project reads `name:host`.
+  open-remote button); the host only in the row's tooltip (`host:path`).
+  While the host is being reached: `folder-sync`, the name `muted`. When
+  it cannot be: `folder-x`, the name `muted` (the error in the tooltip),
+  no sessions, and on hover ↻ in place of "+" (a click tries again). On
+  the home page its "New session" is disabled then, and a remote project
+  reads `name:host`.
 - **The tree:** each session hangs from its project on a branch, 1 px
   `edge`: ├ for each, a rounded └ for the last ("more…" included).
 
@@ -333,15 +351,18 @@ in “session”".
 
 ## Zoom
 
-Ctrl+= zooms in as Ctrl+Plus does (Electron's own Zoom In needs Shift on
-most keyboards). Each zoom change shows the new zoom, `110%`, for a moment
+Zoom moves by 10 % of 100 % per step (90, 100, 110, 120…), from 50 % to
+300 %, not by Chromium's own levels: Ctrl+= or Ctrl+Plus in, Ctrl+- out,
+Ctrl+wheel either way. Each zoom change shows the new zoom, `110%`, for a moment
 at the top right (mono, in a small `panel` box); a move to a screen of
 another scale shows nothing.
 
 ## Message actions
 
-On hover, small icon buttons (muted, brighter on hover), never shifting
-the layout:
+On hover, a small floating bar (`panel`, an `edge` border, a shadow) of
+icon buttons (muted, brighter on hover): it lies over its message's top
+right corner, or beside it, never mixed with text and never shifting the
+layout. Keyboard focus shows it too.
 
 - **Your message:** copy, and edit (between turns). Edit puts the message
   (its images too) in the message input, the draft set aside; the message
@@ -350,10 +371,11 @@ the layout:
   the 3 messages after it will be discarded when you send." and Cancel
   (Esc). Nothing goes until sent; cancelled or sent, the draft comes back.
   Before a compaction, sending asks first (the summary goes).
-- **A reply's text:** copy (markdown), under the text.
+- **Your message:** the bar sits left of the bubble, at its top.
+- **A reply's text:** copy (markdown), over its top right corner.
 - **A thinking, expanded:** copy, top right.
-- **An answered form:** ask again (between turns), top right: its answer
-  and what followed go, the form comes back.
+- **An answered form:** ask again (between turns), over its top right
+  corner: its answer and what followed go, the form comes back.
 - Tool calls: no edit; their expanded details have copy buttons.
 
 ## Settings

@@ -28,7 +28,7 @@ export function Home(props: HomeProps) {
       <div class="flex w-full max-w-[640px] flex-col gap-10 px-6 py-[12vh]">
         <header class="flex flex-col items-center gap-4">
           <Logo />
-          <p class="text-[13px] text-muted">A desktop for moka: every project, every session, side by side.</p>
+          <p class="text-label text-muted">A desktop for moka: every project, every session, side by side.</p>
         </header>
 
         <Show
@@ -49,7 +49,7 @@ export function Home(props: HomeProps) {
         >
           <Show when={props.sessions.length && props.recent}>
             <section class="flex flex-col gap-1">
-              <h2 class="mb-1 px-2 text-[12px] font-medium tracking-wide text-muted uppercase">Recent</h2>
+              <h2 class="mb-1 px-2 text-small font-medium tracking-wide text-muted uppercase">Recent</h2>
               <For each={props.sessions.slice(0, props.recent)}>
                 {(session, index) => (
                   <button
@@ -59,13 +59,13 @@ export function Home(props: HomeProps) {
                   >
                     <SessionIcon session={session} drafted={props.drafted(session.id)} />
                     <span class="min-w-0 flex-1 truncate text-bright">{session.title || 'New session'}</span>
-                    <span class="shrink-0 text-[12px] text-muted">
+                    <span class="shrink-0 text-small text-muted">
                       {name(session.project)}
                       <Show when={session.project.host !== 'local'}>:{session.project.host}</Show>
                     </span>
-                    <span class="w-16 shrink-0 text-right text-[12px] text-muted">{ago(session.updated)}</span>
+                    <span class="w-16 shrink-0 text-right text-small text-muted">{ago(session.updated)}</span>
                     <Show when={index() < 9}>
-                      <kbd class="hidden w-12 shrink-0 text-right font-mono text-[11px] text-muted group-hover:block">
+                      <kbd class="hidden w-12 shrink-0 text-right font-mono text-meta text-muted group-hover:block">
                         Ctrl+{index() + 1}
                       </kbd>
                     </Show>
@@ -76,7 +76,7 @@ export function Home(props: HomeProps) {
           </Show>
 
           <section class="flex flex-col gap-2">
-            <h2 class="px-2 text-[12px] font-medium tracking-wide text-muted uppercase">New session</h2>
+            <h2 class="px-2 text-small font-medium tracking-wide text-muted uppercase">New session</h2>
             <div class="flex flex-wrap gap-2 px-2">
               <For each={props.projects}>
                 {(project) => (

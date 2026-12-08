@@ -3,7 +3,7 @@ import { For, Match, Show, Switch } from 'solid-js'
 import type { ImageShown } from '../../../core/events'
 import { segments } from '../images'
 import { thoughtFor, type Item, type Part, type Transcript as Model } from '../transcript'
-import { ActionButton, CopyAction, useActions } from './Actions'
+import { ActionBar, ActionButton, CopyAction, useActions } from './Actions'
 import { showImage } from './Lightbox'
 import { Markdown } from './Markdown'
 import { QuestionsRecord } from './QuestionsRecord'
@@ -41,15 +41,15 @@ function Entry(props: { item: Item; streaming: boolean }) {
       </Match>
       <Match when={props.item.kind === 'notice' && props.item}>
         {(item) => (
-          <div class={`text-[13px] ${item().level === 'error' ? 'text-failed' : 'text-muted'}`}>{item().text}</div>
+          <div class={`text-label ${item().level === 'error' ? 'text-failed' : 'text-muted'}`}>{item().text}</div>
         )}
       </Match>
       <Match when={props.item.kind === 'background' && props.item}>
-        {(item) => <div class="text-[13px] text-muted">{item().label}</div>}
+        {(item) => <div class="text-label text-muted">{item().label}</div>}
       </Match>
       <Match when={props.item.kind === 'compaction' && props.item}>
         {(item) => (
-          <div class="text-[13px] text-muted">
+          <div class="text-label text-muted">
             {item().state === 'running' ? 'compacting…' : item().state === 'done' ? 'compacted' : 'compaction failed'}
           </div>
         )}
@@ -75,13 +75,13 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
             </Match>
             <Match when={part.kind === 'text' && part}>
               {(text) => (
-                <div class="group/reply relative my-3 text-[15px]">
+                <div class="group/reply relative my-3 text-read">
                   <Markdown text={text().text} streaming={props.streaming && part === lastPart()} />
-                  {/* Under the text, on hover, without moving what follows. */}
+                  {/* Over its top right corner, on hover. */}
                   <Show when={!(props.streaming && part === lastPart())}>
-                    <div class="absolute -bottom-7 -left-1.5 z-10 hidden group-hover/reply:flex">
+                    <ActionBar class="-top-3.5 right-0 hidden group-hover/reply:flex">
                       <CopyAction text={() => text().text} label="Copy the reply (markdown)" />
-                    </div>
+                    </ActionBar>
                   </Show>
                 </div>
               )}
@@ -108,17 +108,17 @@ function UserMessage(props: { text: string; images: ImageShown[]; id?: string })
   return (
     <div class="group/user relative mt-4 mb-3 flex flex-col items-end first:mt-0">
       {/* A chat bubble: its top right corner square, on the side it comes from. */}
-      <div class="max-w-[85%] rounded-box rounded-tr-none bg-raised px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap text-bright">
+      <div class="relative max-w-[85%] rounded-box rounded-tr-none bg-raised px-3.5 py-2 text-read break-words whitespace-pre-wrap text-bright">
         <MessageText text={props.text} images={props.images} />
-      </div>
-      {/* Under the bubble, on hover, without moving what follows (as a reply's). */}
-      <div class="absolute -right-1.5 -bottom-7 z-10 hidden group-focus-within/user:flex group-hover/user:flex">
-        <CopyAction text={() => props.text} label="Copy the message" />
-        <Show when={canEdit()}>
-          <ActionButton label="Edit in the message box" onClick={() => actions!.edit(props.id!)}>
-            <Pencil size={14} />
-          </ActionButton>
-        </Show>
+        {/* On hover, left of the bubble, in the empty space beside it. */}
+        <ActionBar class="top-0.5 right-full mr-2 hidden group-hover/user:flex group-has-[:focus-visible]/user:flex">
+          <CopyAction text={() => props.text} label="Copy the message" />
+          <Show when={canEdit()}>
+            <ActionButton label="Edit in the message box" onClick={() => actions!.edit(props.id!)}>
+              <Pencil size={14} />
+            </ActionButton>
+          </Show>
+        </ActionBar>
       </div>
     </div>
   )
@@ -135,7 +135,7 @@ function MessageText(props: { text: string; images: ImageShown[] }) {
           <Show
             when={found()?.url ? found() : undefined}
             fallback={
-              <span class="inline-flex items-center gap-1 rounded-ui border border-line px-1.5 align-middle text-[12px] text-muted">
+              <span class="inline-flex items-center gap-1 rounded-ui border border-line px-1.5 align-middle text-small text-muted">
                 <Image size={12} />
                 {found() ? `image #${part.n} is gone` : part.text}
               </span>

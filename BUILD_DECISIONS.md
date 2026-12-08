@@ -943,3 +943,20 @@ these are the choices made building it (`src/core/remote.ts`,
   without patterns, following `Include` (plain paths, `folder/*`).
 - **The headless driver** takes `remote: true`: `MOKACCINO_SSH` (read only
   when not packaged) points the app at `test/fake-ssh`.
+
+## Type scale, row buttons, zoom steps
+
+- **One type scale** (STYLE.md): five tokens, `text-meta/small/label/ui/
+  read`, from one base `--size: 16px`, in place of 11 hard-coded px sizes.
+  The sidebar is at `text-ui`, never smaller than the interface. No
+  default zoom: the sizes themselves were too small.
+- **Fonts:** Ubuntu and Ubuntu Mono by default; the bundled Inter and
+  Cascadia Mono show where they are missing.
+- **Row buttons:** one `RowButton` for projects and sessions, floating over
+  the row's end; shown on hover or keyboard focus only (`:focus-visible`,
+  so a click leaves none behind). Remove and delete red, always last.
+- **Message actions:** one `ActionBar`, a small floating bar with its own
+  background, over the message's top corner (left of your own bubble):
+  never over the next line.
+- **Zoom:** 10 % steps of 100 % (`src/main/zoom.ts`), for the keys and
+  Ctrl+wheel, not Chromium's ×1.2 levels.

@@ -436,9 +436,9 @@ export function App() {
                       fallback={
                         <div class="pt-[30vh] text-center text-muted">
                           <div class="text-text">{session.setup ? 'Sandbox setup' : session.title || 'New session'}</div>
-                          <div class="font-mono text-[12px]">{projectKey(session.project)}</div>
+                          <div class="font-mono text-small">{projectKey(session.project)}</div>
                           <Show when={session.setup}>
-                            <div class="mx-auto mt-3 max-w-md text-[13px]">
+                            <div class="mx-auto mt-3 max-w-md text-label">
                               Describe the sandbox you need: the agent asks what it must, writes the files and builds the
                               image, asking before each command. Then use it in “
                               {(session.setup?.origin && sessions[session.setup.origin]?.title) || 'New session'}” in one click.
@@ -492,7 +492,7 @@ export function App() {
                 <div class="px-4 pb-2">
                   <div
                     role="status"
-                    class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-[12.5px] text-muted"
+                    class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
                   >
                     <RefreshCw size={13} class="shrink-0" />
                     <span class="flex-1">moka's config changed: restart this session to apply it. The conversation goes on.</span>
@@ -514,7 +514,7 @@ export function App() {
                   <div class="px-4 pb-2">
                     <div
                       role="status"
-                      class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-[12.5px] text-muted"
+                      class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
                     >
                       <Pencil size={13} class="shrink-0" />
                       <span class="flex-1">
@@ -591,7 +591,7 @@ export function App() {
       <Show when={zoom()}>
         <div
           role="status"
-          class="pointer-events-none fixed top-3 right-3 z-50 rounded-ui border border-edge bg-panel px-2.5 py-1 font-mono text-[12px] text-bright shadow-xl shadow-black"
+          class="pointer-events-none fixed top-3 right-3 z-50 rounded-ui border border-edge bg-panel px-2.5 py-1 font-mono text-small text-bright shadow-xl shadow-black"
         >
           {zoom()}%
         </div>

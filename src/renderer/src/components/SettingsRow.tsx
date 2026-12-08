@@ -52,7 +52,7 @@ export function SettingsRow(props: SettingsRowProps) {
   const disabled = () => props.busy
 
   return (
-    <div class="flex min-w-0 flex-1 items-center gap-0.5 text-[13px] text-muted">
+    <div class="flex min-w-0 flex-1 items-center gap-0.5 text-label text-muted">
       <Context used={props.context} estimated={props.estimated} window={model()?.context_window ?? null} />
       <span class="flex-1" />
       <Picker
@@ -175,7 +175,7 @@ function Context(props: { used: number | null; estimated: boolean; window: numbe
   const round = 2 * Math.PI * RADIUS
   return (
     <span
-      class="flex shrink-0 items-center gap-1.5 px-2 font-mono text-[11.5px]"
+      class="flex shrink-0 items-center gap-1.5 px-2 font-mono text-meta"
       title={
         props.used === null
           ? 'Context: known after the next reply'
@@ -314,13 +314,13 @@ function Picker(props: {
           ref={list}
           role="listbox"
           aria-label={props.label}
-          class="pop absolute right-0 bottom-full z-10 mb-2 max-h-[60vh] w-96 overflow-y-auto rounded-box border border-edge bg-panel p-1 text-[13px] text-text shadow-2xl shadow-black"
+          class="pop absolute right-0 bottom-full z-10 mb-2 max-h-[60vh] w-96 overflow-y-auto rounded-box border border-edge bg-panel p-1 text-label text-text shadow-2xl shadow-black"
         >
-          <div class="flex items-baseline px-2 pt-1 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">
+          <div class="flex items-baseline px-2 pt-1 pb-1 text-meta font-medium tracking-wide text-muted uppercase">
             {props.title}
           </div>
           <Show when={props.error}>
-            <div class="px-2.5 py-1.5 text-[12px] text-failed">{props.error}</div>
+            <div class="px-2.5 py-1.5 text-small text-failed">{props.error}</div>
           </Show>
           <Show when={props.options.length} fallback={<div class="px-2.5 py-1.5 text-muted">{props.empty}</div>}>
             {/* Index: a refreshed list updates its rows in place, keeping the focus. */}
@@ -329,7 +329,7 @@ function Picker(props: {
                 <>
                   <Show when={group().name}>
                     <div
-                      class={`px-2 pb-0.5 font-mono text-[11px] text-muted ${index ? 'mt-1 border-t border-line pt-1.5' : ''}`}
+                      class={`px-2 pb-0.5 font-mono text-meta text-muted ${index ? 'mt-1 border-t border-line pt-1.5' : ''}`}
                     >
                       {group().name}
                     </div>
@@ -368,9 +368,9 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
       >
         {props.option.label}
       </span>
-      <span class="min-w-0 flex-1 truncate text-[12px] text-muted">{props.option.description}</span>
+      <span class="min-w-0 flex-1 truncate text-small text-muted">{props.option.description}</span>
       <Show when={props.option.detail}>
-        <span class="shrink-0 pl-2 font-mono text-[11.5px] text-muted">{props.option.detail}</span>
+        <span class="shrink-0 pl-2 font-mono text-meta text-muted">{props.option.detail}</span>
       </Show>
     </button>
   )

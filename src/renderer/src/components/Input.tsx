@@ -173,7 +173,7 @@ export function Input(props: InputProps) {
               images={props.images}
               area={() => area}
               class="group/area min-w-0 flex-1"
-              textClass="py-3 pl-4 text-[15px] text-muted group-focus-within/area:text-bright in-[.away]:text-muted!"
+              textClass="py-3 pl-4 text-read text-muted group-focus-within/area:text-bright in-[.away]:text-muted!"
             >
             <textarea
               ref={(element) => {
@@ -181,7 +181,7 @@ export function Input(props: InputProps) {
                 props.ref?.(element)
               }}
               rows={1}
-              class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-[15px] text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
+              class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-read text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
               placeholder={props.answering?.placeholder ?? (props.running ? 'Steer' : (props.placeholder ?? 'Message'))}
               readOnly={props.answering?.readOnly}
               value={text()}
@@ -277,7 +277,7 @@ export function Input(props: InputProps) {
           </div>
         </Show>
         <Show when={props.refused}>
-          <div role="status" class="px-1 pt-1.5 text-[12px] text-attention">
+          <div role="status" class="px-1 pt-1.5 text-small text-attention">
             {props.refused}
           </div>
         </Show>
@@ -303,7 +303,7 @@ function FileList(props: {
       ref={list}
       role="listbox"
       aria-label="Files"
-      class="absolute bottom-full left-0 z-10 mb-2 max-h-72 w-full max-w-xl overflow-y-auto rounded-box border border-edge bg-panel p-1 font-mono text-[13px] shadow-xl shadow-black"
+      class="absolute bottom-full left-0 z-10 mb-2 max-h-72 w-full max-w-xl overflow-y-auto rounded-box border border-edge bg-panel p-1 font-mono text-label shadow-xl shadow-black"
       // The text keeps the focus.
       onMouseDown={(event) => event.preventDefault()}
     >

@@ -36,24 +36,24 @@ export function SettingsPage(props: {
       <nav aria-label="Settings" class="flex w-56 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-3 pt-3 pb-6">
         <button
           type="button"
-          class="flex h-8 items-center gap-2 self-start rounded-ui px-2 text-[13px] text-muted hover:bg-hover hover:text-bright"
+          class="flex h-8 items-center gap-2 self-start rounded-ui px-2 text-label text-muted hover:bg-hover hover:text-bright"
           title="Back (Esc)"
           onClick={() => props.onClose()}
         >
           <ArrowLeft size={15} />
           Back
         </button>
-        <h1 class="px-2 text-[15px] font-semibold text-bright">Settings</h1>
+        <h1 class="px-2 text-read font-semibold text-bright">Settings</h1>
         <For each={GROUPS}>
           {(group) => (
             <div class="flex flex-col gap-0.5">
-              <div class="px-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">{group.title}</div>
+              <div class="px-2 pb-1 text-meta font-medium tracking-wide text-muted uppercase">{group.title}</div>
               <For each={group.pages}>
                 {(item) => (
                   <button
                     type="button"
                     aria-current={page() === item.id ? 'page' : undefined}
-                    class="flex h-8 items-center gap-2.5 rounded-ui px-2 text-left text-[13px] text-text hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:text-bright"
+                    class="flex h-8 items-center gap-2.5 rounded-ui px-2 text-left text-label text-text hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:text-bright"
                     onClick={() => setPage(item.id)}
                   >
                     <Dynamic component={item.icon} size={15} class="shrink-0 text-muted" />
@@ -94,15 +94,15 @@ export function SettingsPage(props: {
                     setDragged(undefined)
                   }}
                 />
-                <span class="w-9 text-right font-mono text-[12px] text-muted">{volume()}%</span>
+                <span class="w-9 text-right font-mono text-small text-muted">{volume()}%</span>
               </Row>
-              <div class="px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">Call me when</div>
+              <div class="px-4 pt-3 pb-1 text-meta font-medium tracking-wide text-muted uppercase">Call me when</div>
               <For each={CALLS}>
                 {(call) => (
                   <Row label={call.label} description={call.description} dim={!calling()}>
                     <Show when={props.prefs.sound}>
                       <select
-                        class="field h-7 py-0 text-[12.5px] text-text"
+                        class="field h-7 py-0 text-small text-text"
                         aria-label={`Sound for ${call.label}`}
                         value={props.prefs.sounds[call.why]}
                         onChange={(event) => {
@@ -252,7 +252,7 @@ function PageMark(props: { page: PageId }) {
             <span title="Not saved" aria-label="not saved" class="size-1.5 rounded-full bg-accent" />
           </Show>
           <Show when={mokaProblems(which()).length}>
-            <span title="moka found problems" class="font-mono text-[11px] text-failed">
+            <span title="moka found problems" class="font-mono text-meta text-failed">
               {mokaProblems(which()).length}
             </span>
           </Show>
@@ -267,7 +267,7 @@ export function Header(props: { title: string; note?: string }) {
     <div>
       <h2 class="text-[20px] font-semibold text-bright">{props.title}</h2>
       <Show when={props.note}>
-        <p class="mt-1 text-[13px] text-muted">{props.note}</p>
+        <p class="mt-1 text-label text-muted">{props.note}</p>
       </Show>
     </div>
   )
@@ -278,9 +278,9 @@ export function Section(props: { title?: string; note?: string; children: JSX.El
     <section>
       <Show when={props.title}>
         <div class="mb-1 flex items-baseline gap-2">
-          <h3 class="text-[13px] font-medium text-bright">{props.title}</h3>
+          <h3 class="text-label font-medium text-bright">{props.title}</h3>
           <Show when={props.note}>
-            <span class="text-[12px] text-muted">{props.note}</span>
+            <span class="text-small text-muted">{props.note}</span>
           </Show>
         </div>
       </Show>
@@ -295,9 +295,9 @@ export function Row(props: { label: string; description?: string; dim?: boolean;
     <div class={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 transition-opacity ${props.dim ? 'opacity-50' : ''}`}>
       {/* Narrow, the controls go under the label rather than squeezing it. */}
       <div class="flex min-w-48 flex-1 flex-col">
-        <span class="text-[13.5px] text-text">{props.label}</span>
+        <span class="text-label text-text">{props.label}</span>
         <Show when={props.description}>
-          <span class="text-[12px] text-muted">{props.description}</span>
+          <span class="text-small text-muted">{props.description}</span>
         </Show>
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-2">{props.children}</div>
@@ -336,7 +336,7 @@ export function Segmented(props: {
             type="button"
             role="radio"
             aria-checked={option.value === props.value}
-            class="h-6 rounded-[4px] px-2.5 text-[12.5px] text-muted hover:text-bright aria-checked:bg-hover aria-checked:text-bright"
+            class="h-6 rounded-[4px] px-2.5 text-small text-muted hover:text-bright aria-checked:bg-hover aria-checked:text-bright"
             onClick={() => props.onChange(option.value)}
           >
             {option.label}
@@ -360,7 +360,7 @@ export function Stepper(props: { value: number; min: number; max: number; label:
       >
         −
       </button>
-      <span class="w-7 text-center font-mono text-[12.5px] text-bright">{props.value}</span>
+      <span class="w-7 text-center font-mono text-small text-bright">{props.value}</span>
       <button
         type="button"
         class="h-7 w-7 text-muted hover:text-bright disabled:opacity-40"
@@ -407,8 +407,8 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
     <div class="flex flex-col gap-3 px-4 py-3">
       <div class="flex items-center gap-3">
         <div class="flex min-w-0 flex-1 flex-col">
-          <span class="text-[13.5px] text-text">Accent color</span>
-          <span class="text-[12px] text-muted">Focus, borders, switches, checks (done stays green)</span>
+          <span class="text-label text-text">Accent color</span>
+          <span class="text-small text-muted">Focus, borders, switches, checks (done stays green)</span>
         </div>
         <div role="radiogroup" aria-label="Accent color" class="flex shrink-0 gap-1.5">
           <For each={names}>
@@ -443,7 +443,7 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
       </div>
 
       <div class="flex items-center gap-2 pl-0.5">
-        <span class="text-[12px] text-muted">{chosen() === 'custom' ? 'Your color' : `Adjust ${ACCENT_NAMES[chosen()].toLowerCase()}`}</span>
+        <span class="text-small text-muted">{chosen() === 'custom' ? 'Your color' : `Adjust ${ACCENT_NAMES[chosen()].toLowerCase()}`}</span>
         <span class="flex-1" />
         <input
           type="color"
@@ -458,7 +458,7 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
           aria-label="Accent color as hex"
           spellcheck={false}
           maxLength={7}
-          class={`field h-7 w-22 py-0 font-mono text-[12.5px] ${hex() !== undefined && !/^#[0-9a-f]{6}$/i.test(hex()!) ? 'border-failed!' : ''}`}
+          class={`field h-7 w-22 py-0 font-mono text-small ${hex() !== undefined && !/^#[0-9a-f]{6}$/i.test(hex()!) ? 'border-failed!' : ''}`}
           value={hex() ?? color()}
           onInput={(event) => {
             const value = event.currentTarget.value.trim()
@@ -474,7 +474,7 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
         />
         <button
           type="button"
-          class="flex h-7 items-center gap-1 rounded-ui px-2 text-[12px] text-muted hover:bg-hover hover:text-bright disabled:invisible"
+          class="flex h-7 items-center gap-1 rounded-ui px-2 text-small text-muted hover:bg-hover hover:text-bright disabled:invisible"
           title="Back to the color as it came"
           disabled={!adjusted()}
           onClick={() => props.onChange({ accentColors: { [chosen()]: null } as unknown as Prefs['accentColors'] })}
@@ -493,7 +493,7 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
 function AccentPreview() {
   return (
     <div class="pointer-events-none flex flex-col gap-3 rounded-box border border-line bg-bg p-3 select-none" aria-hidden="true">
-      <div class="flex items-center rounded-box border border-accent bg-raised py-1.5 pr-1.5 pl-3 text-[13px] text-bright">
+      <div class="flex items-center rounded-box border border-accent bg-raised py-1.5 pr-1.5 pl-3 text-label text-bright">
         <span>
           Look at <span class="bg-accent/35">src/main.ts</span>
           <span class="caret" />
@@ -502,7 +502,7 @@ function AccentPreview() {
           <CornerDownLeft size={15} />
         </span>
       </div>
-      <div class="flex items-center gap-4 text-[12.5px]">
+      <div class="flex items-center gap-4 text-small">
         <span class="flex items-center gap-2 text-text">
           <span class="relative h-4 w-7 rounded-full bg-accent">
             <span class="absolute top-0.5 left-3.5 size-3 rounded-full bg-bg" />
@@ -514,7 +514,7 @@ function AccentPreview() {
           careful
         </span>
         <span class="text-accent underline underline-offset-2">a link</span>
-        <span class="ml-auto rounded-ui bg-accent px-2.5 py-1 text-[12px] font-medium text-bg">Open a project</span>
+        <span class="ml-auto rounded-ui bg-accent px-2.5 py-1 text-small font-medium text-bg">Open a project</span>
       </div>
     </div>
   )

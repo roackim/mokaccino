@@ -43,7 +43,7 @@ function Row(props: {
     ].join('\n')
 
   return (
-    <div class="flex items-start gap-3 rounded-box border border-line px-3.5 py-2.5 text-[13px]" role="status">
+    <div class="flex items-start gap-3 rounded-box border border-line px-3.5 py-2.5 text-label" role="status">
       <span class="flex h-5 shrink-0 items-center">
         <Show
           when={!props.change.removed}
@@ -68,7 +68,7 @@ function Row(props: {
         <Show when={props.change.description}>
           <div class="text-muted">{props.change.description}</div>
         </Show>
-        <For each={props.change.problems}>{(problem) => <div class="font-mono text-[12px] text-attention">{problem}</div>}</For>
+        <For each={props.change.problems}>{(problem) => <div class="font-mono text-small text-attention">{problem}</div>}</For>
       </div>
       <Show when={!props.change.removed}>
         <Show

@@ -32,6 +32,21 @@
 
   --radius-ui: 6px;
   --radius-box: 10px;
+
+  /*
+   * The type scale (STYLE.md, Type): five sizes from one base (`--size`),
+   * as `text-meta`, `text-small`, `text-label`, `text-ui`, `text-read`.
+   */
+  --text-meta: calc(var(--size) * 0.8);
+  --text-small: calc(var(--size) * 13 / 15);
+  --text-label: calc(var(--size) * 14 / 15);
+  --text-ui: var(--size);
+  --text-read: calc(var(--size) * 16 / 15);
+}
+
+/* The base of the type scale: the interface's size. */
+:root {
+  --size: 16px;
 }
 
 html,
@@ -51,7 +66,7 @@ body {
   color: var(--color-text);
   font-family: var(--font-ui);
   line-height: 1.55;
-  font-size: 14px;
+  font-size: var(--text-ui);
 }
 
 @layer base {
@@ -83,12 +98,12 @@ body {
 }
 .markdown :is(h1, h2) {
   margin: 1em 0 0.4em;
-  font-size: 20px;
+  font-size: 1.3em;
   font-weight: 600;
 }
 .markdown :is(h3, h4, h5, h6) {
   margin: 1em 0 0.4em;
-  font-size: 18px;
+  font-size: 1.15em;
   font-weight: 600;
 }
 .markdown ul {
@@ -121,7 +136,7 @@ body {
 }
 .markdown code {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .markdown :not(pre) > code {
   background: var(--color-raised);
@@ -222,7 +237,7 @@ body {
 /*
  * The sidebar's tree: each session hangs from its project on a branch, 1px
  * `edge`: a line down and a tick to the row's middle (├), the last one a
- * rounded elbow (└). Rows are 24px high.
+ * rounded elbow (└), whatever the rows' height.
  */
 .branch {
   position: relative;
@@ -242,13 +257,12 @@ body {
   border-left-width: 1px;
 }
 .branch::after {
-  top: 12px;
+  top: 50%;
   width: 8px;
   border-top-width: 1px;
 }
 .branch:last-child::before {
-  bottom: auto;
-  height: 12px;
+  bottom: 50%;
   width: 8px;
   border-bottom-width: 1px;
   border-bottom-left-radius: 4px;
@@ -296,7 +310,7 @@ body {
     border: 1px solid var(--color-edge);
     border-radius: var(--radius-ui);
     padding: 0.25rem 0.75rem;
-    font-size: 13px;
+    font-size: var(--text-label);
   }
   .button:hover {
     background: var(--color-hover);
@@ -327,7 +341,7 @@ body {
   .button kbd,
   .button-primary kbd {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-small);
     color: var(--color-muted);
   }
   .button-primary kbd {
@@ -338,7 +352,7 @@ body {
     border-radius: var(--radius-ui);
     background: var(--color-bg);
     padding: 0.25rem 0.6rem;
-    font-size: 13px;
+    font-size: var(--text-label);
   }
   .field::placeholder {
     color: var(--color-muted);
@@ -358,7 +372,7 @@ body {
 
 .diff .d2h-wrapper {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .diff .d2h-file-wrapper {
   border: 1px solid var(--color-line);

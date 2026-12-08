@@ -112,18 +112,18 @@ function MokaPage(props: { part: MokaPart; title: string; note: string; file: st
       <For each={unread()}>
         {(error) => <Problem text={`${error}. Saving replaces the file (the old one is kept as .bak).`} />}
       </For>
-      <Show when={loaded()} fallback={<p class="text-[13px] text-muted">Reading moka's config…</p>}>
+      <Show when={loaded()} fallback={<p class="text-label text-muted">Reading moka's config…</p>}>
         {props.children}
       </Show>
       <Show when={otherProblems().length}>
-        <details class="rounded-box border border-line px-4 py-2.5 text-[12.5px]">
+        <details class="rounded-box border border-line px-4 py-2.5 text-small">
           <summary class="cursor-pointer text-muted">moka also reports {otherProblems().length} problem(s) elsewhere</summary>
           <ul class="mt-2 flex flex-col gap-1">
             <For each={otherProblems()}>
               {(problem) => (
                 <li class="text-failed">
                   <Show when={problem.file}>
-                    <span class="font-mono text-[11.5px] text-muted">{problem.file}: </span>
+                    <span class="font-mono text-meta text-muted">{problem.file}: </span>
                   </Show>
                   {problem.message}
                 </li>
@@ -132,7 +132,7 @@ function MokaPage(props: { part: MokaPart; title: string; note: string; file: st
           </ul>
         </details>
       </Show>
-      <p class="font-mono text-[11.5px] text-muted/80">
+      <p class="font-mono text-meta text-muted/80">
         {loaded()?.folder}/{props.file}
       </p>
       <SaveBar part={props.part} onSaved={props.onSaved} />
@@ -146,7 +146,7 @@ function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
   return (
     <div class="sticky bottom-4 z-10 flex flex-col gap-2">
       <Show when={state().error}>
-        <p role="alert" class="rounded-box border border-failed/40 bg-bg px-4 py-2 text-[12.5px] text-failed">
+        <p role="alert" class="rounded-box border border-failed/40 bg-bg px-4 py-2 text-small text-failed">
           {state().error}
         </p>
       </Show>
@@ -154,7 +154,7 @@ function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
         when={mokaDirty(props.part)}
         fallback={
           <Show when={state().done}>
-            <p role="status" class="rounded-box border border-line bg-bg px-4 py-2.5 text-[12px] text-muted">
+            <p role="status" class="rounded-box border border-line bg-bg px-4 py-2.5 text-small text-muted">
               Saved. New sessions use it; an open session keeps its moka until it restarts.{' '}
               {mokaProblems(props.part).length ? 'moka found problems, shown above.' : 'moka found no problem.'}
             </p>
@@ -163,7 +163,7 @@ function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
       >
         <div class="pop flex items-center gap-3 rounded-box border border-edge bg-bg px-4 py-2.5">
           <span class="size-1.5 rounded-full bg-accent" />
-          <span class="flex-1 text-[13px] text-text">Unsaved changes</span>
+          <span class="flex-1 text-label text-text">Unsaved changes</span>
           <button type="button" class="button" disabled={state().busy} onClick={() => revert(props.part)}>
             Revert
           </button>
@@ -211,7 +211,7 @@ function Entry(props: {
 function List(props: { empty: string; count: number; children: JSX.Element }) {
   return (
     <div class="overflow-hidden rounded-box border border-line">
-      <Show when={props.count} fallback={<p class="px-4 py-3 text-[13px] text-muted">{props.empty}</p>}>
+      <Show when={props.count} fallback={<p class="px-4 py-3 text-label text-muted">{props.empty}</p>}>
         {props.children}
       </Show>
     </div>
@@ -221,10 +221,10 @@ function List(props: { empty: string; count: number; children: JSX.Element }) {
 function Field(props: { label: string; note?: string; wide?: boolean; children: JSX.Element }) {
   return (
     <label class={`flex min-w-0 flex-col gap-1 ${props.wide ? 'col-span-2' : ''}`}>
-      <span class="text-[12px] text-muted">{props.label}</span>
+      <span class="text-small text-muted">{props.label}</span>
       {props.children}
       <Show when={props.note}>
-        <span class="text-[11.5px] text-muted">{props.note}</span>
+        <span class="text-meta text-muted">{props.note}</span>
       </Show>
     </label>
   )
@@ -237,7 +237,7 @@ function Text(props: { value: string | undefined; onInput: (value: string) => vo
       aria-label={props.label}
       spellcheck={false}
       autocomplete="off"
-      class={`field h-8 w-full min-w-0 ${props.mono ? 'font-mono text-[12.5px]' : ''}`}
+      class={`field h-8 w-full min-w-0 ${props.mono ? 'font-mono text-small' : ''}`}
       placeholder={props.placeholder}
       value={props.value ?? ''}
       onInput={(event) => props.onInput(event.currentTarget.value)}
@@ -252,7 +252,7 @@ function Lines(props: { value: string[] | undefined; onChange: (value: string[])
       aria-label={props.label}
       spellcheck={false}
       rows={props.rows ?? 3}
-      class="field w-full resize-y py-1.5 font-mono text-[12.5px]"
+      class="field w-full resize-y py-1.5 font-mono text-small"
       placeholder={props.placeholder}
       value={(props.value ?? []).join('\n')}
       onInput={(event) => props.onChange(event.currentTarget.value.split('\n'))}
@@ -271,7 +271,7 @@ function Pairs(props: { value: Record<string, string> | undefined; onChange: (va
       aria-label={props.label}
       spellcheck={false}
       rows={2}
-      class="field w-full resize-y py-1.5 font-mono text-[12.5px]"
+      class="field w-full resize-y py-1.5 font-mono text-small"
       placeholder={props.placeholder}
       value={text()}
       onChange={(event) => {
@@ -288,7 +288,7 @@ function Pairs(props: { value: Record<string, string> | undefined; onChange: (va
 
 function Problem(props: { text: string }) {
   return (
-    <p class="flex items-start gap-1.5 text-[12.5px] text-failed">
+    <p class="flex items-start gap-1.5 text-small text-failed">
       <TriangleAlert size={13} class="mt-0.5 shrink-0" />
       <span>{props.text}</span>
     </p>
@@ -363,9 +363,9 @@ export function MokaServersPage(props: { onSaved: () => void }) {
                 warn={about(server().name).length > 0}
                 summary={
                   <>
-                    <span class="w-36 shrink-0 truncate font-mono text-[13px] text-bright">{server().name || '…'}</span>
-                    <span class="w-32 shrink-0 truncate text-[12.5px] text-text">{kind().label}</span>
-                    <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
+                    <span class="w-36 shrink-0 truncate font-mono text-label text-bright">{server().name || '…'}</span>
+                    <span class="w-32 shrink-0 truncate text-small text-text">{kind().label}</span>
+                    <span class="min-w-0 flex-1 truncate font-mono text-small text-muted">
                       {server().type === 'llamacpp' || server().type === 'openai-compatible'
                         ? server().base_url || ('defaultUrl' in kind() ? (kind() as { defaultUrl: string }).defaultUrl : '')
                         : literal()
@@ -390,7 +390,7 @@ export function MokaServersPage(props: { onSaved: () => void }) {
                     </select>
                   </Field>
                   <Field label="Address" note={fixed() ? 'Fixed for this type.' : undefined}>
-                    <Show when={!fixed()} fallback={<span class="flex h-8 items-center truncate font-mono text-[12.5px] text-muted">{fixed()}</span>}>
+                    <Show when={!fixed()} fallback={<span class="flex h-8 items-center truncate font-mono text-small text-muted">{fixed()}</span>}>
                       <Text
                         label="Address"
                         mono
@@ -485,9 +485,9 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void }) {
                       ref={(element) => paint(element, 'background', () => swatch() ?? 'var(--color-edge)')}
                       class="size-2.5 shrink-0 rounded-full"
                     />
-                    <span class="w-32 shrink-0 truncate font-mono text-[13px] text-bright">{role().name || '…'}</span>
-                    <span class="min-w-0 flex-1 truncate text-[12.5px] text-muted">{role().description}</span>
-                    <span class="shrink-0 font-mono text-[11.5px] text-muted">
+                    <span class="w-32 shrink-0 truncate font-mono text-label text-bright">{role().name || '…'}</span>
+                    <span class="min-w-0 flex-1 truncate text-small text-muted">{role().description}</span>
+                    <span class="shrink-0 font-mono text-meta text-muted">
                       <ToolsSummary tools={role().tools} />
                     </span>
                   </>
@@ -511,7 +511,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void }) {
                     <textarea
                       aria-label="Prompt"
                       rows={6}
-                      class="field w-full resize-y py-1.5 text-[13px] leading-relaxed"
+                      class="field w-full resize-y py-1.5 text-label leading-relaxed"
                       value={role().prompt}
                       onInput={(event) => set({ prompt: event.currentTarget.value })}
                     />
@@ -563,7 +563,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void }) {
                   </Row>
                   <Row label="Command time limit" description="Seconds a command may run; 0: none">
                     <NumberInput label="Command time limit" value={role().tool_timeout} onChange={(tool_timeout) => set({ tool_timeout })} />
-                    <span class="text-[12px] text-muted">s</span>
+                    <span class="text-small text-muted">s</span>
                   </Row>
                 </div>
 
@@ -667,13 +667,13 @@ function RoleColor(props: { prefs: Prefs; value: string; onChange: (color: strin
         </button>
       </div>
       <Show when={none() && !own() && props.value}>
-        <span class="text-[11.5px] text-muted">
+        <span class="text-meta text-muted">
           <span class="font-mono">{props.value}</span>: a color of moka's palette, shown by the terminal moka only.
         </span>
       </Show>
       <Show when={own()}>
         <div class="flex items-center gap-2">
-          <span class="text-[12px] text-muted">Your color</span>
+          <span class="text-small text-muted">Your color</span>
           <input
             type="color"
             aria-label="Pick the role's own color"
@@ -685,7 +685,7 @@ function RoleColor(props: { prefs: Prefs; value: string; onChange: (color: strin
             type="text"
             aria-label="Role color as hex"
             spellcheck={false}
-            class={`field h-7 w-24 py-0 font-mono text-[12.5px] ${hex() ? '' : 'border-failed!'}`}
+            class={`field h-7 w-24 py-0 font-mono text-small ${hex() ? '' : 'border-failed!'}`}
             value={props.value}
             onInput={(event) => props.onChange((last = event.currentTarget.value.trim()))}
           />
@@ -729,8 +729,8 @@ function LevelRow(props: {
 }) {
   return (
     <div class="flex items-center gap-3 px-3 py-1.5">
-      <span class="flex-1 text-[13px] text-text">
-        {props.label} <span class="font-mono text-[11.5px] text-muted">{props.name}</span>
+      <span class="flex-1 text-label text-text">
+        {props.label} <span class="font-mono text-meta text-muted">{props.name}</span>
       </span>
       <Segmented
         label={props.label}
@@ -745,9 +745,9 @@ function LevelRow(props: {
 function Sub(props: { title: string; note?: string }) {
   return (
     <div class="flex items-baseline gap-2 pt-2">
-      <span class="text-[12.5px] font-medium text-bright">{props.title}</span>
+      <span class="text-small font-medium text-bright">{props.title}</span>
       <Show when={props.note}>
-        <span class="text-[11.5px] text-muted">{props.note}</span>
+        <span class="text-meta text-muted">{props.note}</span>
       </Show>
     </div>
   )
@@ -759,7 +759,7 @@ function NumberInput(props: { value: number; onChange: (value: number) => void; 
       type="number"
       aria-label={props.label}
       step={props.step ?? 1}
-      class={`field h-7 ${props.width ?? 'w-20'} text-right font-mono text-[12.5px]`}
+      class={`field h-7 ${props.width ?? 'w-20'} text-right font-mono text-small`}
       value={props.value}
       onChange={(event) => {
         const value = event.currentTarget.valueAsNumber
@@ -784,7 +784,7 @@ export function MokaContextPage(props: { onSaved: () => void }) {
     <Row label={label} description={description}>
       <NumberInput label={label} value={values()[key] as number} onChange={(n) => set({ [key]: Math.max(0, n) })} />
       <Show when={unit}>
-        <span class="w-6 text-[12px] text-muted">{unit}</span>
+        <span class="w-6 text-small text-muted">{unit}</span>
       </Show>
     </Row>
   )
@@ -796,7 +796,7 @@ export function MokaContextPage(props: { onSaved: () => void }) {
         value={Math.round((values()[key] as number) * 100)}
         onChange={(n) => set({ [key]: Math.min(100, Math.max(0, n)) / 100 })}
       />
-      <span class="w-6 text-[12px] text-muted">%</span>
+      <span class="w-6 text-small text-muted">%</span>
     </Row>
   )
   return (
@@ -850,9 +850,9 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
                 warn={about(server().name).length > 0}
                 summary={
                   <>
-                    <span class="w-36 shrink-0 truncate font-mono text-[13px] text-bright">{server().name || '…'}</span>
-                    <span class="w-24 shrink-0 text-[12.5px] text-text">{server().type === 'stdio' ? 'Local' : 'Remote'}</span>
-                    <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
+                    <span class="w-36 shrink-0 truncate font-mono text-label text-bright">{server().name || '…'}</span>
+                    <span class="w-24 shrink-0 text-small text-text">{server().type === 'stdio' ? 'Local' : 'Remote'}</span>
+                    <span class="min-w-0 flex-1 truncate font-mono text-small text-muted">
                       {server().type === 'stdio' ? [server().command, ...(server().args ?? [])].join(' ') : server().url}
                     </span>
                   </>
@@ -900,7 +900,7 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
                     <input
                       type="number"
                       aria-label="Time limit"
-                      class="field h-8 w-28 font-mono text-[12.5px]"
+                      class="field h-8 w-28 font-mono text-small"
                       value={server().tool_timeout ?? ''}
                       onChange={(event) => {
                         const value = event.currentTarget.valueAsNumber

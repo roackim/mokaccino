@@ -3,7 +3,7 @@ import { createSignal, Show } from 'solid-js'
 import { thoughtFor, type Thinking } from '../transcript'
 import { Markdown } from './Markdown'
 import { Fold } from './ToolLine'
-import { CopyAction } from './Actions'
+import { ActionBar, CopyAction } from './Actions'
 
 /** "Thought for 12s" with a brain, which expands to the thinking. */
 export function ThinkingLine(props: { part: Thinking }) {
@@ -12,7 +12,7 @@ export function ThinkingLine(props: { part: Thinking }) {
     <div class="trail text-muted">
       <button
         type="button"
-        class="-mx-1.5 flex items-center gap-2 rounded-ui px-1.5 py-1 text-[13px] hover:bg-raised hover:text-text"
+        class="-mx-1.5 flex items-center gap-2 rounded-ui px-1.5 py-1 text-label hover:bg-raised hover:text-text"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
@@ -24,11 +24,11 @@ export function ThinkingLine(props: { part: Thinking }) {
       <Show when={open()}>
         <Fold onFold={() => setOpen(false)} />
         {/* Along the trail, quieter than the reply: no box. */}
-        <div class="group/thought thinking relative mt-1 mb-3 ml-6 pr-8 text-[14px] text-muted">
+        <div class="group/thought thinking relative mt-1 mb-3 ml-6 pr-8 text-ui text-muted">
           <Markdown text={props.part.text} />
-          <div class="absolute top-0 right-0 hidden group-hover/thought:flex">
+          <ActionBar class="-top-1 right-0 hidden group-hover/thought:flex">
             <CopyAction text={() => props.part.text} label="Copy the thinking" />
-          </div>
+          </ActionBar>
         </div>
       </Show>
     </div>

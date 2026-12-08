@@ -82,9 +82,9 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
       <div
         role="dialog"
         aria-labelledby="remote-title"
-        class="flex max-h-[80vh] w-[520px] max-w-full flex-col gap-3 rounded-box border border-edge bg-panel p-5 text-[14px] shadow-xl"
+        class="flex max-h-[80vh] w-[520px] max-w-full flex-col gap-3 rounded-box border border-edge bg-panel p-5 text-ui shadow-xl"
       >
-        <h2 id="remote-title" class="text-[15px] text-bright">
+        <h2 id="remote-title" class="text-read text-bright">
           {reached() ? `A folder on ${reached()}` : 'Open a remote project'}
         </h2>
 
@@ -94,7 +94,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
             <>
               <p class="text-muted">
                 A host as your ssh config names it. The first time, mokaccino copies its moka there, into{' '}
-                <span class="font-mono text-[12px] text-text">~/.mokaccino-server</span>.
+                <span class="font-mono text-small text-text">~/.mokaccino-server</span>.
               </p>
               <form
                 class="flex gap-2"
@@ -105,7 +105,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
               >
                 <input
                   ref={field}
-                  class="field min-w-0 flex-1 font-mono text-[13px]"
+                  class="field min-w-0 flex-1 font-mono text-label"
                   placeholder="host, or user@host"
                   aria-label="Host"
                   spellcheck={false}
@@ -132,7 +132,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
                         }}
                       >
                         <Server size={14} class="shrink-0 text-muted" />
-                        <span class="truncate font-mono text-[13px]">{one}</span>
+                        <span class="truncate font-mono text-label">{one}</span>
                       </button>
                     )}
                   </For>
@@ -148,7 +148,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
             }}
           >
             <input
-              class="field w-full font-mono text-[13px]"
+              class="field w-full font-mono text-label"
               aria-label="Folder"
               spellcheck={false}
               value={typed()}
@@ -184,7 +184,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
               <p class="px-2 py-1 text-muted">No folders here.</p>
             </Show>
           </div>
-          <label class="flex items-center gap-2 text-[13px] text-muted">
+          <label class="flex items-center gap-2 text-label text-muted">
             <input type="checkbox" checked={hidden()} onChange={(event) => setHidden(event.currentTarget.checked)} />
             Show hidden folders
           </label>

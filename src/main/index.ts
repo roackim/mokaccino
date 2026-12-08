@@ -5,6 +5,7 @@
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, session, type IpcMainInvokeEvent } from 'electron'
+import { nextZoom } from './zoom'
 import {
   checkContext,
   checkMcp,
@@ -120,12 +121,16 @@ function createWindow(): BrowserWindow {
   // Back in the window: the taskbar stops asking for it.
   created.on('focus', () => created.flashFrame(false))
   created.webContents.on('did-finish-load', () => created.setTitle(title()))
-  // Ctrl+= zooms in too: Electron's Zoom In is Ctrl+Plus, which most keyboards type with Shift.
+  // Zoom by 10 % steps of 100 % (90, 100, 110, 120…), not Chromium's own levels (×1.2 per step, or
+  // 110, 125, 150…): Ctrl+= or Ctrl+Plus in, Ctrl+- out, and Ctrl+wheel.
   created.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt || input.shift || input.key !== '=') return
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return
+    const step = input.key === '=' || input.key === '+' ? 1 : input.key === '-' || input.key === '_' ? -1 : 0
+    if (!step) return
     event.preventDefault()
-    created.webContents.setZoomLevel(created.webContents.getZoomLevel() + 0.5)
+    zoomBy(created, step)
   })
+  created.webContents.on('zoom-changed', (_event, direction) => zoomBy(created, direction === 'in' ? 1 : -1))
   created.on('closed', () => {
     if (window === created) window = undefined
   })
@@ -137,6 +142,11 @@ function createWindow(): BrowserWindow {
     void created.loadFile(join(__dirname, '../renderer/index.html'))
   }
   return created
+}
+
+/** The zoom, one 10 % step in or out (`nextZoom`). */
+function zoomBy(target: BrowserWindow, step: 1 | -1): void {
+  target.webContents.setZoomFactor(nextZoom(target.webContents.getZoomFactor(), step))
 }
 
 /** The window may not navigate, open windows, embed webviews or ask for permissions. */

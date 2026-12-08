@@ -2,7 +2,7 @@ import { RotateCcw } from 'lucide-solid'
 import { For, Show } from 'solid-js'
 import type { Answer } from '../../../core/events'
 import type { Questions } from '../transcript'
-import { ActionButton, useActions } from './Actions'
+import { ActionBar, ActionButton, useActions } from './Actions'
 import { ToolIcon } from './ToolLine'
 
 /**
@@ -25,7 +25,7 @@ export function QuestionsRecord(props: { form: Questions }) {
     <div class="group/form relative">
       <For each={props.form.items}>
         {(item) => (
-          <div class="trail text-[13.5px]">
+          <div class="trail text-label">
             <div class="flex min-w-0 items-center gap-2 py-1">
               <span class="trail-icon">
                 <ToolIcon name="ask" class={tone(item.id)} />
@@ -34,7 +34,7 @@ export function QuestionsRecord(props: { form: Questions }) {
                 {item.question}
               </span>
               <span
-                class={`ml-auto shrink-0 pl-3 text-[12.5px] ${
+                class={`ml-auto shrink-0 pl-3 text-small ${
                   props.form.state === 'waiting' ? 'text-attention' : tone(item.id) === 'text-done' ? 'text-bright' : 'text-muted'
                 }`}
               >
@@ -45,14 +45,14 @@ export function QuestionsRecord(props: { form: Questions }) {
         )}
       </For>
       <Show when={canRedo()}>
-        <div class="absolute top-0 -right-9 hidden group-hover/form:flex">
+        <ActionBar class="-top-3.5 right-0 hidden group-hover/form:flex">
           <ActionButton
             label="Ask again: this answer and what followed go"
             onClick={() => actions!.redo(props.form.items[0]!.id)}
           >
             <RotateCcw size={14} />
           </ActionButton>
-        </div>
+        </ActionBar>
       </Show>
     </div>
   )

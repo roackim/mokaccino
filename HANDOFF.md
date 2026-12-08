@@ -22,7 +22,8 @@ it points to.
   the transcript, through moka serve's `prompt` `images`.
 - **Remote projects (phase 11, 2026-12-08):** 11a–11d built (moka on a
   host, sessions kept there, the dialog, the sidebar). Next: 11e, a dropped
-  connection. Not yet tried on a real host: `scripts/try-remote.sh <host>`.
+  connection. Tried by the user on a real host from the window
+  (2026-12-08): a remote project and a session work.
 - **Next:** the user's `small.todo`. The `.deb` (0.9.0) is built; a full
   release (publishing, updates) waits until the user asks.
 - **Not checked yet:** the native "open project" folder dialog and real

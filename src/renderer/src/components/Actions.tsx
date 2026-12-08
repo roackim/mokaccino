@@ -19,14 +19,28 @@ export function useActions(): MessageActions | undefined {
   return useContext(Context)
 }
 
-/** A small icon button of a message's action row. */
+/**
+ * A message's actions, on hover: a small floating bar with its own
+ * background and border, so it never mixes with what it lies over and
+ * nothing moves. `class` places it and says when it shows (its group's
+ * hover, e.g. `hidden group-hover/reply:flex -top-3.5 right-0`).
+ */
+export function ActionBar(props: { class: string; children: JSX.Element }) {
+  return (
+    <div class={`absolute z-10 items-center gap-0.5 rounded-ui border border-edge bg-panel p-0.5 shadow-lg ${props.class}`}>
+      {props.children}
+    </div>
+  )
+}
+
+/** A small icon button of a message's action bar. */
 export function ActionButton(props: { label: string; onClick: () => void; children: JSX.Element }) {
   return (
     <button
       type="button"
       title={props.label}
       aria-label={props.label}
-      class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
+      class="flex size-6 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
       onClick={() => props.onClick()}
     >
       {props.children}

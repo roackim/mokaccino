@@ -67,7 +67,7 @@ const OLD = 24 * 60 * 60 * 1000
 export function Sidebar(props: SidebarProps) {
   return (
     <aside
-      class="relative flex shrink-0 flex-col border-r border-line bg-bg text-[13px]"
+      class="relative flex shrink-0 flex-col border-r border-line bg-bg text-ui"
       ref={(element) => createEffect(() => element.style.setProperty('width', `${props.width}px`))}
     >
       {/* An invisible grab area centered on the border; a thin line shows after a short hover, and while dragging. */}
@@ -151,16 +151,20 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
 
   return (
     <div>
-      <div class="group flex h-6 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
+      <div class="group relative flex h-7 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised">
         <button
           type="button"
-          class="flex min-w-20 flex-1 items-center gap-1 text-left"
-          title={remote() ? `${props.project.host}:${props.project.path}` : props.project.path}
+          class="flex min-w-0 flex-1 items-center gap-1 text-left"
+          title={
+            !remote()
+              ? props.project.path
+              : `${props.project.host}:${props.project.path}${reach().state === 'unreachable' ? ` (unreachable: ${reach().error ?? 'not reached'})` : ''}`
+          }
           aria-expanded={!collapsed()}
           onClick={() => setCollapsed(!collapsed())}
         >
           <span class="text-muted">{collapsed() ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</span>
-          {/* A remote project: a folder with an arrow in (as the open-remote button); its host on the right. */}
+          {/* A remote project: a folder with an arrow in (as the open-remote button); its host in the tooltip. */}
           <Switch fallback={<Folder size={14} class="shrink-0 text-muted" />}>
             <Match when={remote() && reach().state === 'connecting'}>
               <FolderSync size={14} class="shrink-0 text-muted" aria-label="Connecting" />
@@ -182,39 +186,35 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
             )}
           </Show>
         </button>
-        <Show when={remote()}>
-          <span class="max-w-[40%] min-w-0 shrink-[4] truncate text-[12px] text-muted">{props.project.host}</span>
-        </Show>
-        <Show when={reach().state === 'unreachable'}>
-          <button
-            type="button"
-            class="flex size-5 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
-            title={`Unreachable: ${reach().error ?? 'not reached'}. Try again.`}
-            aria-label={`${props.project.host} is unreachable: try again`}
-            onClick={() => props.onReach(props.project.host)}
+        {/* On hover only, as a session's: the action (a new session, or try an unreachable host again), then
+            remove, red, at the far right, where a session's delete is. */}
+        <RowActions class="bg-raised">
+          <Switch>
+            <Match when={reach().state === 'ready'}>
+              <RowButton label={`New session in ${name()}`} onClick={() => props.onCreate(props.project)}>
+                <Plus size={14} />
+              </RowButton>
+            </Match>
+            <Match when={reach().state === 'unreachable'}>
+              <RowButton
+                label={`Unreachable: ${reach().error ?? 'not reached'}. Try again.`}
+                onClick={() => props.onReach(props.project.host)}
+              >
+                <RefreshCw size={14} />
+              </RowButton>
+            </Match>
+            <Match when={reach().state === 'connecting'}>
+              <span class="size-6" />
+            </Match>
+          </Switch>
+          <RowButton
+            tone="danger"
+            label={remote() ? 'Remove from the sidebar (its sessions stay on the host)' : 'Remove from the sidebar (its sessions stay on disk)'}
+            onClick={() => props.onRemoveProject(props.project)}
           >
-            <RefreshCw size={13} />
-          </button>
-        </Show>
-        <button
-          type="button"
-          class="hidden size-5 items-center justify-center rounded-ui text-muted group-hover:flex hover:bg-hover hover:text-bright"
-          title={remote() ? 'Remove from the sidebar (its sessions stay on the host)' : 'Remove from the sidebar (its sessions stay on disk)'}
-          aria-label={`Remove ${name()} from the sidebar`}
-          onClick={() => props.onRemoveProject(props.project)}
-        >
-          <X size={14} />
-        </button>
-        <button
-          type="button"
-          class="flex size-5 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright disabled:invisible"
-          disabled={reach().state !== 'ready'}
-          title="New session"
-          aria-label={`New session in ${name()}`}
-          onClick={() => props.onCreate(props.project)}
-        >
-          <Plus size={14} />
-        </button>
+            <X size={14} />
+          </RowButton>
+        </RowActions>
       </div>
       <Show when={!collapsed()}>
         {/* The sessions, each on a branch from its project (├, └ for the last), from under the chevron. */}
@@ -230,7 +230,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
             <div class="branch">
               <button
                 type="button"
-                class="h-6 w-full rounded-ui pl-[26px] text-left text-[12px] text-muted hover:text-text"
+                class="h-7 w-full rounded-ui pl-[26px] text-left text-label text-muted hover:text-text"
                 onClick={() => setAll(!all())}
               >
                 {all() ? 'fewer' : `more… (${props.sessions.length - props.few})`}
@@ -261,7 +261,7 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
 
   return (
     <div
-      class={`group flex h-6 items-center gap-1.5 rounded-ui pr-1 pl-1.5 ${active() ? 'bg-hover' : 'hover:bg-raised'}`}
+      class={`group relative flex h-7 items-center gap-1.5 rounded-ui pr-1 pl-1.5 ${active() ? 'bg-hover' : 'hover:bg-raised'}`}
       onMouseLeave={() => setConfirming(false)}
     >
       <SessionIcon session={props.session} drafted={props.drafted(props.session.id)} />
@@ -282,19 +282,19 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
             <Show
               when={confirming()}
               fallback={
-                <span class="hidden shrink-0 items-center group-focus-within:flex group-hover:flex">
+                <RowActions class={active() ? 'bg-hover' : 'bg-raised'}>
                   <RowButton label="Rename" onClick={() => setEditing(true)}>
-                    <Pencil size={13} />
+                    <Pencil size={14} />
                   </RowButton>
-                  <RowButton label="Delete" danger onClick={() => setConfirming(true)}>
-                    <Trash2 size={13} />
+                  <RowButton tone="danger" label="Delete" onClick={() => setConfirming(true)}>
+                    <Trash2 size={14} />
                   </RowButton>
-                </span>
+                </RowActions>
               }
             >
               <button
                 type="button"
-                class="h-5 shrink-0 rounded-ui bg-failed px-1.5 text-[12px] font-medium text-bg hover:brightness-110"
+                class="absolute top-1/2 right-1 h-6 -translate-y-1/2 rounded-ui bg-failed px-2 text-label font-medium text-bg hover:brightness-110"
                 ref={(element) => queueMicrotask(() => element.focus())}
                 onClick={() => props.onDelete(props.session.id)}
                 onBlur={() => setConfirming(false)}
@@ -307,7 +307,7 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
         }
       >
         <input
-          class="field mr-1 min-w-0 flex-1 py-0 text-[13px]"
+          class="field mr-1 min-w-0 flex-1 py-0 text-ui"
           value={props.session.title}
           aria-label="Session title"
           ref={(element) => queueMicrotask(() => element.select())}
@@ -322,14 +322,33 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
   )
 }
 
-/** A small icon button in a row, shown on hover. */
-function RowButton(props: { label: string; danger?: boolean; onClick: () => void; children: JSX.Element }) {
+/**
+ * A row's buttons (a project's, a session's): only while the row is hovered,
+ * or reached with the keyboard (not merely clicked: the row would keep them),
+ * over the end of the row on the row's own background, so nothing moves.
+ */
+function RowActions(props: { class: string; children: JSX.Element }) {
+  return (
+    <span
+      class={`absolute top-1/2 right-1 hidden -translate-y-1/2 items-center gap-0.5 rounded-ui pl-1 group-hover:flex group-has-[:focus-visible]:flex ${props.class}`}
+    >
+      {props.children}
+    </span>
+  )
+}
+
+/**
+ * A row's icon button, the same everywhere in the sidebar: `danger` (remove,
+ * delete: always the last, at the far right) in `failed`, else `muted`.
+ */
+function RowButton(props: { label: string; tone?: 'danger'; onClick: () => void; children: JSX.Element }) {
+  const tone = () => (props.tone === 'danger' ? 'text-failed' : 'text-muted hover:text-bright')
   return (
     <button
       type="button"
       title={props.label}
       aria-label={props.label}
-      class={`flex size-5 items-center justify-center rounded-ui text-muted hover:bg-line ${props.danger ? 'hover:text-failed' : 'hover:text-bright'}`}
+      class={`flex size-6 items-center justify-center rounded-ui hover:bg-edge/60 ${tone()}`}
       onClick={(event) => {
         event.stopPropagation()
         props.onClick()
