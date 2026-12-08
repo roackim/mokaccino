@@ -161,8 +161,8 @@ they show a state. Few icons; a text label when an icon is unclear.
   is dragged. Files and diffs fill their tab on the window's black, no
   box, code at 18 px (Ubuntu Mono runs small), line numbers `muted` in a
   gutter that stays at the left.
-- **The window** opens as it was left; the first time on 85 % of the
-  screen (at most 1800 × 1120), centered.
+- **The window** opens as it was left; the first time on 90 % of the
+  widest screen (at most 2400 × 1400), centered.
 - **Right edge** (a project on screen): a 40 px strip of icons (Files,
   Changes, Role & sandbox), `muted`, the open one `bright` on `hover`. An
   icon opens its panel left of the strip; again closes it. The panel: an

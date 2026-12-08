@@ -1,8 +1,10 @@
 /**
  * The window's size and place, kept between runs (`window.json` in
  * mokaccino's state folder), as VS Code does. The first time: most of the
- * screen. A saved place on no screen any more (a monitor unplugged) is
- * dropped, the size kept.
+ * widest screen. A saved place on no screen any more (a monitor unplugged)
+ * is dropped, the size kept. The widest screen, not the "primary" one:
+ * under Wayland Electron's primary can be any (a portrait one beside the
+ * main one made a narrow window), and the compositor places the window.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,15 +27,21 @@ export interface WindowState {
 /** The smallest window kept or made. */
 export const MIN = { width: 800, height: 560 }
 
-/** The first window: 85 % of the screen's work area, at most 1800 × 1120, centered. */
+/** The screen to size the window for: the widest. */
+export function widest(areas: Rect[]): Rect {
+  return areas.reduce((best, area) => (area.width > best.width ? area : best))
+}
+
+/** The first window: 90 % of the screen's work area, at most 2400 × 1400, centered. */
 export function firstBounds(area: Rect): WindowState {
-  const width = Math.round(Math.min(1800, area.width * 0.85))
-  const height = Math.round(Math.min(1120, area.height * 0.85))
+  const width = Math.round(Math.min(2400, area.width * 0.9))
+  const height = Math.round(Math.min(1400, area.height * 0.9))
   return { width, height, x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2) }
 }
 
 /** The bounds to open with: the saved ones fitted to the screens there are now, else the first ones. */
-export function windowBounds(saved: WindowState | undefined, areas: Rect[], primary: Rect): WindowState {
+export function windowBounds(saved: WindowState | undefined, areas: Rect[]): WindowState {
+  const primary = widest(areas)
   if (!saved || !(saved.width > 0) || !(saved.height > 0)) return firstBounds(primary)
   const width = Math.max(MIN.width, Math.round(saved.width))
   const height = Math.max(MIN.height, Math.round(saved.height))

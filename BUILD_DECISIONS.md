@@ -1237,6 +1237,7 @@ the workspace entry's change).
   a place on no screen any more is dropped and the size fitted to the
   main screen, centered. The first time: 85 % of the main screen's work
   area, at most 1800 × 1120, centered (was 1200 × 800). At least 800 × 560.
+  (Changed below: the widest screen, 90 %.)
 
 ## A project click shows it; the Role & sandbox panel (2026-12-09)
 
@@ -1265,3 +1266,13 @@ the workspace entry's change).
   (accent and underlined on hover); a click elsewhere on the line folds it
   as before. The floating "Open the file" bar is gone (it covered the line
   above).
+
+## The window sized for the widest screen; no "This chat" (2026-12-09)
+
+- **The window**: sized for the widest screen, 90 % of it (at most
+  2400 × 1400), not Electron's primary display: under Wayland that can be
+  a portrait screen beside the main one (the user's: a 1080 px wide one),
+  which made a narrow window; the compositor places it anyway.
+- **Role & sandbox panel**: no "This chat" part and no mark on a chat's
+  role or sandbox (the user: it makes no sense with tabs per project).
+  The chat's own are in the bar under its message box.

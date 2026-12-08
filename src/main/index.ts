@@ -108,7 +108,6 @@ function createWindow(): BrowserWindow {
   const bounds = windowBounds(
     readWindowState(stateDir),
     screen.getAllDisplays().map((display) => display.workArea),
-    screen.getPrimaryDisplay().workArea,
   )
   const created = new BrowserWindow({
     width: bounds.width,

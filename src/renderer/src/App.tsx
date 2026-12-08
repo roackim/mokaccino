@@ -1085,9 +1085,7 @@ export function App() {
               <Show when={shown()} keyed>
                 {(key) => (
                   <RolePanel
-                    chat={current() && projectKey(current()!.project) === key ? current() : undefined}
                     offered={lists[key]?.sandboxes}
-                    roles={lists[key]?.roles}
                     onOpenRole={(name) => openConfig('roles', name)}
                     onOpenSandbox={(name) => openConfig('sandboxes', name)}
                     onNewSandbox={projectSession() ? () => void setup(projectSession()!) : undefined}
