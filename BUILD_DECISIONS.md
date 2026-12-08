@@ -1088,3 +1088,27 @@ use" while the session kept the old one.
   themselves. No new RPC.
 - **`CodeBlock`** moved out of the Sandboxes page into its own component;
   Appearance uses it for the code theme preview (a few TypeScript lines).
+
+## Workspace, phase 1a: the icon strip and the right panel (2026-12-08)
+
+The layout is settled in `workspace.todo` (sidebar | chat | views | panel |
+icons); this pass builds the strip and an empty panel.
+
+- **`RightBar`** (`components/RightBar.tsx`): a 40 px strip of icons at the
+  window's right edge (Files: folder tree; Changes: git compare arrows;
+  Session: sliders), and the panel the icons open, left of the strip. An
+  icon opens its panel, again closes it, another switches. The open icon is
+  `bright` on `hover`, as the active session's row.
+- **Shown only with a session on screen**: every panel is about a project
+  or a session; home and settings stay as they were.
+- **The panel**: 260 px by default, 180–480, resized by its left edge (the
+  sidebar's edge, mirrored), double-click for the default. Its header is an
+  uppercase title, as the pickers'. Each panel says in one muted line what
+  it will hold, until it is built.
+- **Kept between runs** in `localStorage`, as the sidebar's width: the open
+  panel (`panel`), the last one opened (`panel-last`), the width
+  (`panel-width`), the sidebar hidden (`sidebar-hidden`).
+- **Ctrl+B** shows the last panel opened (Files the first time) or hides
+  the panel; nothing without a session on screen. **Ctrl+H** hides or shows
+  the sidebar (the user's choice; VS Code's Ctrl+B is the right panel's
+  here). Neither has a default action in Chromium's text fields on Linux.

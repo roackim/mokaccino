@@ -146,6 +146,12 @@ they show a state. Few icons; a text label when an icon is unclear.
   pointer leaves or with Esc. The resize edge shows a 2 px accent line only after a
   short hover, and while dragging. Hover styles always apply (a desktop
   app).
+- **Right edge** (with a session on screen): a 40 px strip of icons
+  (Files, Changes, Session), `muted`, the open one `bright` on `hover`.
+  An icon opens its panel left of the strip; again closes it. The panel:
+  an uppercase title, 260 px, resized by its left edge as the sidebar
+  (180–480 px, kept). Views will open between the chat and the panel
+  (`workspace.todo`).
 - **Transcript:** a centered column, at most about 860 px; code blocks and
   diffs may be wider. One session on screen at a time.
 - **No top bar, no bottom bar.** The composer is one rounded box with the
@@ -495,6 +501,8 @@ means: it is on screen and the window has the focus.
 | Ctrl+0 | home |
 | Ctrl+, | settings |
 | Ctrl+1 … 9 | switch session |
+| Ctrl+B | show or hide the right panel (the last one opened) |
+| Ctrl+H | show or hide the sidebar |
 | `@` (input) | file picker |
 
 An approval or question panel takes focus when it appears, unless the input

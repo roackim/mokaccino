@@ -15,6 +15,7 @@ import { ActionsProvider } from './components/Actions'
 import { Input } from './components/Input'
 import { Pending, type AnswerBinding } from './components/Pending'
 import { QueuedMessages } from './components/QueuedMessages'
+import { RightBar, type PanelKind } from './components/RightBar'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -307,6 +308,17 @@ export function App() {
       if (settingsOpen()) closeSettings()
       else openSettings()
     }
+    // Ctrl+B: the right panel, the last one shown (with a session on screen).
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
+      event.preventDefault()
+      if (current()) openPanel(panel() ? null : (localStorage.getItem('panel-last') as PanelKind | null) ?? 'files')
+    }
+    // Ctrl+H: the sidebar.
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'h') {
+      event.preventDefault()
+      setSidebarShown((shown) => !shown)
+      localStorage.setItem('sidebar-hidden', sidebarShown() ? '' : '1')
+    }
     // Ctrl+1 … 9: the sidebar's sessions, in order.
     if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
       const target = ordered()[Number(event.key) - 1]
@@ -387,10 +399,37 @@ export function App() {
     handle.addEventListener('pointerup', done, { once: true })
   }
 
+  // Ctrl+H hides the sidebar, kept between runs.
+  const [sidebarShown, setSidebarShown] = createSignal(localStorage.getItem('sidebar-hidden') !== '1')
+
+  // The right panel: which one is open (kept between runs) and its width, dragged by its left edge.
+  const PANEL_WIDTH = 260
+  const STRIP_WIDTH = 40
+  const [panel, setPanel] = createSignal((localStorage.getItem('panel') as PanelKind | null) || null)
+  const openPanel = (kind: PanelKind | null) => {
+    setPanel(kind)
+    localStorage.setItem('panel', kind ?? '')
+    if (kind) localStorage.setItem('panel-last', kind)
+  }
+  const [panelWidth, setPanelWidth] = createSignal(Number(localStorage.getItem('panel-width')) || PANEL_WIDTH)
+  const resizePanel = (event: PointerEvent) => {
+    event.preventDefault()
+    const handle = event.currentTarget as HTMLElement
+    handle.setPointerCapture(event.pointerId)
+    const move = (moved: PointerEvent) =>
+      setPanelWidth(Math.round(Math.min(480, Math.max(180, window.innerWidth - STRIP_WIDTH - moved.clientX))))
+    const done = () => {
+      handle.removeEventListener('pointermove', move)
+      localStorage.setItem('panel-width', String(panelWidth()))
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', done, { once: true })
+  }
+
   return (
     <div class={`flex h-full ${away() ? 'away' : ''}`}>
       {/* The settings cover the whole window: the sidebar is hidden (kept, with its state). */}
-      <div class={settingsOpen() ? 'hidden' : 'contents'}>
+      <div class={settingsOpen() || !sidebarShown() ? 'hidden' : 'contents'}>
         <Sidebar
           width={width()}
           onResize={resize}
@@ -645,6 +684,16 @@ export function App() {
           )}
         </Show>
       </main>
+      {/* With a session on screen: the strip of icons at the right edge, and its panel. */}
+      <Show when={current() && !settingsOpen()}>
+        <RightBar
+          open={panel()}
+          onOpen={openPanel}
+          width={panelWidth()}
+          onResize={resizePanel}
+          onResetWidth={() => (setPanelWidth(PANEL_WIDTH), localStorage.removeItem('panel-width'))}
+        />
+      </Show>
       <Show when={zoom()}>
         <div
           role="status"
