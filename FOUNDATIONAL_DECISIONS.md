@@ -125,6 +125,51 @@ Each entry: the date, the decision, why, and what it rules out.
 
 ---
 
+## 2026-12-08 — Sandboxes: a section in Settings, and setup on remote hosts
+
+Changes "Sandboxes: set up by an agent" (above): its "Rules out: a sandbox
+form or a separate chat panel in Settings" is lifted, and its point 7 is
+narrowed. The section was asked for by the user ("we should absolutely have
+a sandbox section in config, visualize everything"; editing did not work).
+Points 3 to 5 were worked out by the agent in that pass: **to be confirmed
+by the user**.
+
+**Decided**
+
+1. **Settings › moka › Sandboxes** lists every sandbox of mokaccino's moka
+   config, global and per project, and shows each whole: where the tools
+   run, the folders they see (and how), network, environment, limits, the
+   command moka runs, its image on each machine, the sessions set to it,
+   moka's problems, and its files as they are on disk.
+2. **A form edits them**, as Servers and Roles are edited (a draft, Save,
+   `moka check`): the sandbox keys, and a build file next to its sandbox.
+   Only a file whose keys change is written (a `.bak` kept): an untouched
+   one keeps its comments. The agent stays the way to make or change one
+   from a description (from the page too).
+3. **The agent sets a sandbox up on a remote host too**, where its sessions
+   run and so where the image must be built: the setup session runs there,
+   in mokaccino's copy of the config (its role names that folder and the
+   host), and after each turn mokaccino copies the sandbox files the turn
+   changed back to this machine's config, which every host gets.
+4. **A sandbox that changes under a running session** marks only the
+   sessions set to it ("restart to apply"); the setup card's "Use it"
+   becomes "Restart “session” with it" when the session already uses it.
+5. **mokaccino still never builds or pulls an image itself** (unchanged):
+   the page shows the build command (copy) and "Build with the agent".
+
+**Why**
+
+- The user could not see what a sandbox lets through, nor fix one from a
+  remote project: "Edit" silently did nothing there.
+- The files stay moka's: the page reads them, moka checks them.
+
+**Rules out**
+
+- Building images from mokaccino (as before).
+- Writing a sandbox file the form did not change.
+
+---
+
 ## 2026-12-06 — Release: a .deb that carries its own moka
 
 **Decided**

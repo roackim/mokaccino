@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState } from '../core/events'
+import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState, SandboxEntry, SandboxFile, SandboxMachine } from '../core/events'
 
 /** The parts of moka's config the settings edit, as saved. */
 export interface MokaParts {
@@ -11,6 +11,7 @@ export interface MokaParts {
   roles: RoleEntry[]
   context: ContextValues
   mcp: McpEntry[]
+  sandboxes: SandboxEntry[]
 }
 
 export interface MokaConfig {
@@ -19,6 +20,9 @@ export interface MokaConfig {
   roles: RoleEntry[]
   context: { values: ContextValues; rest: Record<string, unknown> }
   mcp: McpEntry[]
+  sandboxes: SandboxEntry[]
+  /** Each sandbox's file as it is on disk, by name. */
+  sandboxFiles: Record<string, SandboxFile>
   unread: string[]
   problems: ConfigProblem[]
 }
@@ -87,6 +91,8 @@ const api = {
   /** Writes one part (the previous files kept as `.bak`), then checks the config with moka. */
   saveMoka: <Part extends keyof MokaParts>(part: Part, value: MokaParts[Part]): Promise<{ problems: ConfigProblem[] }> =>
     ipcRenderer.invoke('moka:save', part, value),
+  /** What a machine (`local`, or a remote host: reached first) says about the sandboxes: backends, images. */
+  sandboxMachine: (host: string): Promise<SandboxMachine> => ipcRenderer.invoke('moka:machine', host),
   /** Imports the user's moka config into mokaccino's folder, or starts from moka's defaults. */
   mokaChoose: (how: 'import' | 'fresh'): Promise<void> => ipcRenderer.invoke('moka:choose', how),
   /** The session's events numbered above `after`. */

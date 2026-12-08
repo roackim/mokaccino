@@ -33,7 +33,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 |---|---|---|
 | ✓ `accent`: green, teal, blue, violet, pink, coffee, custom; ✓ `accentColors.<name>`: `#rrggbb` to adjust one | green | `src/core/events.ts` (`ACCENTS`), set on the root by `App.tsx` |
 | The whole palette (a theme) | black theme | `src/renderer/src/styles.css` |
-| Code highlighting theme | `vitesse-black` | `src/renderer/src/highlight.ts` (`THEME`) |
+| ✓ `codeTheme`: vitesse-black, github-dark, one-dark-pro, tokyo-night, catppuccin-mocha | `vitesse-black` | `src/core/events.ts` (`CODE_THEMES`), used by `src/renderer/src/highlight.ts` |
 | ✓ `fontUi`: an installed family (empty: bundled) | empty: Ubuntu, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
 | ✓ `fontMono`: an installed monospace family (empty: bundled) | empty: Ubuntu Mono, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
 | Text size: the type scale's base (every size follows) | 16 px | `--size` in `src/renderer/src/styles.css` |

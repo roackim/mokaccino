@@ -1,9 +1,11 @@
-import { ArrowLeft, Bell, Check, CornerDownLeft, Keyboard, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, UserRoundCog } from 'lucide-solid'
+import { ArrowLeft, Bell, Check, CornerDownLeft, Keyboard, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { accentColor, ACCENTS, TONES, type Accent, type Attention, type Prefs, type Tone } from '../../../core/events'
+import { accentColor, ACCENTS, CODE_THEMES, TONES, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
 import { preview, TONE_NAMES } from '../chime'
+import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
+import { MokaSandboxesPage } from './SandboxesPage'
 import { MokaContextPage, MokaMcpPage, mokaDirty, mokaProblems, MokaRolesPage, MokaServersPage, type MokaPart } from './MokaSettings'
 
 const CALLS: { why: Attention; label: string; description: string }[] = [
@@ -22,6 +24,12 @@ export function SettingsPage(props: {
   onChange: (change: Partial<Prefs>) => void
   /** moka's config was saved: the lists moka gives change. */
   onMokaSaved: () => void
+  /** Every session, and the remote hosts (Sandboxes: who uses which, and where). */
+  sessions: SessionInfo[]
+  hosts: Record<string, HostState>
+  /** A sandbox setup session can start on `host`; starts one (Sandboxes). */
+  canAgent: (host: string) => boolean
+  onAgent: (host: string, sandbox?: string, text?: string) => void
   /** Back to where the settings were opened from. */
   onClose: () => void
 }) {
@@ -157,6 +165,19 @@ export function SettingsPage(props: {
                   onPick={(fontMono) => set({ fontMono })}
                 />
               </Row>
+              <Row label="Code colors" description="Syntax highlighting in code blocks">
+                <select
+                  class="field h-7 py-0 text-small text-text"
+                  aria-label="Code colors"
+                  value={props.prefs.codeTheme}
+                  onChange={(event) => set({ codeTheme: event.currentTarget.value as CodeTheme })}
+                >
+                  <For each={Object.entries(CODE_THEMES)}>{([name, label]) => <option value={name}>{label}</option>}</For>
+                </select>
+              </Row>
+              <div class="px-4 pb-2">
+                <CodeBlock lang="typescript" text={CODE_PREVIEW} />
+              </div>
             </Section>
             </Match>
             <Match when={page() === 'input'}>
@@ -208,12 +229,28 @@ export function SettingsPage(props: {
             <Match when={page() === 'mcp'}>
               <MokaMcpPage onSaved={props.onMokaSaved} />
             </Match>
+            <Match when={page() === 'sandboxes'}>
+              <MokaSandboxesPage
+                onSaved={props.onMokaSaved}
+                sessions={props.sessions}
+                hosts={props.hosts}
+                canAgent={props.canAgent}
+                onAgent={props.onAgent}
+              />
+            </Match>
           </Switch>
         </div>
       </div>
     </div>
   )
 }
+
+/** A few lines that show a theme's colors: keywords, strings, numbers, a comment, a type, a call. */
+const CODE_PREVIEW = `// Brew a cup, then serve it
+async function brew(beans: string[], strength = 2): Promise<Cup> {
+  const cup = { size: 'large', shots: strength * 1.5 }
+  return serve(cup, \`\${beans.length} beans\`)
+}`
 
 type PageId = 'notifications' | 'appearance' | 'input' | 'sidebar' | MokaPart
 
@@ -234,16 +271,20 @@ const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof 
       { id: 'roles', label: 'Roles', icon: UserRoundCog },
       { id: 'context', label: 'Context', icon: Layers },
       { id: 'mcp', label: 'MCP servers', icon: Plug },
+      { id: 'sandboxes', label: 'Sandboxes', icon: Shield },
     ],
   },
 ]
 
 /** The page shown; kept while the settings are closed. */
 const [page, setPage] = createSignal<PageId>('notifications')
+/** Opens the settings at a page (the sandbox picker's "Manage sandboxes…"). */
+export { setPage as setSettingsPage }
 
 /** A moka page's mark in the menu: unsaved changes, or moka's problems with it. */
 function PageMark(props: { page: PageId }) {
-  const part = () => (['servers', 'roles', 'context', 'mcp'].includes(props.page) ? (props.page as MokaPart) : undefined)
+  const part = () =>
+    (['servers', 'roles', 'context', 'mcp', 'sandboxes'].includes(props.page) ? (props.page as MokaPart) : undefined)
   return (
     <Show when={part()}>
       {(which) => (

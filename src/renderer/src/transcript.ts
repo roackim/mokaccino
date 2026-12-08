@@ -59,8 +59,17 @@ export type Item =
   | { kind: 'background'; seq: number; label: string }
   | { kind: 'compaction'; seq: number; state: 'running' | 'done' | 'failed'; text: string }
 
+/** A message sent while a turn ran, not taken by moka yet. */
+export interface Queued {
+  seq: number
+  text: string
+  images?: ImageShown[]
+}
+
 export interface Transcript {
   items: Item[]
+  /** Sent while a turn ran: moka takes them at its next step, or as the next turns, in order. */
+  queued: Queued[]
   /** The last event folded in. */
   last: number
   /** The tokens the context holds after the last reply (moka's `context_tokens`), when known. */
@@ -70,7 +79,7 @@ export interface Transcript {
 }
 
 export function emptyTranscript(): Transcript {
-  return { items: [], last: 0, context: null, estimated: false }
+  return { items: [], queued: [], last: 0, context: null, estimated: false }
 }
 
 /** Folds one event in; an event already folded (seq ≤ last) is skipped. */
@@ -81,19 +90,29 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
 
   switch (event.type) {
     case 'User':
+      if (event.queued) {
+        transcript.queued.push({ seq, text: event.text, ...(event.images && { images: event.images }) })
+        return
+      }
       items.push({ kind: 'user', seq, text: event.text, ...(event.images && { images: event.images }) })
+      return
+    case 'Steered':
+      // moka took the first message held: it joins the conversation here.
+      unqueue(transcript, event.message_id)
       return
     case 'Start':
       if (event.role === 'assistant') items.push({ kind: 'assistant', seq, parts: [], id: event.message_id })
       else {
-        // The user's message just sent (or read back) gets its id.
+        // The user's message just sent (or read back) gets its id; else a held one starts its turn.
         const sent = items.findLast((item) => item.kind === 'user')
         if (sent?.kind === 'user' && !sent.id) sent.id = event.message_id
+        else unqueue(transcript, event.message_id)
       }
       return
     case 'Reset':
       // The conversation was cut back: what follows is the whole of it.
       items.length = 0
+      transcript.queued.length = 0
       transcript.context = null
       transcript.estimated = false
       return
@@ -199,10 +218,17 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       transcript.context = event.tokens
       transcript.estimated = true
       return
-    // Steered, Done and Ready draw nothing.
+    // Done and Ready draw nothing.
     default:
       return
   }
+}
+
+/** The first message held joins the conversation, as moka's entry `id`. */
+function unqueue(transcript: Transcript, id: string): void {
+  const held = transcript.queued.shift()
+  if (!held) return
+  transcript.items.push({ kind: 'user', seq: held.seq, text: held.text, id, ...(held.images && { images: held.images }) })
 }
 
 /** The running reply's parts (a reply is opened if none is). */

@@ -8,8 +8,10 @@
  * first time the window asks for them.
  */
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { EventEmitter } from 'node:events'
-import { readdir, stat } from 'node:fs/promises'
+import { rename } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { IMAGE_MARKER, IMAGE_TYPES, type PastedImage } from './events'
 import type {
@@ -23,11 +25,12 @@ import type {
   NamedChoice,
   Project,
   SandboxChange,
+  SandboxMachine,
   SessionInfo,
   Settings,
   SetupInfo,
 } from './events'
-import { readRoles } from './moka-files'
+import { readRoles, writeConfigFile } from './moka-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
@@ -81,11 +84,16 @@ interface Entry {
   /** Past events are being read back from the file: they change nothing (no call, no date, no settings). */
   replaying?: boolean
   /** A setup session's sandboxes as its running turn found them, to see what the turn changed. */
-  before?: Promise<SandboxState>
+  before?: Promise<SandboxState | undefined>
+  /** Its sandbox's files changed since its moka started: a restart applies them. */
+  sandboxChanged?: boolean
 }
 
-/** Each sandbox as moka lists it, and its files (date and size), by name. */
-type SandboxState = Map<string, { row?: Record<string, unknown>; files: string[] }>
+/** Each sandbox as moka lists it, by name, and the global sandboxes folder's files (name: text). */
+interface SandboxState {
+  rows: Map<string, Record<string, unknown>>
+  files: Record<string, string>
+}
 
 export interface CoreOptions {
   moka: Moka
@@ -320,8 +328,9 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   async createSetup(from: string, sandbox?: string): Promise<SessionInfo> {
     const origin = this.entry(from)
-    if (origin.host !== 'local') throw new Error('sandboxes are set up in local projects for now')
     if (sandbox !== undefined) checked(sandbox, 'sandbox')
+    // On a remote host the role comes with the config mokaccino sends there.
+    if (origin.host !== 'local') await this.reach(origin.host)
     await this.prepareSetup()
     const { server, model, effort } = origin.meta.settings
     return this.create(
@@ -333,8 +342,9 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /**
    * "Use it": the sandbox `name`, made by setup session `id`, becomes the
-   * sandbox of the session it came from (between that one's turns). Returns
-   * that session's id.
+   * sandbox of the session it came from (between that one's turns); one it
+   * already uses is restarted with it, to apply the change. Returns that
+   * session's id.
    */
   async useSandbox(id: string, name: string): Promise<string> {
     const origin = this.entry(id).meta.setup?.origin
@@ -487,6 +497,45 @@ export class Core extends EventEmitter<CoreEvents> {
     this.config++
     for (const { moka } of this.remotes.values()) moka.configChanged()
     for (const entry of this.entries.values()) this.emit('session', this.info(entry))
+  }
+
+  /**
+   * Sandbox files changed (a setup session's turn, or the settings): the
+   * hosts get the config again, and only the running sessions that use one
+   * of `names` need a restart (`stale`).
+   */
+  sandboxesChanged(names: string[]): void {
+    for (const { moka } of this.remotes.values()) moka.configChanged()
+    for (const entry of this.entries.values()) {
+      const sandbox = entry.meta.settings.sandbox
+      if (!sandbox || !names.includes(sandbox) || ['stopped', 'crashed'].includes(entry.session.status)) continue
+      entry.sandboxChanged = true
+      this.emit('session', this.info(entry))
+    }
+  }
+
+  /**
+   * What a machine says about the sandboxes (Settings › Sandboxes): its
+   * backends, and each sandbox's image, built there or not. `local`: this
+   * machine (`paths`: the projects whose own sandboxes to list too); else a
+   * remote host, reached first.
+   */
+  async sandboxMachine(host: string, paths: string[] = []): Promise<SandboxMachine> {
+    const remote = host !== 'local'
+    if (remote) await this.reach(checkHost(host))
+    const moka = this.mokaOf(host)
+    const where = remote ? ['~'] : [homedir(), ...paths.filter((path) => isAbsolute(path) && existsSync(path))]
+    const [backends, ...lists] = await Promise.all([moka.backends(), ...where.map((cwd) => moka.list(['sandboxes'], cwd))])
+    const images: Record<string, boolean | null> = {}
+    for (const { items } of lists) {
+      for (const item of items) {
+        const row = item as Record<string, unknown>
+        if (typeof row['name'] !== 'string') continue
+        images[row['name']] = typeof row['image'] === 'string' && row['image'] ? row['image_present'] === true : null
+      }
+    }
+    const folder = moka.configFolder()
+    return { backends, images, ...(folder && { folder }) }
   }
 
   /** Restarts a session's moka between turns, to apply moka's config (`--load`: the conversation goes on). */
@@ -645,6 +694,7 @@ export class Core extends EventEmitter<CoreEvents> {
     // The setup role as this version of mokaccino writes it (it may be older, or gone).
     if (entry.meta.setup) await this.prepareSetup()
     entry.config = this.config
+    entry.sandboxChanged = false
     const file = this.storeOf(entry.host).conversation(entry.id)
     const exists = (await this.mokaOf(entry.host).readFile(file)) !== undefined
     await entry.session.start(exists ? file : undefined)
@@ -689,32 +739,44 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** Notes the sandboxes as a setup turn starts (once per turn: steering keeps the first). */
   private async beginSetupTurn(entry: Entry): Promise<void> {
-    entry.before = this.sandboxState(entry).catch(() => new Map())
+    // Unknown (moka or the host did not answer): the turn's end compares nothing. An empty state
+    // would make every file new, and copy a host's whole, maybe older, folder over this machine's.
+    entry.before = this.sandboxState(entry).catch(() => undefined)
     await entry.before
   }
 
   /**
    * A setup turn ended: the sandboxes it added, changed or removed, with what
-   * `moka check` finds in them, go in the session's changes (the card).
+   * `moka check` finds in them, go in the session's changes (the card). On a
+   * remote host, the files the turn changed there are copied back to this
+   * machine's config, which every host gets.
    */
   private async endSetupTurn(entry: Entry): Promise<void> {
     const before = await entry.before
     entry.before = undefined
     const setup = entry.meta.setup
     if (!before || !setup) return
+    const moka = this.mokaOf(entry.host)
     const after = await this.sandboxState(entry).catch(() => undefined)
     if (!after) return
-    const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
-      (name) => JSON.stringify(before.get(name)) !== JSON.stringify(after.get(name)),
-    )
+    const touched = Object.keys({ ...before.files, ...after.files }).filter((file) => before.files[file] !== after.files[file])
+    const owner = (file: string) => file.split('.')[0]!
+    const changed = [
+      ...new Set([
+        ...touched.map(owner),
+        ...[...new Set([...before.rows.keys(), ...after.rows.keys()])].filter(
+          (name) => JSON.stringify(before.rows.get(name)) !== JSON.stringify(after.rows.get(name)),
+        ),
+      ]),
+    ].filter(Boolean)
     if (!changed.length) return
-    const { problems } = await this.moka.check(entry.meta.project.path).catch(() => ({ problems: [] }))
+    if (entry.host !== 'local') await this.pullSandboxes(touched, after.files)
+    const { problems } = await moka.check(entry.meta.project.path).catch(() => ({ problems: [] }))
     const found = (name: string) =>
       problems.filter((problem) => problem.file === `sandboxes/${name}.toml`).map((problem) => problem.message)
     for (const name of changed) {
-      const now = after.get(name)
-      const row = now?.row
-      const file = now?.files.some((one) => one.startsWith(`${name}.toml:`))
+      const row = after.rows.get(name)
+      const file = after.files[`${name}.toml`] !== undefined
       let change: SandboxChange | undefined
       if (row) {
         const image = typeof row['image'] === 'string' && row['image']
@@ -723,14 +785,15 @@ export class Core extends EventEmitter<CoreEvents> {
           type: typeof row['type'] === 'string' ? row['type'] : undefined,
           description: typeof row['description'] === 'string' ? row['description'] : null,
           built: image ? row['image_present'] === true : null,
+          host: entry.host,
           problems: found(name),
         }
       } else if (file) {
         // A file moka does not load.
         const why = found(name)
-        change = { name, problems: why.length ? why : ['moka does not load this sandbox'] }
-      } else if (before.get(name)?.row || setup.changes.some((known) => known.name === name)) {
-        change = { name, removed: true, problems: [] }
+        change = { name, host: entry.host, problems: why.length ? why : ['moka does not load this sandbox'] }
+      } else if (before.rows.has(name) || before.files[`${name}.toml`] !== undefined || setup.changes.some((known) => known.name === name)) {
+        change = { name, removed: true, host: entry.host, problems: [] }
       }
       if (!change) continue
       const at = setup.changes.findIndex((known) => known.name === name)
@@ -738,31 +801,40 @@ export class Core extends EventEmitter<CoreEvents> {
       else setup.changes.push(change)
     }
     await this.save(entry)
+    this.sandboxesChanged(changed)
   }
 
-  /** The sandboxes moka lists for the session's project, and the files of the global sandboxes folder. */
+  /**
+   * The sandbox files a remote setup turn changed on its host, written in
+   * this machine's config (the one mokaccino sends everywhere); one gone
+   * there is set aside here (`.removed`). Only what the turn touched: the
+   * rest of this machine's config may be newer than the host's copy.
+   */
+  private async pullSandboxes(touched: string[], files: Record<string, string>): Promise<void> {
+    const folder = this.moka.configFolder()
+    if (!folder) return
+    for (const name of touched) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) continue
+      const text = files[name]
+      if (text !== undefined) await writeConfigFile(folder, `sandboxes/${name}`, text)
+      else await rename(join(folder, 'sandboxes', name), join(folder, 'sandboxes', `${name}.removed`)).catch(() => undefined)
+    }
+  }
+
+  /** The sandboxes moka lists for the session's project, and the global sandboxes folder's files, where it runs. */
   private async sandboxState(entry: Entry): Promise<SandboxState> {
-    const state: SandboxState = new Map()
-    const { items } = await this.moka.list(['sandboxes'], entry.meta.project.path)
+    const moka = this.mokaOf(entry.host)
+    // The files first: listing may send a host the config again (a save meanwhile), over what the turn wrote there.
+    const files = await moka.sandboxFiles()
+    const { items } = await moka.list(['sandboxes'], entry.meta.project.path)
+    const rows = new Map<string, Record<string, unknown>>()
     for (const item of items) {
       const row = item as Record<string, unknown>
-      if (typeof row['name'] === 'string') state.set(row['name'], { row, files: [] })
+      if (typeof row['name'] === 'string') rows.set(row['name'], row)
     }
-    const folder = this.moka.env['MOKA_CONFIG_DIR']
-    if (!folder) return state
-    const sandboxes = join(folder, 'sandboxes')
-    const files = await readdir(sandboxes).catch(() => [] as string[])
-    for (const file of files.sort()) {
-      // `<name>.toml`, `<name>.Containerfile`…: the sandbox's own files.
-      const name = file.split('.')[0]
-      if (!name || file.endsWith('.tmp')) continue
-      const info = await stat(join(sandboxes, file)).catch(() => undefined)
-      if (!info?.isFile()) continue
-      const known = state.get(name) ?? { files: [] }
-      known.files.push(`${file}:${info.mtimeMs}:${info.size}`)
-      state.set(name, known)
-    }
-    return state
+    // A backup is not a change of its own.
+    for (const name of Object.keys(files)) if (/\.(bak|removed)$/.test(name)) delete files[name]
+    return { rows, files }
   }
 
   private async titleFromConversation(entry: Entry): Promise<void> {
@@ -801,7 +873,9 @@ export class Core extends EventEmitter<CoreEvents> {
       settings: { ...meta.settings },
       activity: entry.activity,
       unseen: unseen(entry.meta),
-      stale: !['stopped', 'crashed'].includes(session.status) && (entry.config ?? this.config) < this.config,
+      stale:
+        !['stopped', 'crashed'].includes(session.status) &&
+        ((entry.config ?? this.config) < this.config || !!entry.sandboxChanged),
       created: meta.created,
       updated: meta.updated,
       ...(meta.setup && { setup: structuredClone(meta.setup) }),

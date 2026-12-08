@@ -296,7 +296,7 @@ else home. A side menu (224 px, `line` border on its right):
 Back, "Settings", then two
 groups under small uppercase titles, **mokaccino** (Notifications,
 Appearance, Input, Sidebar and home) and **moka** (Servers, Roles,
-Context, MCP servers). Each item: an icon (muted), its name; the current
+Context, MCP servers, Sandboxes). Each item: an icon (muted), its name; the current
 one on `hover`, bright. A moka item shows an accent dot while it has
 unsaved changes, and moka's problem count in red. One page at a time on
 the right (680 px wide at most): its title (20 px), a line on what it is,
@@ -329,6 +329,18 @@ while the pages change, saved with **Save**, then checked by moka.
   outline while typing. With none: a muted icon, the accent outline.
 - **Context:** grouped rows like mokaccino's: Project instructions,
   Compaction (shares as percentages), @ file picker, Images.
+- **Sandboxes:** a "Machines" box first (one line per machine: a monitor
+  or server icon, its name, the backends as small mono chips, `done`
+  border when installed, muted and struck through when not, a refresh
+  button). Then the list: a `done` shield, the name, the type, the
+  description, "project" for one project's own, `network` (`doing`) or
+  `offline` (muted), `not built` (`attention`). Opened: a segmented
+  Overview / Edit / File. Overview reads as a page, not a form: one
+  sentence on where the tools run, a bordered table of the folders they
+  see (path mono, from where, access in mono: read-write `doing`,
+  read-only `done`, scratch muted), then two columns (Network,
+  Environment, Kept in, Limits), the image per machine, "Used by", and
+  the command folded. File: the paths (copy) and the files highlighted.
 - **Save bar:** while the page has changes, a bar sticks to the bottom
   (`bg`, `edge` border): an accent dot, "Unsaved changes", Revert,
   Save. After saving: "Saved. New sessions use it; an open session keeps
@@ -346,7 +358,9 @@ config when it starts.
 ## Sandbox setup
 
 The sandbox picker ends with a group, "set up with the agent": **New
-sandbox…** (plus icon) and, when a sandbox is on, **Edit “name”…** (pencil).
+sandbox…** (plus icon) and, when a sandbox is on, **Edit “name”…** (pencil);
+then "settings": **All sandboxes…** (sliders), which opens Settings ›
+Sandboxes.
 Each opens a setup session. Empty, it says "Sandbox setup", the project,
 and one muted paragraph on what happens; the input's hint is an example.
 In the bar, its mode and sandbox are plain labels, not pickers: a wrench
@@ -357,7 +371,9 @@ transcript: a green shield, the name in mono, "ready", the type, the
 description, and **Use it in “session”** (primary) on the right; or a
 yellow triangle, the problems in mono yellow, and **Send to the agent**
 (plain); or a muted bin and "removed". Once used: a green check and "In use
-in “session”".
+in “session”"; when that session already used it and runs the old one:
+**Restart “session” with it** (primary, a refresh icon). A sandbox set up
+on a remote host says "· on <host>".
 
 ## Zoom
 
@@ -444,6 +460,25 @@ means: it is on screen and the window has the focus.
   ("(2) mokaccino") and on the app icon where the desktop shows one.
 - **Taskbar:** a session waiting for you also makes the window ask for
   attention (urgent hint) until it is focused.
+
+## Approvals and queued messages
+
+- **An approval** is one frame with the message input, as the questions
+  are: the input below is "tell the agent what to do instead"; Enter (or
+  the red Deny in the bar) denies with that text as the reason. Approve
+  is outlined green (✓), Deny outlined red (✕), both filled softly on
+  hover and focus. Keys: y / n; ← → ↑ move between the two; ↓ goes to the
+  input, ↑ at its start comes back. The panel always takes the focus; a
+  draft set aside comes back once it is answered.
+- **A message sent while a turn runs** is not in the conversation yet: it
+  waits above the input in a dashed box with a clock, "Queued · read by
+  the agent after its current step" (or "read once you answer above"
+  while something waits). It joins the conversation where moka takes it
+  (`Steered`, or the next turn's start). The first one has **Send now**:
+  it stops the turn (an approval still waiting is cancelled), and moka
+  runs the queued messages as the next turn at once.
+- The running input's hint says the same: "Steer: the agent reads it
+  after its current step".
 
 ## Keyboard
 

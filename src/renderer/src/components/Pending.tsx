@@ -37,25 +37,26 @@ export interface AnswerBinding extends Answering {
 export function Pending(props: PendingProps) {
   let panel!: HTMLDivElement
   const key = () => (props.waiting.kind === 'approval' ? props.waiting.tool.id : props.waiting.form.items[0]?.id)
-  const questions = () => props.waiting.kind === 'questions'
   /** The Review step: its buttons end the frame, the input is hidden. */
   const [review, setReview] = createSignal(false)
   createEffect(
     on(key, () => {
-      // Questions always take the focus: the input is theirs now (a draft is set aside).
-      if (!props.draft || questions()) queueMicrotask(() => focusFirst(panel, props.focusInput))
+      // The panel takes the focus: the input is its own now (a draft is set aside, back after).
+      queueMicrotask(() => focusFirst(panel, props.focusInput))
     }),
   )
+  /** The panel and the input below are one frame (but on the questions' Review step). */
+  const joined = () => !review()
 
   return (
-    <div class={questions() && !review() ? 'px-4' : 'px-4 pb-2'}>
+    <div class={joined() ? 'px-4' : 'px-4 pb-2'}>
       <div
         ref={panel}
         id="pending"
         tabIndex={-1}
         class={`mx-auto max-w-[860px] border border-attention/70 bg-bg px-3.5 py-3 ${
-          // The questions and the input below are one frame.
-          questions() && !review() ? 'rounded-t-box border-b-0' : 'rounded-box'
+          // The panel and the input below are one frame.
+          joined() ? 'rounded-t-box border-b-0' : 'rounded-box'
         }`}
       >
         <Switch>
@@ -88,24 +89,51 @@ function focusFirst(panel: HTMLElement, input?: () => void): void {
   else panel.focus()
 }
 
+/**
+ * A tool call to approve. The panel and the message input are one frame, as
+ * for the questions: the input is "what to do instead", sent with a deny.
+ * Keys: y approves, n denies; ← → ↑ move between the two; ↓ to the input.
+ */
 function Approval(props: PendingProps & { tool: Tool }) {
-  const [reason, setReason] = createSignal('')
+  const [instead, setInstead] = createSignal('')
+  let approveButton!: HTMLButtonElement
+  let denyButton!: HTMLButtonElement
   const approve = () => {
     props.onApprove(props.tool.id)
     props.onDone()
   }
   const deny = () => {
-    props.onDeny(props.tool.id, reason().trim())
+    props.onDeny(props.tool.id, instead().trim())
     props.onDone()
   }
+  // The input is the reason a deny carries, while the call waits.
+  createEffect(() => {
+    const text = instead()
+    props.onAnswering({
+      text,
+      setText: setInstead,
+      placeholder: 'Or tell the agent what to do instead (Enter denies with it)',
+      readOnly: false,
+      onEnter: () => text.trim() && deny(),
+      label: 'Deny',
+      ready: !!text.trim(),
+      onConfirm: deny,
+      onUp: () => approveButton.focus(),
+      deny: true,
+    })
+  })
+  onCleanup(() => props.onAnswering(null))
 
   return (
     <div
       onKeyDown={(event) => {
-        // y / n act unless a text field has the focus.
-        if (event.target instanceof HTMLInputElement || event.ctrlKey || event.altKey || event.metaKey) return
+        if (event.target instanceof HTMLTextAreaElement || event.ctrlKey || event.altKey || event.metaKey) return
+        const on = document.activeElement
         if (event.key === 'y') approve()
         else if (event.key === 'n') deny()
+        else if (['ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(event.key)) {
+          ;(on === approveButton ? denyButton : approveButton).focus()
+        } else if (event.key === 'ArrowDown') props.focusInput()
         else return
         event.preventDefault()
       }}
@@ -130,24 +158,15 @@ function Approval(props: PendingProps & { tool: Tool }) {
         </div>
       </Show>
       <div class="mt-3 flex items-center gap-2">
-        <button type="button" data-autofocus class="button-primary" onClick={approve}>
+        <button ref={approveButton} type="button" data-autofocus class="button-approve" onClick={approve}>
+          <Check size={14} />
           Approve <kbd>y</kbd>
         </button>
-        <button type="button" class="button" onClick={deny}>
+        <button ref={denyButton} type="button" class="button-deny" onClick={deny}>
+          <X size={14} />
           Deny <kbd>n</kbd>
         </button>
-        <input
-          class="field ml-2 flex-1"
-          placeholder="Reason for denying (optional; the agent reads it)"
-          value={reason()}
-          onInput={(event) => setReason(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              deny()
-            }
-          }}
-        />
+        <span class="ml-auto text-small text-muted">← → to move · ↓ to say what to do instead</span>
       </div>
     </div>
   )

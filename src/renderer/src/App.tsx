@@ -9,15 +9,17 @@ import { modelOf, SettingsRow, type Change } from './components/SettingsRow'
 import { fromShown, refusal, toDraft } from './images'
 import { unmention } from './mentions'
 import { Home } from './components/Home'
-import { SettingsPage } from './components/SettingsPage'
+import { SettingsPage, setSettingsPage } from './components/SettingsPage'
 import { SetupCard } from './components/SetupCard'
 import { ActionsProvider } from './components/Actions'
 import { Input } from './components/Input'
 import { Pending, type AnswerBinding } from './components/Pending'
+import { QueuedMessages } from './components/QueuedMessages'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
 import { chime } from './chime'
+import { setCodeTheme } from './highlight'
 
 const api = window.mokaccino
 
@@ -227,13 +229,35 @@ export function App() {
     setSessions(info.id, info)
     select(info.id)
   }
-  /** A sandbox setup session from session `from` (to change `sandbox`, else a new one): opened, its input ready. */
-  const setup = async (from: string, sandbox?: string) => {
-    const info = await api.setup(from, sandbox)
+  /**
+   * A sandbox setup session from session `from` (to change `sandbox`, else a
+   * new one): opened, its input ready (`text`, else a start for a change).
+   */
+  const setup = async (from: string, sandbox?: string, text?: string) => {
+    let info: SessionInfo
+    try {
+      info = await api.setup(from, sandbox)
+    } catch (error) {
+      // A remote host that does not answer, most likely: say so, never nothing.
+      alert(`Could not start the sandbox setup: ${String((error as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`)
+      return
+    }
     setSessions(info.id, info)
-    if (sandbox) setDrafts(info.id, `Change the sandbox ${sandbox}: `)
+    const draft = text ?? (sandbox ? `Change the sandbox ${sandbox}: ` : undefined)
+    if (draft) setDrafts(info.id, draft)
     select(info.id)
     queueMicrotask(() => input?.setSelectionRange(input.value.length, input.value.length))
+  }
+  /**
+   * The session a setup session on `host` starts from (its project, model):
+   * the one the settings were opened from if it is there, else the latest
+   * there. None: no session on that machine yet.
+   */
+  const setupFrom = (host: string): string | undefined => {
+    const shown = (session?: SessionInfo) =>
+      !!session && !session.setup && session.project.host === host && projects().some((one) => projectKey(one) === projectKey(session.project))
+    const before = beforeSettings ? sessions[beforeSettings] : undefined
+    return shown(before) ? before!.id : ordered().find((session) => shown(session))?.id
   }
   /** "Use it": the sandbox goes to the session the setup came from, which is shown. */
   const useSandbox = async (id: string, name: string) => {
@@ -317,6 +341,9 @@ export function App() {
     if (fontMono) root.setProperty('--font-mono', `"${fontMono}", 'Ubuntu Mono', ui-monospace, monospace`)
     else root.removeProperty('--font-mono')
   })
+
+  // The code theme of the settings.
+  createEffect(() => setCodeTheme(prefs().codeTheme))
 
   // The core calls the user for any session but the one they are looking at.
   createEffect(() => void api.view(away() ? null : (active() ?? null)))
@@ -405,6 +432,13 @@ export function App() {
                     if (active()) loadLists(active()!)
                   }}
                   onClose={closeSettings}
+                  sessions={ordered()}
+                  hosts={hosts()}
+                  canAgent={(host) => !!setupFrom(host)}
+                  onAgent={(host, sandbox, text) => {
+                    const from = setupFrom(host)
+                    if (from) void setup(from, sandbox, text)
+                  }}
                 />
               }
             >
@@ -483,6 +517,14 @@ export function App() {
                 </div>
                 <div class="pointer-events-none absolute right-3 bottom-0 left-0 h-10 bg-linear-to-t from-bg to-transparent" />
               </div>
+              {/* Sent while the turn runs, not read yet: apart, with a way to send at once. */}
+              <Show when={view()?.transcript.queued.length}>
+                <QueuedMessages
+                  queued={view()!.transcript.queued}
+                  waiting={!!pending()}
+                  onSendNow={() => void api.stop(session.id)}
+                />
+              </Show>
               <Show when={pending()}>
                 {(now) => (
                   <Pending
@@ -591,6 +633,10 @@ export function App() {
                     onOpen={() => loadLists(session.id)}
                     onChange={(change) => configure(session.id, change)}
                     onSetup={(sandbox) => void setup(session.id, sandbox)}
+                    onManage={() => {
+                      setSettingsPage('sandboxes')
+                      openSettings()
+                    }}
                   />
                 }
               />

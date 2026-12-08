@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, UserRoundCog, Wrench } from 'lucide-solid'
+import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, SlidersHorizontal, UserRoundCog, Wrench } from 'lucide-solid'
 import { createRenderEffect, createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
@@ -24,11 +24,14 @@ export interface SettingsRowProps {
   onChange: (change: Change) => void
   /** Opens a sandbox setup session: to change `sandbox`, else to make a new one. */
   onSetup?: (sandbox?: string) => void
+  /** Opens Settings › Sandboxes. */
+  onManage?: () => void
 }
 
 /** The sandbox picker's setup rows: their keys can be no sandbox's name. */
 const NEW_SANDBOX = '\u0001new'
 const EDIT_SANDBOX = '\u0001edit'
+const MANAGE_SANDBOXES = '\u0001manage'
 
 /** The session's model among moka's, or its default one when the session names none. */
 export function modelOf(settings: Settings, models: ModelChoice[] | undefined): ModelChoice | undefined {
@@ -159,10 +162,23 @@ export function SettingsRow(props: SettingsRowProps) {
                     : []),
                 ]
               : []),
+            ...(props.onManage
+              ? [
+                  {
+                    key: MANAGE_SANDBOXES,
+                    label: 'All sandboxes…',
+                    description: 'What each one lets the tools see',
+                    group: 'settings',
+                    selected: false,
+                    icon: SlidersHorizontal,
+                  },
+                ]
+              : []),
           ]}
           onPick={(key) => {
             if (key === NEW_SANDBOX) props.onSetup?.()
             else if (key === EDIT_SANDBOX) props.onSetup?.(sandbox()!)
+            else if (key === MANAGE_SANDBOXES) props.onManage?.()
             else props.onChange({ sandbox: key || null })
           }}
         />

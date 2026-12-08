@@ -86,6 +86,9 @@ describe('a session', () => {
     await next(session, 'Token')
 
     expect(await session.prompt('also this')).toEqual({ steered: true })
+    // Marked held: the window shows it apart until moka takes it.
+    const sent = session.since().filter(({ event }) => event.type === 'User')
+    expect(sent.map(({ event }) => event.type === 'User' && !!event.queued)).toEqual([false, true])
     const ended = await next(session, 'TurnEnded')
     // Without a tool call there is no boundary to join: the steer is the next turn.
     await next(session, 'TurnEnded', ended.seq)

@@ -3,24 +3,41 @@
  * (CSSOM), never as `style` attributes: the CSP allows no inline style.
  * Shiki's JavaScript engine, not its WebAssembly one: no `wasm-unsafe-eval`.
  */
+import { createSignal } from 'solid-js'
 import { createHighlighterCore, type HighlighterCore, type ThemedToken } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { bundledLanguages, bundledLanguagesAlias } from 'shiki/langs'
 import { bundledThemes } from 'shiki/themes'
+import { DEFAULT_PREFS, type CodeTheme } from '../../core/events'
 
-const THEME = 'vitesse-black'
+/** The theme of the settings; reading it in an effect repaints on a change. */
+const [theme, setTheme] = createSignal<CodeTheme>(DEFAULT_PREFS.codeTheme)
+export { theme as codeTheme, setTheme as setCodeTheme }
 
 let highlighter: HighlighterCore | undefined
 let loading: Promise<HighlighterCore> | undefined
 const languages = new Map<string, Promise<void>>()
+const themes = new Map<CodeTheme, Promise<void>>()
 
 function load(): Promise<HighlighterCore> {
   loading ??= createHighlighterCore({
-    themes: [bundledThemes[THEME]()],
+    themes: [],
     langs: [],
     engine: createJavaScriptRegexEngine(),
   }).then((created) => (highlighter = created))
   return loading
+}
+
+/** Starts loading `name`; resolves when it is there. */
+function prepareTheme(name: CodeTheme): Promise<void> {
+  let ready = themes.get(name)
+  if (!ready) {
+    ready = load().then(async (loaded) => {
+      await loaded.loadTheme(bundledThemes[name]())
+    })
+    themes.set(name, ready)
+  }
+  return ready
 }
 
 /** The language's name in Shiki, or undefined when Shiki has none. */
@@ -56,10 +73,14 @@ export function highlightIn(root: HTMLElement): void {
     const lang = known(/language-([\w+#.-]+)/.exec(code.className)?.[1] ?? '')
     if (!lang) continue
     const text = code.textContent ?? ''
-    if (highlighter?.getLoadedLanguages().includes(highlighter.resolveLangAlias(lang))) {
-      paint(code, highlighter.codeToTokens(text, { lang, theme: THEME }).tokens)
+    const name = theme()
+    if (
+      highlighter?.getLoadedLanguages().includes(highlighter.resolveLangAlias(lang)) &&
+      highlighter.getLoadedThemes().includes(name)
+    ) {
+      paint(code, highlighter.codeToTokens(text, { lang, theme: name }).tokens)
     } else {
-      void prepare(lang).then(() => {
+      void Promise.all([prepare(lang), prepareTheme(name)]).then(() => {
         if (code.isConnected && code.textContent === text) highlightIn(code.parentElement!)
       })
     }

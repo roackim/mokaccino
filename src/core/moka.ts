@@ -5,7 +5,12 @@
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, rm } from 'node:fs/promises'
+import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
+import { delimiter, join } from 'node:path'
+import type { SandboxType } from './events'
+
+/** Each sandbox backend's program. */
+export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwrap', podman: 'podman', docker: 'docker' }
 
 /**
  * Which moka runs (FOUNDATIONAL_DECISIONS.md, "a .deb that carries its own
@@ -78,6 +83,45 @@ export class Moka {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
       throw error
     }
+  }
+
+  /** moka's config folder where moka runs (`MOKA_CONFIG_DIR`); undefined: moka's own default. */
+  configFolder(): string | undefined {
+    return this.env['MOKA_CONFIG_DIR'] || undefined
+  }
+
+  /**
+   * The files of the global sandboxes folder where moka runs, with their
+   * text, by name (`box.toml`, `box.Containerfile`…); none without a folder.
+   */
+  async sandboxFiles(): Promise<Record<string, string>> {
+    await this.ready()
+    const folder = this.configFolder()
+    if (!folder) return {}
+    const files: Record<string, string> = {}
+    const names = await readdir(join(folder, 'sandboxes'), { withFileTypes: true }).catch(() => [])
+    for (const entry of names) {
+      if (!entry.isFile() || entry.name.endsWith('.tmp')) continue
+      const text = await readFile(join(folder, 'sandboxes', entry.name), 'utf8').catch(() => undefined)
+      if (text !== undefined) files[entry.name] = text
+    }
+    return files
+  }
+
+  /** Which sandbox backends are installed where moka runs (their program on moka's PATH). */
+  async backends(): Promise<Record<SandboxType, boolean>> {
+    await this.ready()
+    const path = (this.env['PATH'] ?? '').split(delimiter).filter(Boolean)
+    const found = async (program: string) => {
+      for (const folder of path) {
+        if (await access(join(folder, program), constants.X_OK).then(() => true, () => false)) return true
+      }
+      return false
+    }
+    const entries = await Promise.all(
+      Object.entries(BACKEND_PROGRAMS).map(async ([type, program]) => [type, await found(program)] as const),
+    )
+    return Object.fromEntries(entries) as Record<SandboxType, boolean>
   }
 
   /** Deletes a file where moka runs (a conversation); nothing when there is none. */

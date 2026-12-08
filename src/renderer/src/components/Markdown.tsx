@@ -1,5 +1,5 @@
 import { createEffect, onCleanup } from 'solid-js'
-import { highlightIn } from '../highlight'
+import { codeTheme, highlightIn } from '../highlight'
 import { renderMarkdown } from '../markdown'
 
 /** A reply's markdown, rendered at most once a frame while it streams. */
@@ -10,6 +10,7 @@ export function Markdown(props: { text: string; streaming?: boolean }) {
   createEffect(() => {
     const text = props.text
     const streaming = props.streaming
+    codeTheme() // a new theme repaints
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       element.innerHTML = renderMarkdown(text)

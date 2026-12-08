@@ -1,5 +1,5 @@
 /** The core: projects, sessions on disk, moka started on the first message, quit and resume. */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Core } from '../src/core/core'
@@ -577,7 +577,7 @@ describe('sandbox setup', () => {
       () => {
         const info = core.list().find((one) => one.id === setup.id)
         expect(info?.setup?.changes).toEqual([
-          { name: 'box', type: 'bubblewrap', description: 'A test box', built: null, problems: [] },
+          { name: 'box', type: 'bubblewrap', description: 'A test box', built: null, host: 'local', problems: [] },
         ])
       },
       { timeout: 10000 },
@@ -595,6 +595,48 @@ describe('sandbox setup', () => {
     expect(core.list().find((one) => one.id === from.id)?.settings.sandbox).toBe('box')
     // Kept across a restart of the app.
     expect((await open()).list().find((one) => one.id === setup.id)?.setup?.changes[0]?.name).toBe('box')
+  })
+
+  it('marks the session using a sandbox it changed, and restarts it with the change', async () => {
+    const core = await setupCore()
+    const folder = env.moka.env['MOKA_CONFIG_DIR']!
+    mkdirSync(join(folder, 'sandboxes'), { recursive: true })
+    const file = join(folder, 'sandboxes', 'box.toml')
+    writeFileSync(file, 'type = "bubblewrap"\n')
+    const from = await core.create(env.project, settings)
+    await core.configure(from.id, { sandbox: 'box' })
+    env.model.script([{ text: 'hi' }])
+    const first = turnEnded(core, from.id)
+    await core.prompt(from.id, 'hello')
+    await first
+    const other = await core.create(env.project, settings)
+    env.model.script([{ text: 'hi' }])
+    const second = turnEnded(core, other.id)
+    await core.prompt(other.id, 'hello')
+    await second
+
+    const setup = await core.createSetup(from.id, 'box')
+    env.model.script(
+      [{ tool: 'write', args: { path: file, content: 'type = "bubblewrap"\nnetwork = true\n' }, id: 'w1' }],
+      [{ text: 'Network on.' }],
+    )
+    core.on('session', (info) => info.id === setup.id && info.status === 'approval' && void core.approve(info.id, 'w1').catch(() => {}))
+    await core.prompt(setup.id, 'turn the network on')
+    await vi.waitFor(() => expect(core.list().find((one) => one.id === from.id)?.stale).toBe(true), { timeout: 10000 })
+    // A session without it is left alone; the setup session too.
+    expect(core.list().find((one) => one.id === other.id)?.stale).toBe(false)
+    expect(core.list().find((one) => one.id === setup.id)?.stale).toBe(false)
+    expect(core.list().find((one) => one.id === setup.id)?.setup?.changes).toEqual([
+      { name: 'box', type: 'bubblewrap', description: null, built: null, host: 'local', problems: [] },
+    ])
+
+    // "Restart it with it": the same sandbox, a new moka.
+    expect(await core.useSandbox(setup.id, 'box')).toBe(from.id)
+    await vi.waitFor(() => {
+      const info = core.list().find((one) => one.id === from.id)
+      expect(info?.status).toBe('idle')
+      expect(info?.stale).toBe(false)
+    })
   })
 
   it('names what moka finds wrong in a sandbox file', async () => {

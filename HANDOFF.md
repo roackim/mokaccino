@@ -24,6 +24,10 @@ it points to.
   host, sessions kept there, the dialog, the sidebar). Next: 11e, a dropped
   connection. Tried by the user on a real host from the window
   (2026-12-08): a remote project and a session work.
+- **Sandboxes (2026-12-08):** Settings › Sandboxes, setup sessions on
+  remote hosts, "restart with it" (`FOUNDATIONAL_DECISIONS.md`, points 3–5
+  to be confirmed by the user; `BUILD_DECISIONS.md`). Not seen headless
+  yet (see "Seeing the app").
 - **Next:** the user's `small.todo`. The `.deb` (0.10.0) is built; a full
   release (publishing, updates) waits until the user asks.
 - **Not checked yet:** the native "open project" folder dialog and real
@@ -99,6 +103,12 @@ drives it over the Chrome DevTools Protocol, and takes screenshots. The
 usage is at the top of the file. Build first (`npx electron-vite build`).
 Look at the screenshots before saying something works.
 
+It needs Chromium's sandbox to start: in a checkout other than the one the
+AppArmor profile names (`/etc/apparmor.d/mokaccino-electron`), Electron
+aborts ("The SUID sandbox helper binary was found, but is not configured
+correctly"). Add a profile for that checkout's
+`node_modules/electron/dist/electron` (the user, with sudo).
+
 - `ui.click(selector, text)` clicks the first match whose aria-label or text
   contains `text`: `Mode` also matches `Model: …`; use `Mode:`.
 - Typing goes through `Input.insertText`, keys through `ui.key`.
@@ -133,6 +143,9 @@ Look at the screenshots before saying something works.
   - `reader.ts`: conversation files read back into events.
   - `store.ts`: mokaccino's own files.
   - `events.ts`: every type the window shares.
+  - `moka-files.ts`: the config files the settings' forms read and write.
+  - `sandbox-view.ts`: what a sandbox means (moka's command, in plain
+    words); pure, the window uses it.
 - `src/main/`: the Electron shell (IPC, dialog, CSP, clipboard).
 - `src/preload/`: the narrow API the window gets (`window.mokaccino`).
 - `src/renderer/src/`: the window (Solid, Tailwind).

@@ -5,11 +5,12 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Core } from '../src/core/core'
 import { Moka } from '../src/core/moka'
 import { checkHost, RemoteMoka } from '../src/core/remote'
 import { Session } from '../src/core/session'
+import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
 import { MODEL } from './fake-model'
 import { mokaEnv, next, tokens, type MokaEnv } from './moka-env'
 
@@ -213,6 +214,7 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
     const core = new Core({
       moka: local,
       stateDir: join(env.root, 'mokaccino'),
+      prepareSetup: () => writeSetupRole(env.moka.env['MOKA_CONFIG_DIR']!),
       remote: (host) => new RemoteMoka({ host, bundle: BUNDLE, ssh: SSH, base: local }),
     })
     cores.push(core)
@@ -249,6 +251,41 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
 
     await again.delete(id)
     expect(existsSync(kept)).toBe(false)
+  })
+
+  it('sets a sandbox up on the host, and brings its files back to this machine', async () => {
+    const core = await open()
+    const project = await core.addProject(env.project, 'buddy')
+    const from = await core.create(project, settings)
+    const setup = await core.createSetup(from.id)
+    expect(setup.settings.role).toBe(SETUP_ROLE)
+    const there = join(home, '.mokaccino-server', 'config', 'sandboxes')
+    env.model.script(
+      [{ tool: 'write', args: { path: join(there, 'box.toml'), content: 'type = "bubblewrap"\ndescription = "On buddy"\n' }, id: 'w1' }],
+      [{ text: 'Ready.' }],
+    )
+    core.on('session', (info) => info.id === setup.id && info.status === 'approval' && void core.approve(info.id, 'w1').catch(() => {}))
+    await core.prompt(setup.id, 'a bubblewrap box')
+    await vi.waitFor(
+      () =>
+        expect(core.list().find((one) => one.id === setup.id)?.setup?.changes).toEqual([
+          { name: 'box', type: 'bubblewrap', description: 'On buddy', built: null, host: 'buddy', problems: [] },
+        ]),
+      { timeout: 15000 },
+    )
+    // The role there names the host's folder and the host.
+    const system = JSON.stringify(env.model.requests.find((request) => JSON.stringify(request).includes('setting up sandboxes'))?.messages[0])
+    expect(system).toContain(join(home, '.mokaccino-server', 'config'))
+    expect(system).toContain('buddy')
+    // Here, in the config every host gets.
+    const here = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes', 'box.toml')
+    expect(readFileSync(here, 'utf8')).toContain('On buddy')
+
+    // The machine's view: its backends, and the sandbox listed there.
+    const machine = await core.sandboxMachine('buddy')
+    expect(machine.images).toMatchObject({ box: null })
+    expect(Object.keys(machine.backends).sort()).toEqual(['bubblewrap', 'docker', 'podman'])
+    expect(machine.folder).toBe(join(home, '.mokaccino-server', 'config'))
   })
 
   it('lists the folders of the host', async () => {

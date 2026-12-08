@@ -59,6 +59,8 @@ export interface Answering {
   label: string
   ready: boolean
   onConfirm: () => void
+  /** The button denies (an approval's "do this instead"): red, and only once there is text. */
+  deny?: boolean
 }
 
 export function Input(props: InputProps) {
@@ -182,7 +184,10 @@ export function Input(props: InputProps) {
               }}
               rows={1}
               class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-read text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
-              placeholder={props.answering?.placeholder ?? (props.running ? 'Steer' : (props.placeholder ?? 'Message'))}
+              placeholder={
+                props.answering?.placeholder ??
+                (props.running ? 'Steer: the agent reads it after its current step' : (props.placeholder ?? 'Message'))
+              }
               readOnly={props.answering?.readOnly}
               value={text()}
               onInput={(event) => {
@@ -266,8 +271,9 @@ export function Input(props: InputProps) {
                 // Answering: done with this question (Next), or the only one (Send); primary once answered.
                 <button
                   type="button"
-                  class={`m-1.5 shrink-0 ${answering().ready ? 'button-attention' : 'button'}`}
-                  title={`${answering().label} (Ctrl+Enter in the options)`}
+                  class={`m-1.5 shrink-0 ${answering().deny ? 'button-deny' : answering().ready ? 'button-attention' : 'button'}`}
+                  disabled={answering().deny && !answering().ready}
+                  title={answering().deny ? `${answering().label} (Enter)` : `${answering().label} (Ctrl+Enter in the options)`}
                   onClick={() => answering().onConfirm()}
                 >
                   {answering().label}

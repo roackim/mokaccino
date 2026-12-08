@@ -104,7 +104,15 @@ export type CoreEvent =
    * A message the user sent: a new turn, or a steer into the running one.
    * Its images sit where their `[image #n]` markers are in the text.
    */
-  | (Base<'User'> & { text: string; images?: ImageShown[] })
+  | (Base<'User'> & {
+      text: string
+      images?: ImageShown[]
+      /**
+       * Sent while a turn ran: moka holds it until the turn's next step
+       * (`Steered`), or runs it as the next turn (its `Start`).
+       */
+      queued?: boolean
+    })
   /** Something went wrong outside a turn: moka could not start, or died. */
   | (Base<'Failure'> & { message: string })
   /**
@@ -260,6 +268,16 @@ export const ACCENTS = {
 } as const
 export type Accent = keyof typeof ACCENTS
 
+/** The code highlighting themes to choose from (Shiki's names), all dark, with their labels. */
+export const CODE_THEMES = {
+  'vitesse-black': 'Vitesse Black',
+  'github-dark': 'GitHub Dark',
+  'one-dark-pro': 'One Dark Pro',
+  'tokyo-night': 'Tokyo Night',
+  'catppuccin-mocha': 'Catppuccin Mocha',
+} as const
+export type CodeTheme = keyof typeof CODE_THEMES
+
 /** The color an accent has with the user's adjustments. */
 export function accentColor(prefs: Pick<Prefs, 'accent' | 'accentColors'>, name: Accent = prefs.accent): string {
   return prefs.accentColors[name] ?? ACCENTS[name]
@@ -298,6 +316,8 @@ export interface Prefs {
    */
   fontUi: string
   fontMono: string
+  /** The code highlighting theme. */
+  codeTheme: CodeTheme
 }
 
 /** The settings before any change (`CONFIG_KEYS.md` lists them). */
@@ -314,6 +334,7 @@ export const DEFAULT_PREFS: Prefs = {
   recentSessions: 6,
   fontUi: '',
   fontMono: '',
+  codeTheme: 'vitesse-black',
 }
 
 
@@ -358,8 +379,68 @@ export interface SandboxChange {
   description?: string | null
   /** A container's image is built; null: no image (bubblewrap); undefined: unknown (moka does not load it). */
   built?: boolean | null
+  /** Where its image is (or would be) built: `local`, or the setup session's ssh host. */
+  host?: string
   /** What moka finds wrong in its file. */
   problems: string[]
+}
+
+/** moka's sandbox backends (`projects.SANDBOX_TYPES`). */
+export const SANDBOX_TYPES = ['bubblewrap', 'podman', 'docker'] as const
+export type SandboxType = (typeof SANDBOX_TYPES)[number]
+
+/** A sandbox's name, as moka takes it (`projects.validate_name`). */
+export const SANDBOX_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+
+/** One sandbox file, as Settings › Sandboxes shows and edits it. */
+export interface SandboxEntry {
+  name: string
+  /** `global`: `sandboxes/`, any project; `local`: one project's own (`projects/<key>/sandboxes/`). */
+  scope: 'global' | 'local'
+  /** A local sandbox's project folder in moka's config (`projects/<key>`). */
+  project?: string
+  type: SandboxType
+  description: string
+  network: boolean
+  /** podman and docker: the image run (and built). */
+  image: string
+  /** podman and docker: what the image is built from, relative to the sandbox file. */
+  dockerfile: string
+  /** Runtime flags, one argument each, appended last. */
+  run_args: string[]
+  /** Told to the model while the sandbox is on. */
+  instructions: string
+  /** The keys the form does not show, kept as they are. */
+  rest: Record<string, unknown>
+  /**
+   * The build file's text, when `dockerfile` is a file next to the sandbox
+   * file (the form edits it); undefined: no such file (yet).
+   */
+  build?: string
+}
+
+/** A sandbox file as it is on disk, beside what the form edits. */
+export interface SandboxFile {
+  /** Relative to moka's config folder. */
+  file: string
+  /** The whole text, comments included. */
+  text: string
+  /** A local sandbox's project, as moka recorded it (`project.toml`'s `path`). */
+  projectPath?: string
+  /** The build file, relative to moka's config folder (or absolute, outside it). */
+  buildFile?: string
+}
+
+/** What one machine (this one, or a remote host) says about the sandboxes. */
+export interface SandboxMachine {
+  /** The backends installed there. */
+  backends: Record<SandboxType, boolean>
+  /** Each sandbox's image, by name: built (true), missing (false), none to build (null). */
+  images: Record<string, boolean | null>
+  /** Where moka's config is there. */
+  folder?: string
+  /** It could not be asked. */
+  error?: string
 }
 
 /** moka's server types (its `providers.REGISTRY`), as the form offers them. */

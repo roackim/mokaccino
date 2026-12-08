@@ -10,10 +10,15 @@ import {
   CONTEXT_KEYS,
   ROLE_DEFAULTS,
   ROLE_TOOLS,
+  SANDBOX_NAME,
+  SANDBOX_TYPES,
   SERVER_TYPES,
   type ContextValues,
   type McpEntry,
   type RoleEntry,
+  type SandboxEntry,
+  type SandboxFile,
+  type SandboxType,
   type ServerEntry,
   type ServerType,
   type ToolLevel,
@@ -483,3 +488,225 @@ function isStringTable(value: unknown): value is Record<string, string> {
   return isTable(value) && Object.values(value).every((entry) => typeof entry === 'string')
 }
 
+
+// -- sandboxes --------------------------------------------------------------
+
+export const SANDBOXES_DIR = 'sandboxes'
+export const PROJECTS_DIR = 'projects'
+const SANDBOX_SHOWN = new Set(['type', 'description', 'image', 'dockerfile', 'network', 'run_args', 'instructions'])
+/** A build file the form may write: a plain name next to the sandbox file. */
+const BUILD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+/** A project's folder in moka's config (`<name>_<hash>`): one path part. */
+const PROJECT_KEY = /^[^/\\.][^/\\]{0,255}$/
+
+/** The folder of a scope's sandbox files, relative to moka's config folder. */
+function sandboxDir(scope: 'global' | 'local', project?: string): string {
+  return scope === 'global' ? SANDBOXES_DIR : `${PROJECTS_DIR}/${project}/${SANDBOXES_DIR}`
+}
+
+/** The sandbox files of a folder (not hidden ones), with their text. */
+async function sandboxTexts(folder: string, relative: string): Promise<{ name: string; file: string; text: string }[]> {
+  let names: string[]
+  try {
+    names = (await readdir(join(folder, relative))).filter((file) => file.endsWith('.toml') && !hidden(file)).sort()
+  } catch {
+    return []
+  }
+  const found = []
+  for (const file of names) {
+    const text = await readFile(join(folder, relative, file), 'utf8').catch(() => undefined)
+    if (text !== undefined) found.push({ name: file.slice(0, -'.toml'.length), file: `${relative}/${file}`, text })
+  }
+  return found
+}
+
+/**
+ * Every sandbox of moka's config: the global ones, and each project's own
+ * (`projects/<key>/sandboxes/`). `files`: each as it is on disk, by name.
+ * A file that is not TOML, or of no known type, is named in `errors` and
+ * left out (saving never removes it).
+ */
+export async function readSandboxes(
+  folder: string,
+): Promise<{ sandboxes: SandboxEntry[]; files: Record<string, SandboxFile>; errors: string[] }> {
+  const sandboxes: SandboxEntry[] = []
+  const files: Record<string, SandboxFile> = {}
+  const errors: string[] = []
+  const places: { scope: 'global' | 'local'; project?: string; projectPath?: string }[] = [{ scope: 'global' }]
+  const projects = await readdir(join(folder, PROJECTS_DIR), { withFileTypes: true }).catch(() => [])
+  for (const entry of projects.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (!entry.isDirectory() || !PROJECT_KEY.test(entry.name)) continue
+    let projectPath: string | undefined
+    try {
+      const meta = parse(await readFile(join(folder, PROJECTS_DIR, entry.name, 'project.toml'), 'utf8'))
+      if (typeof meta['path'] === 'string') projectPath = meta['path']
+    } catch {
+      // no project.toml (yet), or a broken one: moka says so
+    }
+    places.push({ scope: 'local', project: entry.name, ...(projectPath && { projectPath }) })
+  }
+  for (const place of places) {
+    const relative = sandboxDir(place.scope, place.project)
+    for (const { name, file, text } of await sandboxTexts(folder, relative)) {
+      let data: Record<string, unknown>
+      try {
+        data = parse(text) as Record<string, unknown>
+      } catch (error) {
+        errors.push(`${file}: ${(error as Error).message.split('\n')[0]}`)
+        continue
+      }
+      const type = data['type']
+      if (!SANDBOX_TYPES.includes(type as SandboxType)) {
+        errors.push(`${file}: type is ${SANDBOX_TYPES.join(', ')}`)
+        continue
+      }
+      const rest: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(data)) if (!SANDBOX_SHOWN.has(key)) rest[key] = value
+      const dockerfile = typeof data['dockerfile'] === 'string' ? data['dockerfile'] : ''
+      const container = type === 'podman' || type === 'docker'
+      const nextTo = container && BUILD_NAME.test(dockerfile)
+      const build = nextTo ? await readFile(join(folder, relative, dockerfile), 'utf8').catch(() => undefined) : undefined
+      sandboxes.push({
+        name,
+        scope: place.scope,
+        ...(place.project && { project: place.project }),
+        type: type as SandboxType,
+        description: typeof data['description'] === 'string' ? data['description'] : '',
+        network: data['network'] === true,
+        image: typeof data['image'] === 'string' ? data['image'] : '',
+        dockerfile,
+        run_args: strings(data['run_args']) ? data['run_args'] : [],
+        instructions: typeof data['instructions'] === 'string' ? data['instructions'] : '',
+        rest,
+        ...(build !== undefined && { build }),
+      })
+      const buildFile = !container || !dockerfile ? undefined : dockerfile.startsWith('/') ? dockerfile : `${relative}/${dockerfile}`
+      files[name] = {
+        file,
+        text,
+        ...(place.projectPath && { projectPath: place.projectPath }),
+        ...(buildFile && { buildFile }),
+      }
+    }
+  }
+  return { sandboxes, files, errors }
+}
+
+/** A sandbox's keys as its file holds them: only what applies to its type, nothing empty. */
+function sandboxData(sandbox: SandboxEntry): Record<string, unknown> {
+  const container = sandbox.type !== 'bubblewrap'
+  return {
+    type: sandbox.type,
+    ...(sandbox.description && { description: sandbox.description }),
+    ...(container && sandbox.image && { image: sandbox.image }),
+    ...(container && sandbox.dockerfile && { dockerfile: sandbox.dockerfile }),
+    network: sandbox.network,
+    ...(sandbox.run_args.length && { run_args: sandbox.run_args }),
+    ...(sandbox.instructions && { instructions: sandbox.instructions }),
+    ...sandbox.rest,
+  }
+}
+
+/** A sandbox file written from the form. */
+export function sandboxToml(sandbox: SandboxEntry): string {
+  return (
+    `## moka sandbox "${sandbox.name}", written by mokaccino (Settings › moka › Sandboxes).\n` +
+    '## Your edits here are kept on the next save, but not your comments.\n\n' +
+    stringify(sandboxData(sandbox)) +
+    '\n'
+  )
+}
+
+/** Sandboxes as the window sends them, checked (moka's name rule, unique across scopes, known keys). */
+export function checkSandboxes(value: unknown): SandboxEntry[] {
+  if (!Array.isArray(value) || value.length > 200) throw new Error('bad sandboxes')
+  const seen = new Set<string>()
+  return value.map((item: unknown): SandboxEntry => {
+    if (!isTable(item)) throw new Error('bad sandbox')
+    const name = typeof item['name'] === 'string' ? item['name'].trim() : ''
+    if (!SANDBOX_NAME.test(name)) {
+      throw new Error(`a sandbox's name is letters, digits, "_" or "-", starting with a letter or digit: "${name}"`)
+    }
+    if (seen.has(name)) throw new Error(`two sandboxes are named "${name}" (names are shared by every project)`)
+    seen.add(name)
+    const scope = item['scope'] === 'local' ? 'local' : item['scope'] === 'global' ? 'global' : undefined
+    if (!scope) throw new Error(`${name}: bad scope`)
+    const project = item['project']
+    if (scope === 'local' && (typeof project !== 'string' || !PROJECT_KEY.test(project))) throw new Error(`${name}: bad project`)
+    const type = item['type']
+    if (!SANDBOX_TYPES.includes(type as SandboxType)) throw new Error(`${name}: the type is ${SANDBOX_TYPES.join(', ')}`)
+    const text = (key: string, most: number): string => {
+      const field = item[key] ?? ''
+      if (typeof field !== 'string' || field.length > most) throw new Error(`${name}: bad ${key}`)
+      return field
+    }
+    const image = text('image', 300).trim()
+    if (/\s/.test(image)) throw new Error(`${name}: an image name has no spaces`)
+    const dockerfile = text('dockerfile', 500).trim()
+    const args = item['run_args'] ?? []
+    if (!strings(args) || args.length > 500 || args.some((arg) => arg.length > 4000)) throw new Error(`${name}: bad run_args`)
+    if (typeof item['network'] !== 'boolean') throw new Error(`${name}: bad network`)
+    const build = item['build']
+    if (build !== undefined && (typeof build !== 'string' || build.length > 200_000)) throw new Error(`${name}: bad build file`)
+    const rest = isTable(item['rest']) ? item['rest'] : {}
+    for (const key of Object.keys(rest)) if (SANDBOX_SHOWN.has(key)) throw new Error(`${name}: bad rest`)
+    return {
+      name,
+      scope,
+      ...(scope === 'local' && { project: project as string }),
+      type: type as SandboxType,
+      description: text('description', 500).trim(),
+      network: item['network'],
+      image,
+      dockerfile,
+      // One argument per line: blank lines go, spaces inside an argument stay.
+      run_args: args.filter((arg) => arg.trim()),
+      instructions: text('instructions', 20_000).trim(),
+      rest,
+      ...(typeof build === 'string' && { build }),
+    }
+  })
+}
+
+/**
+ * Writes the sandboxes: each file whose keys changed (kept as `.bak` first;
+ * an unchanged one is left alone, comments and all), each build file next
+ * to its sandbox whose text changed, and removes the files of the sandboxes
+ * no longer listed (kept as `<name>.toml.removed`). A file the form cannot
+ * read is never touched.
+ */
+export async function writeSandboxes(folder: string, sandboxes: SandboxEntry[]): Promise<string[]> {
+  const { sandboxes: before, files } = await readSandboxes(folder)
+  /** The sandboxes written or removed: their sessions need a restart. */
+  const changed = new Set<string>()
+  const projects = new Set(before.filter((one) => one.project).map((one) => one.project))
+  const existing = await readdir(join(folder, PROJECTS_DIR)).catch(() => [] as string[])
+  for (const key of existing) projects.add(key)
+  for (const sandbox of sandboxes) {
+    if (sandbox.scope === 'local' && !projects.has(sandbox.project)) throw new Error(`${sandbox.name}: no such project in moka's config`)
+    const relative = sandboxDir(sandbox.scope, sandbox.project)
+    const file = `${relative}/${sandbox.name}.toml`
+    const old = before.find((one) => one.name === sandbox.name && files[one.name]?.file === file)
+    if (!old || JSON.stringify(sandboxData(old)) !== JSON.stringify(sandboxData(sandbox))) {
+      await writeConfigFile(folder, file, sandboxToml(sandbox))
+      changed.add(sandbox.name)
+    }
+    const container = sandbox.type !== 'bubblewrap'
+    if (container && sandbox.build !== undefined && BUILD_NAME.test(sandbox.dockerfile)) {
+      const path = `${relative}/${sandbox.dockerfile}`
+      const current = await readFile(join(folder, path), 'utf8').catch(() => undefined)
+      if (current !== sandbox.build) {
+        await writeConfigFile(folder, path, sandbox.build)
+        changed.add(sandbox.name)
+      }
+    }
+  }
+  // Gone from the list (removed or renamed): its file is set aside.
+  for (const old of before) {
+    const file = files[old.name]!.file
+    if (sandboxes.some((one) => `${sandboxDir(one.scope, one.project)}/${one.name}.toml` === file)) continue
+    await rename(join(folder, file), join(folder, `${file}.removed`)).catch(() => undefined)
+    changed.add(old.name)
+  }
+  return [...changed]
+}

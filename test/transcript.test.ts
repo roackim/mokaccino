@@ -129,6 +129,47 @@ describe('what waits for the user', () => {
   })
 })
 
+describe('messages sent while a turn runs', () => {
+  const approval = [
+    { type: 'User', text: 'list it' },
+    { type: 'Start', role: 'user', message_id: 'u1' },
+    { type: 'Start', role: 'assistant', message_id: 'a1' },
+    { type: 'ToolCall', id: 'c1', name: 'bash', args: '{"command":"ls"}' },
+    { type: 'PermissionRequest', id: 'c1', name: 'bash', args: '', prompt: '', auto: false, diff: '', rule: '' },
+  ] as const
+
+  it('wait apart, and leave the approval waiting', () => {
+    const transcript = transcriptOf(...approval, { type: 'User', text: 'status?', queued: true })
+    expect(transcript.queued).toEqual([{ seq: 6, text: 'status?' }])
+    expect(transcript.items.map((item) => item.kind)).toEqual(['user', 'assistant'])
+    expect(waiting(transcript)?.kind).toBe('approval')
+  })
+
+  it('join the conversation when moka takes them, in order', () => {
+    const transcript = transcriptOf(
+      ...approval,
+      { type: 'User', text: 'first', queued: true },
+      { type: 'User', text: 'second', queued: true },
+      { type: 'Steered', key: 1, message_id: 'u2' },
+    )
+    expect(transcript.items.at(-1)).toMatchObject({ kind: 'user', text: 'first', id: 'u2' })
+    expect(transcript.queued.map((one) => one.text)).toEqual(['second'])
+  })
+
+  it('start the next turn when the turn ends first (or is stopped)', () => {
+    const transcript = transcriptOf(
+      ...approval,
+      { type: 'User', text: 'do this instead', queued: true },
+      { type: 'TurnEnded', outcome: 'stopped' },
+      { type: 'Start', role: 'user', message_id: 'u2' },
+      { type: 'Start', role: 'assistant', message_id: 'a2' },
+    )
+    expect(transcript.queued).toEqual([])
+    expect(transcript.items.map((item) => item.kind)).toEqual(['user', 'assistant', 'notice', 'user', 'assistant'])
+    expect(transcript.items[3]).toMatchObject({ text: 'do this instead', id: 'u2' })
+  })
+})
+
 describe('tool lines', () => {
   it('shows the main argument of a known tool', () => {
     expect(callSummary('bash', '{"command": "pytest -x"}')).toBe('pytest -x')

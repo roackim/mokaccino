@@ -15,6 +15,8 @@ secret is ever on a command line.
     {"op": "list", "path"}                -> {"path", "folders"}: a folder's folders
     {"op": "sessions"}                    -> {id: session.json's text}, every session
     {"op": "config", "files"}             -> moka's config, replaced (see below)
+    {"op": "texts", "path"}               -> {name: text}: a folder's text files
+    {"op": "which", "programs"}           -> {program: true/false}: on the PATH
 
 Paths are absolute, else relative to `~/.mokaccino-server`; a path or a
 moka argument starting with `~/` is in the host's home. `env` holds the
@@ -201,6 +203,24 @@ def main():
         reply(found)
     elif op == "config":
         config(request["files"])
+    elif op == "texts":
+        found = {}
+        folder = where(request["path"])
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            path = os.path.join(folder, name)
+            if name.endswith(".tmp") or not os.path.isfile(path):
+                continue
+            try:
+                with open(path, encoding="utf-8") as source:
+                    found[name] = source.read()
+            except (OSError, UnicodeDecodeError):
+                pass
+        reply(found)
+    elif op == "which":
+        # The PATH moka gets: the login shell's, else ssh's bare one.
+        env = login_env() or os.environ
+        path = env.get("PATH", os.defpath)
+        reply({str(name): shutil.which(str(name), path=path) is not None for name in request["programs"]})
     else:
         fail("unknown op: " + str(op), 2)
 

@@ -34,11 +34,13 @@ export type MokaPart = keyof MokaParts
 const [loaded, setLoaded] = createSignal<MokaConfig>()
 const [saved, setSaved] = createStore<Partial<MokaParts>>({})
 const [drafts, setDrafts] = createStore<Partial<MokaParts>>({})
+/** For the other moka pages (Sandboxes): the config as read, and the drafts. */
+export { drafts, loaded, saved, setDrafts }
 const [problems, setProblems] = createSignal<ConfigProblem[]>([])
 const [status, setStatus] = createStore<Partial<Record<MokaPart, { busy?: boolean; error?: string; done?: boolean }>>>({})
 let loading: Promise<void> | undefined
 
-const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+export const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
 /** Reads moka's config once (again after `force`); the drafts start as what is saved. */
 function load(force = false): Promise<void> {
@@ -50,6 +52,7 @@ function load(force = false): Promise<void> {
       roles: config.roles,
       context: config.context.values,
       mcp: config.mcp,
+      sandboxes: config.sandboxes,
     }
     setSaved(reconcile(clone(parts)))
     setDrafts(reconcile(clone(parts)))
@@ -68,6 +71,7 @@ const FILES: Record<MokaPart, (file: string) => boolean> = {
   roles: (file) => file.startsWith('roles/'),
   context: (file) => file === 'context.toml',
   mcp: (file) => file === 'mcp.toml',
+  sandboxes: (file) => /^(projects\/[^/]+\/)?sandboxes\//.test(file),
 }
 
 export function mokaProblems(part: MokaPart): ConfigProblem[] {
@@ -86,6 +90,11 @@ async function save(part: MokaPart, onSaved: () => void): Promise<void> {
     const { problems: found } = await window.mokaccino.saveMoka(part, value as never)
     setSaved(part, reconcile(clone(value)))
     setProblems(found)
+    // The sandbox files as now written (the File view), without touching the other parts' drafts.
+    if (part === 'sandboxes') {
+      const now = await window.mokaccino.mokaConfig()
+      setLoaded((config) => config && { ...config, sandboxFiles: now.sandboxFiles, unread: now.unread })
+    }
     setStatus(part, reconcile({ done: true }))
     onSaved()
   } catch (failure) {
@@ -103,7 +112,7 @@ function revert(part: MokaPart): void {
 // -- shared pieces ----------------------------------------------------------
 
 /** A moka page: its header, moka's other problems, its body once loaded, then the save bar. */
-function MokaPage(props: { part: MokaPart; title: string; note: string; file: string; onSaved: () => void; children: JSX.Element }) {
+export function MokaPage(props: { part: MokaPart; title: string; note: string; file: string; onSaved: () => void; children: JSX.Element }) {
   onMount(() => void load())
   const unread = () => loaded()?.unread.filter((error) => FILES[props.part](error.split(':')[0]!)) ?? []
   return (
@@ -180,7 +189,7 @@ function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
  * One entry of a list, as a line (its summary); a click opens it below
  * for editing. `warn`: moka found problems with it.
  */
-function Entry(props: {
+export function Entry(props: {
   open: boolean
   onToggle: () => void
   warn: boolean
@@ -208,7 +217,7 @@ function Entry(props: {
   )
 }
 
-function List(props: { empty: string; count: number; children: JSX.Element }) {
+export function List(props: { empty: string; count: number; children: JSX.Element }) {
   return (
     <div class="overflow-hidden rounded-box border border-line">
       <Show when={props.count} fallback={<p class="px-4 py-3 text-label text-muted">{props.empty}</p>}>
@@ -218,7 +227,7 @@ function List(props: { empty: string; count: number; children: JSX.Element }) {
   )
 }
 
-function Field(props: { label: string; note?: string; wide?: boolean; children: JSX.Element }) {
+export function Field(props: { label: string; note?: string; wide?: boolean; children: JSX.Element }) {
   return (
     <label class={`flex min-w-0 flex-col gap-1 ${props.wide ? 'col-span-2' : ''}`}>
       <span class="text-small text-muted">{props.label}</span>
@@ -230,7 +239,7 @@ function Field(props: { label: string; note?: string; wide?: boolean; children: 
   )
 }
 
-function Text(props: { value: string | undefined; onInput: (value: string) => void; placeholder?: string; mono?: boolean; secret?: boolean; label: string }) {
+export function Text(props: { value: string | undefined; onInput: (value: string) => void; placeholder?: string; mono?: boolean; secret?: boolean; label: string }) {
   return (
     <input
       type={props.secret ? 'password' : 'text'}
@@ -246,7 +255,7 @@ function Text(props: { value: string | undefined; onInput: (value: string) => vo
 }
 
 /** A list edited as lines of text. */
-function Lines(props: { value: string[] | undefined; onChange: (value: string[]) => void; placeholder: string; label: string; rows?: number }) {
+export function Lines(props: { value: string[] | undefined; onChange: (value: string[]) => void; placeholder: string; label: string; rows?: number }) {
   return (
     <textarea
       aria-label={props.label}
@@ -286,7 +295,7 @@ function Pairs(props: { value: Record<string, string> | undefined; onChange: (va
   )
 }
 
-function Problem(props: { text: string }) {
+export function Problem(props: { text: string }) {
   return (
     <p class="flex items-start gap-1.5 text-small text-failed">
       <TriangleAlert size={13} class="mt-0.5 shrink-0" />
@@ -295,7 +304,7 @@ function Problem(props: { text: string }) {
   )
 }
 
-function Remove(props: { label: string; onClick: () => void; extra?: JSX.Element }) {
+export function Remove(props: { label: string; onClick: () => void; extra?: JSX.Element }) {
   return (
     <div class="flex items-center gap-2 pt-1">
       {props.extra}
@@ -308,7 +317,7 @@ function Remove(props: { label: string; onClick: () => void; extra?: JSX.Element
   )
 }
 
-function AddButton(props: { label: string; onClick: () => void }) {
+export function AddButton(props: { label: string; onClick: () => void }) {
   return (
     <div>
       <button type="button" class="button" onClick={() => props.onClick()}>
@@ -320,7 +329,7 @@ function AddButton(props: { label: string; onClick: () => void }) {
 }
 
 /** A free name: `base`, else `base-2`… */
-function freeName(base: string, taken: string[]): string {
+export function freeName(base: string, taken: string[]): string {
   let name = base
   for (let n = 2; taken.includes(name); n++) name = `${base}-${n}`
   return name
@@ -742,7 +751,7 @@ function LevelRow(props: {
   )
 }
 
-function Sub(props: { title: string; note?: string }) {
+export function Sub(props: { title: string; note?: string }) {
   return (
     <div class="flex items-baseline gap-2 pt-2">
       <span class="text-small font-medium text-bright">{props.title}</span>

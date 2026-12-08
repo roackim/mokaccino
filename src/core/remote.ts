@@ -16,7 +16,9 @@ import { readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
-import { Moka, type MokaOptions } from './moka'
+import type { SandboxType } from './events'
+import { BACKEND_PROGRAMS, Moka, type MokaOptions } from './moka'
+import { SETUP_ROLE, setupRoleToml } from './setup-role'
 
 /** What mokaccino owns in moka's config folder, sent to the host (`OWNED` in remote-start.py). */
 const SENT = ['servers.toml', 'context.toml', 'mcp.toml', 'roles', 'sandboxes'] as const
@@ -97,6 +99,16 @@ export class RemoteMoka extends Moka {
 
   /** The app's startup, then the host: reached, moka installed there, the config sent. */
   override async ready(): Promise<void> {
+    await this.reached()
+    this.sending ??= this.sendConfig().catch((error: unknown) => {
+      this.sending = undefined
+      throw error
+    })
+    await this.sending
+  }
+
+  /** The app's startup, then the host reached and moka installed there; the config not (re)sent. */
+  private async reached(): Promise<void> {
     await this.base?.ready()
     await super.ready()
     this.connection ??= this.connect().catch((error: unknown) => {
@@ -104,11 +116,6 @@ export class RemoteMoka extends Moka {
       throw error
     })
     await this.connection
-    this.sending ??= this.sendConfig().catch((error: unknown) => {
-      this.sending = undefined
-      throw error
-    })
-    await this.sending
   }
 
   /** moka's config changed here: it is sent again before the next moka starts there. */
@@ -143,6 +150,28 @@ export class RemoteMoka extends Moka {
   /** The folders in a folder of the host (the folder explorer); `path` resolved, `~` by default. */
   async folders(path = '~'): Promise<{ path: string; folders: string[] }> {
     return JSON.parse(await this.must({ op: 'list', path })) as { path: string; folders: string[] }
+  }
+
+  /** moka's config folder on the host (mokaccino's, sent from here), once reached. */
+  override configFolder(): string | undefined {
+    return this.hello ? `${this.hello.home}/.mokaccino-server/config` : undefined
+  }
+
+  /** The files of the host's global sandboxes folder, with their text, by name. */
+  override async sandboxFiles(): Promise<Record<string, string>> {
+    // As they are there now: a config waiting to be sent would replace what a setup turn wrote.
+    await this.reached()
+    const { code, stdout, stderr } = await this.run(this.start(), JSON.stringify({ op: 'texts', path: 'config/sandboxes' }) + '\n')
+    if (code !== 0) throw this.failure(stderr, code)
+    return JSON.parse(stdout) as Record<string, string>
+  }
+
+  /** Which sandbox backends are installed on the host (on its login shell's PATH). */
+  override async backends(): Promise<Record<SandboxType, boolean>> {
+    const found = JSON.parse(await this.must({ op: 'which', programs: Object.values(BACKEND_PROGRAMS) })) as Record<string, boolean>
+    return Object.fromEntries(
+      Object.entries(BACKEND_PROGRAMS).map(([type, program]) => [type, found[program] === true]),
+    ) as Record<SandboxType, boolean>
   }
 
   /** Every session kept on the host: `session.json`'s text, by id. */
@@ -255,6 +284,9 @@ export class RemoteMoka extends Moka {
     if (folder) {
       for (const name of SENT) Object.assign(files, await textFiles(folder, name))
     }
+    // The setup role, as it reads on this host: its folder, and where images are built.
+    const there = this.configFolder()
+    if (there) files[`roles/${SETUP_ROLE}.toml`] = setupRoleToml(there, this.host)
     const keys: Record<string, string> = {}
     if (files['servers.toml']) files['servers.toml'] = withoutKeys(files['servers.toml'], keys)
     for (const name of NAMING) {

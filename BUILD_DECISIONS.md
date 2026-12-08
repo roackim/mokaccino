@@ -809,6 +809,7 @@ agent"); these are the choices made building it.
   example ("e.g. podman, Python 3.12 and uv, network on").
 - **Not done**: no mark in the sidebar for setup sessions (titled by
   their first message, like any); project-local sandboxes.
+- **Remote projects** (2026-12-08): see "Settings › Sandboxes" below.
 
 ## Compact pickers, the zoom shown
 
@@ -936,9 +937,9 @@ these are the choices made building it (`src/core/remote.ts`,
   `connecting`, `ready` or `unreachable` (with ssh's words); unreachable,
   its stopped sessions leave the window until `reach` succeeds (the
   "unreachable ↻" button).
-- **Not for remote projects yet:** sandbox setup sessions (they watch the
-  sandboxes of this machine's config); the `@file` picker works (moka lists
-  the files where it runs).
+- **Sandbox setup sessions run on the host** (2026-12-08, "Settings ›
+  Sandboxes" below); the `@file` picker works (moka lists the files where
+  it runs).
 - **The ssh hosts suggested** come from `~/.ssh/config`: `Host` names
   without patterns, following `Include` (plain paths, `folder/*`).
 - **The headless driver** takes `remote: true`: `MOKACCINO_SSH` (read only
@@ -995,3 +996,95 @@ these are the choices made building it (`src/core/remote.ts`,
   `resources/licenses`. The font prefs default to empty (the bundled one).
 - **No license for mokaccino yet** (the user: decide later); the package
   says "unknown".
+
+## Settings › Sandboxes (2026-12-08)
+
+The decision is in FOUNDATIONAL_DECISIONS.md ("Sandboxes: a section in
+Settings"). Found first: "Edit “name”…" did nothing in a remote project
+(the core refused setup sessions there; the window swallowed the error),
+and after the agent changed a sandbox already in use, the card said "In
+use" while the session kept the old one.
+
+- **One more moka part, `sandboxes`**, in the same drafts and Save bar as
+  Servers and Roles. `readSandboxes` reads `sandboxes/*.toml` and
+  `projects/<key>/sandboxes/*.toml` (with `project.toml`'s path); hidden
+  files (`_`, `.`) are skipped as moka skips them. A file that is not TOML
+  or of no known type is "unread" (shown at the top) and never touched.
+- **Writing**: a sandbox's file is written only when its keys differ
+  (compared as the form writes them): an untouched file keeps its
+  comments. Keys that do not apply to the type are left out (no `image`
+  for bubblewrap), `network` always said. A removed or renamed one goes to
+  `<name>.toml.removed`. The build file is written only when it is a plain
+  name next to the sandbox file. New ones are global (a project's own
+  needs moka's project folder); existing project ones are editable.
+- **The page**: "Machines" first (this one and each remote host: which of
+  bwrap, podman, docker are on its PATH; a host is asked once it is
+  reached, never reached for that). Then one line per sandbox: green
+  shield, name, type, description, "project" for a project's own,
+  `network` in `doing` or `offline` muted, `not built` in `attention`. A
+  click opens it: **Overview** (the default), **Edit**, **File**.
+- **Overview**: in plain words, from the file, the way moka builds the
+  command (`src/core/sandbox-view.ts` mirrors `sandbox.build_argv` of the
+  pinned moka): the folders the tools see (read-write in `doing`,
+  read-only in `done`, scratch muted; `/workspace` first), network,
+  environment, "kept in" (capabilities, namespaces, `--userns`…), limits,
+  any runtime flag it does not read (shown as is), what the model is told,
+  the image on each machine (built in `done`; not built in `attention`
+  with the build command to copy and "Build with the agent"), the
+  sessions set to it ("restart to apply" when it changed under them), and
+  the command moka runs (folded, `<project>` and `<moka>` as
+  placeholders). It follows the draft as it is edited.
+- **File**: the files as saved (a draft is not shown there), highlighted
+  as the transcript's code, with their full path to copy.
+- **Duplicate**: a copy under `<name>-copy`, global; a container built from
+  a file gets its own image (`moka-<new>`) and build file (the same text),
+  so building one never replaces the other's image.
+- **With the agent from the page**: "Change with the agent…" (global
+  ones), "Set up one with the agent…" and "Build with the agent". A setup
+  session starts from a session on that machine: the one the settings were
+  opened from if it is there, else the latest there; one button per
+  machine that has one. Without any, the page says to open a session
+  first.
+- **Remote setup**: the core reaches the host, then runs the setup session
+  there. `sendConfig` adds the setup role written for that host (its
+  config folder, `~/.mokaccino-server/config`, and its name: build here).
+  At a turn's start and end the core takes the sandboxes as moka lists
+  them there and the text of every file of the host's `sandboxes/`
+  (`start`'s new `texts` op); a file that differs is a change, copied to
+  this machine's config (a `.bak` kept), one gone set aside as
+  `.removed`. Only the files the turn touched: this machine's config may
+  be newer than the host's copy. Then every host gets the config again.
+- **What a turn changed** is now compared by content on both sides (was
+  date and size, here only). Backups (`.bak`, `.removed`) are no change.
+- **Stale by sandbox**: a sandbox changed by a setup turn or by a save of
+  the page marks only the running sessions set to it (`stale`, the same
+  "restart to apply" line); other parts of the config still mark all. The
+  setup card shows "Restart “session” with it" (primary) when the origin
+  already uses the sandbox and runs the old one.
+- **The picker** ends with "All sandboxes…" (a group "settings"): opens
+  Settings at Sandboxes.
+- **A setup session that cannot start** (a host that does not answer)
+  says why in a dialog, never nothing.
+- **Not checked on screen**: the page was not seen headless in this pass
+  (this checkout has no AppArmor profile for its Electron, so it cannot
+  start with Chromium's sandbox, and starting it without was refused).
+
+## 2026-12-08: approvals, queued messages, theme preview
+
+- **The lost approval**: a message typed while an approval waited went
+  into the transcript at once, after the reply, so `waiting()` (which
+  looks at the last item) saw nothing to wait for and the panel went. Now
+  `User` carries `queued` when sent during a turn; the transcript keeps
+  such messages in `queued`, apart, and puts each in the conversation
+  when moka takes it: `Steered` (it joined the turn) or a user `Start`
+  without a message waiting for an id (the turn ended first: moka runs
+  it next). moka emits only `Steered` for a joined steer, so one message
+  never leaves the queue twice.
+- **The approval binds the input** (`onAnswering`, as the questions do):
+  typing during an approval is the deny reason, not a steer. So the
+  separate reason field is gone.
+- **Send now** is `stop`: moka puts the steers not taken yet back at the
+  head of its queue when a turn ends, so they start the next turn by
+  themselves. No new RPC.
+- **`CodeBlock`** moved out of the Sandboxes page into its own component;
+  Appearance uses it for the code theme preview (a few TypeScript lines).

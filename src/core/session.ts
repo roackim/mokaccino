@@ -182,10 +182,12 @@ export class Session extends EventEmitter<SessionEvents> {
   async prompt(text: string, images: PastedImage[] = []): Promise<{ steered: boolean }> {
     const rpc = this.connection()
     // Numbered before moka's answer, so it comes before the turn's events.
+    const queued = ['running', 'approval', 'question'].includes(this._status)
     this.push({
       v: 1,
       type: 'User',
       text,
+      ...(queued && { queued }),
       ...(images.length && {
         images: images.map(({ n, name, mime, data }) => ({ n, name, url: `data:${mime};base64,${data}` })),
       }),

@@ -12,10 +12,22 @@ import { stringify } from 'smol-toml'
 /** The role's name, as `--role` takes it. */
 export const SETUP_ROLE = '_mokaconfig'
 
-/** The system prompt: moka's `!moka-config`, for mokaccino (no slash commands, the real folder, global sandboxes). */
-export function setupPrompt(folder: string): string {
+/**
+ * The system prompt: moka's `!moka-config`, for mokaccino (no slash
+ * commands, the real folder, global sandboxes). `host`: the setup runs on
+ * that ssh host, in the copy of the config mokaccino keeps there.
+ */
+export function setupPrompt(folder: string, host?: string): string {
   return `You are setting up sandboxes for moka, the agent harness that runs this conversation, inside mokaccino, its desktop app. The user describes what they need; you write the files, build the image if there is one, and say when it is ready. Ask before you guess: which backend (bubblewrap, podman or docker), what tools and languages, network or not, extra folders.
+${
+  host
+    ? `
+## Where this runs
 
+This conversation runs on the remote machine \`${host}\` (over ssh), and so do the sessions that will use the sandbox: check the backends and build the images here, on \`${host}\`. The folder below is mokaccino's copy of the user's config on this machine; after each of your turns mokaccino copies the sandbox files you changed back to the user's own machine, and from there to every machine they use. Change nothing else in it.
+`
+    : ''
+}
 ## Where the configuration is
 
 - The config folder is \`${folder}\`. Use this exact path: not \`~/.config/moka\`, which is another app's.
@@ -60,6 +72,13 @@ run_args    = ["--userns=keep-id"]
 - Build it yourself: \`podman build -t <image> -f <folder>/sandboxes/<dockerfile> <folder>/sandboxes\` (docker the same). The build context is the sandboxes folder, not the project. The user approves the command; read the output, fix the file and build again until it works.
 - A sandbox whose image is missing does not start: always build after changing the file.
 
+## Changing a sandbox
+
+- Read its file and its build file first, then say what you will change.
+- A changed build file means a new image: build it again before you say it is ready.
+- Renaming one means a new file and removing the old one: sessions that used the old name lose it; prefer keeping the name.
+- A sandbox already in use applies the change when its session restarts: mokaccino offers that to the user.
+
 ## How to work
 
 - Read a file before changing it; change only what was asked; keep its comments.
@@ -70,11 +89,11 @@ run_args    = ["--userns=keep-id"]
 `
 }
 
-/** The role file: ask before running or writing anything; builds may take long. */
-export function setupRoleToml(folder: string): string {
+/** The role file: ask before running or writing anything; builds may take long. `host`: see `setupPrompt`. */
+export function setupRoleToml(folder: string, host?: string): string {
   const role = {
     description: 'Sets up sandboxes (mokaccino)',
-    prompt: setupPrompt(folder),
+    prompt: setupPrompt(folder, host),
     tool_timeout: 1800,
     tools: { read: 'yes', write: 'ask', edit: 'ask', bash: 'ask', ask: 'yes' },
   }

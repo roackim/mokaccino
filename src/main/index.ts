@@ -20,6 +20,9 @@ import {
   readMcp,
   readRoles,
   writeRoles,
+  checkSandboxes,
+  readSandboxes,
+  writeSandboxes,
   freshMokaConfig,
   importMokaConfig,
   loginShellEnv,
@@ -234,29 +237,47 @@ function serve(): void {
   // moka's config, as the settings' forms show it (FOUNDATIONAL_DECISIONS.md).
   handle('moka:config', async () => {
     await moka.ready()
-    const [servers, roles, context, mcp, problems] = await Promise.all([
+    const [servers, roles, context, mcp, sandboxes, problems] = await Promise.all([
       readServers(mokaFolder),
       readRoles(mokaFolder),
       readContext(mokaFolder),
       readMcp(mokaFolder),
+      readSandboxes(mokaFolder),
       checkConfig(),
     ])
-    const unread = [servers.error, ...roles.errors, context.error, mcp.error].filter((error): error is string => !!error)
+    const unread = [servers.error, ...roles.errors, context.error, mcp.error, ...sandboxes.errors].filter(
+      (error): error is string => !!error,
+    )
     return {
       folder: mokaFolder,
       servers: servers.servers,
       roles: roles.roles,
       context: { values: context.values, rest: context.rest },
       mcp: mcp.servers,
+      sandboxes: sandboxes.sandboxes,
+      sandboxFiles: sandboxes.files,
       unread,
       problems,
     }
+  })
+  // What a machine (this one, or a remote host) says about the sandboxes: backends, images.
+  handle('moka:machine', async (host) => {
+    const where = String(host)
+    if (where !== 'local') return core.sandboxMachine(where)
+    const { files } = await readSandboxes(mokaFolder)
+    const paths = [...new Set(Object.values(files).flatMap((file) => (file.projectPath ? [file.projectPath] : [])))]
+    return core.sandboxMachine('local', paths)
   })
   handle('moka:save', async (part, value) => {
     await moka.ready()
     if (part === 'servers') await writeConfigFile(mokaFolder, SERVERS_FILE, serversToml(checkServers(value)))
     else if (part === 'roles') await writeRoles(mokaFolder, checkRoles(value))
     else if (part === 'mcp') await writeConfigFile(mokaFolder, MCP_FILE, mcpToml(checkMcp(value)))
+    else if (part === 'sandboxes') {
+      // Only the sessions of a changed sandbox need a restart.
+      core.sandboxesChanged(await writeSandboxes(mokaFolder, checkSandboxes(value)))
+      return { problems: await checkConfig() }
+    }
     else if (part === 'context') {
       // The keys the form does not show stay as the file has them now.
       const { rest } = await readContext(mokaFolder)

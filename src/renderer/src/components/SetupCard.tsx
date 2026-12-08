@@ -1,10 +1,11 @@
-import { Check, Shield, Trash2, TriangleAlert } from 'lucide-solid'
+import { Check, RefreshCw, Shield, Trash2, TriangleAlert } from 'lucide-solid'
 import { For, Show } from 'solid-js'
 import type { SandboxChange, SessionInfo } from '../../../core/events'
 
 /**
  * The end of a sandbox setup session: each sandbox its turns made or changed.
- * Ready: "Use it" in the session it came from. Not ready: what is wrong, and
+ * Ready: "Use it" in the session it came from (already its sandbox and
+ * running the old one: "Restart it with it"). Not ready: what is wrong, and
  * "Send to the agent" (into the input).
  */
 export function SetupCard(props: {
@@ -64,6 +65,11 @@ function Row(props: {
           <Show when={props.change.type}>
             <span class="text-muted">· {props.change.type}</span>
           </Show>
+          <Show when={props.change.host && props.change.host !== 'local'}>
+            <span class="text-muted">
+              · on <span class="font-mono">{props.change.host}</span>
+            </span>
+          </Show>
         </div>
         <Show when={props.change.description}>
           <div class="text-muted">{props.change.description}</div>
@@ -86,10 +92,27 @@ function Row(props: {
             <Show
               when={!inUse()}
               fallback={
-                <span class="flex h-7 shrink-0 items-center gap-1.5 text-muted">
-                  <Check size={13} class="text-done" />
-                  In use in “{where()}”
-                </span>
+                <Show
+                  when={props.origin?.stale}
+                  fallback={
+                    <span class="flex h-7 shrink-0 items-center gap-1.5 text-muted">
+                      <Check size={13} class="text-done" />
+                      In use in “{where()}”
+                    </span>
+                  }
+                >
+                  {/* Its sandbox changed under it: a restart applies the change. */}
+                  <button
+                    type="button"
+                    class="button-primary h-7 max-w-72 shrink-0"
+                    disabled={busy()}
+                    title={busy() ? 'After its turn' : `“${where()}” runs the old sandbox: restart it with this one, and go back to it`}
+                    onClick={() => props.onUse(props.change.name)}
+                  >
+                    <RefreshCw size={13} />
+                    <span class="truncate">Restart “{where()}” with it</span>
+                  </button>
+                </Show>
               }
             >
               <button

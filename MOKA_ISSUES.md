@@ -25,3 +25,12 @@ traceback (`FileNotFoundError: '/nonexistent/roles'`): `startup.prepare`
 creates `roles/` with a plain `mkdir`, without the parents. Expected: create
 the config folder (`parents=True`), or a one-line error. Met while checking
 the sandbox list (2026-12-05); mokaccino never sets a missing folder itself.
+
+## The sandbox command is not given out
+
+mokaccino's Settings › Sandboxes shows the command moka runs a sandbox's
+tools with, so it rebuilds it (`src/core/sandbox-view.ts`) from moka's
+`sandbox.build_argv`: two copies that can drift when the submodule moves.
+`moka list sandboxes --json` could give each sandbox's `argv` (and its
+`network`, `run_args`, `dockerfile`, which mokaccino reads from the files
+meanwhile). Met 2026-12-08.
