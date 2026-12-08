@@ -83,7 +83,7 @@ MOKA=~/Projects/moka-chat/.venv/bin/moka npm run dev   # against moka's repo ins
 
 ```sh
 npm run dist                                   # → dist/mokaccino_<version>_amd64.deb
-sudo apt install ./dist/mokaccino_0.10.0_amd64.deb
+sudo apt install ./dist/mokaccino_0.11.0_amd64.deb
 ```
 
 It installs in `/opt/mokaccino` with its AppArmor profile (Chromium's

@@ -7,7 +7,7 @@
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, TONES, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from './events'
+import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, SIDEBAR_SIZES, TONES, type Accent, type CodeTheme, type SidebarSize, type Attention, type Prefs, type Tone } from './events'
 
 const REASONS: Attention[] = ['approval', 'question', 'done', 'failed']
 
@@ -39,6 +39,7 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     fontUi: family(given['fontUi'], base.fontUi),
     fontMono: family(given['fontMono'], base.fontMono),
     codeTheme: oneOf<CodeTheme>(given['codeTheme'], Object.keys(CODE_THEMES) as CodeTheme[], base.codeTheme),
+    sidebarSize: oneOf<SidebarSize>(given['sidebarSize'], Object.keys(SIDEBAR_SIZES) as SidebarSize[], base.sidebarSize),
   }
 }
 

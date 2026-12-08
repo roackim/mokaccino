@@ -1,7 +1,7 @@
 import { Pencil, RefreshCw } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, DEFAULT_PREFS, projectKey, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { accentColor, DEFAULT_PREFS, projectKey, SIDEBAR_SIZES, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { RemoteProject } from './components/RemoteProject'
@@ -412,6 +412,7 @@ export function App() {
           onSettings={openSettings}
           page={settingsOpen() ? 'settings' : active() ? 'session' : 'home'}
           few={prefs().sidebarSessions}
+          scale={SIDEBAR_SIZES[prefs().sidebarSize]}
           drafted={(id) => !!drafts[id]?.trim()}
         />
       </div>

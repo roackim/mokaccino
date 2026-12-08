@@ -58,20 +58,22 @@ export interface SidebarProps {
   few: number
   /** Whether the session's input holds a draft. */
   drafted: (id: string) => boolean
+  /** The sidebar's scale (its text and rows), against the rest. */
+  scale: number
 }
 
-/** The time, to the minute: a session turns old while the window stays open. */
-const [now, setNow] = createSignal(Date.now())
-setInterval(() => setNow(Date.now()), 60_000)
-/** Untouched for a day: its title greys. */
-const OLD = 24 * 60 * 60 * 1000
 
 /** Projects, each with its sessions, newest first; "+ open project" at the bottom. */
 export function Sidebar(props: SidebarProps) {
   return (
     <aside
-      class="relative flex shrink-0 flex-col border-r border-line bg-bg text-ui"
-      ref={(element) => createEffect(() => element.style.setProperty('width', `${props.width}px`))}
+      class="scaled relative flex shrink-0 flex-col border-r border-line bg-bg text-ui"
+      ref={(element) =>
+        createEffect(() => {
+          element.style.setProperty('width', `${props.width}px`)
+          element.style.setProperty('--scale', String(props.scale))
+        })
+      }
     >
       {/* An invisible grab area centered on the border; a thin line shows after a short hover, and while dragging. */}
       <div
@@ -150,6 +152,9 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
   const shown = () => (all() ? props.sessions : props.sessions.slice(0, props.few))
   const name = () => props.project.path.split('/').filter(Boolean).at(-1) ?? props.project.path
   const remote = () => props.project.host !== 'local'
+  /** It holds the session on screen: its folder in yellow. */
+  const current = () => props.page === 'session' && props.sessions.some((session) => session.id === props.active)
+  const folderTone = () => `shrink-0 ${current() ? 'text-attention' : 'text-muted'}`
   /** A remote project's host, as it is reached (`ready` once its sessions are listed). */
   const reach = (): HostState =>
     remote() ? (props.hosts[props.project.host] ?? { state: 'connecting' }) : { state: 'ready' }
@@ -173,15 +178,15 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
         >
           <span class="text-muted">{collapsed() ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</span>
           {/* A remote project: a folder with an arrow in (as the open-remote button); its host in the tooltip. */}
-          <Switch fallback={<Folder size={14} class="shrink-0 text-muted" />}>
+          <Switch fallback={<Folder size={14} class={folderTone()} />}>
             <Match when={remote() && reach().state === 'connecting'}>
-              <FolderSync size={14} class="shrink-0 text-muted" aria-label="Connecting" />
+              <FolderSync size={14} class={folderTone()} aria-label="Connecting" />
             </Match>
             <Match when={remote() && reach().state === 'unreachable'}>
-              <FolderX size={14} class="shrink-0 text-muted" />
+              <FolderX size={14} class={folderTone()} />
             </Match>
             <Match when={remote()}>
-              <FolderInput size={14} class="shrink-0 text-muted" />
+              <FolderInput size={14} class={folderTone()} />
             </Match>
           </Switch>
           <span class={`ml-1 truncate ${reach().state === 'ready' ? 'text-bright' : 'text-muted'}`}>{name()}</span>
@@ -286,11 +291,11 @@ function SessionRow(props: SidebarProps & { session: SessionInfo }) {
   // Deleting takes two clicks: the trash, then "Delete?" (gone if the pointer leaves).
   const [confirming, setConfirming] = createSignal(false)
   const active = () => props.active === props.session.id
-  /** News or on screen: bright; untouched for a day (and nothing going on): muted. */
+  /** Bright while it does something, waits for you, has news, or is on screen; else dimmed. */
   const tone = () => {
-    if (active() || props.session.unseen) return 'text-bright'
-    const quiet = ['done', 'failed', 'none'].includes(sessionState(props.session))
-    return quiet && now() - Date.parse(props.session.updated) > OLD ? 'text-muted' : 'text-text'
+    const state = sessionState(props.session)
+    const live = state === 'running' || state === 'attention' || props.session.unseen
+    return live || active() ? 'text-bright' : 'text-muted'
   }
   const finish = (title: string | undefined) => {
     setEditing(false)

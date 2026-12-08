@@ -122,8 +122,13 @@ they show a state. Few icons; a text label when an icon is unclear.
   ended while you looked elsewhere, until you open it), a dot, `done` or
   `failed`, and the title bright; then a pencil `muted` when its input
   holds a draft; else a hollow `muted` dot (filled: unread; hollow: read).
-  Color means "something for you": a seen session is quiet, its title
-  `text`, `muted` once untouched for a day. A folded project shows its
+  Color means "something for you": a title is `bright` while its session
+  runs, waits for you, has news, or is on screen; every other title is
+  `muted`. The project holding the session on screen has its folder in
+  `attention` (yellow). Settings › Sidebar size (Compact 87.5 %, Normal,
+  Large 112.5 %) scales the sidebar's text and rows alone (`.scaled`:
+  its `--size`, `--spacing` and type scale from `--scale`; icons keep
+  their size). A folded project shows its
   most urgent session's icon after its name (waiting, then a new failure,
   a new done, then running). Seen and ended are dates saved with each
   session: news survives a restart. On hover a session shows rename

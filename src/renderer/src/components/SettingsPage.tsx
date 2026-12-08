@@ -1,7 +1,7 @@
 import { ArrowLeft, Bell, Check, CornerDownLeft, Keyboard, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { accentColor, ACCENTS, CODE_THEMES, TONES, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
+import { accentColor, ACCENTS, CODE_THEMES, TONES, type Accent, type Attention, type CodeTheme, type SidebarSize, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
 import { preview, TONE_NAMES } from '../chime'
 import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
@@ -209,6 +209,18 @@ export function SettingsPage(props: {
             <Match when={page() === 'sidebar'}>
               <Header title="Sidebar and home" note="Saved as you change them." />
               <Section>
+              <Row label="Sidebar size" description="Its text and rows, against the conversation's">
+                <Segmented
+                  label="Sidebar size"
+                  value={props.prefs.sidebarSize}
+                  options={[
+                    { value: 'compact', label: 'Compact' },
+                    { value: 'normal', label: 'Normal' },
+                    { value: 'large', label: 'Large' },
+                  ]}
+                  onChange={(size) => set({ sidebarSize: size as SidebarSize })}
+                />
+              </Row>
               <Row label="Sessions per project" description="Shown in the sidebar before “more…”">
                 <Stepper value={props.prefs.sidebarSessions} min={1} max={50} label="Sessions per project" onChange={(n) => set({ sidebarSessions: n })} />
               </Row>

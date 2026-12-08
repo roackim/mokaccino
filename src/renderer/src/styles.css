@@ -264,6 +264,20 @@ body {
  * `edge`: a line down and a tick to the row's middle (├), the last one a
  * rounded elbow (└), whatever the rows' height.
  */
+/*
+ * The sidebar at its own size (Settings > Sidebar): its type scale and
+ * spacing redeclared from `--scale`, set on it.
+ */
+.scaled {
+  --size: calc(16px * var(--scale, 1));
+  --spacing: calc(0.25rem * var(--scale, 1));
+  --text-meta: calc(var(--size) * 0.8);
+  --text-small: calc(var(--size) * 13 / 15);
+  --text-label: calc(var(--size) * 14 / 15);
+  --text-ui: var(--size);
+  --text-read: calc(var(--size) * 16 / 15);
+}
+
 .branch {
   position: relative;
   padding-left: 10px;

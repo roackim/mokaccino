@@ -318,7 +318,13 @@ export interface Prefs {
   fontMono: string
   /** The code highlighting theme. */
   codeTheme: CodeTheme
+  /** The sidebar's scale against the rest (its text and rows). */
+  sidebarSize: SidebarSize
 }
+
+/** The sidebar's sizes: a scale of its text and spacing. */
+export const SIDEBAR_SIZES = { compact: 0.875, normal: 1, large: 1.125 } as const
+export type SidebarSize = keyof typeof SIDEBAR_SIZES
 
 /** The settings before any change (`CONFIG_KEYS.md` lists them). */
 export const DEFAULT_PREFS: Prefs = {
@@ -335,6 +341,7 @@ export const DEFAULT_PREFS: Prefs = {
   fontUi: '',
   fontMono: '',
   codeTheme: 'vitesse-black',
+  sidebarSize: 'normal',
 }
 
 
