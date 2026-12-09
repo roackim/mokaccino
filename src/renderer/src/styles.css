@@ -534,9 +534,9 @@ body {
 
 /* -- a file or a diff in a tab: flat on the window's black, larger than the chat's code -- */
 
-/* Ubuntu Mono runs small: code read in a tab is 18 px (the chat's is 14.9). */
+/* Ubuntu Mono runs small: code read in a tab is 17 px (the chat's is 14.9). */
 .tab-view {
-  --text-code-view: calc(var(--size) * 9 / 8);
+  --text-code-view: calc(var(--size) * 17 / 16);
 }
 .code-view .markdown pre {
   background: transparent;

@@ -1335,3 +1335,8 @@ Electron script on the user's two screens).
   dropped once, and the window opens at 90 % of the widest screen.
 - Cost: XWayland draws blurry text at fractional scaling (the user's
   screens are at 100 %). VS Code makes the same choice by default.
+
+## Code in a tab at 17 px (2026-12-09)
+
+The user: a bit smaller than 18 px. `--text-code-view` is 17/16 of the
+base; files and diffs alike.
