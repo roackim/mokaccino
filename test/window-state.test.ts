@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { firstBounds, windowBounds } from '../src/main/window-state'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { firstBounds, readWindowState, windowBounds, writeWindowState } from '../src/main/window-state'
 
 const screen = { x: 1080, y: 0, width: 2560, height: 1400 }
 const portrait = { x: 0, y: 0, width: 1080, height: 1920 }
@@ -22,5 +25,13 @@ describe('the window', () => {
     const saved = { width: 2400, height: 1300, x: 5000, y: 100 }
     expect(windowBounds(saved, [laptop])).toEqual({ width: 1366, height: 740, x: 0, y: 0, maximized: false })
     expect(windowBounds(saved, [portrait, screen])).toEqual({ width: 2400, height: 1300, x: 1160, y: 50, maximized: false })
+  })
+
+  it('forgets a size saved before this version (squeezed by Wayland)', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'mokaccino-window-'))
+    writeFileSync(join(folder, 'window.json'), '{"x":22,"y":19,"width":1672,"height":960}')
+    expect(readWindowState(folder)).toBeUndefined()
+    writeWindowState(folder, { width: 2000, height: 1200, x: 1200, y: 60 })
+    expect(readWindowState(folder)).toMatchObject({ width: 2000, height: 1200, x: 1200, y: 60 })
   })
 })

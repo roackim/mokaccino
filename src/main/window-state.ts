@@ -4,7 +4,10 @@
  * widest screen. A saved place on no screen any more (a monitor unplugged)
  * is dropped, the size kept. The widest screen, not the "primary" one:
  * under Wayland Electron's primary can be any (a portrait one beside the
- * main one made a narrow window), and the compositor places the window.
+ * main one made a narrow window). mokaccino runs through XWayland
+ * (`--ozone-platform=x11`: `npm run dev`, the menu entry), where the
+ * window is placed where it is asked to be; under Wayland the compositor
+ * places it, and squeezes it onto the screen it picks.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +19,15 @@ export interface Rect {
   height: number
 }
 
+/**
+ * Bumped when what was saved before cannot be trusted: 2, the window
+ * placed through XWayland (sizes saved under Wayland were the compositor's
+ * squeeze onto a narrow screen).
+ */
+export const STATE_VERSION = 2
+
 export interface WindowState {
+  version?: number
   width: number
   height: number
   x?: number
@@ -71,7 +82,8 @@ export function windowBounds(saved: WindowState | undefined, areas: Rect[]): Win
 
 export function readWindowState(folder: string): WindowState | undefined {
   try {
-    return JSON.parse(readFileSync(join(folder, 'window.json'), 'utf8')) as WindowState
+    const state = JSON.parse(readFileSync(join(folder, 'window.json'), 'utf8')) as WindowState
+    return state.version === STATE_VERSION ? state : undefined
   } catch {
     return undefined
   }
@@ -79,7 +91,7 @@ export function readWindowState(folder: string): WindowState | undefined {
 
 export function writeWindowState(folder: string, state: WindowState): void {
   try {
-    writeFileSync(join(folder, 'window.json'), JSON.stringify(state) + '\n')
+    writeFileSync(join(folder, 'window.json'), JSON.stringify({ version: STATE_VERSION, ...state }) + '\n')
   } catch {
     // Not kept this time: the next run opens as the first.
   }

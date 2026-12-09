@@ -35,6 +35,11 @@ linux:
   synopsis: A desktop app for moka, the coding agent
   # The window's app id (Wayland) and WM_CLASS name the menu entry: the dock shows its icon.
   syncDesktopName: true
+  # XWayland, not Wayland: a Wayland app cannot place its window, and the
+  # compositor may open it on a narrow screen, which squeezes it
+  # (window-state.ts). Ignored on X11.
+  executableArgs:
+    - --ozone-platform=x11
   desktop:
     entry:
       Name: Mokaccino

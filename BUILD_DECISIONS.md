@@ -1315,3 +1315,23 @@ The user: "not great", and the role colors as in the chats.
 - A role's icon and name in its color (`#rrggbb` only, as the chats); a
   sandbox's shield `done`, its type only when the name does not say it,
   a globe when its network is on. 28 px rows, indented under the title.
+
+## The window through XWayland (2026-12-09)
+
+The window still opened narrow. Electron 45 runs natively on Wayland,
+where an app cannot place its window: GNOME opened it on the user's
+portrait screen (1080 px wide) and squeezed it to fit, and that squeezed
+size was saved for the next run. Through XWayland (`--ozone-platform=x11`)
+the window goes where it is asked, the primary screen is the right one,
+and the work area leaves out the top bar (checked with a windowless
+Electron script on the user's two screens).
+
+- `npm run dev` and `npm start` pass `-- --ozone-platform=x11`
+  (electron-vite hands what follows `--` to Electron); the `.deb`'s menu
+  entry too (`executableArgs`). It has to be on the command line: set from
+  the main process, it comes too late. Ignored on X11; the headless runs
+  keep `--ozone-platform=headless`.
+- `window.json` has a version (2): sizes saved before (squeezed) are
+  dropped once, and the window opens at 90 % of the widest screen.
+- Cost: XWayland draws blurry text at fractional scaling (the user's
+  screens are at 100 %). VS Code makes the same choice by default.
