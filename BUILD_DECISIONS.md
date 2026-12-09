@@ -1300,3 +1300,18 @@ sandbox winning on a name).
   (or added to the drafts when the page has unsaved changes), and opens in
   the form's tab, unfolded.
 - The Mode picker's colors: the global roles', then the project's own.
+
+## The Role & sandbox panel as VS Code's views; role colors (2026-12-09)
+
+The user: "not great", and the role colors as in the chats.
+
+- A section each (Sandboxes, Roles) that folds (chevron, kept in
+  `localStorage` `rolePanelFolded`), its count beside the title, its
+  buttons on hover (+, and a robot for a sandbox made with the agent).
+- One list a section: the project's own first, tagged "project" (accent
+  outline), then the global ones; a global one the project has its own of
+  dimmed (45 %). No "This project" / "Global" headings, no "None of its
+  own" lines; one line when the section is empty.
+- A role's icon and name in its color (`#rrggbb` only, as the chats); a
+  sandbox's shield `done`, its type only when the name does not say it,
+  a globe when its network is on. 28 px rows, indented under the title.
