@@ -61,3 +61,11 @@ itself. moka could give it (`moka project --json` → `{key, folder}`,
 making the folder), so the two never drift. For a remote project, the
 path is resolved on that host by moka; mokaccino takes it as given. Met
 2026-12-09.
+
+## Done on moka's `dev` (2026-12-09)
+
+- A project role's errors name its own file (899b329).
+- `moka project [--create] [--json]`: a project's key and folder (5302bbe).
+  mokaccino can call it instead of `mokaProjectKey` once `vendor/moka` has
+  it.
+- A `write` call carries its diff, as an `edit` does (f1c47dd).

@@ -19,11 +19,12 @@ settled
 
 moka changes (flag to the user, ask before touching moka)
 [ ] local roles: projects/<dir>_<hash>/roles/, like local sandboxes
-[ ] same name in both scopes: local wins (today: an error, both unusable)
-[ ] moka creates a project's folder (only moka knows the hash)
+[x] same name in both scopes: local wins (moka dev 9b1598a); local roles too (3a5ac3b)
+[x] moka creates a project's folder: `moka project --create --json` (moka dev 5302bbe);
+    mokaccino still computes the key itself until vendor/moka has it
 [ ] list the context files the agent reads (AGENTS.md...), e.g. in moka list
-[ ] a write's diff: moka sends none for `write` (it knows the old content);
-    mokaccino shows the written content as added lines meanwhile
+[x] a write's diff: moka sends it as an edit's (moka dev f1c47dd); mokaccino
+    draws any call's diff already
 [x] read files of remote projects: no moka change, mokaccino's own `start`
     door on the host already does reads (entries, bytes, git ops added)
 
