@@ -3,6 +3,7 @@
  * (FOUNDATIONAL_DECISIONS.md, moka's config): read into what the forms show,
  * written whole from it. A key a form does not show is kept as it was.
  */
+import { createHash } from 'node:crypto'
 import { copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
@@ -174,59 +175,82 @@ function hidden(file: string): boolean {
   return file.startsWith('_') || file.startsWith('.')
 }
 
-/** Every role file of the folder (but hidden ones); a file that is not TOML is named in `errors` and left out. */
+/** The folder of a role's file, relative to moka's config folder: `roles`, or a project's `projects/<key>/roles`. */
+export function roleDir(role: Pick<RoleEntry, 'scope' | 'project'>): string {
+  return role.scope === 'local' ? `${PROJECTS_DIR}/${role.project}/${ROLES_DIR}` : ROLES_DIR
+}
+
+/** The project folders of moka's config (`projects/<key>`), sorted. */
+async function projectKeys(folder: string): Promise<string[]> {
+  const entries = await readdir(join(folder, PROJECTS_DIR), { withFileTypes: true }).catch(() => [])
+  return entries
+    .filter((entry) => entry.isDirectory() && PROJECT_KEY.test(entry.name))
+    .map((entry) => entry.name)
+    .sort()
+}
+
+/**
+ * Every role file (but hidden ones): the global ones, then each project's
+ * own. A file that is not TOML is named in `errors` and left out.
+ */
 export async function readRoles(folder: string): Promise<{ roles: RoleEntry[]; errors: string[] }> {
-  let names: string[]
-  try {
-    names = (await readdir(join(folder, ROLES_DIR))).filter((file) => file.endsWith('.toml') && !hidden(file)).sort()
-  } catch {
-    return { roles: [], errors: [] }
-  }
+  const places: Pick<RoleEntry, 'scope' | 'project'>[] = [{}, ...(await projectKeys(folder)).map((project) => ({ scope: 'local' as const, project }))]
   const roles: RoleEntry[] = []
   const errors: string[] = []
-  for (const file of names) {
-    const name = file.slice(0, -'.toml'.length)
-    let data: Record<string, unknown>
-    try {
-      data = parse(await readFile(join(folder, ROLES_DIR, file), 'utf8')) as Record<string, unknown>
-    } catch (error) {
-      errors.push(`roles/${file}: ${(error as Error).message.split('\n')[0]}`)
-      continue
+  for (const place of places) {
+    const relative = roleDir(place)
+    const names = await readdir(join(folder, relative))
+      .then((files) => files.filter((file) => file.endsWith('.toml') && !hidden(file)).sort())
+      .catch(() => [] as string[])
+    for (const file of names) {
+      const role = await readRole(folder, relative, file, errors)
+      if (role) roles.push({ ...(place.scope && { scope: place.scope, project: place.project }), ...role })
     }
-    const tools: Record<string, ToolLevel> = {}
-    for (const tool of ROLE_TOOLS) tools[tool.name] = 'no'
-    for (const [tool, level] of Object.entries(isTable(data['tools']) ? data['tools'] : {})) {
-      if (LEVELS.includes(level as ToolLevel)) tools[tool] = level as ToolLevel
-    }
-    const mcps: Record<string, ToolLevel> = {}
-    for (const [server, level] of Object.entries(isTable(data['mcps']) ? data['mcps'] : {})) {
-      if (LEVELS.includes(level as ToolLevel)) mcps[server] = level as ToolLevel
-    }
-    const bash = isTable(data['bash']) && isTable(data['bash']['rules']) ? data['bash']['rules'] : {}
-    const rest: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(data)) if (!ROLE_SHOWN.has(key)) rest[key] = value
-    // [bash] may hold more than rules: kept.
-    if (isTable(data['bash'])) {
-      const other = { ...data['bash'] }
-      delete other['rules']
-      if (Object.keys(other).length) rest['bash'] = other
-    }
-    roles.push({
-      name,
-      description: typeof data['description'] === 'string' ? data['description'] : '',
-      prompt: typeof data['prompt'] === 'string' ? data['prompt'] : '',
-      color: typeof data['color'] === 'string' ? data['color'] : '',
-      require_sandbox: data['require_sandbox'] === true,
-      preserve_thinking: typeof data['preserve_thinking'] === 'boolean' ? data['preserve_thinking'] : ROLE_DEFAULTS.preserve_thinking,
-      tool_timeout: typeof data['tool_timeout'] === 'number' ? data['tool_timeout'] : ROLE_DEFAULTS.tool_timeout,
-      tools,
-      mcps,
-      bash_ask: strings(bash['ask']) ? bash['ask'] : [],
-      bash_deny: strings(bash['deny']) ? bash['deny'] : [],
-      rest,
-    })
   }
   return { roles, errors }
+}
+
+async function readRole(folder: string, relative: string, file: string, errors: string[]): Promise<RoleEntry | undefined> {
+  const name = file.slice(0, -'.toml'.length)
+  let data: Record<string, unknown>
+  try {
+    data = parse(await readFile(join(folder, relative, file), 'utf8')) as Record<string, unknown>
+  } catch (error) {
+    errors.push(`${relative}/${file}: ${(error as Error).message.split('\n')[0]}`)
+    return undefined
+  }
+  const tools: Record<string, ToolLevel> = {}
+  for (const tool of ROLE_TOOLS) tools[tool.name] = 'no'
+  for (const [tool, level] of Object.entries(isTable(data['tools']) ? data['tools'] : {})) {
+    if (LEVELS.includes(level as ToolLevel)) tools[tool] = level as ToolLevel
+  }
+  const mcps: Record<string, ToolLevel> = {}
+  for (const [server, level] of Object.entries(isTable(data['mcps']) ? data['mcps'] : {})) {
+    if (LEVELS.includes(level as ToolLevel)) mcps[server] = level as ToolLevel
+  }
+  const bash = isTable(data['bash']) && isTable(data['bash']['rules']) ? data['bash']['rules'] : {}
+  const rest: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(data)) if (!ROLE_SHOWN.has(key)) rest[key] = value
+  // [bash] may hold more than rules: kept.
+  if (isTable(data['bash'])) {
+    const other = { ...data['bash'] }
+    delete other['rules']
+    if (Object.keys(other).length) rest['bash'] = other
+  }
+  return {
+    name,
+    description: typeof data['description'] === 'string' ? data['description'] : '',
+    prompt: typeof data['prompt'] === 'string' ? data['prompt'] : '',
+    color: typeof data['color'] === 'string' ? data['color'] : '',
+    require_sandbox: data['require_sandbox'] === true,
+    preserve_thinking: typeof data['preserve_thinking'] === 'boolean' ? data['preserve_thinking'] : ROLE_DEFAULTS.preserve_thinking,
+    tool_timeout: typeof data['tool_timeout'] === 'number' ? data['tool_timeout'] : ROLE_DEFAULTS.tool_timeout,
+    tools,
+    mcps,
+    bash_ask: strings(bash['ask']) ? bash['ask'] : [],
+    bash_deny: strings(bash['deny']) ? bash['deny'] : [],
+    rest,
+  }
 }
 
 /** A role file written from the form; technical settings only when they differ from moka's defaults. */
@@ -252,7 +276,7 @@ export function roleToml(role: RoleEntry): string {
       bash: { ...restBash, ...(Object.keys(rules).length && { rules }) },
     }),
   }
-  return `## moka role "${role.name}", written by mokaccino (Settings › moka › Roles).\n## Your edits here are kept on the next save, but not your comments.\n\n${stringify(data)}\n`
+  return `## moka role "${role.name}"${role.scope === 'local' ? ' (this project\'s own)' : ''}, written by mokaccino (Settings › moka › Roles).\n## Your edits here are kept on the next save, but not your comments.\n\n${stringify(data)}\n`
 }
 
 /** Roles as the window sends them, checked (moka's name rule, levels, numbers). */
@@ -264,8 +288,13 @@ export function checkRoles(value: unknown): RoleEntry[] {
     const name = typeof item['name'] === 'string' ? item['name'].trim() : ''
     if (!NAME.test(name)) throw new Error(`a role's name is letters, digits, ".", "_" or "-": "${name}"`)
     if (hidden(name)) throw new Error(`a role's name cannot start with "." or "_" (moka hides those): "${name}"`)
-    if (seen.has(name)) throw new Error(`two roles are named "${name}"`)
-    seen.add(name)
+    const local = item['scope'] === 'local'
+    const project = item['project']
+    if (local && (typeof project !== 'string' || !PROJECT_KEY.test(project))) throw new Error(`${name}: bad project`)
+    // One name a place: a project's role may share a global one's name (it wins there).
+    const place = local ? `${project as string}/${name}` : name
+    if (seen.has(place)) throw new Error(`two roles are named "${name}"${local ? ' in one project' : ''}`)
+    seen.add(place)
     const text = (key: string, most: number): string => {
       const field = item[key] ?? ''
       if (typeof field !== 'string' || field.length > most) throw new Error(`${name}: bad ${key}`)
@@ -288,6 +317,7 @@ export function checkRoles(value: unknown): RoleEntry[] {
     if (color && !/^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[A-Z_]+)$/.test(color)) throw new Error(`${name}: a color is #rrggbb or a palette name`)
     return {
       name,
+      ...(local && { scope: 'local' as const, project: project as string }),
       description: text('description', 500).trim(),
       prompt: text('prompt', 100_000),
       color,
@@ -308,18 +338,19 @@ export function checkRoles(value: unknown): RoleEntry[] {
  * files of the roles no longer listed (kept as `<name>.toml.removed`).
  */
 export async function writeRoles(folder: string, roles: RoleEntry[]): Promise<void> {
-  const kept = new Set(roles.map((role) => `${role.name}.toml`))
-  for (const role of roles) await writeConfigFile(folder, `${ROLES_DIR}/${role.name}.toml`, roleToml(role))
-  let files: string[] = []
-  try {
-    files = await readdir(join(folder, ROLES_DIR))
-  } catch {
-    // none
+  const projects = new Set(await projectKeys(folder))
+  for (const role of roles) {
+    if (role.scope === 'local' && !projects.has(role.project!)) throw new Error(`${role.name}: no such project in moka's config`)
   }
-  for (const file of files) {
-    if (!file.endsWith('.toml') || kept.has(file) || hidden(file)) continue
-    const path = join(folder, ROLES_DIR, file)
-    await rename(path, `${path}.removed`)
+  const kept = new Set(roles.map((role) => `${roleDir(role)}/${role.name}.toml`))
+  for (const role of roles) await writeConfigFile(folder, `${roleDir(role)}/${role.name}.toml`, roleToml(role))
+  for (const relative of [ROLES_DIR, ...[...projects].map((project) => roleDir({ scope: 'local', project }))]) {
+    const files = await readdir(join(folder, relative)).catch(() => [] as string[])
+    for (const file of files) {
+      if (!file.endsWith('.toml') || kept.has(`${relative}/${file}`) || hidden(file)) continue
+      const path = join(folder, relative, file)
+      await rename(path, `${path}.removed`)
+    }
   }
 }
 
@@ -533,17 +564,9 @@ export async function readSandboxes(
   const files: Record<string, SandboxFile> = {}
   const errors: string[] = []
   const places: { scope: 'global' | 'local'; project?: string; projectPath?: string }[] = [{ scope: 'global' }]
-  const projects = await readdir(join(folder, PROJECTS_DIR), { withFileTypes: true }).catch(() => [])
-  for (const entry of projects.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    if (!entry.isDirectory() || !PROJECT_KEY.test(entry.name)) continue
-    let projectPath: string | undefined
-    try {
-      const meta = parse(await readFile(join(folder, PROJECTS_DIR, entry.name, 'project.toml'), 'utf8'))
-      if (typeof meta['path'] === 'string') projectPath = meta['path']
-    } catch {
-      // no project.toml (yet), or a broken one: moka says so
-    }
-    places.push({ scope: 'local', project: entry.name, ...(projectPath && { projectPath }) })
+  for (const key of await projectKeys(folder)) {
+    const projectPath = await projectPathOf(folder, key)
+    places.push({ scope: 'local', project: key, ...(projectPath && { projectPath }) })
   }
   for (const place of places) {
     const relative = sandboxDir(place.scope, place.project)
@@ -581,7 +604,7 @@ export async function readSandboxes(
         ...(build !== undefined && { build }),
       })
       const buildFile = !container || !dockerfile ? undefined : dockerfile.startsWith('/') ? dockerfile : `${relative}/${dockerfile}`
-      files[name] = {
+      files[file] = {
         file,
         text,
         ...(place.projectPath && { projectPath: place.projectPath }),
@@ -627,12 +650,14 @@ export function checkSandboxes(value: unknown): SandboxEntry[] {
     if (!SANDBOX_NAME.test(name)) {
       throw new Error(`a sandbox's name is letters, digits, "_" or "-", starting with a letter or digit: "${name}"`)
     }
-    if (seen.has(name)) throw new Error(`two sandboxes are named "${name}" (names are shared by every project)`)
-    seen.add(name)
     const scope = item['scope'] === 'local' ? 'local' : item['scope'] === 'global' ? 'global' : undefined
     if (!scope) throw new Error(`${name}: bad scope`)
     const project = item['project']
     if (scope === 'local' && (typeof project !== 'string' || !PROJECT_KEY.test(project))) throw new Error(`${name}: bad project`)
+    // One name a place: a project's sandbox may share a global one's name (it wins there).
+    const place = scope === 'local' ? `${project as string}/${name}` : name
+    if (seen.has(place)) throw new Error(`two sandboxes are named "${name}"${scope === 'local' ? ' in one project' : ''}`)
+    seen.add(place)
     const type = item['type']
     if (!SANDBOX_TYPES.includes(type as SandboxType)) throw new Error(`${name}: the type is ${SANDBOX_TYPES.join(', ')}`)
     const text = (key: string, most: number): string => {
@@ -686,7 +711,7 @@ export async function writeSandboxes(folder: string, sandboxes: SandboxEntry[]):
     if (sandbox.scope === 'local' && !projects.has(sandbox.project)) throw new Error(`${sandbox.name}: no such project in moka's config`)
     const relative = sandboxDir(sandbox.scope, sandbox.project)
     const file = `${relative}/${sandbox.name}.toml`
-    const old = before.find((one) => one.name === sandbox.name && files[one.name]?.file === file)
+    const old = before.find((one) => `${sandboxDir(one.scope, one.project)}/${one.name}.toml` === file)
     if (!old || JSON.stringify(sandboxData(old)) !== JSON.stringify(sandboxData(sandbox))) {
       await writeConfigFile(folder, file, sandboxToml(sandbox))
       changed.add(sandbox.name)
@@ -703,10 +728,44 @@ export async function writeSandboxes(folder: string, sandboxes: SandboxEntry[]):
   }
   // Gone from the list (removed or renamed): its file is set aside.
   for (const old of before) {
-    const file = files[old.name]!.file
+    const file = files[`${sandboxDir(old.scope, old.project)}/${old.name}.toml`]!.file
     if (sandboxes.some((one) => `${sandboxDir(one.scope, one.project)}/${one.name}.toml` === file)) continue
     await rename(join(folder, file), join(folder, `${file}.removed`)).catch(() => undefined)
     changed.add(old.name)
   }
   return [...changed]
+}
+
+/** The project a folder of moka's config is, as moka recorded it (`project.toml`'s `path`). */
+async function projectPathOf(folder: string, key: string): Promise<string | undefined> {
+  try {
+    const meta = parse(await readFile(join(folder, PROJECTS_DIR, key, 'project.toml'), 'utf8'))
+    return typeof meta['path'] === 'string' ? meta['path'] : undefined
+  } catch {
+    return undefined // no project.toml (yet), or a broken one: moka says so
+  }
+}
+
+/**
+ * A project's folder name in moka's config, as moka makes it
+ * (`projects.project_key`): the folder's name, `_`, then the first 4 hex
+ * digits of the SHA-256 of its resolved path (`resolved`: links followed).
+ */
+export function mokaProjectKey(resolved: string): string {
+  const name = resolved.replace(/\/+$/, '').split('/').pop() || resolved
+  return `${name}_${createHash('sha256').update(resolved, 'utf8').digest('hex').slice(0, 4)}`
+}
+
+/**
+ * The project's folder in moka's config, made when missing (its
+ * `project.toml` holding its path, as moka writes it), for a copy of a
+ * role or a sandbox to go in. Its key.
+ */
+export async function ensureMokaProject(folder: string, resolved: string): Promise<string> {
+  const key = mokaProjectKey(resolved)
+  const meta = join(folder, PROJECTS_DIR, key, 'project.toml')
+  await mkdir(dirname(meta), { recursive: true })
+  const there = await readFile(meta, 'utf8').catch(() => undefined)
+  if (there === undefined) await writeFile(meta, stringify({ path: resolved }) + '\n')
+  return key
 }

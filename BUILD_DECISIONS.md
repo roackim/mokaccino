@@ -1276,3 +1276,27 @@ the workspace entry's change).
 - **Role & sandbox panel**: no "This chat" part and no mark on a chat's
   role or sandbox (the user: it makes no sense with tabs per project).
   The chat's own are in the bar under its message box.
+
+## A project's own roles and sandboxes, copied from the global ones (2026-12-09)
+
+Needs moka's `dev` (`~/Projects/moka-chat`: project roles, the project's
+sandbox winning on a name).
+
+- **Roles** are read from `roles/` and each `projects/<key>/roles/`
+  (`RoleEntry.scope = 'local'`, `project`); written in their folder, one
+  name a place (a project's may share a global one's name: moka takes the
+  project's). The roles page says "only in <project>" on one.
+- **Sandboxes** may share a name across places the same way; their files
+  (`sandboxFiles`) are keyed by file, not by name.
+- **A project's key** is moka's (`projects.project_key`: the folder's name
+  and 4 hex of the SHA-256 of its resolved path), `mokaProjectKey`, checked
+  against moka's in a test. `moka:project` gives it, and makes the folder
+  (`project.toml` with its path) for a copy. moka could give it instead
+  (`MOKA_ISSUES.md`).
+- **The Role & sandbox panel**: Sandboxes and Roles, each "This project"
+  then "Global"; a global one the project has its own of is dimmed,
+  "replaced here". A global row has a copy button on hover: the copy keeps
+  the name (it replaces the global one in the project), is saved at once
+  (or added to the drafts when the page has unsaved changes), and opens in
+  the form's tab, unfolded.
+- The Mode picker's colors: the global roles', then the project's own.

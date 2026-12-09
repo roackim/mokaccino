@@ -50,3 +50,14 @@ With the project roles (moka's `dev`), an error in
 (`_role_from_dict` builds the place from the name). mokaccino matches
 problems to files by that place, so a broken project role would show on
 the global one of the same name. Met 2026-12-09.
+
+## mokaccino computes moka's project keys
+
+To read and write a project's own roles and sandboxes, mokaccino needs the
+project's folder in moka's config (`projects/<key>/`), and makes it when
+missing: it repeats `projects.project_key` (name and SHA-256 of the
+resolved path) in `src/core/moka-files.ts`, and writes `project.toml`
+itself. moka could give it (`moka project --json` → `{key, folder}`,
+making the folder), so the two never drift. For a remote project, the
+path is resolved on that host by moka; mokaccino takes it as given. Met
+2026-12-09.

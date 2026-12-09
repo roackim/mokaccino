@@ -28,6 +28,8 @@ export {
   readMcp,
   readRoles,
   roleToml,
+  ensureMokaProject,
+  mokaProjectKey,
   writeRoles,
   checkSandboxes,
   readSandboxes,

@@ -432,7 +432,7 @@ export interface SandboxFile {
   file: string
   /** The whole text, comments included. */
   text: string
-  /** A local sandbox's project, as moka recorded it (`project.toml`'s `path`). */
+  /** A local sandbox's project, as moka recorded it (`project.toml`'s `path`). Keyed by `file`. */
   projectPath?: string
   /** The build file, relative to moka's config folder (or absolute, outside it). */
   buildFile?: string
@@ -493,9 +493,17 @@ export const ROLE_TOOLS = [
   { name: 'ask', label: 'Ask you questions' },
 ] as const
 
-/** One role file (`roles/<name>.toml`), as the form edits it. */
+/**
+ * One role file, as the form edits it: global (`roles/<name>.toml`), or a
+ * project's own (`projects/<key>/roles/<name>.toml`), which moka takes over
+ * a global one of the same name in that project.
+ */
 export interface RoleEntry {
   name: string
+  /** `local`: one project's own; absent: global. */
+  scope?: 'local'
+  /** A local role's project folder in moka's config (`projects/<key>`). */
+  project?: string
   description: string
   prompt: string
   /** A palette name or `#rrggbb`; empty: none. */

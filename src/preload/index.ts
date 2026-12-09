@@ -102,6 +102,8 @@ const api = {
     ipcRenderer.invoke('moka:save', part, value),
   /** What a machine (`local`, or a remote host: reached first) says about the sandboxes: backends, images. */
   sandboxMachine: (host: string): Promise<SandboxMachine> => ipcRenderer.invoke('moka:machine', host),
+  /** A project's folder in moka's config (`projects/<key>`): its key. `make`: made when missing. */
+  mokaProject: (path: string, host: string, make = false): Promise<string> => ipcRenderer.invoke('moka:project', path, host, make),
   /** Imports the user's moka config into mokaccino's folder, or starts from moka's defaults. */
   mokaChoose: (how: 'import' | 'fresh'): Promise<void> => ipcRenderer.invoke('moka:choose', how),
   /** The session's events numbered above `after`. */

@@ -30,7 +30,7 @@ import type {
   Settings,
   SetupInfo,
 } from './events'
-import { readRoles, writeConfigFile } from './moka-files'
+import { mokaProjectKey, readRoles, writeConfigFile } from './moka-files'
 import { GIT_STATUS, gitDiffArgs, parseGitStatus, type DirEntry, type FileBytes, type GitState } from './project-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
@@ -486,7 +486,11 @@ export class Core extends EventEmitter<CoreEvents> {
     if (what !== 'roles' || !folder) return choices
     // moka does not list a role's color: read from the role files (mokaccino's own folder).
     const { roles } = await readRoles(folder)
-    const colors = new Map(roles.map((role) => [role.name, role.color]))
+    // The global roles' colors, then this project's own (they win, as in moka).
+    const key = mokaProjectKey(meta.project.path)
+    const colors = new Map(
+      [...roles.filter((role) => !role.scope), ...roles.filter((role) => role.scope === 'local' && role.project === key)].map((role) => [role.name, role.color]),
+    )
     const items = choices.items.map((item) => {
       const color = colors.get((item as NamedChoice).name)
       return color && /^#[0-9a-fA-F]{6}$/.test(color) ? { ...(item as NamedChoice), color: color.toLowerCase() } : item

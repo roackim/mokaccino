@@ -19,7 +19,7 @@ import { RightBar, type PanelKind } from './components/RightBar'
 import { FilesPanel } from './components/FilesPanel'
 import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
-import { MokaRolesPage } from './components/MokaSettings'
+import { copyToProject, MokaRolesPage, type ConfigFocus } from './components/MokaSettings'
 import { MokaSandboxesPage } from './components/SandboxesPage'
 import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
@@ -515,9 +515,9 @@ export function App() {
     else setActive(undefined)
   }
   /** Which role or sandbox a config tab unfolds (a new object each time: opened again, unfolded again). */
-  const [configFocus, setConfigFocus] = createSignal<{ roles?: { name: string }; sandboxes?: { name: string } }>({})
-  const openConfig = (page: 'roles' | 'sandboxes', name?: string) => {
-    if (name) setConfigFocus((now) => ({ ...now, [page]: { name } }))
+  const [configFocus, setConfigFocus] = createSignal<{ roles?: ConfigFocus; sandboxes?: ConfigFocus }>({})
+  const openConfig = (page: 'roles' | 'sandboxes', focus?: ConfigFocus) => {
+    if (focus) setConfigFocus((now) => ({ ...now, [page]: { ...focus } }))
     openView({ kind: 'config', page })
   }
   /** moka's config was saved: its lists are dropped, the project's asked again. */
@@ -1082,12 +1082,15 @@ export function App() {
                 )}
               </Show>
             ) : (
-              <Show when={shown()} keyed>
-                {(key) => (
+              <Show when={shownProject()} keyed>
+                {(project) => (
                   <RolePanel
-                    offered={lists[key]?.sandboxes}
-                    onOpenRole={(name) => openConfig('roles', name)}
-                    onOpenSandbox={(name) => openConfig('sandboxes', name)}
+                    project={project}
+                    onOpenRole={(focus) => openConfig('roles', focus)}
+                    onOpenSandbox={(focus) => openConfig('sandboxes', focus)}
+                    onCopy={(part, entry) => {
+                      void copyToProject(part, entry, project, mokaSaved).then((focus) => openConfig(part, focus))
+                    }}
                     onNewSandbox={projectSession() ? () => void setup(projectSession()!) : undefined}
                   />
                 )}

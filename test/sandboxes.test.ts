@@ -55,9 +55,9 @@ describe('sandbox files', () => {
       }),
       sandbox({ name: 'mine', scope: 'local', project: 'app_ab12', description: 'only here' }),
     ])
-    expect(files['py']).toMatchObject({ file: 'sandboxes/py.toml', buildFile: 'sandboxes/py.Containerfile' })
-    expect(files['py']!.text).toContain('# mine')
-    expect(files['mine']).toMatchObject({ file: 'projects/app_ab12/sandboxes/mine.toml', projectPath: '/work/app' })
+    expect(files['sandboxes/py.toml']).toMatchObject({ file: 'sandboxes/py.toml', buildFile: 'sandboxes/py.Containerfile' })
+    expect(files['sandboxes/py.toml']!.text).toContain('# mine')
+    expect(files['projects/app_ab12/sandboxes/mine.toml']).toMatchObject({ file: 'projects/app_ab12/sandboxes/mine.toml', projectPath: '/work/app' })
     expect(errors).toHaveLength(2)
     expect(errors.join('\n')).toMatch(/broken\.toml/)
     expect(errors.join('\n')).toMatch(/odd\.toml: type is/)
@@ -103,6 +103,10 @@ describe('sandbox files', () => {
   it('refuse what moka would not take', () => {
     expect(() => checkSandboxes([sandbox({ name: '-x' })])).toThrow('letters')
     expect(() => checkSandboxes([sandbox(), sandbox()])).toThrow('two sandboxes')
+    // A project's own may share a global one's name (moka takes it there); not twice in one place.
+    const local = sandbox({ scope: 'local', project: 'app_ab12' })
+    expect(checkSandboxes([sandbox(), local]).map((one) => one.scope)).toEqual(['global', 'local'])
+    expect(() => checkSandboxes([local, local])).toThrow('in one project')
     expect(() => checkSandboxes([sandbox({ type: 'vm' as never })])).toThrow('type')
     expect(() => checkSandboxes([sandbox({ image: 'a b' })])).toThrow('spaces')
     expect(() => checkSandboxes([sandbox({ scope: 'local', project: '../x' })])).toThrow('project')
@@ -163,5 +167,18 @@ describe('what a sandbox means', () => {
     expect(bwrap.environment.set).toEqual([{ name: 'X', value: 'y' }])
     expect(bwrap.network.on).toBe(true)
     expect(sandboxPicture(sandbox()).network.on).toBe(false)
+  })
+
+  it("write a project's copy of a global one beside it, and remove only what is gone", async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'mokaccino-sandboxes-'))
+    mkdirSync(join(folder, 'projects', 'app_ab12'), { recursive: true })
+    const global = sandbox({ description: 'everywhere' })
+    const copy = sandbox({ scope: 'local', project: 'app_ab12', description: 'here', network: true })
+    await writeSandboxes(folder, checkSandboxes([global, copy]))
+    const read = await readSandboxes(folder)
+    expect(read.sandboxes.map((one) => [one.scope, one.description])).toEqual([['global', 'everywhere'], ['local', 'here']])
+    expect(Object.keys(read.files)).toEqual([`sandboxes/${global.name}.toml`, `projects/app_ab12/sandboxes/${global.name}.toml`])
+    await writeSandboxes(folder, checkSandboxes([global]))
+    expect((await readSandboxes(folder)).sandboxes.map((one) => one.scope)).toEqual(['global'])
   })
 })

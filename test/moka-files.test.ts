@@ -10,7 +10,9 @@ import {
   checkRoles,
   checkServers,
   contextToml,
+  ensureMokaProject,
   mcpToml,
+  mokaProjectKey,
   Moka,
   readContext,
   readMcp,
@@ -163,6 +165,50 @@ describe('roles', () => {
     await writeRoles(folder, checkRoles([role('careful', { bash_deny: ['rm -rf /'], tool_timeout: 60 })]))
     const moka = new Moka({ command: MOKA_COMMAND, env: { ...process.env, MOKA_CONFIG_DIR: folder } })
     expect(await moka.check(temp())).toMatchObject({ ok: true, problems: [] })
+  })
+})
+
+describe("a project's own roles", () => {
+  const role = (name: string, change: object = {}) => ({
+    name,
+    description: 'd',
+    prompt: 'p',
+    color: '',
+    require_sandbox: false,
+    preserve_thinking: true,
+    tool_timeout: 300,
+    tools: { read: 'yes', write: 'no', edit: 'no', bash: 'no', ask: 'no' },
+    mcps: {},
+    bash_ask: [],
+    bash_deny: [],
+    rest: {},
+    ...change,
+  })
+
+  it('are keyed as moka keys a project, its folder made with its path', async () => {
+    // moka's projects.project_key('/home/joackim/software/mokaccino')
+    expect(mokaProjectKey('/home/joackim/software/mokaccino')).toBe('mokaccino_fe58')
+    const folder = temp()
+    expect(await ensureMokaProject(folder, '/work/app')).toBe(mokaProjectKey('/work/app'))
+    expect(readFileSync(join(folder, 'projects', mokaProjectKey('/work/app'), 'project.toml'), 'utf8')).toContain('path = "/work/app"')
+  })
+
+  it('are read beside the global ones, written in the project, and removed aside there', async () => {
+    const folder = temp()
+    const key = await ensureMokaProject(folder, '/work/app')
+    const roles = checkRoles([role('careful'), role('careful', { scope: 'local', project: key, description: 'here' }), role('docs', { scope: 'local', project: key })])
+    await writeRoles(folder, roles)
+    expect((await readRoles(folder)).roles).toEqual(roles)
+    expect(readFileSync(join(folder, 'projects', key, 'roles', 'careful.toml'), 'utf8')).toContain('description = "here"')
+    await writeRoles(folder, roles.slice(0, 2))
+    expect((await readRoles(folder)).roles.map((one) => `${one.project ?? ''}/${one.name}`)).toEqual(['/careful', `${key}/careful`])
+    readFileSync(join(folder, 'projects', key, 'roles', 'docs.toml.removed'))
+  })
+
+  it('are one name a place, and go only in a project moka knows', async () => {
+    expect(() => checkRoles([role('a', { scope: 'local', project: 'x_0000' }), role('a', { scope: 'local', project: 'x_0000' })])).toThrow('in one project')
+    expect(() => checkRoles([role('a', { scope: 'local', project: '../x' })])).toThrow('bad project')
+    await expect(writeRoles(temp(), checkRoles([role('a', { scope: 'local', project: 'nope_0000' })]))).rejects.toThrow('no such project')
   })
 })
 

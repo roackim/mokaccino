@@ -19,6 +19,7 @@ import {
   type McpEntry,
   type Prefs,
   type RoleEntry,
+  type SandboxEntry,
   type ServerEntry,
   type ServerType,
   type ToolLevel,
@@ -68,7 +69,7 @@ export function mokaDirty(part: MokaPart): boolean {
 /** Which file each part is: moka's problems are found by it. */
 const FILES: Record<MokaPart, (file: string) => boolean> = {
   servers: (file) => file === 'servers.toml',
-  roles: (file) => file.startsWith('roles/'),
+  roles: (file) => /^(projects\/[^/]+\/)?roles\//.test(file),
   context: (file) => file === 'context.toml',
   mcp: (file) => file === 'mcp.toml',
   sandboxes: (file) => /^(projects\/[^/]+\/)?sandboxes\//.test(file),
@@ -102,6 +103,29 @@ async function save(part: MokaPart, onSaved: () => void): Promise<void> {
       error: String((failure as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''),
     }))
   }
+}
+
+/**
+ * Copies a role or a sandbox into a project (`projects/<key>/`): same name,
+ * so it replaces the global one there, until renamed. Saved at once when
+ * the part has no unsaved change; else added to the drafts, for the user's
+ * save. A copy already there is left as it is. Its name and project, to open it.
+ */
+export async function copyToProject(
+  part: 'roles' | 'sandboxes',
+  entry: RoleEntry | SandboxEntry,
+  project: { path: string; host: string },
+  onSaved: () => void,
+): Promise<ConfigFocus> {
+  const key = await window.mokaccino.mokaProject(project.path, project.host, true)
+  const focus = { name: entry.name, project: key }
+  const list = (drafts[part] ?? []) as (RoleEntry | SandboxEntry)[]
+  if (list.some((one) => one.name === entry.name && one.project === key)) return focus
+  const copy = { ...clone(unwrap(entry)), scope: 'local' as const, project: key }
+  const dirty = mokaDirty(part)
+  setDrafts(part, list.length, copy as never)
+  if (!dirty) await save(part, onSaved)
+  return focus
 }
 
 function revert(part: MokaPart): void {
@@ -449,17 +473,31 @@ export function MokaServersPage(props: { onSaved: () => void }) {
 
 // -- roles ------------------------------------------------------------------
 
-export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?: { name: string } }) {
+/** A role's file, relative to moka's config folder. */
+export function roleFileOf(role: Pick<RoleEntry, 'name' | 'scope' | 'project'>): string {
+  return role.scope === 'local' ? `projects/${role.project}/roles/${role.name}.toml` : `roles/${role.name}.toml`
+}
+
+/** A project folder of moka's config, readable: `mokaccino_fe58` → `mokaccino`. */
+export const projectLabel = (key: string | undefined): string => (key ?? '').replace(/_[0-9a-f]{4}$/, '')
+
+/** Which role or sandbox to unfold: its name, and its project when it is a project's own. */
+export interface ConfigFocus {
+  name: string
+  project?: string
+}
+
+export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?: ConfigFocus }) {
   const [open, setOpen] = createSignal<number>()
   const roles = () => drafts.roles ?? []
   // Opened on a role (from the right panel): that one unfolded, once the roles are there.
   createEffect(on([() => props.focus, () => roles().length], ([focus]) => {
-    const index = focus ? roles().findIndex((role) => role.name === focus.name) : -1
+    const index = focus ? roles().findIndex((role) => role.name === focus.name && role.project === focus.project) : -1
     if (index >= 0) setOpen(index)
   }))
   /** The MCP servers a role can allow: those of mcp.toml, and any the role names. */
   const mcpNames = (role: RoleEntry) => [...new Set([...(drafts.mcp ?? []).map((server) => server.name), ...Object.keys(role.mcps)])]
-  const about = (name: string) => mokaProblems('roles').filter((problem) => problem.file === `roles/${name}.toml`)
+  const about = (role: RoleEntry) => mokaProblems('roles').filter((problem) => problem.file === roleFileOf(role))
   const add = (from?: RoleEntry) => {
     const name = freeName(from ? `${from.name}-copy` : 'role', roles().map((role) => role.name))
     const role: RoleEntry = from
@@ -492,7 +530,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
               <Entry
                 open={open() === index}
                 onToggle={() => setOpen(open() === index ? undefined : index)}
-                warn={about(role().name).length > 0}
+                warn={about(role()).length > 0}
                 summary={
                   <>
                     <span
@@ -501,6 +539,11 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                     />
                     <span class="w-32 shrink-0 truncate font-mono text-label text-bright">{role().name || '…'}</span>
                     <span class="min-w-0 flex-1 truncate text-small text-muted">{role().description}</span>
+                    <Show when={role().scope === 'local'}>
+                      <span class="shrink-0 truncate text-small text-accent" title={roleFileOf(role())}>
+                        only in {projectLabel(role().project)}
+                      </span>
+                    </Show>
                     <span class="shrink-0 font-mono text-meta text-muted">
                       <ToolsSummary tools={role().tools} />
                     </span>
@@ -508,7 +551,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                 }
               >
                 <div class="grid grid-cols-2 gap-3">
-                  <Field label="Name" note="Its file: roles/<name>.toml.">
+                  <Field label="Name" note={`Its file: ${roleFileOf({ ...role(), name: '<name>' })}.`}>
                     <Text label="Role name" mono value={role().name} onInput={(name) => set({ name })} />
                   </Field>
                   <Field label="Description">
@@ -581,7 +624,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                   </Row>
                 </div>
 
-                <For each={about(role().name)}>{(problem) => <Problem text={problem.message} />}</For>
+                <For each={about(role())}>{(problem) => <Problem text={problem.message} />}</For>
                 <Remove
                   label="Remove"
                   extra={

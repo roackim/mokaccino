@@ -29,6 +29,7 @@ import { CodeBlock } from './CodeBlock'
 import {
   AddButton,
   clone,
+  type ConfigFocus,
   drafts,
   Entry,
   Field,
@@ -92,12 +93,12 @@ export function MokaSandboxesPage(props: {
   /** Opens a setup session on `host`: to change `sandbox` (else a new one), its input holding `text`. */
   onAgent: (host: string, sandbox?: string, text?: string) => void
   /** Opened on a sandbox (from the right panel): that one unfolded. */
-  focus?: { name: string }
+  focus?: ConfigFocus
 }) {
   const [open, setOpen] = createSignal<number>()
   const sandboxes = () => drafts.sandboxes ?? []
   createEffect(on([() => props.focus, () => sandboxes().length], ([focus]) => {
-    const index = focus ? sandboxes().findIndex((one) => one.name === focus.name) : -1
+    const index = focus ? sandboxes().findIndex((one) => one.name === focus.name && one.project === focus.project) : -1
     if (index >= 0) setOpen(index)
   }))
   const hosts = () => ['local', ...Object.keys(props.hosts).sort()]
@@ -311,8 +312,8 @@ function SandboxItem(props: {
         />
         <span class="flex-1" />
         <Show when={props.sandbox.scope === 'local'}>
-          <span class="truncate text-small text-muted" title={loaded()?.sandboxFiles[props.sandbox.name]?.projectPath}>
-            Only in {loaded()?.sandboxFiles[props.sandbox.name]?.projectPath ?? props.sandbox.project}
+          <span class="truncate text-small text-muted" title={loaded()?.sandboxFiles[fileOf(props.sandbox)]?.projectPath}>
+            Only in {loaded()?.sandboxFiles[fileOf(props.sandbox)]?.projectPath ?? props.sandbox.project}
           </span>
         </Show>
       </div>
@@ -672,7 +673,7 @@ function EditForm(props: { sandbox: SandboxEntry; set: (change: Partial<SandboxE
 
 /** The files as they are on disk (the saved ones: a draft is not written yet). */
 function FileView(props: { sandbox: SandboxEntry; known: boolean }) {
-  const file = () => (props.known ? loaded()?.sandboxFiles[props.sandbox.name] : undefined)
+  const file = () => (props.known ? loaded()?.sandboxFiles[fileOf(props.sandbox)] : undefined)
   const savedBuild = () => saved.sandboxes?.find((one) => one.name === props.sandbox.name)?.build
   return (
     <Show when={file()} fallback={<p class="text-label text-muted">Not saved yet: Save writes its file.</p>}>

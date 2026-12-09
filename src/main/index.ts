@@ -2,6 +2,7 @@
  * Electron's main process: a thin shell around the core (window, menu,
  * notifications, badge, IPC). Everything that matters lives in ../core.
  */
+import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, screen, session, type IpcMainInvokeEvent } from 'electron'
@@ -21,6 +22,8 @@ import {
   readMcp,
   readRoles,
   writeRoles,
+  ensureMokaProject,
+  mokaProjectKey,
   checkSandboxes,
   readSandboxes,
   writeSandboxes,
@@ -294,6 +297,14 @@ function serve(): void {
     const { files } = await readSandboxes(mokaFolder)
     const paths = [...new Set(Object.values(files).flatMap((file) => (file.projectPath ? [file.projectPath] : [])))]
     return core.sandboxMachine('local', paths)
+  })
+  // A project's folder in moka's config: its key; made when missing with `make` (for a copy of a role or a sandbox).
+  handle('moka:project', async (path, host, make) => {
+    await moka.ready()
+    if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('bad project')
+    // moka keys a project by its resolved path; a remote one's is resolved there (taken as given here).
+    const resolved = host === 'local' ? await realpath(path).catch(() => path) : path
+    return make === true ? ensureMokaProject(mokaFolder, resolved) : mokaProjectKey(resolved)
   })
   handle('moka:save', async (part, value) => {
     await moka.ready()
