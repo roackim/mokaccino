@@ -40,7 +40,8 @@ const api = {
   sessions: (): Promise<SessionInfo[]> => ipcRenderer.invoke('core:list'),
   projects: (): Promise<Project[]> => ipcRenderer.invoke('core:projects'),
   /** Asks for a folder and adds it to the sidebar; null when none was picked. */
-  openProject: (): Promise<Project | null> => ipcRenderer.invoke('core:openProject'),
+  /** Adds a folder of this machine (`~/…` or absolute, resolved) as a project. */
+  openProject: (path: string): Promise<Project> => ipcRenderer.invoke('core:openProject', path),
   removeProject: (project: Project): Promise<void> => ipcRenderer.invoke('core:removeProject', project.path, project.host),
   /** Deletes a project's sessions for good and removes it from the sidebar (its folder stays). */
   deleteProject: (project: Project): Promise<void> => ipcRenderer.invoke('core:deleteProject', project.path, project.host),

@@ -5,7 +5,7 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, Notification, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 import { nextZoom } from './zoom'
 import { MIN, readWindowState, windowBounds, writeWindowState } from './window-state'
 import {
@@ -217,14 +217,8 @@ function handle(channel: string, listener: (...args: unknown[]) => unknown): voi
 function serve(): void {
   handle('core:list', () => core.list())
   handle('core:projects', () => core.projects())
-  handle('core:openProject', async () => {
-    const picked = await dialog.showOpenDialog(window!, {
-      title: 'Open a project',
-      properties: ['openDirectory', 'createDirectory'],
-    })
-    const [path] = picked.filePaths
-    return picked.canceled || !path ? null : core.addProject(path)
-  })
+  // A folder of this machine, from the folder picker: it must be one.
+  handle('core:openProject', async (path) => core.addProject((await core.folders('local', path)).path))
   handle('core:removeProject', (path, host) => core.removeProject(String(path), String(host ?? 'local')))
   handle('core:deleteProject', (path, host) => core.deleteProject(String(path), String(host ?? 'local')))
   handle('core:create', (path, host) => core.create({ host: String(host ?? 'local'), path: String(path) }))

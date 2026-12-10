@@ -247,3 +247,30 @@ function letter(xy: string): GitFile['status'] {
   if (one === 'C') return 'A'
   return 'M'
 }
+
+/**
+ * The folders in a folder of this machine, for the folder picker (as
+ * `list` in `scripts/remote-start.py`): `~` is the home, the path comes back
+ * resolved (links followed), its folders sorted, links to folders with them.
+ */
+export async function localFolders(path: string, home: string): Promise<{ path: string; folders: string[] }> {
+  const where = path === '~' ? home : path.startsWith('~/') ? join(home, path.slice(2)) : path
+  let resolved: string
+  let names: string[]
+  try {
+    resolved = await realpath(where)
+    const entries = await readdir(resolved, { withFileTypes: true })
+    const dirs = await Promise.all(
+      entries.map(async (entry) => {
+        if (entry.isDirectory()) return entry.name
+        if (!entry.isSymbolicLink()) return undefined
+        return (await stat(join(resolved, entry.name)).catch(() => undefined))?.isDirectory() ? entry.name : undefined
+      }),
+    )
+    names = dirs.filter((name): name is string => !!name).sort()
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    throw new Error(`cannot list ${where}: ${code === 'ENOENT' ? 'no such folder' : code === 'ENOTDIR' ? 'not a folder' : code === 'EACCES' ? 'permission denied' : (error as Error).message}`, { cause: error })
+  }
+  return { path: resolved, folders: names }
+}

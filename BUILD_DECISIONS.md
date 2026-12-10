@@ -1524,3 +1524,24 @@ switch on a pick). Closing any picked tab (its ×, a middle click,
 Ctrl+W) closes all those picked; closing one not picked closes it alone.
 A plain click, Esc, another group's picking or another project lets them
 go. No "close others / to the right" menu yet.
+
+## Opening a project: mokaccino's folder picker (2026-12-10)
+
+The user: "Open a project" as a built-in explorer, like Ctrl+E, not the
+system's dialog. The native dialog is gone.
+
+- A palette as Ctrl+E's (`FolderPicker`), Ctrl+O or "Open a project": a
+  path typed as in a shell (`~/` the home, relative from it), the folders
+  of the folder typed below, those whose name starts with what follows the
+  last `/` first, then those holding it; hidden ones only once a `.` is
+  typed. With nothing after the `/`, the first row opens the folder typed.
+- Tab (or a click) goes into the chosen folder; Enter (or a double click)
+  opens it as a project. Folders only: no files, no "new folder" (the
+  dialog had one; a folder is made in a shell or the file tree).
+- It starts beside the last local project opened (its parent folder): a
+  new project is most often a sibling. Else `~/`.
+- `core.folders('local', …)` lists this machine's folders as the remote
+  `list` op does (resolved, links to folders kept), and `core:openProject`
+  takes the path and adds it only once it lists as a folder.
+- The remote dialog keeps its own browser for now; it could take the same
+  palette once a host is reached.

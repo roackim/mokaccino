@@ -106,7 +106,13 @@ they show a state. Few icons; a text label when an icon is unclear.
   Lucide's coffee cup in `coffee` (`#c8956a`) and "mokaccino" `bright`,
   40 px semibold. Then the recent
   sessions (6, with state icon, project, "5 min ago"), and a "New session"
-  button per project with "Open a project". With no project, only "Open a
+  button per project with "Open a project" (the folder picker, Ctrl+O:
+  as Ctrl+E's list, a path typed as in a shell, `~/` the home; the folders
+  of the folder typed, those starting with the name after its `/` first,
+  hidden ones once a `.` is typed; the first row "Open <folder>" (accent
+  open folder) with nothing after the `/`; Tab or a click goes into the
+  chosen folder, Enter or a double click opens it; it starts beside the
+  last local project). With no project, only "Open a
   project". Last, centered, a muted "Settings  Ctrl+," button. The
   sidebar's "Projects" title and Ctrl+0 go home (the home page keeps the
   mark).
@@ -544,6 +550,7 @@ means: it is on screen and the window has the focus.
 | Ctrl+B | show or hide the right panel (the last one opened) |
 | Ctrl+H | show or hide the sidebar |
 | Ctrl+E | open a file of the project (as a view) |
+| Ctrl+O | open a project: the folder picker (a folder of this machine) |
 | `@` (input) | file picker |
 
 An approval or question panel takes focus when it appears, unless the input

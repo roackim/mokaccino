@@ -25,6 +25,7 @@ import { MokaSandboxesPage } from './components/SandboxesPage'
 import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
 import { GitDiffView } from './components/DiffViews'
+import { FolderPicker } from './components/FolderPicker'
 import { QuickOpen } from './components/QuickOpen'
 import { baseName, fileShape, projectRelative } from './views'
 import { closeWhere, emptyLayout, focusGroup, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
@@ -300,9 +301,19 @@ export function App() {
     const origin = await api.useSandbox(id, name).catch(() => undefined)
     if (origin && sessions[origin]) select(origin)
   }
-  const openProject = async () => {
-    const project = await api.openProject()
-    if (project) await create(project)
+  /** Ctrl+O, the home's and the sidebar's "Open a project": the folder picker. */
+  const [pickingFolder, setPickingFolder] = createSignal(false)
+  const openProject = () => setPickingFolder(true)
+  const openFolder = async (path: string) => {
+    const project = await api.openProject(path)
+    setPickingFolder(false)
+    await create(project)
+  }
+  /** Where the picker starts: beside the last local project opened (its parent), else the home. */
+  const pickerStart = () => {
+    const last = [...projects()].reverse().find((project) => project.host === 'local')
+    const parent = last?.path.replace(/\/[^/]+\/?$/, '')
+    return parent ? `${parent}/` : '~/'
   }
   /** Hides a project (nothing deleted); asks first only when one of its sessions has a turn running (it stops). */
   const hideProject = async (project: Project) => {
@@ -346,6 +357,11 @@ export function App() {
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
       event.preventDefault()
       if (shown() && !settingsOpen()) openPanel(panel() ? null : (localStorage.getItem('panel-last') as PanelKind | null) ?? 'files')
+    }
+    // Ctrl+O: open a project (a folder of this machine).
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'o') {
+      event.preventDefault()
+      setPickingFolder((open) => !open)
     }
     // Ctrl+E: open a file of the project (with a session on screen).
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'e') {
@@ -1205,6 +1221,13 @@ export function App() {
       </Show>
       <Lightbox />
       <MokaSetup />
+      <Show when={pickingFolder()}>
+        <FolderPicker
+          start={pickerStart()}
+          onOpen={(path) => openFolder(path)}
+          onClose={() => setPickingFolder(false)}
+        />
+      </Show>
       <Show when={remoteOpen()}>
         <RemoteProject
           onClose={() => setRemoteOpen(false)}

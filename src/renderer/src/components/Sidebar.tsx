@@ -105,7 +105,7 @@ export function Sidebar(props: SidebarProps) {
           <button
             type="button"
             class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
-            title="Open a project folder"
+            title="Open a project folder (Ctrl+O)"
             aria-label="Open project"
             onClick={() => props.onOpenProject()}
           >

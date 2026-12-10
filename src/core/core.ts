@@ -31,7 +31,7 @@ import type {
   SetupInfo,
 } from './events'
 import { mokaProjectKey, readRoles, writeConfigFile } from './moka-files'
-import { GIT_STATUS, gitDiffArgs, parseGitStatus, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
+import { GIT_STATUS, gitDiffArgs, localFolders, parseGitStatus, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
@@ -191,10 +191,11 @@ export class Core extends EventEmitter<CoreEvents> {
     await known.loading
   }
 
-  /** The folders in a folder of a remote host (`~` by default), for the folder explorer; reaches it. */
+  /** The folders in a folder of a host (`~` by default; `local`: this machine), for the folder pickers; reaches it. */
   async folders(host: string, path: unknown = '~'): Promise<{ path: string; folders: string[] }> {
     const where = text(path, 'path')
     if (where !== '~' && !where.startsWith('/') && !where.startsWith('~/')) throw new Error('a folder is an absolute path')
+    if (host === 'local') return localFolders(where, homedir())
     return this.hostOf(checkHost(host)).moka.folders(where)
   }
 
