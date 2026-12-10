@@ -1,7 +1,7 @@
 import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, TONES, type Accent, type Attention, type CodeTheme, type SidebarSize, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
+import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, TEXT_MAX, TEXT_MIN, TONES, type TextPart, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
 import { preview, TONE_NAMES } from '../chime'
 import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
@@ -230,22 +230,37 @@ export function SettingsPage(props: {
                 <CodeBlock lang="typescript" text={CODE_PREVIEW} />
               </div>
             </Section>
+            <Section title="Text sizes" note="In px; Ctrl+= and Ctrl+− zoom everything">
+              <For each={TEXT_ROWS}>
+                {(row) => (
+                  <Row label={row.label} description={row.description}>
+                    <div class="flex items-center gap-1.5">
+                      <Stepper
+                        value={props.prefs.textSizes[row.part]}
+                        min={TEXT_MIN}
+                        max={TEXT_MAX}
+                        label={`${row.label} text size`}
+                        onChange={(size) => set({ textSizes: { [row.part]: size } as Prefs['textSizes'] })}
+                      />
+                      <button
+                        type="button"
+                        class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright disabled:invisible"
+                        title={`Back to ${DEFAULT_PREFS.textSizes[row.part]} px`}
+                        aria-label={`Reset the ${row.label.toLowerCase()} text size`}
+                        disabled={props.prefs.textSizes[row.part] === DEFAULT_PREFS.textSizes[row.part]}
+                        onClick={() => set({ textSizes: { [row.part]: DEFAULT_PREFS.textSizes[row.part] } as Prefs['textSizes'] })}
+                      >
+                        <RotateCcw size={12} />
+                      </button>
+                    </div>
+                  </Row>
+                )}
+              </For>
+            </Section>
             </Match>
             <Match when={page() === 'sidebar'}>
               <Header title="Sidebar and home" note="Saved as you change them." />
               <Section>
-              <Row label="Sidebar size" description="Its text and rows, against the conversation's">
-                <Segmented
-                  label="Sidebar size"
-                  value={props.prefs.sidebarSize}
-                  options={[
-                    { value: 'compact', label: 'Compact' },
-                    { value: 'normal', label: 'Normal' },
-                    { value: 'large', label: 'Large' },
-                  ]}
-                  onChange={(size) => set({ sidebarSize: size as SidebarSize })}
-                />
-              </Row>
               <Row label="Sidebar side" description="The project panel (files, changes, role & sandbox) takes the other side">
                 <Segmented
                   label="Sidebar side"
@@ -483,6 +498,16 @@ export const ACCENT_NAMES: Record<Accent, string> = {
   orange: 'Orange',
   custom: 'Your own',
 }
+
+/** The text sizes' rows (Settings › Appearance). */
+const TEXT_ROWS: { part: TextPart; label: string; description: string }[] = [
+  { part: 'chat', label: 'Chat', description: 'Replies, your messages, the message box' },
+  { part: 'trail', label: 'Trail', description: 'Thoughts, tool lines, questions' },
+  { part: 'code', label: 'Code', description: 'Code in replies, thoughts and markdown files' },
+  { part: 'file', label: 'File viewer', description: 'A file opened in a tab, its line numbers' },
+  { part: 'sidebar', label: 'Sidebar', description: 'Projects and sessions: text and rows' },
+  { part: 'panel', label: 'Project panel', description: 'Sessions, files, changes, role & sandbox: text and rows' },
+]
 
 const HEX = /^#[0-9a-f]{6}$/i
 

@@ -32,7 +32,7 @@ export function QuestionsRecord(props: { form: Questions }) {
     <For each={props.form.items}>
       {(item, index) => (
         <div
-          class="trail text-ui"
+          class="trail text-trail"
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
         >

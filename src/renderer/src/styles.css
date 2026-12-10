@@ -50,11 +50,19 @@
   --text-label: calc(var(--size) * 14 / 15);
   --text-ui: var(--size);
   --text-read: calc(var(--size) * 16 / 15);
+  /* The parts with their own size (Settings › Appearance, set on the root): the chat, the trail. */
+  --text-chat: var(--chat-size);
+  --text-trail: var(--trail-size);
 }
 
 /* The base of the type scale: the interface's size. */
 :root {
   --size: 16px;
+  /* The text sizes of the settings (App sets them): the chat, the trail, code in markdown, a file in a tab. */
+  --chat-size: 17px;
+  --trail-size: 16px;
+  --code-size: 16px;
+  --file-size: 17px;
 }
 
 html,
@@ -151,9 +159,10 @@ body {
   border-color: var(--color-line);
   margin: 1em 0;
 }
+/* Code at its own size (the settings'; as the tool lines' by default: a monospace font looks smaller at the same size). */
 .markdown code {
   font-family: var(--font-mono);
-  font-size: var(--text-label);
+  font-size: var(--code-size);
 }
 .markdown :not(pre) > code {
   background: var(--color-raised);
@@ -248,7 +257,7 @@ body {
  * The trail: consecutive thinking and tool lines are joined by a thin line
  * through their icons, as a timeline. Each line draws the half above its
  * icon when a line comes before it, and the part below when one follows
- * (through its expanded details too). The row's icon center is 13px down.
+ * (through its expanded details too), at the trail's size (`--trail-size`).
  * The window-wide `.away` class (the window has lost the focus) dims what
  * only looks active while you are here: the composer.
  */
@@ -315,7 +324,8 @@ body {
   position: absolute;
   z-index: 1;
   left: -4px;
-  top: 26px;
+  /* Under the header row's icon: the row is a line (1.55) and 8 px of padding. */
+  top: calc(var(--trail-size) * 0.775 + 13.5px);
   bottom: 6px;
   width: 22px;
   cursor: pointer;
@@ -349,8 +359,9 @@ body {
  * rounded elbow (└), whatever the rows' height.
  */
 /*
- * The sidebar at its own size (Settings > Sidebar): its type scale and
- * spacing redeclared from `--scale`, set on it.
+ * The sidebar or the project panel at its own size (Settings ›
+ * Appearance): its type scale and spacing redeclared from `--scale`, set
+ * on it (its size over 16 px).
  */
 .scaled {
   --size: calc(16px * var(--scale, 1));
@@ -599,9 +610,9 @@ body {
 
 /* -- a file or a diff in a tab: flat on the window's black, larger than the chat's code -- */
 
-/* Ubuntu Mono runs small: code read in a tab is 17 px (the chat's is 14.9). */
+/* A file read in a tab: its own size (the settings', 17 px by default: Ubuntu Mono runs small). */
 .tab-view {
-  --text-code-view: calc(var(--size) * 17 / 16);
+  --text-code-view: var(--file-size);
 }
 .code-view .markdown pre {
   background: transparent;

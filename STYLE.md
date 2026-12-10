@@ -66,9 +66,16 @@ meets WCAG AA contrast on `bg` and `panel`.
   |---|---|---|
   | `text-meta` | 0.8 × (12.8 px) | keyboard hints, counts, small marks |
   | `text-small` | 13/15 × (13.9 px) | the bars under the composer, metadata, dates, picker titles |
-  | `text-label` | 14/15 × (14.9 px) | secondary text, descriptions, fields, code |
-  | `text-ui` | 1 × (16 px) | the interface: the sidebar, buttons, settings; thinking, tool and question lines |
-  | `text-read` | 16/15 × (17.1 px) | the conversation, the composer, titles |
+  | `text-label` | 14/15 × (14.9 px) | secondary text, descriptions, fields |
+  | `text-ui` | 1 × (16 px) | the interface: the sidebar, buttons, settings |
+  | `text-read` | 16/15 × (17.1 px) | titles, dialogs' headings |
+
+  Parts with their own size (Settings › Appearance › Text sizes, in px,
+  10 to 28): `text-chat` (17: replies, your messages, the composer),
+  `text-trail` (16: thoughts, tool lines, questions), `--code-size` (16:
+  code in markdown; a monospace font looks smaller at the same size),
+  `--file-size` (17: a file in a tab), and the sidebar and the project
+  panel (16, scaled whole). Ctrl+= and Ctrl+− zoom everything.
 
   Markdown headings are 1.3 em and 1.15 em of the conversation; the home
   page's mark is 40 px. The sidebar is never smaller than the interface.
@@ -135,10 +142,10 @@ they show a state. Few icons; a text label when an icon is unclear.
   Color means "something for you": a title is `bright` while its session
   runs, waits for you, has news, or is on screen; every other title is
   `muted`. The project holding the session on screen has its folder in
-  `attention` (yellow). Settings › Sidebar size (Compact 87.5 %, Normal,
-  Large 112.5 %) scales the sidebar's text and rows alone (`.scaled`:
-  its `--size`, `--spacing` and type scale from `--scale`; icons keep
-  their size). A folded project shows its
+  `attention` (yellow). Settings › Appearance › Text sizes › Sidebar
+  (16 px by default) scales the sidebar's text and rows alone (`.scaled`:
+  its `--size`, `--spacing` and type scale from `--scale`, the size over
+  16; icons keep their size); the project panel has its own the same way. A folded project shows its
   most urgent session's icon after its name (waiting, then a new failure,
   a new done, then running). Seen and ended are dates saved with each
   session: news survives a restart. On hover a session shows rename

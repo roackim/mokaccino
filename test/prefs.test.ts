@@ -64,12 +64,25 @@ describe('settings', () => {
     })
   })
 
+  it('take text sizes within bounds, and the old sidebar size as the sidebar text size', () => {
+    expect(checkPrefs({ textSizes: { chat: 19, code: 40, trail: 'big' } }).textSizes).toEqual({
+      ...DEFAULT_PREFS.textSizes,
+      chat: 19,
+    })
+    expect(checkPrefs({ sidebarSize: 'large' }).textSizes.sidebar).toBe(18)
+    expect(checkPrefs({ sidebarSize: 'compact', textSizes: { sidebar: 15 } }).textSizes.sidebar).toBe(15)
+    expect(checkPrefs({ sidebarSize: 'normal' })).not.toHaveProperty('sidebarSize')
+  })
+
   it('are saved on each change and read back; a broken file is the defaults', async () => {
     const path = file()
     const store = new PrefsStore(path)
     expect(await store.load()).toEqual(DEFAULT_PREFS)
     await store.set({ volume: 30, notify: { approval: false }, sounds: { done: 'soft' } })
     expect(store.get().sounds).toEqual({ ...DEFAULT_PREFS.sounds, done: 'soft' })
+    await store.set({ textSizes: { chat: 18 } })
+    await store.set({ textSizes: { code: 15 } })
+    expect(store.get().textSizes).toEqual({ ...DEFAULT_PREFS.textSizes, chat: 18, code: 15 })
     await store.set({ accentColors: { blue: '#000080', custom: '#ff00ff' } })
     await store.set({ accentColors: { blue: null } })
     expect(store.get().accentColors).toEqual({ custom: '#ff00ff' })

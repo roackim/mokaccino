@@ -101,7 +101,7 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
             </Match>
             <Match when={part.kind === 'text' && part}>
               {(text) => (
-                <div class="group/reply relative my-3 text-read">
+                <div class="group/reply relative my-3 text-chat">
                   <Markdown text={text().text} streaming={props.streaming && part === lastPart()} />
                   {/* Over its top right corner, on hover. */}
                   <Show when={!(props.streaming && part === lastPart())}>
@@ -134,7 +134,7 @@ function UserMessage(props: { text: string; images: ImageShown[]; id?: string })
   return (
     <div class="group/user relative mt-4 mb-3 flex flex-col items-end first:mt-0" data-user-message>
       {/* A chat bubble: its top right corner square, on the side it comes from. */}
-      <div class="relative max-w-[85%] rounded-box rounded-tr-none bg-raised px-3.5 py-2 text-read break-words whitespace-pre-wrap text-bright">
+      <div class="relative max-w-[85%] rounded-box rounded-tr-none bg-raised px-3.5 py-2 text-chat break-words whitespace-pre-wrap text-bright">
         <MessageText text={props.text} images={props.images} />
         {/* On hover, left of the bubble, in the empty space beside it. */}
         <ActionBar class="top-0.5 right-full mr-2 hidden group-hover/user:flex group-has-[:focus-visible]/user:flex">

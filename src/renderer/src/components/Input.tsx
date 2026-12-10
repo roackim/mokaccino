@@ -172,7 +172,7 @@ export function Input(props: InputProps) {
               images={props.images}
               area={() => area}
               class="group/area min-w-0 flex-1"
-              textClass="py-3 pl-4 text-read text-muted group-focus-within/area:text-bright in-[.away]:text-muted!"
+              textClass="py-3 pl-4 text-chat text-muted group-focus-within/area:text-bright in-[.away]:text-muted!"
             >
             <textarea
               ref={(element) => {
@@ -180,7 +180,7 @@ export function Input(props: InputProps) {
                 props.ref?.(element)
               }}
               rows={1}
-              class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-read text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
+              class="block max-h-[40vh] min-h-12 w-full resize-none overflow-hidden bg-transparent py-3 pl-4 text-chat text-muted transition-colors placeholder:text-muted/70 focus:text-bright focus:outline-none in-[.away]:text-muted! focus-visible:outline-none"
               placeholder={
                 props.answering?.placeholder ??
                 (props.running ? 'Steer: the agent reads it after its current step' : (props.placeholder ?? 'Message'))

@@ -50,7 +50,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 |---|---|---|
 | Sidebar width (already kept, not a key) | 256 px, 180–480 | `src/renderer/src/App.tsx` (localStorage) |
 | ✓ `sidebarSessions` | 5 | `src/renderer/src/components/Sidebar.tsx` |
-| ✓ `sidebarSize` | normal (compact, large) | `src/renderer/src/components/Sidebar.tsx` |
+| ✓ `textSizes`: text sizes in px (10–28), `chat` (replies, your messages, the composer), `trail` (thoughts, tool lines, questions), `code` (code in markdown), `file` (a file in a tab), `sidebar`, `panel` (the project panel; both scaled whole). The old `sidebarSize` (compact, normal, large) is read as `sidebar` 14, 16, 18 | 17, 16, 16, 17, 16, 16 | `src/renderer/src/styles.css` (`--chat-size`…, `.scaled`) |
 | ✓ `sidebarSide`: the sidebar (projects, sessions) left or right; the project panel (files, changes, role & sandbox) the other side | right | `src/renderer/src/App.tsx`, `Sidebar.tsx`, `RightBar.tsx` |
 | ✓ `recentSessions` | 6 | `src/renderer/src/components/Home.tsx` |
 | Open the last session on launch | no (home) | `src/renderer/src/App.tsx` |

@@ -12,7 +12,7 @@ export function ThinkingLine(props: { part: Thinking }) {
     <div class="trail text-muted">
       <button
         type="button"
-        class="-mx-1.5 flex items-center gap-2 rounded-ui px-1.5 py-1 text-ui hover:bg-raised hover:text-text"
+        class="-mx-1.5 flex items-center gap-2 rounded-ui px-1.5 py-1 text-trail hover:bg-raised hover:text-text"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
@@ -24,7 +24,7 @@ export function ThinkingLine(props: { part: Thinking }) {
       <Show when={open()}>
         <Fold onFold={() => setOpen(false)} />
         {/* Along the trail, quieter than the reply: no box. */}
-        <div class="group/thought thinking relative mt-1 mb-3 ml-6 pr-8 text-ui text-muted">
+        <div class="group/thought thinking relative mt-1 mb-3 ml-6 pr-8 text-trail text-muted">
           <Markdown text={props.part.text} />
           <ActionBar class="-top-1 right-0 hidden group-hover/thought:flex">
             <CopyAction text={() => props.part.text} label="Copy the thinking" />

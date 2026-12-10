@@ -22,6 +22,8 @@ export interface RightBarProps {
   side: 'left' | 'right'
   /** The panel's width. */
   width: number
+  /** The panel's scale (its text and rows), against the rest. */
+  scale: number
   onResize: (event: PointerEvent) => void
   onResetWidth: () => void
   /** Opens the settings (the gear at the strip's foot). */
@@ -43,9 +45,14 @@ export function RightBar(props: RightBarProps) {
       <Show when={shown()}>
         {(panel) => (
           <aside
-            class={`relative flex shrink-0 flex-col bg-side text-ui ${inner()}`}
+            class={`scaled relative flex shrink-0 flex-col bg-side text-ui ${inner()}`}
             aria-label={panel().title}
-            ref={(element) => createEffect(() => element.style.setProperty('width', `${props.width}px`))}
+            ref={(element) =>
+              createEffect(() => {
+                element.style.setProperty('width', `${props.width}px`)
+                element.style.setProperty('--scale', String(props.scale))
+              })
+            }
           >
             {/* The same edge as the sidebar's, toward the chat. */}
             <div

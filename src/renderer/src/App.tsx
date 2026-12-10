@@ -1,7 +1,7 @@
 import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, UserCog } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, SIDEBAR_SIZES, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { RemoteProject } from './components/RemoteProject'
@@ -412,6 +412,15 @@ export function App() {
     root.setProperty('--color-divider', prefs().dividerColor)
     root.setProperty('--divider-width', `${prefs().dividerWidth}px`)
     root.setProperty('--color-side', prefs().sideColor)
+  })
+  // The text sizes: the chat, the trail, code, a file in a tab (the sidebar and the panel scale theirs).
+  createEffect(() => {
+    const root = document.documentElement.style
+    const sizes = prefs().textSizes
+    root.setProperty('--chat-size', `${sizes.chat}px`)
+    root.setProperty('--trail-size', `${sizes.trail}px`)
+    root.setProperty('--code-size', `${sizes.code}px`)
+    root.setProperty('--file-size', `${sizes.file}px`)
   })
   // The fonts of the settings, the bundled ones behind them.
   createEffect(() => {
@@ -1076,7 +1085,7 @@ export function App() {
           }}
           page={settingsOpen() ? 'settings' : shown() ? 'session' : 'home'}
           few={prefs().sidebarSessions}
-          scale={SIDEBAR_SIZES[prefs().sidebarSize]}
+          scale={prefs().textSizes.sidebar / 16}
           drafted={(id) => !!drafts[id]?.trim()}
         />
       </div>
@@ -1188,6 +1197,7 @@ export function App() {
         <RightBar
           side={prefs().sidebarSide === 'right' ? 'left' : 'right'}
           project={!!shown()}
+          scale={prefs().textSizes.panel / 16}
           onSettings={openSettings}
           content={(kind) =>
             kind === 'sessions' ? (

@@ -50,7 +50,7 @@ export function FileView(props: { session: string; path: string; refresh: number
           </Match>
           <Match when={shape() === 'markdown' && !props.source && text()}>
             {(markdown) => (
-              <div class="mx-auto chat-column px-6 py-4 text-read">
+              <div class="mx-auto chat-column px-6 py-4 text-chat">
                 <Markdown text={markdown()} />
               </div>
             )}

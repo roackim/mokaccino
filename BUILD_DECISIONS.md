@@ -1621,3 +1621,23 @@ Refined after the user tried it:
 - A message clicked is the one in view until you scroll yourself: one
   near the end cannot reach the top, so the "upper third" rule picked
   another. The click's own smooth scroll (to `scrollend`) keeps the pin.
+
+## Text sizes, as settings (2026-12-10)
+
+The user: code in markdown looked smaller (it was `text-label`, 14.9 px,
+in 17.1 px text; Ubuntu Mono is optically smaller than Ubuntu), then
+asked for font sizes as settings. Agreed: Settings › Appearance › Text
+sizes, a stepper in px (10 to 28) and a reset each:
+
+- **Chat** 17 (replies, your messages, the composer, a markdown file's
+  text), **Trail** 16 (thoughts, tool lines, questions), **Code** 16
+  (code in markdown: replies, thoughts, markdown files; now the tool
+  lines' size), **File viewer** 17 (a file in a tab, its line numbers),
+  **Sidebar** 16 and **Project panel** 16 (scaled whole, text and rows,
+  as the sidebar's size was).
+- The sidebar's compact / normal / large became its px size; an old
+  `sidebarSize` is read as 14, 16, 18.
+- The rest (tabs, menus, settings, the bar under the composer) keeps the
+  base size; Ctrl+= and Ctrl+− zoom everything.
+- The trail's fold starts under the header row's icon at any trail size
+  (it was 26 px, for 16 px).

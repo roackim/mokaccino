@@ -7,7 +7,7 @@
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, SIDEBAR_SIZES, TONES, type Accent, type CodeTheme, type SidebarSize, type Attention, type Prefs, type Tone } from './events'
+import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, TEXT_MAX, TEXT_MIN, TEXT_PARTS, TONES, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from './events'
 
 const REASONS: Attention[] = ['approval', 'question', 'done', 'failed']
 
@@ -20,6 +20,10 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     const { coffee, ...rest } = given['accentColors']
     given['accentColors'] = { orange: coffee, ...rest }
   }
+  // `sidebarSize`, before the text sizes (2026-12-10): compact, normal, large are 14, 16, 18 px.
+  const sizes = isObject(given['textSizes']) ? { ...given['textSizes'] } : {}
+  const old = ({ compact: 14, normal: 16, large: 18 } as Record<string, number>)[String(given['sidebarSize'])]
+  if (sizes['sidebar'] === undefined && old) sizes['sidebar'] = old
   const notify = isObject(given['notify']) ? given['notify'] : {}
   const sounds = isObject(given['sounds']) ? given['sounds'] : {}
   const colors = isObject(given['accentColors']) ? given['accentColors'] : {}
@@ -44,7 +48,9 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     fontUi: family(given['fontUi'], base.fontUi),
     fontMono: family(given['fontMono'], base.fontMono),
     codeTheme: oneOf<CodeTheme>(given['codeTheme'], Object.keys(CODE_THEMES) as CodeTheme[], base.codeTheme),
-    sidebarSize: oneOf<SidebarSize>(given['sidebarSize'], Object.keys(SIDEBAR_SIZES) as SidebarSize[], base.sidebarSize),
+    textSizes: Object.fromEntries(
+      TEXT_PARTS.map((part) => [part, whole(sizes[part], TEXT_MIN, TEXT_MAX, base.textSizes[part])]),
+    ) as Prefs['textSizes'],
     chatWidth: oneOf<Prefs['chatWidth']>(given['chatWidth'], ['narrow', 'wide', 'full'], base.chatWidth),
     dividerColor: hex(given['dividerColor'], base.dividerColor),
     dividerWidth: oneOf<Prefs['dividerWidth']>(given['dividerWidth'], [1, 2, 3], base.dividerWidth),
@@ -77,12 +83,12 @@ export class PrefsStore extends EventEmitter<{ change: [Prefs] }> {
   }
 
   /**
-   * Applies a change (any subset; `notify`, `sounds` and `accentColors`
-   * merged, a null color back to as it came), saves, and tells listeners.
+   * Applies a change (any subset; `notify`, `sounds`, `accentColors` and
+   * `textSizes` merged, a null color back to as it came), saves, and tells listeners.
    */
   async set(change: unknown): Promise<Prefs> {
     if (!isObject(change)) throw new Error('bad settings')
-    const merged = (key: 'notify' | 'sounds' | 'accentColors') =>
+    const merged = (key: 'notify' | 'sounds' | 'accentColors' | 'textSizes') =>
       isObject(change[key]) ? { ...this.prefs[key], ...change[key] } : this.prefs[key]
     this.prefs = checkPrefs(
       {
@@ -91,6 +97,7 @@ export class PrefsStore extends EventEmitter<{ change: [Prefs] }> {
         notify: merged('notify'),
         sounds: merged('sounds'),
         accentColors: merged('accentColors'),
+        textSizes: merged('textSizes'),
       },
       this.prefs,
     )

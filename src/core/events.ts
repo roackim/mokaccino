@@ -312,8 +312,13 @@ export interface Prefs {
   fontMono: string
   /** The code highlighting theme. */
   codeTheme: CodeTheme
-  /** The sidebar's scale against the rest (its text and rows). */
-  sidebarSize: SidebarSize
+  /**
+   * Text sizes, in px (Settings › Appearance): the chat (replies, your
+   * messages, the composer), the trail (thoughts, tool lines, questions),
+   * code in markdown, a file in a tab, the sidebar and the project panel
+   * (their text and rows, scaled together).
+   */
+  textSizes: TextSizes
   /**
    * The chat's column: `narrow` (860 px), `wide` (with the chat's width: 70 %
    * of it, 860 to 1280 px), or `full` (all of it).
@@ -332,9 +337,13 @@ export interface Prefs {
   confirmPermanentDelete: boolean
 }
 
-/** The sidebar's sizes: a scale of its text and spacing. */
-export const SIDEBAR_SIZES = { compact: 0.875, normal: 1, large: 1.125 } as const
-export type SidebarSize = keyof typeof SIDEBAR_SIZES
+/** The parts of the window whose text has its own size. */
+export const TEXT_PARTS = ['chat', 'trail', 'code', 'file', 'sidebar', 'panel'] as const
+export type TextPart = (typeof TEXT_PARTS)[number]
+export type TextSizes = Record<TextPart, number>
+/** The text sizes' bounds, in px. */
+export const TEXT_MIN = 10
+export const TEXT_MAX = 28
 
 /** The settings before any change (`CONFIG_KEYS.md` lists them). */
 export const DEFAULT_PREFS: Prefs = {
@@ -350,7 +359,7 @@ export const DEFAULT_PREFS: Prefs = {
   fontUi: '',
   fontMono: '',
   codeTheme: 'github-dark',
-  sidebarSize: 'normal',
+  textSizes: { chat: 17, trail: 16, code: 16, file: 17, sidebar: 16, panel: 16 },
   sidebarSide: 'right',
   chatWidth: 'wide',
   dividerColor: '#2a2a2a',
