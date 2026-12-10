@@ -16,6 +16,7 @@ import { Input } from './components/Input'
 import { Pending, type AnswerBinding } from './components/Pending'
 import { QueuedMessages } from './components/QueuedMessages'
 import { RightBar, type PanelKind } from './components/RightBar'
+import { SessionsPanel } from './components/SessionsPanel'
 import { FilesPanel } from './components/FilesPanel'
 import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
@@ -1086,7 +1087,23 @@ export function App() {
           project={!!shown()}
           onSettings={openSettings}
           content={(kind) =>
-            kind === 'files' ? (
+            kind === 'sessions' ? (
+              <Show when={shownProject()}>
+                {(project) => (
+                  <SessionsPanel
+                    sessions={ordered().filter((session) => projectKey(session.project) === projectKey(project()))}
+                    name={project().path.split('/').filter(Boolean).at(-1) ?? project().path}
+                    ready={project().host === 'local' || hosts()[project().host]?.state === 'ready'}
+                    active={active()}
+                    onSelect={select}
+                    onCreate={() => void create(project())}
+                    onRename={(id, title) => void api.rename(id, title)}
+                    onDelete={(id) => void api.remove(id)}
+                    drafted={(id) => !!drafts[id]?.trim()}
+                  />
+                )}
+              </Show>
+            ) : kind === 'files' ? (
               <Show when={shown() && projectSession()} keyed>
                 {(id) => (
                   <FilesPanel

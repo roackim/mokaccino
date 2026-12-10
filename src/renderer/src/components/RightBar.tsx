@@ -1,10 +1,11 @@
-import { FolderTree, GitCompareArrows, Settings as Gear, SlidersHorizontal } from 'lucide-solid'
+import { FolderTree, GitCompareArrows, MessagesSquare, Settings as Gear, SlidersHorizontal } from 'lucide-solid'
 import { For, Show, createEffect, type Component, type JSX } from 'solid-js'
 
 /** The panels the strip of icons opens, at the window's edge opposite the sidebar. */
-export type PanelKind = 'files' | 'changes' | 'session'
+export type PanelKind = 'sessions' | 'files' | 'changes' | 'session'
 
 const PANELS: { kind: PanelKind; title: string; icon: Component<{ size?: number }>; empty: string }[] = [
+  { kind: 'sessions', title: 'Sessions', icon: MessagesSquare, empty: "The project's sessions." },
   { kind: 'files', title: 'Files', icon: FolderTree, empty: "The project's files and the repository's state." },
   { kind: 'changes', title: 'Changes', icon: GitCompareArrows, empty: 'What changed since the last commit.' },
   { kind: 'session', title: 'Role & sandbox', icon: SlidersHorizontal, empty: "The chat's role and sandbox, the project's and the global ones." },

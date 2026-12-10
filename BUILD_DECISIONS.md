@@ -1487,3 +1487,16 @@ The user's choices:
   a question and a failure, Soft for done.
 - **A Settings button on the home page** (the user), last and centered,
   muted, with its key (Ctrl+,), with or without a project.
+
+## A Sessions panel in the project panel (2026-12-10)
+
+Talked through with the user: the project's sessions as a panel of the
+project panel, the first icon (what is used most), the sidebar kept as it
+is (moving between projects, everything running at a glance).
+
+- All the project's sessions (the sidebar shows a few per project before
+  "more…"), newest first, as the sidebar's rows (`SessionRow`, exported:
+  state icon, title, rename and delete on hover), "+ New session" on top
+  (off while a remote host is not reached). No dates, as in the sidebar.
+- The way to switch chats with the sidebar hidden (Ctrl+H), beside the
+  project's files.

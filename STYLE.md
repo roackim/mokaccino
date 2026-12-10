@@ -169,12 +169,15 @@ they show a state. Few icons; a text label when an icon is unclear.
 - **The window** opens as it was left; the first time on 90 % of the
   widest screen (at most 2400 × 1400), centered.
 - **Right edge** (the side opposite the sidebar, a setting): a 40 px
-  strip of icons (Files, Changes, Role & sandbox, with a project on
-  screen), `muted`, the open one `bright` on `hover`; the settings' gear
+  strip of icons (Sessions, Files, Changes, Role & sandbox, with a
+  project on screen), `muted`, the open one `bright` on `hover`; the settings' gear
   at its foot, on every page. An icon opens its panel beside the strip;
   again closes it. The panel: an
   uppercase title, 260 px, resized by its left edge as the sidebar
-  (180–480 px, kept). **Files**: the branch (↑ ahead, ↓ behind, how many
+  (180–480 px, kept). **Sessions**: "+ New session", then all the
+  project's sessions, newest first, as the sidebar's rows (state icon,
+  title; rename and delete on hover), the one on screen on `hover`.
+  **Files**: the branch (↑ ahead, ↓ behind, how many
   changed), then the tree, 24 px rows indented 12 px a level, folders read
   when opened; git's letter at the right (M modified `attention`, U
   untracked and A added `done`, D deleted and ! conflicted `failed`), the

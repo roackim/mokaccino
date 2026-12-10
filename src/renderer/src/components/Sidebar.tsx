@@ -54,7 +54,6 @@ export interface SidebarProps {
   shown?: string
   /** Shows a project (its tabs, its right panel), as a click on one of its sessions does. */
   onShowProject: (project: Project) => void
-  /** Shows the settings page. */
   /** What the main view shows. */
   page: 'home' | 'settings' | 'session'
   /** Sessions shown per project before "more…". */
@@ -284,7 +283,11 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
   )
 }
 
-function SessionRow(props: SidebarProps & { session: SessionInfo }) {
+/** What a session's row needs (the sidebar's, the project panel's Sessions). */
+export type SessionRowProps = Pick<SidebarProps, 'active' | 'onSelect' | 'onRename' | 'onDelete' | 'drafted'> & { session: SessionInfo }
+
+/** A session's row: its state icon and title; rename and delete on hover. */
+export function SessionRow(props: SessionRowProps) {
   const [editing, setEditing] = createSignal(false)
   // Deleting takes two clicks: the trash, then "Delete?" (gone if the pointer leaves).
   const [confirming, setConfirming] = createSignal(false)
