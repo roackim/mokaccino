@@ -157,7 +157,11 @@ they show a state. Few icons; a text label when an icon is unclear.
   green, the accents' hues), and its name, the shown
   one `bright` with a 2 px line under it (`accent` in the focused group
   when there are several, else `text`), the others `muted`; × on hover and
-  on the shown tab, a middle click closes, Ctrl+W too. The shown file's
+  on the shown tab, a middle click closes, Ctrl+W too. Shift+click picks
+  the tabs from the shown one (or the last picked) to the one clicked,
+  Ctrl+click one more or one less: picked tabs are on `hover`, their ×
+  showing, and close together (×, middle click, Ctrl+W); a plain click or
+  Esc lets them go. The shown file's
   buttons (source / rendered, open the file, read again) at the row's end,
   `muted` icons. Drag a tab onto a row or a group's middle: into it; onto
   a group's left or right 30 %: a new group there (the drop area shows in

@@ -1514,3 +1514,13 @@ what is pinned above it, a markdown file's text) has a setting,
   widest still comfortable to read; tool lines and code gain the most.
   At 2560 px with a panel open: 1280 px.
 - **Narrow**: 860 px, as before. **Full**: all the chat's width.
+
+## Several tabs closed at once (2026-12-10)
+
+The user: Shift+click to pick many tabs, then close them all. As in an
+editor: Shift+click picks a range, from the shown tab (or the last
+picked), Ctrl+click adds or takes one; the shown tab stays as it is (no
+switch on a pick). Closing any picked tab (its ×, a middle click,
+Ctrl+W) closes all those picked; closing one not picked closes it alone.
+A plain click, Esc, another group's picking or another project lets them
+go. No "close others / to the right" menu yet.

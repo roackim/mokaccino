@@ -32,7 +32,12 @@ export interface GroupProps {
   actions?: (tab: Tab) => JSX.Element
   onFocus: () => void
   onShow: (key: string) => void
+  /** Closes a tab (a picked one: all those picked). */
   onClose: (key: string) => void
+  /** The tabs picked to close together. */
+  picked: string[]
+  /** Shift+click (`range`: from the shown or last picked tab) or Ctrl+click (one more, or one less). */
+  onPick: (key: string, range: boolean) => void
   /** A tab dropped here: into this group (at `index`), or beside it. */
   onDrop: (key: string, side: 'left' | 'right' | 'center', index?: number) => void
 }
@@ -75,11 +80,12 @@ export function Group(props: GroupProps) {
               const key = tabKey(tab)
               const look = () => props.look(tab)
               const isShown = () => shown() && tabKey(shown()!) === key
+              const isPicked = () => props.picked.includes(key)
               return (
                 <div
                   class={`group/tab relative flex shrink-0 cursor-default items-center gap-1.5 pr-1.5 pl-3 text-ui ${
-                    isShown() ? 'text-bright' : 'text-muted hover:text-text'
-                  }`}
+                    isShown() ? 'text-bright' : isPicked() ? 'text-text' : 'text-muted hover:text-text'
+                  } ${isPicked() ? 'bg-hover' : ''}`}
                   role="tab"
                   aria-selected={isShown()}
                   title={look().title}
@@ -100,7 +106,11 @@ export function Group(props: GroupProps) {
                     event.stopPropagation()
                     props.onDrop(moved, 'center', index())
                   }}
-                  onClick={() => props.onShow(key)}
+                  aria-checked={isPicked() || undefined}
+                  onClick={(event) => {
+                    if (event.shiftKey || event.ctrlKey || event.metaKey) props.onPick(key, event.shiftKey)
+                    else props.onShow(key)
+                  }}
                   onAuxClick={(event) => event.button === 1 && props.onClose(key)}
                 >
                   <span
@@ -112,10 +122,10 @@ export function Group(props: GroupProps) {
                   <span class="max-w-52 truncate">{look().label}</span>
                   <button
                     type="button"
-                    class={`flex h-5 w-5 items-center justify-center rounded-ui hover:bg-hover ${
-                      isShown() ? '' : 'invisible group-hover/tab:visible'
+                    class={`flex h-5 w-5 items-center justify-center rounded-ui hover:bg-edge/60 ${
+                      isShown() || isPicked() ? '' : 'invisible group-hover/tab:visible'
                     }`}
-                    title="Close (Ctrl+W)"
+                    title={isPicked() && props.picked.length > 1 ? `Close the ${props.picked.length} tabs picked (Ctrl+W)` : 'Close (Ctrl+W)'}
                     aria-label={`Close ${look().label}`}
                     onClick={(event) => {
                       event.stopPropagation()

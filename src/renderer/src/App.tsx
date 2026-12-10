@@ -27,7 +27,7 @@ import { FileView } from './components/FileView'
 import { GitDiffView } from './components/DiffViews'
 import { QuickOpen } from './components/QuickOpen'
 import { baseName, fileShape, projectRelative } from './views'
-import { closeTab, closeWhere, emptyLayout, focusGroup, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
+import { closeWhere, emptyLayout, focusGroup, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -233,7 +233,7 @@ export function App() {
     // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each Ctrl+W
     const offCloseTab = api.onCloseTab(() => {
       const tab = focusedTab()
-      if (tab && !settingsOpen()) closeTabKey(tabKey(tab))
+      if (tab && !settingsOpen()) closeTabKey(picked()[0] ?? tabKey(tab))
     })
     const offChime = api.onChime(chime)
     const offPrefs = api.onPrefs(setPrefs)
@@ -326,7 +326,8 @@ export function App() {
 
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
-      if (settingsOpen()) closeSettings()
+      if (picked().length) unpick()
+      else if (settingsOpen()) closeSettings()
       else if (active() && editing[active()!] && !running()) endEdit(active()!)
       else stop()
     }
@@ -361,7 +362,7 @@ export function App() {
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'w') {
       event.preventDefault()
       const tab = focusedTab()
-      if (tab && !settingsOpen()) closeTabKey(tabKey(tab))
+      if (tab && !settingsOpen()) closeTabKey(picked()[0] ?? tabKey(tab))
     }
     // Ctrl+1 … 9: the sidebar's sessions, in order.
     if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
@@ -595,9 +596,39 @@ export function App() {
   const closeTabKey = (key: string) => {
     const project = shown()
     if (!project) return
-    updateLayout(project, (now) => closeTab(now, key))
+    // A picked tab closes with the others picked (Shift+click, Ctrl+click).
+    const keys = picked().includes(key) ? picked() : [key]
+    unpick()
+    updateLayout(project, (now) => closeWhere(now, (tab) => keys.includes(tabKey(tab))))
     if (!layout()?.groups.some((group) => group.tabs.length)) return home()
     settleActive()
+  }
+  /**
+   * Tabs picked to close together, in one group: Shift+click picks from the
+   * shown tab (or the last picked) to the one clicked, Ctrl+click adds or
+   * takes one; a plain click or Esc lets them go.
+   */
+  const [picked, setPicked] = createSignal<string[]>([])
+  let pickedFrom: string | undefined
+  const unpick = () => {
+    setPicked([])
+    pickedFrom = undefined
+  }
+  // Another project on screen: nothing picked (its tabs may share keys, a file's path).
+  createEffect(on(shown, () => unpick(), { defer: true }))
+  const pickTab = (keys: string[], key: string, shownKey: string | undefined, range: boolean) => {
+    // Another group: its own picking, from scratch.
+    const now = picked().filter((one) => keys.includes(one))
+    const from = (pickedFrom && keys.includes(pickedFrom) ? pickedFrom : undefined) ?? shownKey ?? key
+    if (range) {
+      const [first, last] = [keys.indexOf(from), keys.indexOf(key)].sort((x, y) => x - y) as [number, number]
+      setPicked(keys.slice(first, last + 1))
+      pickedFrom = from
+      return
+    }
+    const start = now.length ? now : shownKey ? [shownKey] : []
+    setPicked(start.includes(key) ? start.filter((one) => one !== key) : [...start, key])
+    pickedFrom = key
   }
   const dropTab = (key: string, group: number, side: 'left' | 'right' | 'center', index?: number) => {
     const project = shown()
@@ -1071,8 +1102,16 @@ export function App() {
                     content={tabContent}
                     actions={tabActions}
                     onFocus={() => focusGroupAt(index)}
-                    onShow={showTabKey}
+                    onShow={(key) => {
+                      unpick()
+                      showTabKey(key)
+                    }}
                     onClose={closeTabKey}
+                    picked={picked()}
+                    onPick={(key, range) => {
+                      const tabs = group().tabs.map(tabKey)
+                      pickTab(tabs, key, group().active ?? tabs[0], range)
+                    }}
                     onDrop={(key, side, at) => dropTab(key, index, side, at)}
                   />
                 </div>
