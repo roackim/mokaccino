@@ -400,6 +400,7 @@ export function App() {
 
   // The code theme of the settings.
   createEffect(() => setCodeTheme(prefs().codeTheme))
+  createEffect(() => document.documentElement.setAttribute('data-chat-width', prefs().chatWidth))
 
   // The core calls the user for any session but the one they are looking at.
   createEffect(() => void api.view(away() ? null : (active() ?? null)))
@@ -763,7 +764,7 @@ export function App() {
     const pane = paneOf(p.id)
     let root!: HTMLDivElement
     return (
-      <div ref={root} class="flex min-h-0 flex-1 flex-col">
+      <div ref={root} class="chat-pane flex min-h-0 flex-1 flex-col">
         <Show when={sessions[p.id]}>
         {/* The transcript fades into the black above the composer as it scrolls. */}
         <div class="relative flex min-h-0 flex-1 flex-col">
@@ -853,7 +854,7 @@ export function App() {
           <div class="px-4 pb-2">
             <div
               role="status"
-              class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
+              class="mx-auto flex chat-column items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
             >
               <RefreshCw size={13} class="shrink-0" />
               <span class="flex-1">moka's config changed: restart this session to apply it. The conversation goes on.</span>
@@ -875,7 +876,7 @@ export function App() {
             <div class="px-4 pb-2">
               <div
                 role="status"
-                class="mx-auto flex max-w-[860px] items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
+                class="mx-auto flex chat-column items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
               >
                 <Pencil size={13} class="shrink-0" />
                 <span class="flex-1">

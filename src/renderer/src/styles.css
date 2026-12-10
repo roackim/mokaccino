@@ -639,3 +639,22 @@ body {
 .no-scrollbar {
   scrollbar-width: none;
 }
+
+/*
+ * The chat's column (the transcript, the composer, what is pinned above it;
+ * a markdown file's text): by the setting, 860 px, or with the chat's own
+ * width (each chat pane is a container: groups side by side each have
+ * theirs), or all of it.
+ */
+.chat-pane {
+  container-type: inline-size;
+}
+.chat-column {
+  max-width: 860px;
+}
+[data-chat-width='wide'] .chat-column {
+  max-width: clamp(860px, 70cqi, 1280px);
+}
+[data-chat-width='full'] .chat-column {
+  max-width: none;
+}

@@ -314,6 +314,11 @@ export interface Prefs {
   codeTheme: CodeTheme
   /** The sidebar's scale against the rest (its text and rows). */
   sidebarSize: SidebarSize
+  /**
+   * The chat's column: `narrow` (860 px), `wide` (with the chat's width: 70 %
+   * of it, 860 to 1280 px), or `full` (all of it).
+   */
+  chatWidth: 'narrow' | 'wide' | 'full'
   /** Which side the sidebar (projects and sessions) is on; the project panel (files, changes…) takes the other. */
   sidebarSide: 'left' | 'right'
   /** The file tree's delete goes to the system's trash (this machine only: a remote host has none). */
@@ -342,6 +347,7 @@ export const DEFAULT_PREFS: Prefs = {
   codeTheme: 'github-dark',
   sidebarSize: 'normal',
   sidebarSide: 'right',
+  chatWidth: 'wide',
   deleteToTrash: true,
   confirmPermanentDelete: true,
 }

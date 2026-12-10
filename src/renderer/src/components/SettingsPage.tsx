@@ -165,6 +165,27 @@ export function SettingsPage(props: {
                   onPick={(fontMono) => set({ fontMono })}
                 />
               </Row>
+              <Row
+                label="Chat width"
+                description={
+                  {
+                    narrow: 'The conversation in 860 px',
+                    wide: 'With the chat: 70 % of it, from 860 to 1280 px',
+                    full: 'All the chat’s width',
+                  }[props.prefs.chatWidth]
+                }
+              >
+                <Segmented
+                  label="Chat width"
+                  value={props.prefs.chatWidth}
+                  options={[
+                    { value: 'narrow', label: 'Narrow' },
+                    { value: 'wide', label: 'Wide' },
+                    { value: 'full', label: 'Full' },
+                  ]}
+                  onChange={(width) => set({ chatWidth: width as Prefs['chatWidth'] })}
+                />
+              </Row>
               <Row label="Code colors" description="Syntax highlighting in code blocks">
                 <select
                   class="field h-7 py-0 text-small text-text"

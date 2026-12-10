@@ -16,7 +16,7 @@ export function SetupCard(props: {
   onSend: (text: string) => void
 }) {
   return (
-    <div class="mx-auto flex max-w-[860px] flex-col gap-2 px-6 pb-6">
+    <div class="mx-auto flex chat-column flex-col gap-2 px-6 pb-6">
       <For each={props.changes}>{(change) => <Row change={change} {...props} />}</For>
     </div>
   )

@@ -23,7 +23,7 @@ export function FileView(props: { session: string; path: string; refresh: number
     return data === undefined ? undefined : decodeText(data)
   }
   return (
-    <div class="tab-view flex min-h-0 flex-1 flex-col">
+    <div class="tab-view chat-pane flex min-h-0 flex-1 flex-col">
       <div class="min-h-0 flex-1 overflow-auto">
         <Switch>
           <Match when={file.error as Error | undefined}>
@@ -50,7 +50,7 @@ export function FileView(props: { session: string; path: string; refresh: number
           </Match>
           <Match when={shape() === 'markdown' && !props.source && text()}>
             {(markdown) => (
-              <div class="mx-auto max-w-[860px] px-6 py-4 text-read">
+              <div class="mx-auto chat-column px-6 py-4 text-read">
                 <Markdown text={markdown()} />
               </div>
             )}

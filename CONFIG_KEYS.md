@@ -37,7 +37,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | ✓ `fontUi`: an installed family (empty: bundled) | empty: Ubuntu, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
 | ✓ `fontMono`: an installed monospace family (empty: bundled) | empty: Ubuntu Mono, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
 | Text size: the type scale's base (every size follows) | 16 px | `--size` in `src/renderer/src/styles.css` |
-| Transcript width | 860 px | `src/renderer/src/components/Transcript.tsx` |
+| ✓ `chatWidth`: the chat's column (transcript, composer, what is pinned; a markdown file's text): narrow (860 px), wide (70 % of the chat, 860–1280 px), full | wide | `.chat-column` in `src/renderer/src/styles.css` |
 | Code size in a tab (files, diffs) | 17 px (17/16 of the base) | `--text-code-view` in `src/renderer/src/styles.css` |
 | Line numbers in a file tab | on | `src/renderer/src/components/FileView.tsx` |
 | ctx ring warning threshold | 80 % | `src/renderer/src/components/SettingsRow.tsx` |

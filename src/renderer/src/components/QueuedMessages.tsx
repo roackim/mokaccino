@@ -12,7 +12,7 @@ import type { Queued } from '../transcript'
 export function QueuedMessages(props: { queued: Queued[]; waiting: boolean; onSendNow: () => void }) {
   return (
     <div class="px-4 pb-2">
-      <div class="mx-auto flex max-w-[860px] flex-col gap-1.5">
+      <div class="mx-auto flex chat-column flex-col gap-1.5">
         <For each={props.queued}>
           {(message, index) => (
             <div class="flex items-start gap-2.5 rounded-box border border-dashed border-edge px-3 py-2" role="status">

@@ -145,7 +145,7 @@ export function Input(props: InputProps) {
 
   return (
     <div class="px-4 pb-3">
-      <div class="relative mx-auto max-w-[860px]">
+      <div class="relative mx-auto chat-column">
         <Show when={picking()}>
           <FileList files={files()} matches={matches()} chosen={chosen()} onChoose={setChosen} onPick={pick} />
         </Show>

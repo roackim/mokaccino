@@ -184,7 +184,9 @@ they show a state. Few icons; a text label when an icon is unclear.
   name in the same color, folders holding a change `attention`, ignored
   files dimmed. A row drags into the message as `@path`. **Changes**: the
   uncommitted files (git), each opening its diff.
-- **Transcript:** a centered column, at most about 860 px; code blocks and
+- **Transcript:** a centered column (Settings › Appearance › Chat width:
+  860 px; by default 70 % of the chat's width, 860 to 1280 px; or all
+  of it), the composer and what is pinned above it the same width; code blocks and
   diffs may be wider. In a narrow tab the settings under the composer
   keep only their icons.
 - **No top bar, no bottom bar.** The composer is one rounded box with the

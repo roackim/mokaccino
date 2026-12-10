@@ -1500,3 +1500,17 @@ is (moving between projects, everything running at a glance).
   (off while a remote host is not reached). No dates, as in the sidebar.
 - The way to switch chats with the sidebar hidden (Ctrl+H), beside the
   project's files.
+
+## The chat's width follows the chat (2026-12-10)
+
+The user, on a 1440p screen: the chat "looks very narrow" (860 px of
+about 2060). The column (`.chat-column`: the transcript, the composer,
+what is pinned above it, a markdown file's text) has a setting,
+`chatWidth`, Settings › Appearance:
+
+- **Wide**, the default: 70 % of the chat's own width (each chat pane is
+  a CSS container, so groups side by side each have theirs), at least
+  860 px, at most 1280 px: about 105 to 155 characters of prose, the
+  widest still comfortable to read; tool lines and code gain the most.
+  At 2560 px with a panel open: 1280 px.
+- **Narrow**: 860 px, as before. **Full**: all the chat's width.

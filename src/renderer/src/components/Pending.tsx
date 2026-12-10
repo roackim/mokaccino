@@ -54,7 +54,7 @@ export function Pending(props: PendingProps) {
         ref={panel}
         id="pending"
         tabIndex={-1}
-        class={`mx-auto max-w-[860px] border border-attention/70 bg-bg px-3.5 py-3 ${
+        class={`mx-auto chat-column border border-attention/70 bg-bg px-3.5 py-3 ${
           // The panel and the input below are one frame.
           joined() ? 'rounded-t-box border-b-0' : 'rounded-box'
         }`}
