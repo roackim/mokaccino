@@ -66,7 +66,9 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | ✓ `confirmPermanentDelete`: ask once more before deleting for good | on | `src/renderer/src/components/FilesPanel.tsx` |
 | Ask before deleting to the trash | never | `src/renderer/src/components/FilesPanel.tsx` |
 | A pasted image's name | "Pasted image <date> <time>.png", renamed in place | `src/renderer/src/components/FilesPanel.tsx` (`pastedName`) |
-| Largest file taken in from outside (paste, drop) | 32 MB | `src/core/project-files.ts` (`ADD_LIMIT`) |
+| ✓ `bringWarn`: ask before copying in from outside (paste, drop) more than `bringWarnMb` | on | `src/renderer/src/components/FilesPanel.tsx` (`BigCopy`) |
+| ✓ `bringWarnMb`: the size that asks first, in MB | 100 | `src/renderer/src/components/FilesPanel.tsx`, `src/core/project-files.ts` (`sizeUpTo`) |
+| Largest file taken in by its bytes (a pasted screenshot; files with a path have no limit) | 32 MB | `src/core/project-files.ts` (`ADD_LIMIT`) |
 
 ## Transcript
 

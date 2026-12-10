@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { EventEmitter } from 'node:events'
-import { rename } from 'node:fs/promises'
+import { rename, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { IMAGE_MARKER, IMAGE_TYPES, type PastedImage } from './events'
 import type {
@@ -116,6 +116,9 @@ interface Host {
   loading?: Promise<void>
 }
 
+/** How long a project's file lister (a moka with no conversation) stays when unused. */
+const LISTER_IDLE_MS = 5 * 60_000
+
 export class Core extends EventEmitter<CoreEvents> {
   private readonly moka: Moka
   private readonly store: Store
@@ -132,6 +135,8 @@ export class Core extends EventEmitter<CoreEvents> {
   private config = 0
   /** The terminals, of every project (`openTerminal`; the rest is theirs). */
   readonly terminals = new Terminals()
+  /** Per project ("host:path"), the moka that lists its files when no session of it runs (`listFiles`). */
+  private readonly listers = new Map<string, { session: Session; started: Promise<unknown>; idle?: ReturnType<typeof setTimeout> }>()
 
   constructor(options: CoreOptions) {
     super()
@@ -229,10 +234,26 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** Opens a terminal in a known project's folder, on its host. Resolves with its id. */
   async openTerminal(project: unknown, cols: unknown, rows: unknown): Promise<string> {
+    const known = this.knownProject(project)
+    return this.terminals.open(this.mokaOf(known.host), { ...known }, cols, rows)
+  }
+
+  /** A project of the sidebar, as the window names it (never any other folder). */
+  private knownProject(project: unknown): Project {
     const given = project as Partial<Project> | null
     const known = this.projectList.find((one) => given && one.host === given.host && one.path === given.path)
     if (!known) throw new Error('no such project')
-    return this.terminals.open(this.mokaOf(known.host), { ...known }, cols, rows)
+    return known
+  }
+
+  /**
+   * Where the workspace reads and writes: a project of the sidebar, or a
+   * session's (by its id). A project needs no session.
+   */
+  private placeOf(where: unknown): { host: string; path: string } {
+    if (typeof where !== 'string') return this.knownProject(where)
+    const { host, meta } = this.entry(where)
+    return { host, path: meta.project.path }
   }
 
   private mokaOf(host: string): Moka {
@@ -273,6 +294,7 @@ export class Core extends EventEmitter<CoreEvents> {
         .map(({ session }) => session.close()),
     )
     for (const terminal of this.terminals.list()) if (same(terminal.project, project)) this.terminals.close(terminal.id)
+    void this.closeLister(`${project.host}:${project.path}`)
     this.projectList = this.projectList.filter((known) => !same(known, project))
     await this.store.saveProjects(this.projectList)
     this.emit('projects', this.projects())
@@ -314,17 +336,7 @@ export class Core extends EventEmitter<CoreEvents> {
     if (!project) throw new Error('no such project')
     if (project.host !== 'local') await this.reach(project.host)
     const chosen: Settings = { ...this.last, ...settings }
-    if (!chosen.server) {
-      const { items } = await this.mokaOf(project.host)
-        .list(['models'], project.path)
-        .catch(() => ({ items: [] as unknown[] }))
-      const models = items.filter(
-        (item): item is { server: string; name: string; default?: boolean } =>
-          typeof item === 'object' && item !== null && typeof (item as { server?: unknown }).server === 'string',
-      )
-      const model = models.find((item) => item.default) ?? models[0]
-      if (model) Object.assign(chosen, { server: model.server, model: model.name })
-    }
+    if (!chosen.server) Object.assign(chosen, await this.defaultModel(project))
     const now = new Date().toISOString()
     const id = randomUUID()
     const meta: SessionMeta = { project, settings: chosen, created: now, updated: now, seen: now, ...(setup && { setup }) }
@@ -422,21 +434,37 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   /** A folder of the session's project (relative; '' the project itself): its entries, folders first. */
-  async folder(id: string, path: string): Promise<DirEntry[]> {
-    const { host, meta } = this.entry(id)
-    return this.mokaOf(host).projectEntries(meta.project.path, String(path ?? ''))
+  async folder(where: unknown, path: string): Promise<DirEntry[]> {
+    const { host, path: root } = this.placeOf(where)
+    return this.mokaOf(host).projectEntries(root, String(path ?? ''))
   }
 
   /** A file of the session's project: its size and bytes (base64), unless over `READ_LIMIT`. */
-  async bytes(id: string, path: string): Promise<FileBytes> {
-    const { host, meta } = this.entry(id)
-    return this.mokaOf(host).projectBytes(meta.project.path, String(path))
+  async bytes(where: unknown, path: string): Promise<FileBytes> {
+    const { host, path: root } = this.placeOf(where)
+    return this.mokaOf(host).projectBytes(root, String(path))
   }
 
   /** A file operation from the file tree, in the session's project: the path it made (FileChange). */
-  async change(id: string, change: unknown): Promise<string> {
-    const { host, meta } = this.entry(id)
-    return this.mokaOf(host).projectChange(meta.project.path, readChange(change))
+  async change(where: unknown, change: unknown): Promise<string> {
+    const { host, path: root } = this.placeOf(where)
+    return this.mokaOf(host).projectChange(root, readChange(change))
+  }
+
+  /**
+   * Files or folders of this machine (pasted or dropped on the file tree,
+   * by their full paths) added to the session's project in `into`, each
+   * under a free name, on whatever host: what was made.
+   */
+  async bring(where: unknown, into: string, paths: unknown): Promise<{ path: string; dir: boolean }[]> {
+    if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && isAbsolute(path))) throw new Error('full paths, to bring in')
+    const { host, path: root } = this.placeOf(where)
+    const made: { path: string; dir: boolean }[] = []
+    for (const path of paths as string[]) {
+      const dir = await stat(path).then((info) => info.isDirectory())
+      made.push({ path: await this.mokaOf(host).projectBring(root, String(into), path), dir })
+    }
+    return made
   }
 
   /**
@@ -444,15 +472,15 @@ export class Core extends EventEmitter<CoreEvents> {
    * "" when it has not changed or git does not know it (untracked), null
    * when there is no repository or no commit yet.
    */
-  async diff(id: string, path: string): Promise<string | null> {
-    const { host, meta } = this.entry(id)
-    return this.mokaOf(host).projectGit(meta.project.path, gitDiffArgs(String(path)))
+  async diff(where: unknown, path: string): Promise<string | null> {
+    const { host, path: root } = this.placeOf(where)
+    return this.mokaOf(host).projectGit(root, gitDiffArgs(String(path)))
   }
 
   /** The session's project's repository: its branch and changed files; null when it is not in one. */
-  async git(id: string): Promise<GitState | null> {
-    const { host, meta } = this.entry(id)
-    const output = await this.mokaOf(host).projectGit(meta.project.path, GIT_STATUS)
+  async git(where: unknown): Promise<GitState | null> {
+    const { host, path: root } = this.placeOf(where)
+    const output = await this.mokaOf(host).projectGit(root, GIT_STATUS)
     return output === null ? null : parseGitStatus(output)
   }
 
@@ -461,10 +489,77 @@ export class Core extends EventEmitter<CoreEvents> {
    * `/`), as moka lists them: it follows moka's context settings. Starts
    * the session's moka if needed; empty if it cannot start.
    */
-  async files(id: string): Promise<string[]> {
-    const entry = this.entry(id)
+  async files(where: unknown): Promise<string[]> {
+    if (typeof where !== 'string') return this.listFiles(this.knownProject(where))
+    const entry = this.entry(where)
     if (!(await this.running(entry))) return []
     return entry.session.files()
+  }
+
+  /**
+   * A project's files with no session of it running: a moka of its own,
+   * with no conversation (no `--save`: nothing written), started on the
+   * first ask and kept a while for the next; closed when unused for
+   * `LISTER_IDLE_MS`. Empty if it cannot start.
+   */
+  private async listFiles(project: Project): Promise<string[]> {
+    const key = `${project.host}:${project.path}`
+    let lister = this.listers.get(key)
+    if (!lister) {
+      const session = new Session({ moka: this.mokaOf(project.host), cwd: project.path, settings: await this.listerSettings(project) })
+      lister = { session, started: session.start() }
+      this.listers.set(key, lister)
+    }
+    clearTimeout(lister.idle)
+    const one = lister
+    one.idle = setTimeout(() => void this.closeLister(key), LISTER_IDLE_MS)
+    one.idle.unref?.()
+    try {
+      await one.started
+      return await one.session.files()
+    } catch {
+      void this.closeLister(key)
+      return []
+    }
+  }
+
+  /** moka's default model in a project (else its first), as `{server, model}`; none: `{}`. */
+  private async defaultModel(project: Project): Promise<Settings> {
+    const { items } = await this.mokaOf(project.host)
+      .list(['models'], project.path)
+      .catch(() => ({ items: [] as unknown[] }))
+    const models = items.filter(
+      (item): item is { server: string; name: string; default?: boolean } =>
+        typeof item === 'object' && item !== null && typeof (item as { server?: unknown }).server === 'string',
+    )
+    const model = models.find((item) => item.default) ?? models[0]
+    return model ? { server: model.server, model: model.name } : {}
+  }
+
+  /**
+   * How a lister starts: the last chosen server, model and role (a role
+   * must exist: moka's default may not), else moka's default role here, or
+   * its first; never in a sandbox (only files are asked).
+   */
+  private async listerSettings(project: Project): Promise<Settings> {
+    const { server, model } = this.last.server ? this.last : await this.defaultModel(project)
+    let role = this.last.role
+    if (!role) {
+      const { items } = await this.mokaOf(project.host)
+        .list(['roles'], project.path)
+        .catch(() => ({ items: [] as unknown[] }))
+      const roles = (items as Partial<NamedChoice & { default: boolean }>[]).filter((item) => typeof item?.name === 'string')
+      role = (roles.find((item) => item.default) ?? roles[0])?.name
+    }
+    return { ...(server && { server }), ...(model && { model }), ...(role && { role }), sandbox: null }
+  }
+
+  private async closeLister(key: string): Promise<void> {
+    const lister = this.listers.get(key)
+    if (!lister) return
+    this.listers.delete(key)
+    clearTimeout(lister.idle)
+    await lister.started.then(() => lister.session.close(), () => {}).catch(() => {})
   }
 
   /**
@@ -508,16 +603,16 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   /** What moka offers for this session (`moka list <what> --json`, in its project). */
-  async choices(id: string, what: ChoiceKind): Promise<Choices> {
-    const { meta, host } = this.entry(id)
+  async choices(where: unknown, what: ChoiceKind): Promise<Choices> {
+    const { host, path: root } = this.placeOf(where)
     if (!['servers', 'models', 'roles', 'sandboxes'].includes(what)) throw new Error('bad choice')
-    const choices = await this.mokaOf(host).list([what], meta.project.path)
+    const choices = await this.mokaOf(host).list([what], root)
     const folder = this.moka.env['MOKA_CONFIG_DIR']
     if (what !== 'roles' || !folder) return choices
     // moka does not list a role's color: read from the role files (mokaccino's own folder).
     const { roles } = await readRoles(folder)
     // The global roles' colors, then this project's own (they win, as in moka).
-    const key = mokaProjectKey(meta.project.path)
+    const key = mokaProjectKey(root)
     const colors = new Map(
       [...roles.filter((role) => !role.scope), ...roles.filter((role) => role.scope === 'local' && role.project === key)].map((role) => [role.name, role.color]),
     )
@@ -659,7 +754,10 @@ export class Core extends EventEmitter<CoreEvents> {
   /** Closes every moka: each stops, saves and exits. */
   async close(): Promise<void> {
     this.terminals.closeAll()
-    await Promise.all([...this.entries.values()].map(({ session }) => session.close()))
+    await Promise.all([
+      ...[...this.listers.keys()].map((key) => this.closeLister(key)),
+      ...[...this.entries.values()].map(({ session }) => session.close()),
+    ])
     for (const { moka } of this.remotes.values()) moka.close()
   }
 

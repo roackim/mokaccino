@@ -1,16 +1,18 @@
 import { File } from 'lucide-solid'
 import { createMemo, createResource, createSignal, For, onMount, Show } from 'solid-js'
+import type { Project } from '../../../core/events'
 import { rank } from '../mentions'
 import { baseName } from '../views'
 
 /**
  * Ctrl+E: a file of the project by a few letters of its path, opened as a
- * view. The list is the `@` picker's (moka's), ranked the same way.
+ * view. The list is the `@` picker's (moka's: the session's, or with none
+ * a moka of the project's own), ranked the same way.
  */
-export function QuickOpen(props: { session: string; onOpen: (path: string) => void; onClose: () => void }) {
+export function QuickOpen(props: { where: string | Project; onOpen: (path: string) => void; onClose: () => void }) {
   const [files] = createResource(
-    () => props.session,
-    async (session) => (await window.mokaccino.files(session)).filter((path) => !path.endsWith('/')),
+    () => props.where,
+    async (where) => (await window.mokaccino.files(where)).filter((path) => !path.endsWith('/')),
   )
   const [query, setQuery] = createSignal('')
   const [chosen, setChosen] = createSignal(0)

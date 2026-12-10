@@ -153,8 +153,8 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
   const shown = () => (all() ? props.sessions : props.sessions.slice(0, props.few))
   const name = () => props.project.path.split('/').filter(Boolean).at(-1) ?? props.project.path
   const remote = () => props.project.host !== 'local'
-  /** It holds the session on screen: its folder in yellow. */
-  const current = () => props.page === 'session' && props.sessions.some((session) => session.id === props.active)
+  /** The project on screen (a session of it, or itself with none open): its folder in yellow. */
+  const current = () => props.page === 'session' && props.shown === projectKey(props.project)
   const folderTone = () => `shrink-0 ${current() ? 'text-attention' : 'text-muted'}`
   /** A remote project's host, as it is reached (`ready` once its sessions are listed). */
   const reach = (): HostState =>
@@ -165,8 +165,8 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
     const ready = reach().state === 'ready'
     return [
       { label: 'New session', act: 'new', disabled: !ready },
-      { label: 'Files', act: 'files', disabled: !ready || !props.sessions.length },
-      { label: 'Changes', act: 'changes', disabled: !ready || !props.sessions.length },
+      { label: 'Files', act: 'files', disabled: !ready },
+      { label: 'Changes', act: 'changes', disabled: !ready },
       'line',
       { label: 'Copy path', act: 'copy-path' },
       ...(remote()

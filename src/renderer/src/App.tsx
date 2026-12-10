@@ -188,13 +188,11 @@ export function App() {
   const inputOf = () => (active() ? panes.get(active()!)?.input : undefined)
 
   /** Asks moka for the project's lists; again each time a picker opens (servers come and go). */
-  const loadLists = (id: string) => {
-    const project = sessions[id]?.project
-    if (!project) return
+  const loadLists = (project: Project) => {
     const path = projectKey(project)
-    void api.choices(id, 'models').then(({ items, error }) => setLists(path, { models: items as ModelChoice[], error }))
-    void api.choices(id, 'roles').then(({ items }) => setLists(path, { roles: items as NamedChoice[] }))
-    void api.choices(id, 'sandboxes').then(({ items }) => setLists(path, { sandboxes: items as NamedChoice[] }))
+    void api.choices(project, 'models').then(({ items, error }) => setLists(path, { models: items as ModelChoice[], error }))
+    void api.choices(project, 'roles').then(({ items }) => setLists(path, { roles: items as NamedChoice[] }))
+    void api.choices(project, 'sandboxes').then(({ items }) => setLists(path, { sandboxes: items as NamedChoice[] }))
   }
   /** The session's role's own color, if it has one (its outline, its name in the picker). */
   const roleColor = (session: SessionInfo) => {
@@ -210,7 +208,7 @@ export function App() {
   const select = (id: string) => {
     const project = sessions[id]?.project
     if (!project) return
-    if (!lists[projectKey(project)]) loadLists(id)
+    if (!lists[projectKey(project)]) loadLists(project)
     setSettingsOpen(false)
     // Its tab, in its project's layout: shown where it is, else opened in the focused group.
     const key = projectKey(project)
@@ -593,8 +591,7 @@ export function App() {
     setShown(key)
     if (layouts()[key]?.groups.some((group) => group.tabs.length)) {
       settleActive()
-      const id = projectSession()
-      if (id && !lists[key]) loadLists(id)
+      if (!lists[key]) loadLists(project)
       return
     }
     const latest = ordered().find((session) => projectKey(session.project) === key)
@@ -610,14 +607,13 @@ export function App() {
   /** moka's config was saved: its lists are dropped, the project's asked again. */
   const mokaSaved = () => {
     setLists(reconcile({}))
-    const id = projectSession()
-    if (id) loadLists(id)
+    const project = shownProject()
+    if (project) loadLists(project)
   }
   // The project on screen: its lists (roles, sandboxes) asked for once.
   createEffect(() => {
-    const key = shown()
-    const id = projectSession()
-    if (key && id && !untrack(() => lists[key])) loadLists(id)
+    const project = shownProject()
+    if (project && !untrack(() => lists[projectKey(project)])) loadLists(project)
   })
   /** Opens a file or a diff in the focused group of the project on screen (as VS Code: one group until a tab is dragged). */
   const openView = (tab: Tab) => {
@@ -866,11 +862,11 @@ export function App() {
         </div>
       )
     const key = tabKey(tab)
-    const session = projectSession()
-    if (!session) return undefined
+    const project = shownProject()
+    if (!project) return undefined
     const again = () => refresh() + (tabState[key]?.again ?? 0)
-    if (tab.kind === 'diff') return <GitDiffView session={session} path={tab.path} refresh={again()} />
-    return <FileView session={session} path={tab.path} refresh={again()} source={!!tabState[key]?.source} />
+    if (tab.kind === 'diff') return <GitDiffView project={project} path={tab.path} refresh={again()} />
+    return <FileView project={project} path={tab.path} refresh={again()} source={!!tabState[key]?.source} />
   }
   /** The shown tab's buttons, at the end of its row. */
   const tabActions = (tab: Tab): JSX.Element => {
@@ -1135,7 +1131,7 @@ export function App() {
               context={chat()?.transcript.context ?? null}
               estimated={chat()?.transcript.estimated ?? false}
               busy={busy()}
-              onOpen={() => loadLists(session().id)}
+              onOpen={() => loadLists(session().project)}
               onChange={(change) => configure(session().id, change)}
               onCompact={() => void api.compact(session().id)}
               onSetup={(sandbox) => void setup(session().id, sandbox)}
@@ -1211,7 +1207,7 @@ export function App() {
                   onMokaSaved={() => {
                     // moka's lists changed: dropped, and the open session's asked again now.
                     setLists(reconcile({}))
-                    if (active()) loadLists(active()!)
+                    if (active() && sessions[active()!]) loadLists(sessions[active()!]!.project)
                     checkModels(true)
                   }}
                   status={modelStatus()}
@@ -1259,7 +1255,7 @@ export function App() {
                       <Plus size={14} />
                       New session
                     </button>
-                    <div class="text-small">Ctrl+E opens a file · Ctrl+B the right panel</div>
+                    <div class="text-small">Ctrl+E opens a file · Ctrl+B the right panel · Ctrl+` a terminal</div>
                   </div>
                 )}
               </Show>
@@ -1337,13 +1333,14 @@ export function App() {
                 )}
               </Show>
             ) : kind === 'files' ? (
-              <Show when={shown() && projectSession()} keyed>
-                {(id) => (
+              <Show when={shownProject()} keyed>
+                {(project) => (
                   <FilesPanel
-                    session={id}
-                    root={shownProject()?.path ?? ''}
+                    project={project}
+                    root={project.path}
                     trash={prefs().deleteToTrash && shownProject()?.host === 'local'}
                     confirmPermanent={prefs().confirmPermanentDelete}
+                    warnOver={prefs().bringWarn ? prefs().bringWarnMb * 1024 * 1024 : undefined}
                     current={focusedTab()?.kind === 'file' ? (focusedTab() as { path: string }).path : undefined}
                     onOpen={(path) => openView({ kind: 'file', path })}
                     refresh={refresh()}
@@ -1352,10 +1349,10 @@ export function App() {
                 )}
               </Show>
             ) : kind === 'changes' ? (
-              <Show when={shown() && projectSession()} keyed>
-                {(id) => (
+              <Show when={shownProject()} keyed>
+                {(project) => (
                   <ChangesPanel
-                    session={id}
+                    project={project}
                     current={focusedTab() && tabKey(focusedTab()!)}
                     onOpenDiff={(path) => openView({ kind: 'diff', path })}
                     refresh={refresh()}
@@ -1393,8 +1390,8 @@ export function App() {
           {zoom()}%
         </div>
       </Show>
-      <Show when={quickOpen() && projectSession()} keyed>
-        {(id) => <QuickOpen session={id} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} />}
+      <Show when={quickOpen() && (projectSession() ?? shownProject())} keyed>
+        {(where) => <QuickOpen where={where} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} />}
       </Show>
       <Lightbox />
       <MokaSetup />

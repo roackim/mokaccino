@@ -66,6 +66,8 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     sidebarSide: oneOf<Prefs['sidebarSide']>(given['sidebarSide'], ['left', 'right'], base.sidebarSide),
     deleteToTrash: bool(given['deleteToTrash'], base.deleteToTrash),
     confirmPermanentDelete: bool(given['confirmPermanentDelete'], base.confirmPermanentDelete),
+    bringWarn: bool(given['bringWarn'], base.bringWarn),
+    bringWarnMb: whole(given['bringWarnMb'], 1, 1_000_000, base.bringWarnMb),
   }
 }
 

@@ -1,10 +1,11 @@
 import { createResource, createEffect, For, on, Show, type JSX } from 'solid-js'
-import type { GitFile } from '../../../core/events'
+import type { GitFile, Project } from '../../../core/events'
 import { baseName } from '../views'
 import { GIT_MARKS } from './FilesPanel'
 
 export interface ChangesPanelProps {
-  session: string
+  /** The project on screen (no session needed). */
+  project: Project
   /** The view on screen (`kind:path`), marked in the lists. */
   current?: string
   onOpenDiff: (path: string) => void
@@ -14,7 +15,7 @@ export interface ChangesPanelProps {
 
 /** What changed in the project: the files git says are uncommitted (every chat shares one working tree). */
 export function ChangesPanel(props: ChangesPanelProps) {
-  const [git, { refetch }] = createResource(() => props.session, (session) => window.mokaccino.git(session).catch(() => null))
+  const [git, { refetch }] = createResource(() => props.project, (project) => window.mokaccino.git(project).catch(() => null))
   createEffect(on(() => props.refresh, () => void refetch(), { defer: true }))
 
   return (

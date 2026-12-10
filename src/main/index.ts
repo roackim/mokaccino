@@ -4,7 +4,7 @@
  */
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import { app, BrowserWindow, clipboard, ipcMain, Notification, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 import { nextZoom } from './zoom'
 import { MIN, readWindowState, windowBounds, writeWindowState } from './window-state'
@@ -38,6 +38,7 @@ import {
   mokaSetup,
   PrefsStore,
   readServers,
+  sizeUpTo,
   SERVERS_FILE,
   serversToml,
   userMokaConfigDir,
@@ -134,6 +135,8 @@ function createWindow(): BrowserWindow {
       spellcheck: false,
       // The notification sound plays without a click first.
       autoplayPolicy: 'no-user-gesture-required',
+      // Chromium's own PDF viewer, for a PDF tab (a frame on a blob: of its bytes).
+      plugins: true,
     },
   })
   created.once('ready-to-show', () => {
@@ -254,13 +257,18 @@ function serve(): void {
   })
   handle('core:redo', (id, call) => core.redo(String(id), String(call)))
   handle('core:compact', (id) => core.compact(String(id)))
-  handle('core:files', (id) => core.files(String(id)))
-  handle('core:entries', (id, path) => core.folder(String(id), String(path ?? '')))
-  handle('core:bytes', (id, path) => core.bytes(String(id), String(path)))
-  handle('core:change', (id, change) => core.change(String(id), change))
-  handle('core:git', (id) => core.git(String(id)))
-  handle('core:diff', (id, path) => core.diff(String(id), String(path)))
-  handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
+  handle('core:files', (where) => core.files(where))
+  handle('core:entries', (where, path) => core.folder(where, String(path ?? '')))
+  handle('core:bytes', (where, path) => core.bytes(where, String(path)))
+  handle('core:change', (where, change) => core.change(where, change))
+  handle('core:bring', (where, into, paths) => core.bring(where, String(into), paths))
+  handle('files:size', (paths, limit) => {
+    if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && isAbsolute(path))) throw new Error('full paths, to measure')
+    return sizeUpTo(paths as string[], Number(limit) || 0)
+  })
+  handle('core:git', (where) => core.git(where))
+  handle('core:diff', (where, path) => core.diff(where, String(path)))
+  handle('core:choices', (where, what) => core.choices(where, String(what) as never))
   handle('core:configure', (id, change) => core.configure(String(id), change))
   handle('core:restart', (id) => core.restart(String(id)))
   handle('core:since', (id, after) => core.since(String(id), Number(after) || 0))

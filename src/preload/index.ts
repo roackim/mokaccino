@@ -2,9 +2,12 @@
  * The window's only door to the rest of the app. It stays narrow: each entry
  * is one intent or one subscription, checked again by the core.
  */
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState, SandboxEntry, SandboxFile, SandboxMachine } from '../core/events'
 import type { DirEntry, FileBytes, FileChange, GitState, TerminalInfo } from '../core/events'
+
+/** Where the workspace reads and writes: a project of the sidebar, or a session (its id). */
+type Place = string | Project
 
 /** The parts of moka's config the settings edit, as saved. */
 export interface MokaParts {
@@ -89,20 +92,26 @@ const api = {
   redo: (id: string, call: string): Promise<void> => ipcRenderer.invoke('core:redo', id, call),
   /** Compacts the conversation now, between turns. */
   compact: (id: string): Promise<void> => ipcRenderer.invoke('core:compact', id),
-  /** The project's files and folders for the `@` picker (folders end with `/`); starts moka if needed. */
-  files: (id: string): Promise<string[]> => ipcRenderer.invoke('core:files', id),
+  /** The project's files and folders for the `@` picker and Ctrl+E (folders end with `/`); starts moka if needed. */
+  files: (where: Place): Promise<string[]> => ipcRenderer.invoke('core:files', where),
   /** A folder of the session's project ('' the project): its entries, folders first. Read only. */
-  entries: (id: string, path: string): Promise<DirEntry[]> => ipcRenderer.invoke('core:entries', id, path),
+  entries: (where: Place, path: string): Promise<DirEntry[]> => ipcRenderer.invoke('core:entries', where, path),
   /** A file of the session's project: its size and bytes (base64), unless too big. Read only. */
-  bytes: (id: string, path: string): Promise<FileBytes> => ipcRenderer.invoke('core:bytes', id, path),
+  bytes: (where: Place, path: string): Promise<FileBytes> => ipcRenderer.invoke('core:bytes', where, path),
   /** A file operation from the file tree (never outside the project, nothing overwritten): the path it made. */
-  change: (id: string, change: FileChange): Promise<string> => ipcRenderer.invoke('core:change', id, change),
+  change: (where: Place, change: FileChange): Promise<string> => ipcRenderer.invoke('core:change', where, change),
+  /** Files or folders of this machine (full paths) copied into the project's folder `into`: what was made. */
+  bring: (where: Place, into: string, paths: string[]): Promise<{ path: string; dir: boolean }[]> => ipcRenderer.invoke('core:bring', where, into, paths),
+  /** The size of files or folders of this machine (full paths), counted until past `limit`. */
+  sizeUpTo: (paths: string[], limit: number): Promise<number> => ipcRenderer.invoke('files:size', paths, limit),
+  /** A pasted or dropped file's full path on this machine; '' when it has none (a screenshot). */
+  pathOf: (file: File): string => webUtils.getPathForFile(file),
   /** The project's repository (branch, changed and ignored files); null when it is not in one. */
-  git: (id: string): Promise<GitState | null> => ipcRenderer.invoke('core:git', id),
+  git: (where: Place): Promise<GitState | null> => ipcRenderer.invoke('core:git', where),
   /** One file against the last commit, a unified diff ("" untracked or unchanged; null: no repository or commit). */
-  diff: (id: string, path: string): Promise<string | null> => ipcRenderer.invoke('core:diff', id, path),
+  diff: (where: Place, path: string): Promise<string | null> => ipcRenderer.invoke('core:diff', where, path),
   /** What moka offers for the session: servers, models, roles (modes) or sandboxes. */
-  choices: (id: string, what: ChoiceKind): Promise<Choices> => ipcRenderer.invoke('core:choices', id, what),
+  choices: (where: Place, what: ChoiceKind): Promise<Choices> => ipcRenderer.invoke('core:choices', where, what),
   /** Changes settings between turns; a running moka restarts with them. */
   configure: (id: string, change: Partial<Record<keyof Settings, string | null>>): Promise<void> =>
     ipcRenderer.invoke('core:configure', id, change),

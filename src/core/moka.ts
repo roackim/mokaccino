@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import type { SandboxType } from './events'
-import { localBytes, localChange, localEntries, localGit, type DirEntry, type FileBytes, type FileChange } from './project-files'
+import { localBring, localBytes, localChange, localEntries, localGit, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
 /** Each sandbox backend's program. */
 export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwrap', podman: 'podman', docker: 'docker' }
@@ -167,6 +167,11 @@ export class Moka {
   /** A file operation in a project where moka runs (never outside `root`, nothing overwritten): the path it made. */
   async projectChange(root: string, change: FileChange): Promise<string> {
     return localChange(root, change, this.trash)
+  }
+
+  /** A file or folder of this machine copied into a project where moka runs, in `into`, under a free name: the path made. */
+  async projectBring(root: string, into: string, full: string): Promise<string> {
+    return localBring(root, into, full)
   }
 
   /** git in a project where moka runs (status, diff, show): its output; null when not a repository. */

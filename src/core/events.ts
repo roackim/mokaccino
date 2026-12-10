@@ -381,6 +381,10 @@ export interface Prefs {
   deleteToTrash: boolean
   /** The file tree asks once more before deleting for good. */
   confirmPermanentDelete: boolean
+  /** Asks before copying in from outside (paste, drop) more than `bringWarnMb`. */
+  bringWarn: boolean
+  /** In MB: what is big enough to ask first. */
+  bringWarnMb: number
 }
 
 /** The parts of the window whose text has its own size. */
@@ -415,6 +419,8 @@ export const DEFAULT_PREFS: Prefs = {
   sideColor: '#000000',
   deleteToTrash: true,
   confirmPermanentDelete: true,
+  bringWarn: true,
+  bringWarnMb: 100,
 }
 
 

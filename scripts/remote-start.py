@@ -30,6 +30,12 @@ secret is ever on a command line.
                                              src/core/events.ts): create, move,
                                              copy, add, delete (for good: no trash
                                              here, whatever `trash` says)
+    {"op": "receive", "root", "into", "name"}
+                                          -> {"path"}: a file or folder from
+                                             mokaccino's machine, the rest of
+                                             the input a tar of it (`name` at
+                                             its top), unpacked in `into`
+                                             under a free name
 
 `root` is a project's folder; `path` is relative to it and never leaves it,
 by `..` or by a link (exit 4). The same rules as src/core/project-files.ts.
@@ -53,6 +59,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 SERVER = os.path.join(os.path.expanduser("~"), ".mokaccino-server")
@@ -203,6 +210,29 @@ def free_name(folder, name):
         if not os.path.lexists(os.path.join(folder, tried)):
             return tried
         count += 1
+
+
+def receive(root, into, name):
+    """A tar on the input, its one entry `name`, unpacked in `into` under a free name: the relative path made."""
+    os.umask(0o022)
+    base = os.path.realpath(where(root))
+    if "/" in name or name in ("", ".", ".."):
+        fail("not a name: " + name, 3)
+    item(root, os.path.join(into or "", name))
+    folder = inside(root, into)
+    target = os.path.join(folder, free_name(folder, name))
+    # Unpacked aside in the same folder, then renamed: never half there under its name.
+    aside = tempfile.mkdtemp(prefix=".mokaccino-", dir=folder)
+    try:
+        done = subprocess.run(["tar", "-x", "-f", "-", "-C", aside], stdin=0, stderr=subprocess.PIPE)
+        if done.returncode != 0:
+            fail("could not unpack %s: %s" % (name, done.stderr.decode("utf-8", "replace").strip()), 3)
+        os.rename(os.path.join(aside, name), target)
+    except OSError as error:
+        fail("receive: %s" % (error.strerror or error), 3)
+    finally:
+        shutil.rmtree(aside, ignore_errors=True)
+    return os.path.relpath(target, base).replace(os.sep, "/")
 
 
 def change(root, change):
@@ -391,6 +421,8 @@ def main():
         reply({"out": git(request["root"], request["args"])})
     elif op == "change":
         reply({"path": change(request["root"], request["change"])})
+    elif op == "receive":
+        reply({"path": receive(request["root"], request["into"], str(request["name"]))})
     else:
         fail("unknown op: " + str(op), 2)
 

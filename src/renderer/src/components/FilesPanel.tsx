@@ -1,19 +1,22 @@
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitBranch, RefreshCw, X } from 'lucide-solid'
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import type { DirEntry, FileChange, GitFile, GitState } from '../../../core/events'
+import type { DirEntry, FileChange, GitFile, GitState, Project } from '../../../core/events'
 import { within } from '../layout'
 import { PATH_DRAG } from '../mentions'
 import { ContextMenu, type MenuItem as Item } from './ContextMenu'
 
 export interface FilesPanelProps {
-  session: string
+  /** The project on screen (no session needed). */
+  project: Project
   /** The project's folder (on its host): "Copy path" starts there. */
   root: string
   /** A delete goes to the system's trash (the setting, on this machine: a remote host has none). */
   trash: boolean
   /** A delete for good asks once more (the setting). */
   confirmPermanent: boolean
+  /** In bytes: a copy in from outside bigger than this asks first (the setting; none: never). */
+  warnOver?: number
   /** The path open on screen, marked in the tree. */
   current?: string
   onOpen: (path: string) => void
@@ -92,17 +95,17 @@ export function FilesPanel(props: FilesPanelProps) {
     open: { '': true },
   })
   const read = async (folder: string) => {
-    const entries = await window.mokaccino.entries(props.session, folder).catch((error: Error) => error)
+    const entries = await window.mokaccino.entries(props.project, folder).catch((error: Error) => error)
     setTree('folders', folder, entries)
   }
-  const [git, { refetch }] = createResource(() => props.session, (session) => window.mokaccino.git(session).catch(() => null))
+  const [git, { refetch }] = createResource(() => props.project, (project) => window.mokaccino.git(project).catch(() => null))
 
   // Each change of the project: the open folders and git, read again.
   const again = () => {
     for (const [folder, open] of Object.entries(tree.open)) if (open) void read(folder)
     void refetch()
   }
-  // eslint-disable-next-line solid/reactivity -- the panel is made again for another session
+  // eslint-disable-next-line solid/reactivity -- the panel is made again for another project
   void read('')
   createEffect(on(() => props.refresh, again, { defer: true }))
 
@@ -147,7 +150,7 @@ export function FilesPanel(props: FilesPanelProps) {
   const run = async (change: FileChange): Promise<string | undefined> => {
     setFailure(undefined)
     try {
-      const made = await window.mokaccino.change(props.session, change)
+      const made = await window.mokaccino.change(props.project, change)
       const gone = change.op === 'move' ? change.from : change.op === 'delete' ? change.path : undefined
       if (gone && clip() && within(clip()!.path, gone)) setClip(undefined)
       if (gone && selected() && within(selected()!.path, gone)) setSelected(undefined)
@@ -187,16 +190,23 @@ export function FilesPanel(props: FilesPanelProps) {
     await run({ op: 'move', from: taken.path, to: join(into, nameOf(taken.path)) })
   }
   /**
-   * Files from outside (pasted, dropped), each a new file in `into`. A
-   * pasted image with no name of its own (a screenshot) is named by its
-   * date and opened as a name field, to rename it.
+   * Files from outside (pasted, dropped), each new in `into`. Those on this
+   * machine (from a file manager) are read from there, folders whole;
+   * others (a screenshot) from their bytes. A pasted image with no name of
+   * its own is named by its date and opened as a name field, to rename it.
    */
   const addFiles = async (into: string, files: File[]) => {
     setDropTarget(undefined)
+    const paths = files.map((file) => window.mokaccino.pathOf(file))
+    if (paths.length && paths.every(Boolean)) {
+      const limit = props.warnOver
+      if (limit !== undefined && (await window.mokaccino.sizeUpTo(paths, limit).catch(() => 0)) > limit) return void setAsking({ into, paths })
+      return bring(into, paths)
+    }
     const screenshot = files.length === 1 && files[0]!.type.startsWith('image/') && (!files[0]!.name || files[0]!.name === 'image.png')
     for (const file of files) {
       const data = await base64(file).catch(() => undefined)
-      if (data === undefined) return void setFailure(`${file.name}: folders from outside are not taken in yet`)
+      if (data === undefined) return void setFailure(`${file.name}: could not be read`)
       const made = await run({ op: 'add', into, name: screenshot ? pastedName(file.type) : file.name, data })
       if (!made) return
       reveal(into)
@@ -204,6 +214,21 @@ export function FilesPanel(props: FilesPanelProps) {
       if (screenshot) setEditing({ kind: 'rename', path: made, dir: false })
     }
   }
+  /** Copied in from this machine, by path (folders whole). */
+  const bring = async (into: string, paths: string[]) => {
+    setFailure(undefined)
+    try {
+      const made = await window.mokaccino.bring(props.project, into, paths)
+      props.onChanged({})
+      reveal(into)
+      const last = made.at(-1)
+      if (last) setSelected(last)
+    } catch (error) {
+      setFailure(plain(error))
+    }
+  }
+  /** A copy in from outside over the setting's size, waiting for a yes. */
+  const [asking, setAsking] = createSignal<{ into: string; paths: string[] }>()
   /** A drop: moved into `into`, or copied (Ctrl held). */
   const drop = async (into: string, copy: boolean) => {
     const from = dragging()
@@ -397,6 +422,20 @@ export function FilesPanel(props: FilesPanelProps) {
       >
         <Branch folder="" depth={0} />
       </div>
+      <Show when={asking()}>
+        {(ask) => (
+          <BigCopy
+            names={ask().paths.map(nameOf)}
+            into={ask().into || nameOf(props.root) || 'the project'}
+            over={props.warnOver ?? 0}
+            onAnswer={(yes) => {
+              const { into, paths } = ask()
+              setAsking(undefined)
+              if (yes) void bring(into, paths)
+            }}
+          />
+        )}
+      </Show>
       <Show when={menu()}>{(at) => <ContextMenu x={at().x} y={at().y} items={menuItems(at())} onAct={act} onClose={() => setMenu(undefined)} />}</Show>
     </div>
   )
@@ -536,6 +575,37 @@ export function FilesPanel(props: FilesPanelProps) {
       </>
     )
   }
+}
+
+/** Megabytes as said: "100 MB", "1.5 GB". */
+const sizeText = (bytes: number) => (bytes >= 1024 ** 3 ? `${+(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`)
+
+/** Asks before a big copy in from outside: Enter copies, Escape or a click beside doesn't. */
+function BigCopy(props: { names: string[]; into: string; over: number; onAnswer: (yes: boolean) => void }) {
+  const what = () => (props.names.length === 1 ? `“${props.names[0]}”` : `${props.names.length} items`)
+  let yes!: HTMLButtonElement
+  onMount(() => yes.focus())
+  return (
+    <div
+      class="pop fixed inset-0 z-40 flex items-center justify-center bg-bg/85 p-8 backdrop-blur-sm"
+      onClick={(event) => event.target === event.currentTarget && props.onAnswer(false)}
+      onKeyDown={(event) => event.key === 'Escape' && props.onAnswer(false)}
+    >
+      <div role="alertdialog" aria-labelledby="big-copy" class="flex w-[420px] max-w-full flex-col gap-4 rounded-box border border-edge bg-panel p-5 text-ui shadow-xl">
+        <p id="big-copy" class="text-text">
+          {what()} is over {sizeText(props.over)}. Copy into <span class="font-mono text-label text-bright">{props.into}</span>?
+        </p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="button" onClick={() => props.onAnswer(false)}>
+            Cancel
+          </button>
+          <button type="button" class="button-primary" ref={yes} onClick={() => props.onAnswer(true)}>
+            Copy
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 /**

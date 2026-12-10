@@ -4,12 +4,12 @@
  * project's folder.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
-import { ADD_LIMIT, freeName, gitDiffArgs, parseGitStatus, READ_LIMIT, readChange, relativeInside } from '../src/core/project-files'
+import { ADD_LIMIT, freeName, sizeUpTo, gitDiffArgs, parseGitStatus, READ_LIMIT, readChange, relativeInside } from '../src/core/project-files'
 import { RemoteMoka } from '../src/core/remote'
 
 const BUNDLE = join(process.cwd(), 'build', 'moka')
@@ -134,6 +134,19 @@ describe.each(machines)('on %s', (where, make) => {
     await expect(moka.projectChange(project, { op: 'add', into: '', name: '../x', data: png })).rejects.toThrow('not a name')
     await expect(moka.projectChange(project, { op: 'add', into: '..', name: 'x', data: png })).rejects.toThrow('outside the project')
 
+    // From this machine, by path: a folder whole (links as links), a file; under a free name.
+    const outside = join(root, 'outside', 'notes')
+    mkdirSync(join(outside, 'deep', 'er'), { recursive: true })
+    writeFileSync(join(outside, 'one.txt'), 'one\n')
+    writeFileSync(join(outside, 'deep', 'er', 'two.bin'), Buffer.from([0, 255]))
+    expect(await moka.projectBring(project, 'docs', outside)).toBe('docs/notes')
+    expect(await moka.projectBring(project, 'docs', outside)).toBe('docs/notes copy')
+    expect(readFileSync(join(project, 'docs', 'notes', 'one.txt'), 'utf8')).toBe('one\n')
+    expect([...readFileSync(join(project, 'docs', 'notes', 'deep', 'er', 'two.bin'))]).toEqual([0, 255])
+    expect(await moka.projectBring(project, '', join(outside, 'one.txt'))).toBe('one.txt')
+    expect(readdirSync(join(project, 'docs')).filter((name) => name.startsWith('.'))).toEqual([])
+    await expect(moka.projectBring(project, '..', join(outside, 'one.txt'))).rejects.toThrow('outside the project')
+
     // Delete (no trash given: for good); a link goes, not what it points to.
     expect(await moka.projectChange(project, { op: 'delete', path: 'docs copy' })).toBe('docs copy')
     expect(existsSync(join(project, 'docs copy'))).toBe(false)
@@ -234,3 +247,19 @@ describe('file operations, read', () => {
     expect(() => readChange(null)).toThrow('not a file operation')
   })
 })
+
+describe('the size of what comes in from outside', () => {
+  it('counts files and folders, links not followed, and stops once past the limit', async () => {
+    const outside = join(root, 'outside')
+    mkdirSync(join(outside, 'deep'), { recursive: true })
+    writeFileSync(join(outside, 'a'), Buffer.alloc(1000))
+    writeFileSync(join(outside, 'deep', 'b'), Buffer.alloc(3000))
+    symlinkSync(join(outside, 'deep', 'b'), join(outside, 'link'))
+    const all = await sizeUpTo([outside], Infinity)
+    expect(all).toBeGreaterThanOrEqual(4000)
+    expect(all).toBeLessThan(4000 + 3 * 4096 + 200)
+    expect(await sizeUpTo([join(outside, 'a')], 10)).toBe(1000)
+    expect(await sizeUpTo([join(outside, 'a'), join(outside, 'deep')], 10)).toBe(1000)
+  })
+})
+

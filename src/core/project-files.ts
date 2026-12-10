@@ -163,6 +163,41 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
   }
 }
 
+/**
+ * A file or folder of this machine, outside any project (pasted or dropped
+ * on the file tree), copied into the project's folder `into` under a free
+ * name, whole (links as links): the path made.
+ */
+export async function localBring(root: string, into: string, full: string): Promise<string> {
+  const base = await realpath(root)
+  const name = basename(full)
+  await itemInside(root, join(relativeInside(into), name))
+  const folder = await resolveInside(root, into)
+  const to = join(folder, await freeName(name, (name) => exists(join(folder, name))))
+  if (to === full || folder.startsWith(full + sep)) throw new Error('a folder cannot be copied into itself')
+  await cp(full, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true })
+  return to.slice(base.length + 1).split(sep).join('/')
+}
+
+/**
+ * The size of files and folders of this machine (links not followed),
+ * counted until it passes `limit`: past it, the count stops there.
+ */
+export async function sizeUpTo(paths: string[], limit: number): Promise<number> {
+  let total = 0
+  const walk = async (full: string): Promise<void> => {
+    const info = await lstat(full)
+    total += info.size
+    if (!info.isDirectory()) return
+    for (const name of await readdir(full)) {
+      if (total > limit) return
+      await walk(join(full, name))
+    }
+  }
+  for (const path of paths) if (total <= limit) await walk(path)
+  return total
+}
+
 /** A folder's entries, folders first, then by name. */
 export async function localEntries(root: string, path: string): Promise<DirEntry[]> {
   const folder = await resolveInside(root, path)

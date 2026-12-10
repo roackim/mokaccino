@@ -56,4 +56,5 @@ export {
 export { Core, MAX_PROMPT, type CoreOptions, type SessionInfo } from './core'
 export { readConversation } from './reader'
 export { checkPrefs, PrefsStore } from './prefs'
+export { sizeUpTo } from './project-files'
 export { SETUP_ROLE, setupPrompt, setupRoleToml, writeSetupRole } from './setup-role'

@@ -11,6 +11,8 @@ const base: Record<string, string> = {
   'img-src': "'self' data:",
   'font-src': "'self'",
   'connect-src': "'none'",
+  // A PDF tab: its bytes as a blob: URL in a frame, shown by Chromium's PDF viewer.
+  'frame-src': 'blob:',
   'base-uri': "'none'",
   'form-action': "'none'",
 }

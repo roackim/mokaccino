@@ -304,6 +304,23 @@ export function SettingsPage(props: {
               <Row label="Ask before deleting for good" description="Once more, in the menu: a file deleted for good cannot come back">
                 <Toggle on={props.prefs.confirmPermanentDelete} label="Ask before deleting for good" onChange={(on) => set({ confirmPermanentDelete: on })} />
               </Row>
+              <Row label="Ask before a big copy in" description="Pasting or dropping from outside more than this">
+                <input
+                  type="number"
+                  class="field h-7 w-24 py-0 text-right font-mono text-small disabled:opacity-40"
+                  aria-label="Size that asks first, in MB"
+                  min={1}
+                  value={props.prefs.bringWarnMb}
+                  disabled={!props.prefs.bringWarn}
+                  onChange={(event) => {
+                    const mb = Math.round(Number(event.currentTarget.value))
+                    if (mb >= 1) set({ bringWarnMb: mb })
+                    else event.currentTarget.value = String(props.prefs.bringWarnMb)
+                  }}
+                />
+                <span class="text-small text-muted">MB</span>
+                <Toggle on={props.prefs.bringWarn} label="Ask before a big copy in" onChange={(on) => set({ bringWarn: on })} />
+              </Row>
             </Section>
             </Match>
             <Match when={page() === 'servers'}>

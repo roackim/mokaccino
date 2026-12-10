@@ -1,5 +1,5 @@
 /** The core: projects, sessions on disk, moka started on the first message, quit and resume. */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Core } from '../src/core/core'
@@ -48,6 +48,33 @@ describe('projects', () => {
 
     await core.removeProject(env.project)
     expect((await open()).projects()).toEqual([])
+  })
+
+  it('show their files with no session, and only theirs', async () => {
+    const core = await open()
+    await core.addProject(env.project)
+    writeFileSync(join(env.project, 'notes.md'), '# notes\n')
+    const project = { host: 'local', path: env.project }
+    expect((await core.folder(project, '')).map((entry) => entry.name)).toContain('notes.md')
+    expect(Buffer.from((await core.bytes(project, 'notes.md')).data!, 'base64').toString()).toBe('# notes\n')
+    expect(await core.change(project, { op: 'create', path: 'new.txt', dir: false })).toBe('new.txt')
+    expect(await core.git(project)).toBeNull()
+    expect(core.list()).toEqual([])
+    await expect(core.folder({ host: 'local', path: env.root }, '')).rejects.toThrow('no such project')
+    await expect(core.folder({ host: 'elsewhere', path: env.project }, '')).rejects.toThrow('no such project')
+  })
+
+  it('list their files with no session: a moka with no conversation, which writes nothing', async () => {
+    const core = await open()
+    await core.addProject(env.project)
+    writeFileSync(join(env.project, 'notes.md'), '# notes\n')
+    const project = { host: 'local', path: env.project }
+    expect(await core.files(project)).toContain('notes.md')
+    expect(await core.files(project)).toContain('notes.md')
+    expect(core.list()).toEqual([])
+    await core.close()
+    expect(readdirSync(join(env.root, 'mokaccino')).filter((name) => name !== 'projects.json')).toEqual([])
+    await expect(core.files({ host: 'local', path: env.root })).rejects.toThrow('no such project')
   })
 })
 

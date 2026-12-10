@@ -1421,13 +1421,13 @@ FOUNDATIONAL_DECISIONS.md, "The workspace", amended with them (point 3).
   own is "Pasted image 2026-12-10 16-30-05.png" (its type's extension),
   shown at once as a name field to rename it (Escape keeps that name).
   Files dropped from outside (types `Files`) are added under their own
-  names, a copy whatever the keys; a folder cannot be read that way:
-  "folders from outside are not taken in yet". The menu's Paste is
+  names, a copy whatever the keys. (Folders too, since: "Folders from
+  outside".) The menu's Paste is
   always on (the clipboard is only read on paste).
 - **A folder is read each time it opens** (what it held shows
   meanwhile): a paste into a closed folder opened it with its old list.
-- Not yet: folders from outside (dropped or copied), multi-selection,
-  undo.
+- Not yet: multi-selection, undo. (Folders from outside: below, "Folders
+  from outside".)
 
 ## Bigger trail lines, a read image on the trail, the sidebar's side (2026-12-10)
 
@@ -1835,3 +1835,85 @@ The user: the colors more like mokaccino's, and an option for all bold.
   the user's call: the pointer cursor is enough). A third line, `$ text selection
   background`, holds the base three (selection painted behind its word,
   background as an outline).
+
+## Folders from outside (2026-12-11)
+
+big.todo: "pasting or dropping folders from outside the app (single files
+work)".
+
+- **By path, copied by the system, no size limit** (the user, on a first
+  try that read everything into one message, capped at 32 MB: "can't we
+  pass the path and copy? VS Code has no limit"). A file pasted or
+  dropped from a file manager has its full path on this machine
+  (Electron's `webUtils.getPathForFile`, `pathOf` in the preload); the
+  main process takes it from there (`core.bring`):
+  - a project on this machine: `cp`, recursive, links as links, under a
+    free name (`localBring`);
+  - on a remote host: `tar` here piped down the connection to `start`'s
+    `receive` op, which unpacks it with the host's `tar` into a hidden
+    folder beside, then renames it to a free name (never half there
+    under its name). As the bundle's install already does. Streamed: no
+    size limit, nothing held in memory.
+- A file with no path (a screenshot) still goes by its bytes (`add`,
+  32 MB at most), as before.
+- Found on the way: `run` read a piped `tar`'s output as text too, which
+  turned its bytes into UTF-8 on the way down (the bundle's install was
+  only spared by being all text). A piped child's stdout is now left
+  alone.
+- Not yet: a progress line for a big copy (the tree updates when it is
+  done).
+- **Ask before a big one** (the user: a warning over a size, set and
+  switched in the settings): `bringWarn` (on) and `bringWarnMb` (100),
+  Settings › Files, "Ask before a big copy in": the MB field and a switch.
+  The size is counted here before anything moves (`sizeUpTo`, links not
+  followed), and stops as soon as it is past the limit (a huge folder is
+  not walked whole to say it is big). Over it, a dialog: "“photos” is over
+  100 MB. Copy into src?", Copy focused (Enter), Escape or a click beside
+  cancels.
+
+## A project with no session (2026-12-11)
+
+big.todo: "opening a project should work even if no sessions are active".
+The workspace read through a session (its host and folder): with none,
+the files and changes panels stayed empty, file tabs did not show, the
+sidebar's Files and Changes were off.
+
+- **The workspace names the project, not a session.** The core's file
+  calls (`folder`, `bytes`, `change`, `bring`, `git`, `diff`, and
+  `choices` for the roles and sandboxes) take a place: a project of the
+  sidebar (`{host, path}`), or a session's id as before. A project must
+  be one of the sidebar's (`knownProject`, as the terminal already did):
+  the window can't name any other folder.
+- The renderer passes the project on screen everywhere (files, changes,
+  file and diff tabs, the project's lists); the sidebar's Files and
+  Changes are on with no session.
+- **Ctrl+E with no session: a moka of the project's own** (the user:
+  "can't we spawn an inactive moka if none active?"). moka's file list
+  (it follows the context settings) comes from a running `moka serve`
+  (`files`); `moka list` has no `files`. So the core starts one per
+  project (`listFiles`): no `--save` (no conversation, nothing written,
+  no session in the sidebar), never in a sandbox, the last chosen server,
+  model and role (else moka's default model and role, or the first: a
+  role moka's config lacks makes it refuse). Kept 5 minutes after the
+  last ask, then closed; closed with its project and with the app. If it
+  can't start (no model, a server down), the list is empty.
+  Cleaner in moka: `moka list files` would need no model nor process.
+- Still needing a session: a new sandbox (made from a session).
+
+## A PDF viewer (2026-12-11)
+
+big.todo: "a PDF viewer".
+
+- **Chromium's own viewer**, not pdf.js: a PDF tab is a frame on a
+  `blob:` URL of the file's bytes; Electron shows it with Chromium's PDF
+  viewer (pages, thumbnails, zoom, find, rotate, print, save). No
+  dependency (pdf.js is ~37 MB unpacked, its worker needing its own CSP),
+  and it is the viewer the user knows. Its toolbar is Chromium's gray,
+  not ours.
+- What it took: `plugins: true` on the window (the viewer is a built-in
+  plugin), and `frame-src blob:` in the CSP (only our own blob: URLs:
+  nothing remote). The URL is let go with the tab.
+- The PDF is read as any file, so the same 10 MB limit (`READ_LIMIT`):
+  past it, "Too big to show".
+- Its toolbar names the blob's id, not the file, unless the PDF has a
+  title of its own (the tab says which file).

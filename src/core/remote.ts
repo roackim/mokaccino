@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import type { SandboxType } from './events'
 import { BACKEND_PROGRAMS, Moka, type MokaOptions } from './moka'
@@ -168,6 +168,22 @@ export class RemoteMoka extends Moka {
     return (JSON.parse(await this.must({ op: 'change', root, change })) as { path: string }).path
   }
 
+  /** Sent as a tar down the connection (`tar` here and there), unpacked there under a free name. */
+  override async projectBring(root: string, into: string, full: string): Promise<string> {
+    await this.ready()
+    const child = this.start()
+    const name = basename(full)
+    child.stdin.write(JSON.stringify({ op: 'receive', root, into: relativeInside(into), name }) + '\n')
+    const tar = spawn('tar', ['-c', '-f', '-', '-C', dirname(full), '--', name], { stdio: ['ignore', 'pipe', 'pipe'] })
+    tar.stdout.pipe(child.stdin)
+    // The host gave up: tar would wait forever on a pipe nobody reads.
+    child.once('close', () => tar.kill())
+    const [result, packed] = await Promise.all([this.run(child), this.run(tar, undefined, true)])
+    if (packed.code !== 0 && result.code === 0) throw new Error(`could not read ${name}: ${packed.stderr.trim()}`)
+    if (result.code !== 0) throw this.failure(result.stderr, result.code)
+    return (JSON.parse(result.stdout) as { path: string }).path
+  }
+
   override async projectGit(root: string, args: string[]): Promise<string | null> {
     return (JSON.parse(await this.must({ op: 'git', root, args })) as { out: string | null }).out
   }
@@ -294,7 +310,7 @@ export class RemoteMoka extends Moka {
     tar.stdout.pipe(child.stdin)
     // The host gave up: tar would wait forever on a pipe nobody reads.
     child.once('close', () => tar.kill())
-    const [result] = await Promise.all([this.run(child), this.run(tar)])
+    const [result] = await Promise.all([this.run(child), this.run(tar, undefined, true)])
     if (result.code !== 0) throw this.failure(result.stderr, result.code, 'could not install moka')
   }
 
@@ -326,11 +342,14 @@ export class RemoteMoka extends Moka {
     this.keys = keys
   }
 
-  /** Writes `input` to a child, then gathers its output until it exits. */
-  private run(child: ChildProcess, input?: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  /**
+   * Writes `input` to a child, then gathers its output until it exits; not
+   * its stdout when that is piped on (`tar`'s bytes, kept as bytes).
+   */
+  private run(child: ChildProcess, input?: string, piped = false): Promise<{ code: number | null; stdout: string; stderr: string }> {
     let stdout = ''
     let stderr = ''
-    child.stdout?.setEncoding('utf8').on('data', (text: string) => (stdout += text))
+    if (!piped) child.stdout?.setEncoding('utf8').on('data', (text: string) => (stdout += text))
     child.stderr?.setEncoding('utf8').on('data', (text: string) => (stderr += text))
     child.stdin?.on('error', () => {})
     if (input !== undefined) child.stdin?.end(input)
