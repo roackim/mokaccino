@@ -238,6 +238,12 @@ function serve(): void {
   // The file tree's paste (Ctrl+V, its menu): the browser's own, so the page gets a paste event with
   // the clipboard's files (a screenshot, files copied in a file manager) as a paste in a field does.
   handle('app:paste', () => window?.webContents.paste())
+  // A local project's folder, in the file manager: only a project's (nothing else opens from here).
+  handle('app:reveal', async (path) => {
+    if (!core.projects().some((project) => project.host === 'local' && project.path === path)) throw new Error('not a project')
+    const failure = await shell.openPath(String(path))
+    if (failure) throw new Error(failure)
+  })
   handle('core:edit', (id, message, text, images) => {
     if (typeof text !== 'string') throw new Error('a message is text')
     return core.edit(String(id), String(message), text, images ?? [])

@@ -20,6 +20,7 @@ import {
 } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { projectKey, type HostState, type Project, type SessionInfo } from '../../../core/events'
+import { ContextMenu, type MenuItem } from './ContextMenu'
 import { ToolIcon } from './ToolLine'
 
 export interface SidebarProps {
@@ -54,6 +55,8 @@ export interface SidebarProps {
   shown?: string
   /** Shows a project (its tabs, its right panel), as a click on one of its sessions does. */
   onShowProject: (project: Project) => void
+  /** Shows a project with a panel of the project panel open (its menu's "Files", "Changes"). */
+  onShowPanel: (project: Project, panel: 'files' | 'changes') => void
   /** What the main view shows. */
   page: 'home' | 'settings' | 'session'
   /** Sessions shown per project before "more…". */
@@ -137,11 +140,16 @@ export function Sidebar(props: SidebarProps) {
   )
 }
 
+/** What a project's right-click menu does. */
+type ProjectAction = 'new' | 'files' | 'changes' | 'copy-path' | 'reveal' | 'reach' | 'fold' | 'hide' | 'delete'
+
 function ProjectGroup(props: SidebarProps & { project: Project; sessions: SessionInfo[] }) {
   const [collapsed, setCollapsed] = createSignal(false)
   const [all, setAll] = createSignal(false)
   // Deleting takes two clicks, as a session's: the trash, then "Delete 3 sessions?" (gone if the pointer leaves).
   const [confirming, setConfirming] = createSignal(false)
+  /** The right-click menu, at the pointer. */
+  const [menu, setMenu] = createSignal<{ x: number; y: number }>()
   const shown = () => (all() ? props.sessions : props.sessions.slice(0, props.few))
   const name = () => props.project.path.split('/').filter(Boolean).at(-1) ?? props.project.path
   const remote = () => props.project.host !== 'local'
@@ -152,12 +160,54 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
   const reach = (): HostState =>
     remote() ? (props.hosts[props.project.host] ?? { state: 'connecting' }) : { state: 'ready' }
 
+  /** The menu's rows: what the hover buttons do, and more. */
+  const menuItems = (): (MenuItem<ProjectAction> | 'line')[] => {
+    const ready = reach().state === 'ready'
+    return [
+      { label: 'New session', act: 'new', disabled: !ready },
+      { label: 'Files', act: 'files', disabled: !ready || !props.sessions.length },
+      { label: 'Changes', act: 'changes', disabled: !ready || !props.sessions.length },
+      'line',
+      { label: 'Copy path', act: 'copy-path' },
+      ...(remote()
+        ? reach().state === 'unreachable'
+          ? [{ label: `Reach ${props.project.host} again`, act: 'reach' as const }]
+          : []
+        : [{ label: 'Open in the file manager', act: 'reveal' as const }]),
+      'line',
+      { label: collapsed() ? 'Unfold' : 'Fold', act: 'fold' },
+      { label: 'Hide', act: 'hide' },
+      { label: props.sessions.length ? 'Delete its sessions…' : 'Delete…', act: 'delete', danger: true, disabled: !ready },
+    ]
+  }
+  const act = (action: ProjectAction) => {
+    setMenu(undefined)
+    const project = props.project
+    if (action === 'new') props.onCreate(project)
+    else if (action === 'files' || action === 'changes') props.onShowPanel(project, action)
+    else if (action === 'copy-path') void window.mokaccino.copy(remote() ? `${project.host}:${project.path}` : project.path)
+    else if (action === 'reveal') void window.mokaccino.reveal(project.path).catch(() => {})
+    else if (action === 'reach') props.onReach(project.host)
+    else if (action === 'fold') setCollapsed(!collapsed())
+    else if (action === 'hide') props.onHideProject(project)
+    // As the trash on hover: "Delete 3 sessions?", red, on the row.
+    else if (action === 'delete') setConfirming(true)
+  }
+
   return (
     <div>
       <div
-        class="group relative flex h-7 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised"
-        onMouseLeave={() => setConfirming(false)}
+        class={`group relative flex h-7 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised ${menu() ? 'bg-raised' : ''}`}
+        onMouseLeave={() => !menu() && setConfirming(false)}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setConfirming(false)
+          setMenu({ x: event.clientX, y: event.clientY })
+        }}
       >
+        <Show when={menu()}>
+          {(at) => <ContextMenu x={at().x} y={at().y} items={menuItems()} onAct={act} onClose={() => setMenu(undefined)} />}
+        </Show>
         <button
           type="button"
           class="flex min-w-0 flex-1 items-center gap-1 text-left"

@@ -151,7 +151,11 @@ they show a state. Few icons; a text label when an icon is unclear.
   once a remote host is reached); a session: rename (pencil), delete
   (trash). Deleting takes two clicks: the trash, then a red "Delete?"
   ("Delete 3 sessions?" for a project) in its place, gone when the
-  pointer leaves or with Esc. The resize edge shows a 2 px accent line only after a
+  pointer leaves or with Esc. A project's right-click menu (the file
+  tree's menu): New session, Files, Changes (with a session); Copy path
+  (`host:path` for a remote one), Open in the file manager (local) or
+  Reach again (unreachable); Fold or Unfold, Hide, Delete… in `failed`
+  (the same red "Delete 3 sessions?" on the row). The resize edge shows a 2 px accent line only after a
   short hover, and while dragging. Hover styles always apply (a desktop
   app).
 - **Tabs, as VS Code** (a project on screen): a chat, a file and a file

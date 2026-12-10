@@ -1545,3 +1545,16 @@ system's dialog. The native dialog is gone.
   takes the path and adds it only once it lists as a folder.
 - The remote dialog keeps its own browser for now; it could take the same
   palette once a host is reached.
+
+## A right-click menu on projects (2026-12-10)
+
+The user: a right-click on a project of the sidebar. The file tree's menu,
+moved to `ContextMenu.tsx` (generic over its actions) and shared.
+
+- New session; Files and Changes (show the project with that panel open;
+  off with no session, as the panels need one); Copy path (`host:path` for
+  a remote project); Open in the file manager (local; `app:reveal` opens
+  only a local project's folder, nothing else); Reach again (an
+  unreachable host); Fold / Unfold; Hide; Delete… (as the trash on hover:
+  the red "Delete 3 sessions?" on the row, a second click).
+- No right-click on sessions yet (their hover has rename and delete).

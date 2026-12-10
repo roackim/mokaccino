@@ -1027,6 +1027,10 @@ export function App() {
           onHome={home}
           shown={shown()}
           onShowProject={showProject}
+          onShowPanel={(project, kind) => {
+            showProject(project)
+            openPanel(kind)
+          }}
           page={settingsOpen() ? 'settings' : shown() ? 'session' : 'home'}
           few={prefs().sidebarSessions}
           scale={SIDEBAR_SIZES[prefs().sidebarSize]}

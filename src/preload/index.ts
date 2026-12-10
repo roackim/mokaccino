@@ -153,6 +153,8 @@ const api = {
   copy: (text: string): Promise<void> => ipcRenderer.invoke('app:copy', text),
   /** Pastes as the Edit menu does: the focused element gets a paste event with the clipboard's content. */
   paste: (): Promise<void> => ipcRenderer.invoke('app:paste'),
+  /** Opens a local project's folder in the file manager. */
+  reveal: (path: string): Promise<void> => ipcRenderer.invoke('app:reveal', path),
 }
 
 export type MokaccinoApi = typeof api
