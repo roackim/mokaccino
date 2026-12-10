@@ -111,6 +111,23 @@ export function closeWhere(layout: Layout, drop: (tab: Tab) => boolean): Layout 
   return next
 }
 
+/** `path` is `item` or inside it (a folder). */
+export const within = (path: string, item: string): boolean => path === item || path.startsWith(`${item}/`)
+
+/** The files' tabs (a file, its diff) at or under `from` follow it to `to` (a rename, a move in the file tree). */
+export function movePaths(layout: Layout, from: string, to: string): Layout {
+  const next = copy(layout)
+  for (const group of next.groups) {
+    group.tabs = group.tabs.map((tab) => {
+      if ((tab.kind !== 'file' && tab.kind !== 'diff') || !within(tab.path, from)) return tab
+      const moved = { ...tab, path: to + tab.path.slice(from.length) }
+      if (group.active === tabKey(tab)) group.active = tabKey(moved)
+      return moved
+    })
+  }
+  return next
+}
+
 function dropEmpty(layout: Layout, group: number): Layout {
   if (layout.groups[group]!.tabs.length || layout.groups.length === 1) return layout
   const size = layout.groups[group]!.size

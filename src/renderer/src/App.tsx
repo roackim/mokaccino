@@ -26,7 +26,7 @@ import { FileView } from './components/FileView'
 import { GitDiffView } from './components/DiffViews'
 import { QuickOpen } from './components/QuickOpen'
 import { baseName, fileShape, projectRelative } from './views'
-import { closeTab, closeWhere, emptyLayout, focusGroup, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, type Layout, type Tab } from './layout'
+import { closeTab, closeWhere, emptyLayout, focusGroup, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -536,6 +536,17 @@ export function App() {
   const openView = (tab: Tab) => {
     const key = shown()
     if (key) updateLayout(key, (now) => openTab(now, tab))
+  }
+  /** The file tree changed the project: open files follow a move, close with a delete; all is read again. */
+  const filesChanged = (change: { moved?: [string, string]; deleted?: string }) => {
+    const key = shown()
+    if (key && change.moved) updateLayout(key, (now) => movePaths(now, ...change.moved!))
+    if (key && change.deleted) {
+      const gone = change.deleted
+      updateLayout(key, (now) => closeWhere(now, (tab) => (tab.kind === 'file' || tab.kind === 'diff') && within(tab.path, gone)))
+      settleActive()
+    }
+    setRefresh((count) => count + 1)
   }
   /** The tab shown in the focused group. */
   const focusedTab = () => {
@@ -1064,9 +1075,13 @@ export function App() {
                 {(id) => (
                   <FilesPanel
                     session={id}
+                    root={shownProject()?.path ?? ''}
+                    trash={prefs().deleteToTrash && shownProject()?.host === 'local'}
+                    confirmPermanent={prefs().confirmPermanentDelete}
                     current={focusedTab()?.kind === 'file' ? (focusedTab() as { path: string }).path : undefined}
                     onOpen={(path) => openView({ kind: 'file', path })}
                     refresh={refresh()}
+                    onChanged={filesChanged}
                   />
                 )}
               </Show>

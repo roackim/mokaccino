@@ -4,7 +4,7 @@
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState, SandboxEntry, SandboxFile, SandboxMachine } from '../core/events'
-import type { DirEntry, FileBytes, GitState } from '../core/events'
+import type { DirEntry, FileBytes, FileChange, GitState } from '../core/events'
 
 /** The parts of moka's config the settings edit, as saved. */
 export interface MokaParts {
@@ -75,6 +75,8 @@ const api = {
   entries: (id: string, path: string): Promise<DirEntry[]> => ipcRenderer.invoke('core:entries', id, path),
   /** A file of the session's project: its size and bytes (base64), unless too big. Read only. */
   bytes: (id: string, path: string): Promise<FileBytes> => ipcRenderer.invoke('core:bytes', id, path),
+  /** A file operation from the file tree (never outside the project, nothing overwritten): the path it made. */
+  change: (id: string, change: FileChange): Promise<string> => ipcRenderer.invoke('core:change', id, change),
   /** The project's repository (branch, changed and ignored files); null when it is not in one. */
   git: (id: string): Promise<GitState | null> => ipcRenderer.invoke('core:git', id),
   /** One file against the last commit, a unified diff ("" untracked or unchanged; null: no repository or commit). */
@@ -148,6 +150,8 @@ const api = {
   zoom: (): Promise<number> => ipcRenderer.invoke('app:zoom'),
   /** Puts text on the clipboard. */
   copy: (text: string): Promise<void> => ipcRenderer.invoke('app:copy', text),
+  /** Pastes as the Edit menu does: the focused element gets a paste event with the clipboard's content. */
+  paste: (): Promise<void> => ipcRenderer.invoke('app:paste'),
 }
 
 export type MokaccinoApi = typeof api

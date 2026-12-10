@@ -4,12 +4,12 @@
  * project's folder.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
-import { gitDiffArgs, parseGitStatus, READ_LIMIT, relativeInside } from '../src/core/project-files'
+import { ADD_LIMIT, freeName, gitDiffArgs, parseGitStatus, READ_LIMIT, readChange, relativeInside } from '../src/core/project-files'
 import { RemoteMoka } from '../src/core/remote'
 
 const BUNDLE = join(process.cwd(), 'build', 'moka')
@@ -103,6 +103,68 @@ describe.each(machines)('on %s', (where, make) => {
     expect(await make().projectBytes(project, 'big.bin')).toEqual({ size: READ_LIMIT + 1 })
   })
 
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('creates, moves, copies and deletes, never overwriting', async () => {
+    const moka = make()
+    expect(await moka.projectChange(project, { op: 'create', path: 'docs', dir: true })).toBe('docs')
+    expect(await moka.projectChange(project, { op: 'create', path: 'docs/notes.md', dir: false })).toBe('docs/notes.md')
+    expect(readFileSync(join(project, 'docs', 'notes.md'), 'utf8')).toBe('')
+    await expect(moka.projectChange(project, { op: 'create', path: 'a.md', dir: false })).rejects.toThrow('a.md already exists')
+
+    // Rename, then move into a folder; never onto a name taken, never into itself.
+    expect(await moka.projectChange(project, { op: 'move', from: 'new.txt', to: 'fresh.txt' })).toBe('fresh.txt')
+    expect(await moka.projectChange(project, { op: 'move', from: 'fresh.txt', to: 'docs/fresh.txt' })).toBe('docs/fresh.txt')
+    await expect(moka.projectChange(project, { op: 'move', from: 'a.md', to: 'docs/notes.md' })).rejects.toThrow('already exists')
+    await expect(moka.projectChange(project, { op: 'move', from: 'docs', to: 'docs/inner' })).rejects.toThrow('into itself')
+    expect(existsSync(join(project, 'a.md'))).toBe(true)
+
+    // A copy takes a free name; a folder is copied whole.
+    expect(await moka.projectChange(project, { op: 'copy', from: 'a.md', into: '' })).toBe('a copy.md')
+    expect(await moka.projectChange(project, { op: 'copy', from: 'a.md', into: '' })).toBe('a copy 2.md')
+    expect(await moka.projectChange(project, { op: 'copy', from: 'a.md', into: 'docs' })).toBe('docs/a.md')
+    expect(await moka.projectChange(project, { op: 'copy', from: 'docs', into: '' })).toBe('docs copy')
+    expect(readFileSync(join(project, 'docs copy', 'fresh.txt'), 'utf8')).toBe('new\n')
+    await expect(moka.projectChange(project, { op: 'copy', from: 'docs', into: 'docs' })).rejects.toThrow('into itself')
+
+    // A file from outside: its bytes, under a free name; never git's folder or a path for a name.
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 255]).toString('base64')
+    expect(await moka.projectChange(project, { op: 'add', into: 'docs', name: 'shot.png', data: png })).toBe('docs/shot.png')
+    expect(await moka.projectChange(project, { op: 'add', into: 'docs', name: 'shot.png', data: png })).toBe('docs/shot copy.png')
+    expect(readFileSync(join(project, 'docs', 'shot.png')).toString('base64')).toBe(png)
+    await expect(moka.projectChange(project, { op: 'add', into: '', name: '.git', data: png })).rejects.toThrow('.git is left alone')
+    await expect(moka.projectChange(project, { op: 'add', into: '', name: '../x', data: png })).rejects.toThrow('not a name')
+    await expect(moka.projectChange(project, { op: 'add', into: '..', name: 'x', data: png })).rejects.toThrow('outside the project')
+
+    // Delete (no trash given: for good); a link goes, not what it points to.
+    expect(await moka.projectChange(project, { op: 'delete', path: 'docs copy' })).toBe('docs copy')
+    expect(existsSync(join(project, 'docs copy'))).toBe(false)
+    await moka.projectChange(project, { op: 'delete', path: 'escape' })
+    expect(existsSync(join(root, 'secret'))).toBe(true)
+    await expect(moka.projectChange(project, { op: 'delete', path: 'docs copy' })).rejects.toThrow('is gone')
+  })
+
+  it.skipIf(where === 'a remote host')('deletes to the trash when asked, and only with one', async () => {
+    const trashed: string[] = []
+    const moka = new Moka({ trash: async (full) => void trashed.push(full) })
+    expect(await moka.projectChange(project, { op: 'delete', path: 'a.md', trash: true })).toBe('a.md')
+    expect(trashed).toEqual([join(realpathSync(project), 'a.md')])
+    await expect(new Moka().projectChange(project, { op: 'delete', path: 'a.md', trash: true })).rejects.toThrow('no trash here')
+    expect(existsSync(join(project, 'a.md'))).toBe(true)
+  })
+
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('never changes anything outside the project', async () => {
+    const moka = make()
+    symlinkSync(root, join(project, 'out'))
+    await expect(moka.projectChange(project, { op: 'delete', path: '../../secret' })).rejects.toThrow('outside the project')
+    await expect(moka.projectChange(project, { op: 'delete', path: 'out/secret' })).rejects.toThrow('outside the project')
+    await expect(moka.projectChange(project, { op: 'create', path: '/tmp/x', dir: false })).rejects.toThrow('not a path in the project')
+    await expect(moka.projectChange(project, { op: 'move', from: 'a.md', to: '../a.md' })).rejects.toThrow('outside the project')
+    await expect(moka.projectChange(project, { op: 'copy', from: 'a.md', into: 'out' })).rejects.toThrow('outside the project')
+    await expect(moka.projectChange(project, { op: 'delete', path: '' })).rejects.toThrow('not an entry of the project')
+    await expect(moka.projectChange(project, { op: 'delete', path: '.git' })).rejects.toThrow('.git is left alone')
+    expect(existsSync(join(root, 'secret'))).toBe(true)
+    expect(existsSync(join(project, '.git'))).toBe(true)
+  })
+
   it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('says null for a folder out of any repository', async () => {
     rmSync(join(project, '.git'), { recursive: true })
     expect(await make().projectGit(project, ['status', '--porcelain=v2', '-z'])).toBeNull()
@@ -149,5 +211,26 @@ describe('git status, read', () => {
     expect(relativeInside('src/../a.md')).toBe('a.md')
     expect(() => relativeInside('../x')).toThrow('outside the project')
     expect(() => relativeInside('/x')).toThrow('not a path in the project')
+  })
+})
+
+describe('file operations, read', () => {
+  it('finds a free name for a copy', async () => {
+    const taken = (...names: string[]) => (name: string) => names.includes(name)
+    expect(await freeName('a.txt', taken())).toBe('a.txt')
+    expect(await freeName('a.txt', taken('a.txt'))).toBe('a copy.txt')
+    expect(await freeName('a.txt', taken('a.txt', 'a copy.txt'))).toBe('a copy 2.txt')
+    expect(await freeName('.env', taken('.env'))).toBe('.env copy')
+    expect(await freeName('src', taken('src'))).toBe('src copy')
+  })
+
+  it('takes only a known operation from the window', () => {
+    expect(readChange({ op: 'create', path: 'a', dir: 1 })).toEqual({ op: 'create', path: 'a', dir: false })
+    expect(readChange({ op: 'delete', path: 'a', trash: true })).toEqual({ op: 'delete', path: 'a', trash: true })
+    expect(readChange({ op: 'delete', path: 'a' })).toEqual({ op: 'delete', path: 'a', trash: false })
+    expect(() => readChange({ op: 'chmod', path: 'a' })).toThrow('not a file operation')
+    expect(() => readChange({ op: 'add', into: '', name: 'big', data: 'A'.repeat(ADD_LIMIT * 2) })).toThrow('too big')
+    expect(() => readChange({ op: 'move', from: 'a' })).toThrow('needs to')
+    expect(() => readChange(null)).toThrow('not a file operation')
   })
 })

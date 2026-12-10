@@ -1,4 +1,4 @@
-import { ArrowLeft, Bell, Check, CornerDownLeft, Keyboard, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
+import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Keyboard, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { accentColor, ACCENTS, CODE_THEMES, TONES, type Accent, type Attention, type CodeTheme, type SidebarSize, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
@@ -229,6 +229,17 @@ export function SettingsPage(props: {
               </Row>
             </Section>
             </Match>
+            <Match when={page() === 'files'}>
+              <Header title="Files" note="Saved as you change them." />
+              <Section>
+              <Row label="Delete to the trash" description="From the file tree, on this machine (a remote host has no trash: deleted for good there)">
+                <Toggle on={props.prefs.deleteToTrash} label="Delete to the trash" onChange={(on) => set({ deleteToTrash: on })} />
+              </Row>
+              <Row label="Ask before deleting for good" description="Once more, in the menu: a file deleted for good cannot come back">
+                <Toggle on={props.prefs.confirmPermanentDelete} label="Ask before deleting for good" onChange={(on) => set({ confirmPermanentDelete: on })} />
+              </Row>
+            </Section>
+            </Match>
             <Match when={page() === 'servers'}>
               <MokaServersPage onSaved={props.onMokaSaved} />
             </Match>
@@ -264,7 +275,7 @@ async function brew(beans: string[], strength = 2): Promise<Cup> {
   return serve(cup, \`\${beans.length} beans\`)
 }`
 
-type PageId = 'notifications' | 'appearance' | 'input' | 'sidebar' | MokaPart
+type PageId = 'notifications' | 'appearance' | 'input' | 'sidebar' | 'files' | MokaPart
 
 const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof Bell }[] }[] = [
   {
@@ -274,6 +285,7 @@ const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof 
       { id: 'appearance', label: 'Appearance', icon: Palette },
       { id: 'input', label: 'Input', icon: Keyboard },
       { id: 'sidebar', label: 'Sidebar and home', icon: PanelLeft },
+      { id: 'files', label: 'Files', icon: FolderTree },
     ],
   },
   {

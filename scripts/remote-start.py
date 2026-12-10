@@ -22,6 +22,11 @@ secret is ever on a command line.
                                              file, base64, unless over the limit
     {"op": "git", "root", "args"}         -> {"out"}, or {"out": null}: not a
                                              repository (status, diff, show only)
+    {"op": "change", "root", "change"}    -> {"path"}: a file operation from the
+                                             file tree (FileChange in
+                                             src/core/events.ts): create, move,
+                                             copy, add, delete (for good: no trash
+                                             here, whatever `trash` says)
 
 `root` is a project's folder; `path` is relative to it and never leaves it,
 by `..` or by a link (exit 4). The same rules as src/core/project-files.ts.
@@ -168,6 +173,100 @@ def inside(root, path):
     return full
 
 
+def item(root, path):
+    """An entry of the project: its folder's links resolved, not its own name."""
+    if os.path.isabs(path):
+        fail("not a path in the project: " + path, 4)
+    clean = os.path.normpath(path or ".")
+    if clean == ".." or clean.startswith(".." + os.sep):
+        fail("outside the project: " + path, 4)
+    name = os.path.basename(clean)
+    if clean == "." or name in (".", ".."):
+        fail("not an entry of the project: " + path, 4)
+    if name == ".git":
+        fail(".git is left alone", 3)
+    return os.path.join(inside(root, os.path.dirname(clean)), name)
+
+
+def free_name(folder, name):
+    """"a.txt" -> "a copy.txt", then "a copy 2.txt"...: the first free (freeName in project-files.ts)."""
+    if not os.path.lexists(os.path.join(folder, name)):
+        return name
+    dot = name.rfind(".")
+    stem, extension = (name[:dot], name[dot:]) if dot > 0 else (name, "")
+    count = 1
+    while True:
+        tried = "%s copy%s%s" % (stem, " %d" % count if count > 1 else "", extension)
+        if not os.path.lexists(os.path.join(folder, tried)):
+            return tried
+        count += 1
+
+
+def change(root, change):
+    """A file operation in the project, nothing overwritten: the relative path it made."""
+    # The project's files as the user's own (not this script's private umask).
+    os.umask(0o022)
+    base = os.path.realpath(where(root))
+    relative = lambda full: os.path.relpath(full, base).replace(os.sep, "/")
+    def free(full):
+        if os.path.lexists(full):
+            fail(os.path.basename(full) + " already exists", 3)
+    op = change.get("op")
+    try:
+        if op == "create":
+            full = item(root, change["path"])
+            free(full)
+            if change.get("dir"):
+                os.mkdir(full)
+            else:
+                open(full, "x").close()
+            return relative(full)
+        if op == "move":
+            source, target = item(root, change["from"]), item(root, change["to"])
+            if source == target:
+                return relative(target)
+            if not os.path.lexists(source):
+                fail(change["from"] + " is gone", 3)
+            if target.startswith(source + os.sep):
+                fail("a folder cannot go into itself", 3)
+            free(target)
+            os.rename(source, target)
+            return relative(target)
+        if op == "copy":
+            source = item(root, change["from"])
+            folder = inside(root, change["into"])
+            if folder == source or folder.startswith(source + os.sep):
+                fail("a folder cannot be copied into itself", 3)
+            target = os.path.join(folder, free_name(folder, os.path.basename(source)))
+            if os.path.isdir(source) and not os.path.islink(source):
+                shutil.copytree(source, target, symlinks=True)
+            else:
+                shutil.copy2(source, target, follow_symlinks=False)
+            return relative(target)
+        if op == "add":
+            folder = inside(root, change["into"])
+            name = str(change["name"])
+            if "/" in name:
+                fail("not a name: " + name, 3)
+            item(root, os.path.join(change["into"] or "", name))
+            target = os.path.join(folder, free_name(folder, name))
+            with open(target, "xb") as made:
+                made.write(base64.b64decode(change["data"]))
+            return relative(target)
+        if op == "delete":
+            full = item(root, change["path"])
+            if not os.path.lexists(full):
+                fail(change["path"] + " is gone", 3)
+            if os.path.isdir(full) and not os.path.islink(full):
+                shutil.rmtree(full)
+            else:
+                os.remove(full)
+            return relative(full)
+    except OSError as error:
+        fail("%s: %s" % (op, error.strerror or error), 3)
+    fail("not a file operation: " + str(op), 2)
+
+
 #: git's commands the workspace runs, and options that would write or run something.
 GIT_COMMANDS = ("status", "diff", "show")
 GIT_REFUSED = ("--output", "--ext-diff", "--textconv", "-c", "--exec-path", "--git-dir", "--work-tree")
@@ -279,6 +378,8 @@ def main():
                 reply({"size": size, "data": base64.b64encode(source.read()).decode("ascii")})
     elif op == "git":
         reply({"out": git(request["root"], request["args"])})
+    elif op == "change":
+        reply({"path": change(request["root"], request["change"])})
     else:
         fail("unknown op: " + str(op), 2)
 

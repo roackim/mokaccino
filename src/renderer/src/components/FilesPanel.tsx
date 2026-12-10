@@ -1,16 +1,25 @@
-import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitBranch, RefreshCw } from 'lucide-solid'
-import { createEffect, createMemo, createResource, For, on, Show } from 'solid-js'
+import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitBranch, RefreshCw, X } from 'lucide-solid'
+import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show, type JSX } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import type { DirEntry, GitFile, GitState } from '../../../core/events'
+import type { DirEntry, FileChange, GitFile, GitState } from '../../../core/events'
+import { within } from '../layout'
 import { PATH_DRAG } from '../mentions'
 
 export interface FilesPanelProps {
   session: string
+  /** The project's folder (on its host): "Copy path" starts there. */
+  root: string
+  /** A delete goes to the system's trash (the setting, on this machine: a remote host has none). */
+  trash: boolean
+  /** A delete for good asks once more (the setting). */
+  confirmPermanent: boolean
   /** The path open on screen, marked in the tree. */
   current?: string
   onOpen: (path: string) => void
   /** Goes up when the project may have changed (a turn ended): read again. */
   refresh: number
+  /** The tree changed the project (and what moved or went, for the open tabs). */
+  onChanged: (change: { moved?: [string, string]; deleted?: string }) => void
 }
 
 /** git's letter, its color and what it means. */
@@ -23,9 +32,59 @@ export const GIT_MARKS: Record<GitFile['status'], { color: string; title: string
   U: { color: 'text-failed', title: 'Conflicted' },
 }
 
-const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name)
+/** A drag from the tree itself (a move or a copy), beside the path a chat takes. */
+const TREE_DRAG = 'application/x-mokaccino-tree'
 
-/** The project's files as a tree (folders read when opened), with the repository's state. */
+const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name)
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+/** An IPC error, without Electron's wrapping. */
+const plain = (error: unknown) => String((error as Error).message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
+/** A pasted image's name, as screenshots are named: "Pasted image 2026-12-10 16-30-05.png". */
+function pastedName(type: string, now = new Date()): string {
+  const extension = { 'image/jpeg': 'jpg', 'image/svg+xml': 'svg' }[type] ?? type.replace(/^image\//, '').replace(/\W.*/, '')
+  const two = (n: number) => String(n).padStart(2, '0')
+  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+  return `Pasted image ${day} ${two(now.getHours())}-${two(now.getMinutes())}-${two(now.getSeconds())}.${extension || 'png'}`
+}
+
+/** A file's bytes as base64 (fails for a folder). */
+function base64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error ?? new Error('unreadable'))
+    reader.onload = () => {
+      const url = String(reader.result)
+      resolve(url.slice(url.indexOf(',') + 1))
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+/** A drag from outside the window (files from the desktop or a file manager). */
+const outside = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files') && !event.dataTransfer.types.includes(TREE_DRAG)
+
+/** What the inline name field is for: a new file or folder in `folder`, or a rename. */
+type Editing = { kind: 'new'; folder: string; dir: boolean } | { kind: 'rename'; path: string; dir: boolean }
+
+/** The right-click menu: at the pointer, for an entry (none: the project itself). */
+interface Menu {
+  x: number
+  y: number
+  path?: string
+  dir: boolean
+  /** Delete was clicked once, and a delete for good asks: the next click deletes. */
+  confirming?: boolean
+}
+
+/**
+ * The project's files as a tree (folders read when opened), with the
+ * repository's state; and the file operations (FOUNDATIONAL_DECISIONS.md,
+ * "The workspace", changed 2026-12-10): a right-click menu, cut / copy /
+ * paste, rename, delete (to the trash, or for good: the settings), and
+ * drag and drop (a move; with Ctrl, a copy).
+ */
 export function FilesPanel(props: FilesPanelProps) {
   const [tree, setTree] = createStore<{ folders: Record<string, DirEntry[] | Error>; open: Record<string, boolean> }>({
     folders: {},
@@ -49,7 +108,11 @@ export function FilesPanel(props: FilesPanelProps) {
   const toggle = (folder: string) => {
     const opening = !tree.open[folder]
     setTree('open', folder, opening)
-    if (opening && !tree.folders[folder]) void read(folder)
+    // Read each time it opens (what it held before shows meanwhile): it may have changed while closed.
+    if (opening) void read(folder)
+  }
+  const reveal = (folder: string) => {
+    if (folder && !tree.open[folder]) toggle(folder)
   }
 
   const changed = createMemo(() => new Map((git()?.files ?? []).map((file) => [file.path, file.status])))
@@ -67,77 +130,539 @@ export function FilesPanel(props: FilesPanelProps) {
     return list.some((one) => (one.endsWith('/') ? `${path}/`.startsWith(one) : one === path)) || (dir && list.includes(`${path}/`))
   }
 
+  // ── File operations ────────────────────────────────────────────────
+  /** The entry last clicked or reached with the keyboard: what the keys act on. */
+  const [selected, setSelected] = createSignal<{ path: string; dir: boolean }>()
+  /** What Ctrl+C / Ctrl+X took: pasted as a copy, or moved. */
+  const [clip, setClip] = createSignal<{ path: string; cut: boolean }>()
+  const [editing, setEditing] = createSignal<Editing>()
+  const [menu, setMenu] = createSignal<Menu>()
+  const [failure, setFailure] = createSignal<string>()
+  /** The entry being dragged, and the folder it would land in ('' the project). */
+  const [dragging, setDragging] = createSignal<string>()
+  const [dropTarget, setDropTarget] = createSignal<string>()
+
+  /** Runs an operation; its error shows above the tree. The path it made, or undefined. */
+  const run = async (change: FileChange): Promise<string | undefined> => {
+    setFailure(undefined)
+    try {
+      const made = await window.mokaccino.change(props.session, change)
+      const gone = change.op === 'move' ? change.from : change.op === 'delete' ? change.path : undefined
+      if (gone && clip() && within(clip()!.path, gone)) setClip(undefined)
+      if (gone && selected() && within(selected()!.path, gone)) setSelected(undefined)
+      props.onChanged(change.op === 'move' ? { moved: [change.from, made] } : change.op === 'delete' ? { deleted: change.path } : {})
+      return made
+    } catch (error) {
+      setFailure(plain(error))
+      return undefined
+    }
+  }
+
+  /** The folder a new entry or a paste goes in, for an entry (a folder: itself; a file: its own). */
+  const folderFor = (entry?: { path: string; dir: boolean }) => (!entry ? '' : entry.dir ? entry.path : parentOf(entry.path))
+
+  const startNew = (folder: string, dir: boolean) => {
+    reveal(folder)
+    setEditing({ kind: 'new', folder, dir })
+  }
+  /** Copied or cut in the tree: kept here, and its path put on the system's clipboard (so a later copy elsewhere wins). */
+  const take = (entry: { path: string }, cut: boolean) => {
+    setClip({ path: entry.path, cut })
+    void window.mokaccino.copy(entry.path)
+  }
+  /**
+   * A paste into `into`, with the system clipboard's files and text: those
+   * files (a screenshot, files copied in a file manager) unless the text is
+   * still the path the tree took (its copy is the latest); else what the
+   * tree took.
+   */
+  const paste = async (into: string, files: File[], text: string) => {
+    const taken = clip()
+    if (files.length && !(taken && text === taken.path)) return addFiles(into, files)
+    if (!taken) return
+    if (!taken.cut) return void (await run({ op: 'copy', from: taken.path, into }))
+    setClip(undefined)
+    if (parentOf(taken.path) === into) return
+    await run({ op: 'move', from: taken.path, to: join(into, nameOf(taken.path)) })
+  }
+  /**
+   * Files from outside (pasted, dropped), each a new file in `into`. A
+   * pasted image with no name of its own (a screenshot) is named by its
+   * date and opened as a name field, to rename it.
+   */
+  const addFiles = async (into: string, files: File[]) => {
+    setDropTarget(undefined)
+    const screenshot = files.length === 1 && files[0]!.type.startsWith('image/') && (!files[0]!.name || files[0]!.name === 'image.png')
+    for (const file of files) {
+      const data = await base64(file).catch(() => undefined)
+      if (data === undefined) return void setFailure(`${file.name}: folders from outside are not taken in yet`)
+      const made = await run({ op: 'add', into, name: screenshot ? pastedName(file.type) : file.name, data })
+      if (!made) return
+      reveal(into)
+      setSelected({ path: made, dir: false })
+      if (screenshot) setEditing({ kind: 'rename', path: made, dir: false })
+    }
+  }
+  /** A drop: moved into `into`, or copied (Ctrl held). */
+  const drop = async (into: string, copy: boolean) => {
+    const from = dragging()
+    setDragging(undefined)
+    setDropTarget(undefined)
+    if (!from || within(into, from)) return
+    if (copy) await run({ op: 'copy', from, into })
+    else if (parentOf(from) !== into) await run({ op: 'move', from, to: join(into, nameOf(from)) })
+  }
+  /** The name field's answer: a new entry made (a file opened), or a rename. */
+  const named = async (name: string | undefined) => {
+    const now = editing()
+    setEditing(undefined)
+    name = name?.trim()
+    if (!now || !name) return
+    if (name.includes('/') || name === '.' || name === '..') return void setFailure(`Not a name: ${name}`)
+    if (now.kind === 'rename') {
+      if (name === nameOf(now.path)) return
+      const made = await run({ op: 'move', from: now.path, to: join(parentOf(now.path), name) })
+      if (made) setSelected({ path: made, dir: now.dir })
+      return
+    }
+    const made = await run({ op: 'create', path: join(now.folder, name), dir: now.dir })
+    if (!made) return
+    setSelected({ path: made, dir: now.dir })
+    if (!now.dir) props.onOpen(made)
+  }
+  const copyPath = (path: string, absolute: boolean) => {
+    const text = absolute ? (path ? `${props.root.replace(/\/$/, '')}/${path}` : props.root) : path
+    void window.mokaccino.copy(text)
+  }
+
+  /** The menu's rows for what was right-clicked. */
+  const menuItems = (at: Menu): (MenuItem | 'line')[] => {
+    const creating: MenuItem[] = [
+      { label: 'New file…', act: 'new-file' },
+      { label: 'New folder…', act: 'new-folder' },
+    ]
+    if (at.path === undefined) return [...creating, 'line', { label: 'Paste', hint: 'Ctrl+V', act: 'paste' }]
+    return [
+      ...creating,
+      'line',
+      { label: 'Cut', hint: 'Ctrl+X', act: 'cut' },
+      { label: 'Copy', hint: 'Ctrl+C', act: 'copy' },
+      { label: 'Paste', hint: 'Ctrl+V', act: 'paste' },
+      { label: 'Duplicate', act: 'duplicate' },
+      'line',
+      { label: 'Copy path', act: 'copy-path' },
+      { label: 'Copy relative path', act: 'copy-relative' },
+      'line',
+      { label: 'Rename…', hint: 'F2', act: 'rename' },
+      at.confirming
+        ? { label: 'Delete for good?', danger: true, focus: true, act: 'delete' }
+        : { label: 'Delete', hint: 'Delete', danger: true, act: 'delete' },
+    ]
+  }
+  /** A delete for good asks once more (unless the setting says not to); to the trash, never. */
+  const asks = () => !props.trash && props.confirmPermanent
+  const remove = (path: string) => void run({ op: 'delete', path, trash: props.trash })
+  /** A menu row chosen: the menu closes (but for a first click on a delete that asks once more). */
+  const act = (action: Action) => {
+    const at = menu()
+    if (!at) return
+    if (action === 'delete' && !at.confirming && asks()) return setMenu({ ...at, confirming: true })
+    setMenu(undefined)
+    const entry = at.path === undefined ? undefined : { path: at.path, dir: at.dir }
+    const folder = folderFor(entry)
+    if (action === 'new-file' || action === 'new-folder') return startNew(folder, action === 'new-folder')
+    // The browser's own paste: the focus is back on the row, the paste event comes to `onClipboard`.
+    if (action === 'paste') return void window.mokaccino.paste()
+    if (!entry) return
+    if (action === 'cut' || action === 'copy') take(entry, action === 'cut')
+    else if (action === 'duplicate') void run({ op: 'copy', from: entry.path, into: parentOf(entry.path) })
+    else if (action === 'copy-path' || action === 'copy-relative') copyPath(entry.path, action === 'copy-path')
+    else if (action === 'rename') setEditing({ kind: 'rename', ...entry })
+    else if (action === 'delete') remove(entry.path)
+  }
+
+  /**
+   * The tree is where the keys go while it was the last place clicked (or
+   * focused), wherever the focus is now (a row, or nothing: the page's
+   * body), unless a field has it.
+   */
+  let panel!: HTMLDivElement
+  const [active, setActive] = createSignal(false)
+  const editable = (target: EventTarget | null) =>
+    target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)
+  const ours = (event: Event) => !editable(event.target) && (active() || panel.contains(event.target as Node))
+
+  /**
+   * Ctrl+C / X / V on the tree, as the clipboard's events (whatever sent
+   * them: the keys, the window's Edit menu, the tree's own menu). A copy
+   * puts the entry's relative path on the system's clipboard too.
+   */
+  const onClipboard = (event: ClipboardEvent) => {
+    if (!ours(event)) return
+    const entry = selected()
+    if (event.type === 'paste') {
+      event.preventDefault()
+      const data = event.clipboardData
+      return void paste(folderFor(entry), [...(data?.files ?? [])], data?.getData('text/plain') ?? '')
+    }
+    if (!entry) return
+    event.preventDefault()
+    event.clipboardData?.setData('text/plain', entry.path)
+    setClip({ path: entry.path, cut: event.type === 'cut' })
+  }
+  onMount(() => {
+    const down = (event: PointerEvent) => setActive(panel.contains(event.target as Node))
+    const focus = (event: FocusEvent) => {
+      if (event.target instanceof Node && event.target !== document.body) setActive(panel.contains(event.target))
+    }
+    // Ctrl+V: the browser's own paste, sent from here, so it comes whatever the focus (a key on
+    // nothing editable may paste nothing).
+    const key = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'v' || !ours(event)) return
+      event.preventDefault()
+      void window.mokaccino.paste()
+    }
+    const clipboard = ['copy', 'cut', 'paste'] as const
+    document.addEventListener('pointerdown', down, true)
+    document.addEventListener('focusin', focus)
+    document.addEventListener('keydown', key)
+    for (const type of clipboard) document.addEventListener(type, onClipboard)
+    onCleanup(() => {
+      document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('focusin', focus)
+      document.removeEventListener('keydown', key)
+      for (const type of clipboard) document.removeEventListener(type, onClipboard)
+    })
+  })
+
+  /** Keys on the tree: F2, Delete, on the entry selected (Ctrl+C / X / V: `onClipboard`, on the document). */
+  const onKey = (event: KeyboardEvent) => {
+    if (event.target instanceof HTMLInputElement) return
+    const entry = selected()
+    let done = true
+    if (entry && event.key === 'F2') setEditing({ kind: 'rename', path: entry.path, dir: entry.dir })
+    else if (entry && event.key === 'Delete' && !asks()) remove(entry.path)
+    else if (entry && event.key === 'Delete') {
+      const row = (event.target as HTMLElement).getBoundingClientRect()
+      setMenu({ x: row.left + 24, y: row.bottom, path: entry.path, dir: entry.dir, confirming: true })
+    } else done = false
+    if (done) event.preventDefault()
+  }
+
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div class="flex min-h-0 flex-1 flex-col" ref={panel}>
       <Show when={git()}>{(state) => <RepoLine state={state()} onRefresh={again} />}</Show>
-      <div class="min-h-0 flex-1 overflow-auto pb-4" role="tree" aria-label="Files">
+      <Show when={failure()}>
+        {(text) => (
+          <div class="flex shrink-0 items-start gap-1.5 px-3 py-1 text-small text-failed" role="alert">
+            <span class="min-w-0 flex-1 break-words">{text()}</span>
+            <button type="button" class="shrink-0 text-muted hover:text-text" aria-label="Dismiss" onClick={() => setFailure(undefined)}>
+              <X size={12} />
+            </button>
+          </div>
+        )}
+      </Show>
+      <div
+        class={`min-h-0 flex-1 overflow-auto pb-4 ${dropTarget() === '' ? 'bg-raised' : ''}`}
+        role="tree"
+        aria-label="Files"
+        onKeyDown={onKey}
+        // A click on the empty area: no entry selected (a paste or a new entry goes in the project).
+        onPointerDown={(event) => {
+          if (!(event.target as HTMLElement).closest('[role=treeitem]')) setSelected(undefined)
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setMenu({ x: event.clientX, y: event.clientY, dir: true })
+        }}
+        onDragOver={(event) => {
+          if (!dragging() && !outside(event)) return
+          event.preventDefault()
+          if (event.dataTransfer) event.dataTransfer.dropEffect = event.ctrlKey || outside(event) ? 'copy' : 'move'
+          setDropTarget('')
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(undefined)
+        }}
+        onDrop={(event) => {
+          if (outside(event)) {
+            event.preventDefault()
+            return void addFiles('', [...event.dataTransfer!.files])
+          }
+          if (!dragging()) return
+          event.preventDefault()
+          void drop('', event.ctrlKey)
+        }}
+      >
         <Branch folder="" depth={0} />
       </div>
+      <Show when={menu()}>{(at) => <ContextMenu x={at().x} y={at().y} items={menuItems(at())} onAct={act} onClose={() => setMenu(undefined)} />}</Show>
     </div>
   )
 
   function Branch(inner: { folder: string; depth: number }) {
     const entries = () => tree.folders[inner.folder]
+    const adding = () => {
+      const now = editing()
+      return now?.kind === 'new' && now.folder === inner.folder ? now : undefined
+    }
     return (
-      <Show when={entries()} fallback={<Hint depth={inner.depth}>Reading…</Hint>}>
-        {(listed) => (
-          <Show when={Array.isArray(listed())} fallback={<Hint depth={inner.depth}>{(listed() as Error).message}</Hint>}>
-            <Show when={(listed() as DirEntry[]).length || inner.depth} fallback={<Hint depth={0}>Empty folder.</Hint>}>
-              <For each={listed() as DirEntry[]}>
-                {(entry) => {
-                  const path = join(inner.folder, entry.name)
-                  const status = () => changed().get(path)
-                  const dim = () => ignored(path, entry.dir)
-                  const color = () =>
-                    status() ? GIT_MARKS[status()!].color : entry.dir && changedFolders().has(path) ? 'text-attention' : dim() ? 'text-muted opacity-60' : ''
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        role="treeitem"
-                        aria-expanded={entry.dir ? !!tree.open[path] : undefined}
-                        aria-selected={props.current === path}
-                        class={`flex h-6 w-full items-center gap-1.5 pr-2 text-left hover:bg-raised ${
-                          props.current === path ? 'bg-hover text-bright' : 'text-text'
-                        }`}
-                        ref={(element) => element.style.setProperty('padding-left', `${8 + inner.depth * 12}px`)}
-                        title={path}
-                        draggable="true"
-                        onDragStart={(event) => {
-                          event.dataTransfer?.setData(PATH_DRAG, entry.dir ? `${path}/` : path)
-                          event.dataTransfer?.setData('text/plain', path)
-                          if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
-                        }}
-                        onClick={() => (entry.dir ? toggle(path) : props.onOpen(path))}
-                      >
-                        <span class="flex w-3 shrink-0 justify-center text-muted">
-                          <Show when={entry.dir}>{tree.open[path] ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</Show>
-                        </span>
-                        <span class={`shrink-0 ${color() || 'text-muted'}`}>
-                          {entry.dir ? tree.open[path] ? <FolderOpen size={14} /> : <Folder size={14} /> : <File size={14} />}
-                        </span>
-                        <span class={`min-w-0 flex-1 truncate ${color()}`}>{entry.name}</span>
-                        <Show when={status()}>
-                          {(letter) => (
-                            <span class={`shrink-0 font-mono text-small ${GIT_MARKS[letter()].color}`} title={GIT_MARKS[letter()].title}>
-                              {letter() === '?' ? 'U' : letter() === 'U' ? '!' : letter()}
-                            </span>
-                          )}
-                        </Show>
-                      </button>
-                      <Show when={entry.dir && tree.open[path]}>
-                        <Branch folder={path} depth={inner.depth + 1} />
-                      </Show>
-                    </>
-                  )
-                }}
-              </For>
+      <>
+        <Show when={adding()}>
+          {(now) => <NameField depth={inner.depth} dir={now().dir} value="" onDone={(name) => void named(name)} />}
+        </Show>
+        <Show when={entries()} fallback={<Hint depth={inner.depth}>Reading…</Hint>}>
+          {(listed) => (
+            <Show when={Array.isArray(listed())} fallback={<Hint depth={inner.depth}>{(listed() as Error).message}</Hint>}>
+              <Show when={(listed() as DirEntry[]).length || inner.depth || adding()} fallback={<Hint depth={0}>Empty folder.</Hint>}>
+                <For each={listed() as DirEntry[]}>{(entry) => <Row entry={entry} folder={inner.folder} depth={inner.depth} />}</For>
+              </Show>
             </Show>
-          </Show>
-        )}
-      </Show>
+          )}
+        </Show>
+      </>
     )
   }
+
+  function Row(inner: { entry: DirEntry; folder: string; depth: number }) {
+    // A row is made for one entry of one folder (For keeps it while the entry stays).
+    // eslint-disable-next-line solid/reactivity
+    const entry = inner.entry
+    // eslint-disable-next-line solid/reactivity
+    const path = join(inner.folder, entry.name)
+    const status = () => changed().get(path)
+    const dim = () => ignored(path, entry.dir)
+    const color = () =>
+      status() ? GIT_MARKS[status()!].color : entry.dir && changedFolders().has(path) ? 'text-attention' : dim() ? 'text-muted opacity-60' : ''
+    const renaming = () => {
+      const now = editing()
+      return now?.kind === 'rename' && now.path === path
+    }
+    /** The folder a drop on this row lands in. */
+    // eslint-disable-next-line solid/reactivity
+    const target = entry.dir ? path : inner.folder
+    /** A folder hovered while dragging opens after a moment. */
+    let opening: ReturnType<typeof setTimeout> | undefined
+    onCleanup(() => clearTimeout(opening))
+    const background = () => {
+      const into = dropTarget()
+      if (into && within(path, into)) return 'bg-raised'
+      return props.current === path ? 'bg-hover text-bright' : 'text-text hover:bg-raised'
+    }
+    const cut = () => clip()?.cut && within(path, clip()!.path)
+
+    return (
+      <>
+        <Show
+          when={!renaming()}
+          fallback={<NameField depth={inner.depth} dir={entry.dir} value={entry.name} onDone={(name) => void named(name)} />}
+        >
+          <button
+            type="button"
+            role="treeitem"
+            aria-expanded={entry.dir ? !!tree.open[path] : undefined}
+            aria-selected={props.current === path}
+            class={`flex h-6 w-full items-center gap-1.5 pr-2 text-left ${background()} ${cut() ? 'opacity-50' : ''}`}
+            ref={(element) => element.style.setProperty('padding-left', `${8 + inner.depth * 12}px`)}
+            title={path}
+            draggable="true"
+            onFocus={() => setSelected({ path, dir: entry.dir })}
+            onDragStart={(event) => {
+              event.dataTransfer?.setData(PATH_DRAG, entry.dir ? `${path}/` : path)
+              event.dataTransfer?.setData(TREE_DRAG, path)
+              event.dataTransfer?.setData('text/plain', path)
+              if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copyMove'
+              setDragging(path)
+            }}
+            onDragEnd={() => {
+              setDragging(undefined)
+              setDropTarget(undefined)
+            }}
+            onDragOver={(event) => {
+              const from = dragging()
+              if (!from && !outside(event)) return
+              event.stopPropagation()
+              // Never into itself or one of its own folders.
+              if (from && within(target, from)) return setDropTarget(undefined)
+              event.preventDefault()
+              if (event.dataTransfer) event.dataTransfer.dropEffect = event.ctrlKey || !from ? 'copy' : 'move'
+              setDropTarget(target)
+              if (entry.dir && !tree.open[path] && opening === undefined) opening = setTimeout(() => reveal(path), 600)
+            }}
+            onDragLeave={() => {
+              clearTimeout(opening)
+              opening = undefined
+            }}
+            onDrop={(event) => {
+              if (outside(event)) {
+                event.preventDefault()
+                event.stopPropagation()
+                return void addFiles(target, [...event.dataTransfer!.files])
+              }
+              if (!dragging()) return
+              event.preventDefault()
+              event.stopPropagation()
+              void drop(target, event.ctrlKey)
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              event.currentTarget.focus()
+              setSelected({ path, dir: entry.dir })
+              setMenu({ x: event.clientX, y: event.clientY, path, dir: entry.dir })
+            }}
+            onClick={() => (entry.dir ? toggle(path) : props.onOpen(path))}
+          >
+            <span class="flex w-3 shrink-0 justify-center text-muted">
+              <Show when={entry.dir}>{tree.open[path] ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</Show>
+            </span>
+            <span class={`shrink-0 ${color() || 'text-muted'}`}>
+              {entry.dir ? tree.open[path] ? <FolderOpen size={14} /> : <Folder size={14} /> : <File size={14} />}
+            </span>
+            <span class={`min-w-0 flex-1 truncate ${color()}`}>{entry.name}</span>
+            <Show when={status()}>
+              {(letter) => (
+                <span class={`shrink-0 font-mono text-small ${GIT_MARKS[letter()].color}`} title={GIT_MARKS[letter()].title}>
+                  {letter() === '?' ? 'U' : letter() === 'U' ? '!' : letter()}
+                </span>
+              )}
+            </Show>
+          </button>
+        </Show>
+        <Show when={entry.dir && tree.open[path]}>
+          <Branch folder={path} depth={inner.depth + 1} />
+        </Show>
+      </>
+    )
+  }
+}
+
+/**
+ * A name typed in the tree, in place of a row: Enter or leaving it keeps
+ * it, Escape drops it. A rename selects the name without its extension.
+ */
+function NameField(props: { depth: number; dir: boolean; value: string; onDone: (name: string | undefined) => void }) {
+  let done = false
+  const finish = (name: string | undefined) => {
+    if (done) return
+    done = true
+    props.onDone(name)
+  }
+  return (
+    <div class="flex h-6 w-full items-center gap-1.5 pr-2" ref={(element) => element.style.setProperty('padding-left', `${8 + props.depth * 12}px`)}>
+      <span class="w-3 shrink-0" />
+      <span class="shrink-0 text-muted">{props.dir ? <Folder size={14} /> : <File size={14} />}</span>
+      <input
+        class="field h-5 min-w-0 flex-1 py-0"
+        value={props.value}
+        aria-label={props.value ? `New name for ${props.value}` : props.dir ? 'New folder name' : 'New file name'}
+        spellcheck={false}
+        ref={(element) =>
+          queueMicrotask(() => {
+            element.focus()
+            const dot = props.dir ? -1 : props.value.lastIndexOf('.')
+            element.setSelectionRange(0, dot > 0 ? dot : props.value.length)
+          })
+        }
+        onKeyDown={(event) => {
+          event.stopPropagation()
+          if (event.key === 'Enter') finish(event.currentTarget.value)
+          if (event.key === 'Escape') finish(undefined)
+        }}
+        onBlur={(event) => finish(event.currentTarget.value)}
+      />
+    </div>
+  )
+}
+
+type Action = 'new-file' | 'new-folder' | 'cut' | 'copy' | 'paste' | 'duplicate' | 'copy-path' | 'copy-relative' | 'rename' | 'delete'
+
+interface MenuItem {
+  label: string
+  act: Action
+  /** Its key, shown at the right. */
+  hint?: string
+  danger?: boolean
+  disabled?: boolean
+  /** Has the focus when the menu opens (else the first row). */
+  focus?: boolean
+}
+
+/** A menu at the pointer, kept in the window; gone with a click elsewhere, Escape, or the window losing focus. */
+function ContextMenu(props: { x: number; y: number; items: (MenuItem | 'line')[]; onAct: (action: Action) => void; onClose: () => void }) {
+  let box!: HTMLDivElement
+  // Where the focus was (the row right-clicked): it goes back there, so the keys still act on the tree.
+  const before = document.activeElement as HTMLElement | null
+  onCleanup(() => {
+    if (!document.activeElement || document.activeElement === document.body || box.contains(document.activeElement)) before?.focus()
+  })
+  onMount(() => {
+    const { width, height } = box.getBoundingClientRect()
+    box.style.left = `${Math.max(4, Math.min(props.x, window.innerWidth - width - 4))}px`
+    box.style.top = `${Math.max(4, Math.min(props.y, window.innerHeight - height - 4))}px`
+    ;(box.querySelector<HTMLButtonElement>('[data-focus]') ?? box.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus()
+    const outside = (event: Event) => {
+      if (!box.contains(event.target as Node)) props.onClose()
+    }
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') props.onClose()
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+      event.preventDefault()
+      const buttons = [...box.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      buttons[(at + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus()
+    }
+    const close = () => props.onClose()
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', key, true)
+    window.addEventListener('blur', close)
+    window.addEventListener('resize', close)
+    onCleanup(() => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('keydown', key, true)
+      window.removeEventListener('blur', close)
+      window.removeEventListener('resize', close)
+    })
+  })
+  return (
+    <div
+      ref={box}
+      role="menu"
+      class="pop fixed z-50 min-w-52 rounded-box border border-edge bg-panel p-1 text-label shadow-2xl shadow-black"
+      style={{ left: `${props.x}px`, top: `${props.y}px` }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <For each={props.items}>
+        {(item) =>
+          item === 'line' ? (
+            <div class="mx-1 my-1 h-px bg-line" role="separator" />
+          ) : (
+            <MenuRow item={item} onAct={props.onAct} />
+          )
+        }
+      </For>
+    </div>
+  )
+}
+
+function MenuRow(props: { item: MenuItem; onAct: (action: Action) => void }): JSX.Element {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={props.item.disabled}
+      data-focus={props.item.focus ? '' : undefined}
+      class={`flex h-7 w-full items-center gap-4 rounded-ui px-2.5 text-left hover:bg-hover focus:bg-hover focus:outline-none disabled:pointer-events-none disabled:opacity-40 ${
+        props.item.danger ? 'text-failed' : 'text-text'
+      }`}
+      onClick={() => props.onAct(props.item.act)}
+    >
+      <span class="flex-1">{props.item.label}</span>
+      <Show when={props.item.hint}>
+        <span class="text-meta text-muted">{props.item.hint}</span>
+      </Show>
+    </button>
+  )
 }
 
 function Hint(props: { depth: number; children: string }) {

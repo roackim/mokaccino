@@ -18,7 +18,7 @@ import { join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import type { SandboxType } from './events'
 import { BACKEND_PROGRAMS, Moka, type MokaOptions } from './moka'
-import { READ_LIMIT, relativeInside, sortEntries, type DirEntry, type FileBytes } from './project-files'
+import { READ_LIMIT, relativeInside, sortEntries, type DirEntry, type FileBytes, type FileChange } from './project-files'
 import { SETUP_ROLE, setupRoleToml } from './setup-role'
 
 /** What mokaccino owns in moka's config folder, sent to the host (`OWNED` in remote-start.py). */
@@ -154,6 +154,10 @@ export class RemoteMoka extends Moka {
 
   override async projectBytes(root: string, path: string): Promise<FileBytes> {
     return JSON.parse(await this.must({ op: 'bytes', root, path: relativeInside(path), limit: READ_LIMIT })) as FileBytes
+  }
+
+  override async projectChange(root: string, change: FileChange): Promise<string> {
+    return (JSON.parse(await this.must({ op: 'change', root, change })) as { path: string }).path
   }
 
   override async projectGit(root: string, args: string[]): Promise<string | null> {

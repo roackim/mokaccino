@@ -320,6 +320,10 @@ export interface Prefs {
   codeTheme: CodeTheme
   /** The sidebar's scale against the rest (its text and rows). */
   sidebarSize: SidebarSize
+  /** The file tree's delete goes to the system's trash (this machine only: a remote host has none). */
+  deleteToTrash: boolean
+  /** The file tree asks once more before deleting for good. */
+  confirmPermanentDelete: boolean
 }
 
 /** The sidebar's sizes: a scale of its text and spacing. */
@@ -342,6 +346,8 @@ export const DEFAULT_PREFS: Prefs = {
   fontMono: '',
   codeTheme: 'vitesse-black',
   sidebarSize: 'normal',
+  deleteToTrash: true,
+  confirmPermanentDelete: true,
 }
 
 
@@ -563,6 +569,24 @@ export interface DirEntry {
   name: string
   dir: boolean
 }
+
+/**
+ * A file operation from the file tree (FOUNDATIONAL_DECISIONS.md, "The
+ * workspace", changed 2026-12-10). Paths are relative to the project and
+ * never leave it; nothing is ever overwritten. Each answers the path it
+ * made (`delete`: the path removed).
+ */
+export type FileChange =
+  /** A new empty file, or folder. */
+  | { op: 'create'; path: string; dir: boolean }
+  /** Rename, or move to another folder: `to` is the new path whole. */
+  | { op: 'move'; from: string; to: string }
+  /** A copy into the folder `into` ('' the project), under a free name ("name copy"). */
+  | { op: 'copy'; from: string; into: string }
+  /** A new file from outside (a pasted screenshot, a file dropped): its bytes (base64), in `into` under a free name. */
+  | { op: 'add'; into: string; name: string; data: string }
+  /** To the trash with `trash` (this machine only), else for good. */
+  | { op: 'delete'; path: string; trash?: boolean }
 
 /** A file's size and, unless it is over the limit, its bytes (base64). */
 export interface FileBytes {

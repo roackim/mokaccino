@@ -1,24 +1,29 @@
 /**
  * A project's own files, read for the workspace (FOUNDATIONAL_DECISIONS.md,
  * "The workspace"): a folder's entries, a file's bytes, the repository's
- * state. Read only, and never outside the project's folder: a path that
+ * state; and the file tree's operations (create, move, copy, delete; never
+ * a file's content). Never outside the project's folder: a path that
  * leaves it, by `..` or by a link, is refused.
  *
  * This file holds the local way and what both ways share; a remote host
- * does the same in `scripts/remote-start.py` (`entries`, `bytes`, `git`).
+ * does the same in `scripts/remote-start.py` (`entries`, `bytes`, `git`,
+ * `change`).
  */
 import { spawn } from 'node:child_process'
-import { open, readdir, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, normalize, sep } from 'node:path'
-import type { DirEntry, FileBytes, GitFile, GitState } from './events'
+import { cp, lstat, mkdir, open, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
+import type { DirEntry, FileBytes, FileChange, GitFile, GitState } from './events'
 
-export type { DirEntry, FileBytes, GitFile, GitState }
+export type { DirEntry, FileBytes, FileChange, GitFile, GitState }
 
 /** Never listed: git's own folder. */
 export const HIDDEN = ['.git']
 
 /** The largest file read whole (bigger ones say only their size). */
 export const READ_LIMIT = 10 * 1024 * 1024
+
+/** The largest file taken in from outside (`add`: a pasted screenshot, a file dropped). */
+export const ADD_LIMIT = 32 * 1024 * 1024
 
 /** git's arguments for the state, the same on any host. */
 export const GIT_STATUS = ['status', '--porcelain=v2', '--branch', '-z', '--ignored=matching']
@@ -45,6 +50,117 @@ async function resolveInside(root: string, path: string): Promise<string> {
   const full = await realpath(join(base, relativeInside(path)))
   if (full !== base && !full.startsWith(base + sep)) throw new Error(`outside the project: ${path}`)
   return full
+}
+
+/**
+ * An entry of the project, its folder's links resolved but not its own name
+ * (a link is moved, copied or deleted as a link). Its name is one plain
+ * name, never git's folder; throws when its folder leaves the project.
+ */
+async function itemInside(root: string, path: string): Promise<string> {
+  const clean = relativeInside(path)
+  const name = basename(clean)
+  if (!clean || name === '.' || name === '..') throw new Error(`not an entry of the project: ${path}`)
+  if (HIDDEN.includes(name)) throw new Error(`${name} is left alone`)
+  return join(await resolveInside(root, dirname(clean)), name)
+}
+
+const exists = (full: string) => lstat(full).then(() => true, () => false)
+
+/** "a.txt" → "a copy.txt", then "a copy 2.txt"…: the first not in `taken`. As `free_name` in remote-start.py. */
+export async function freeName(name: string, taken: (name: string) => boolean | Promise<boolean>): Promise<string> {
+  if (!(await taken(name))) return name
+  const dot = name.lastIndexOf('.')
+  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+  for (let count = 1; ; count++) {
+    const tried = `${stem} copy${count > 1 ? ` ${count}` : ''}${extension}`
+    if (!(await taken(tried))) return tried
+  }
+}
+
+/** A file operation, checked: what the window sends is not trusted. */
+export function readChange(value: unknown): FileChange {
+  const change = (value ?? {}) as Record<string, unknown>
+  const text = (key: string) => {
+    if (typeof change[key] !== 'string') throw new Error(`a file operation needs ${key}`)
+    return change[key] as string
+  }
+  switch (change['op']) {
+    case 'create':
+      return { op: 'create', path: text('path'), dir: change['dir'] === true }
+    case 'move':
+      return { op: 'move', from: text('from'), to: text('to') }
+    case 'copy':
+      return { op: 'copy', from: text('from'), into: text('into') }
+    case 'add': {
+      const data = text('data')
+      if (data.length > Math.ceil(ADD_LIMIT / 3) * 4) throw new Error(`too big: over ${ADD_LIMIT / 1024 / 1024} MB`)
+      return { op: 'add', into: text('into'), name: text('name'), data }
+    }
+    case 'delete':
+      return { op: 'delete', path: text('path'), trash: change['trash'] === true }
+    default:
+      throw new Error(`not a file operation: ${String(change['op'])}`)
+  }
+}
+
+/**
+ * A file operation in the project at `root`; nothing overwritten. Its
+ * answer: the path made, relative (`delete`: the path removed). `trash`
+ * moves a full path to the system's trash, for a delete that asks it.
+ */
+export async function localChange(root: string, change: FileChange, trash?: (full: string) => Promise<void>): Promise<string> {
+  const base = await realpath(root)
+  const relative = (full: string) => full.slice(base.length + 1).split(sep).join('/')
+  const taken = async (full: string) => {
+    if (await exists(full)) throw new Error(`${basename(full)} already exists`)
+  }
+  switch (change.op) {
+    case 'create': {
+      const full = await itemInside(root, change.path)
+      await taken(full)
+      if (change.dir) await mkdir(full)
+      else await writeFile(full, '', { flag: 'wx' })
+      return relative(full)
+    }
+    case 'move': {
+      const from = await itemInside(root, change.from)
+      const to = await itemInside(root, change.to)
+      if (from === to) return relative(to)
+      if (!(await exists(from))) throw new Error(`${change.from} is gone`)
+      if (to.startsWith(from + sep)) throw new Error('a folder cannot go into itself')
+      await taken(to)
+      await rename(from, to)
+      return relative(to)
+    }
+    case 'copy': {
+      const from = await itemInside(root, change.from)
+      const folder = await resolveInside(root, change.into)
+      if (folder === from || folder.startsWith(from + sep)) throw new Error('a folder cannot be copied into itself')
+      const name = await freeName(basename(from), (name) => exists(join(folder, name)))
+      const to = join(folder, name)
+      await cp(from, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true })
+      return relative(to)
+    }
+    case 'add': {
+      // One plain name, checked as an entry's (not git's folder).
+      if (change.name.includes('/')) throw new Error(`not a name: ${change.name}`)
+      await itemInside(root, join(relativeInside(change.into), change.name))
+      const folder = await resolveInside(root, change.into)
+      const to = join(folder, await freeName(change.name, (name) => exists(join(folder, name))))
+      await writeFile(to, Buffer.from(change.data, 'base64'), { flag: 'wx' })
+      return relative(to)
+    }
+    case 'delete': {
+      const full = await itemInside(root, change.path)
+      if (!(await exists(full))) throw new Error(`${change.path} is gone`)
+      if (change.trash) {
+        if (!trash) throw new Error('no trash here')
+        await trash(full)
+      } else await rm(full, { recursive: true })
+      return relative(full)
+    }
+  }
 }
 
 /** A folder's entries, folders first, then by name. */

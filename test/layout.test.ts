@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeTab, closeWhere, emptyLayout, findTab, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, tabKey, type Layout } from '../src/renderer/src/layout'
+import { closeTab, closeWhere, emptyLayout, findTab, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, tabKey, within, type Layout } from '../src/renderer/src/layout'
 
 const chat = (id: string) => ({ kind: 'chat' as const, id })
 const file = (path: string) => ({ kind: 'file' as const, path })
@@ -41,6 +41,15 @@ describe('the project layout', () => {
     layout = closeWhere(layout, () => true)
     expect(layout.groups).toHaveLength(1)
     expect(layout.groups[0]!.tabs).toEqual([])
+  })
+
+  it('follows a renamed or moved file, and the files of a moved folder', () => {
+    let layout = openTab(openTab(openTab(openTab(emptyLayout(), file('src/a.ts')), { kind: 'diff', path: 'src/a.ts' }), file('srcs.ts')), file('src/a.ts'))
+    layout = movePaths(layout, 'src', 'lib')
+    expect(layout.groups[0]!.tabs).toEqual([file('lib/a.ts'), { kind: 'diff', path: 'lib/a.ts' }, file('srcs.ts')])
+    expect(layout.groups[0]!.active).toBe('file:lib/a.ts')
+    expect(within('lib/a.ts', 'lib')).toBe(true)
+    expect(within('libs/a.ts', 'lib')).toBe(false)
   })
 
   it('keeps the focus on its group when another one goes', () => {

@@ -53,6 +53,16 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | Open the last session on launch | no (home) | `src/renderer/src/App.tsx` |
 | Ask before deleting a session | yes (inline "Delete?") | `src/renderer/src/components/Sidebar.tsx` |
 
+## Files
+
+| Key | Now | Where |
+|---|---|---|
+| ✓ `deleteToTrash`: the file tree's delete goes to the system's trash (this machine; a remote host has none) | on | `src/renderer/src/components/FilesPanel.tsx`, `src/core/project-files.ts` (`localChange`) |
+| ✓ `confirmPermanentDelete`: ask once more before deleting for good | on | `src/renderer/src/components/FilesPanel.tsx` |
+| Ask before deleting to the trash | never | `src/renderer/src/components/FilesPanel.tsx` |
+| A pasted image's name | "Pasted image <date> <time>.png", renamed in place | `src/renderer/src/components/FilesPanel.tsx` (`pastedName`) |
+| Largest file taken in from outside (paste, drop) | 32 MB | `src/core/project-files.ts` (`ADD_LIMIT`) |
+
 ## Transcript
 
 | Key | Now | Where |

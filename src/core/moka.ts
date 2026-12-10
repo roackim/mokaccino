@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import type { SandboxType } from './events'
-import { localBytes, localEntries, localGit, type DirEntry, type FileBytes } from './project-files'
+import { localBytes, localChange, localEntries, localGit, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
 /** Each sandbox backend's program. */
 export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwrap', podman: 'podman', docker: 'docker' }
@@ -30,6 +30,8 @@ export interface MokaOptions {
   command?: string[]
   /** The environment moka runs with. Default: this process's. */
   env?: NodeJS.ProcessEnv
+  /** Moves a full path to the system's trash (the file tree's delete); none: deleted for good. */
+  trash?: (full: string) => Promise<void>
 }
 
 /** What `moka check --json` says. */
@@ -43,10 +45,12 @@ export class Moka {
   readonly command: readonly string[]
   private environment: NodeJS.ProcessEnv
   private gate: Promise<void> = Promise.resolve()
+  private readonly trash?: (full: string) => Promise<void>
 
   constructor(options: MokaOptions = {}) {
     this.command = options.command?.length ? options.command : ['moka']
     this.environment = options.env ?? process.env
+    this.trash = options.trash
   }
 
   get env(): NodeJS.ProcessEnv {
@@ -133,6 +137,11 @@ export class Moka {
   /** A file of a project where moka runs: its bytes, unless too big (never outside `root`). */
   async projectBytes(root: string, path: string): Promise<FileBytes> {
     return localBytes(root, path)
+  }
+
+  /** A file operation in a project where moka runs (never outside `root`, nothing overwritten): the path it made. */
+  async projectChange(root: string, change: FileChange): Promise<string> {
+    return localChange(root, change, this.trash)
   }
 
   /** git in a project where moka runs (status, diff, show): its output; null when not a repository. */

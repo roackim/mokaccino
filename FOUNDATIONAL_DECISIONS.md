@@ -289,6 +289,22 @@ per chat: with no worktrees every chat shares one working tree, so the
 tabs, and what changed (git only; no "this chat's edits" list), are the
 project's. Ctrl+W closes the tab, not the window.
 
+**Changed, 2026-12-10 (the user: mokaccino moves toward an agentic IDE):**
+point 3 is loosened for **file operations from the file tree**: create a
+file or folder, rename, cut / copy / paste, duplicate, move by drag and
+drop, delete. They go through the core like reading (point 4), the same
+for local and remote projects, never outside the project's folder, and
+never overwrite (a pasted copy takes a free name, "name copy"). Delete
+goes to the system's trash on this machine, or is for good: a setting
+(`deleteToTrash`, on); on a remote host always for good (no trash
+there). A delete for good asks once more, inline, unless a setting
+(`confirmPermanentDelete`, on) says not to. Editing a file's
+content stays postponed, git actions stay out. From outside mokaccino,
+the tree takes in new files only (never over one): an image on the
+system's clipboard (a screenshot) or files copied in a file manager,
+pasted; files dropped from the desktop or a file manager. Not yet:
+folders from outside.
+
 **Decided**
 
 1. **Views beside the chat.** What the user opens (a file, a diff, a PDF,
@@ -330,6 +346,7 @@ project's. Ctrl+W closes the tab, not the window.
 - Opening files in an outside editor as the main way; views that hide the
   chat.
 - Role or sandbox files kept in the project (committed in the repo).
-- Git actions from mokaccino; editing until decided.
+- Git actions from mokaccino; editing a file's content until decided
+  (file operations from the tree are allowed since 2026-12-10).
 - File access from the renderer, or one way for local and another for
   remote.

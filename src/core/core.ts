@@ -31,7 +31,7 @@ import type {
   SetupInfo,
 } from './events'
 import { mokaProjectKey, readRoles, writeConfigFile } from './moka-files'
-import { GIT_STATUS, gitDiffArgs, parseGitStatus, type DirEntry, type FileBytes, type GitState } from './project-files'
+import { GIT_STATUS, gitDiffArgs, parseGitStatus, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
@@ -418,6 +418,12 @@ export class Core extends EventEmitter<CoreEvents> {
   async bytes(id: string, path: string): Promise<FileBytes> {
     const { host, meta } = this.entry(id)
     return this.mokaOf(host).projectBytes(meta.project.path, String(path))
+  }
+
+  /** A file operation from the file tree, in the session's project: the path it made (FileChange). */
+  async change(id: string, change: unknown): Promise<string> {
+    const { host, meta } = this.entry(id)
+    return this.mokaOf(host).projectChange(meta.project.path, readChange(change))
   }
 
   /**

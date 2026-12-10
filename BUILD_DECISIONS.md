@@ -1340,3 +1340,91 @@ Electron script on the user's two screens).
 
 The user: a bit smaller than 18 px. `--text-code-view` is 17/16 of the
 base; files and diffs alike.
+
+## File operations in the file tree (2026-12-10)
+
+The user wants mokaccino closer to an agentic IDE: the file tree gets a
+right-click menu, cut / copy / paste, rename, delete and drag and drop.
+FOUNDATIONAL_DECISIONS.md, "The workspace", amended with them (point 3).
+
+- **One core operation, `FileChange`** (`create`, `move`, `copy`,
+  `delete`), through `core:change`: `localChange` in project-files.ts,
+  the `change` op in remote-start.py, the same tests on both. The
+  window's value is checked (`readChange`). Each answers the path it
+  made.
+- **Never outside the project, never overwriting.** An entry's folder is
+  resolved (links followed, must stay inside); its own name is not, so a
+  link is moved, copied or deleted as a link, never what it points to.
+  `.git` is refused. A taken name is an error ("x already exists"); a
+  folder never goes into itself.
+- **A copy takes a free name**, as VS Code: "a.txt" → "a copy.txt",
+  "a copy 2.txt"; a folder "src copy"; a dotfile ".env copy".
+- **Delete** (the user, same day: two settings, Settings › Files): to
+  the trash with `deleteToTrash` (on), through `shell.trashItem` given
+  to `Moka` by the main process; the window asks it per delete
+  (`trash` on the operation), and a `Moka` without one refuses ("no
+  trash here") rather than deleting for good. Off, or on a remote host:
+  for good. The menu says "Delete" either way. A delete for good asks
+  once more inside the menu ("Delete for good?"), as the sidebar's
+  delete asks inline, never a dialog, unless `confirmPermanentDelete`
+  is off; to the trash it never asks (it can be taken back). The Delete
+  key deletes, or opens the menu with that question focused. gio
+  refuses to trash in `/tmp` ("system internal mounts"): there the
+  error shows and nothing is lost.
+- **On a remote host, files are made with umask 022**: the script's own
+  077 is for mokaccino's files, not the project's.
+- **The menu:** New file…, New folder… (in the folder clicked, or a
+  file's folder), Cut, Copy, Paste, Duplicate, Copy path, Copy relative
+  path, Rename… (F2), delete last in `failed`. On the empty area: New
+  file, New folder, Paste. At the pointer, kept in the window; closed by
+  a click elsewhere, Escape, the window losing focus or being resized;
+  arrows move between rows.
+- **Keys on the tree:** Ctrl+C, Ctrl+X, Ctrl+V (into the selected folder,
+  or the selected file's folder, or the project: a click on the empty
+  area selects nothing), F2, Delete. The selected entry is the last
+  focused row (a click or a right-click focuses it; the menu gives the
+  focus back when it closes).
+- **Ctrl+C / X / V, read as the clipboard's events, on the document:**
+  the tree takes them while it was the last place clicked or focused,
+  wherever the focus is (a row, or nothing: a click on the empty area
+  leaves it on the page's body), unless a field has it. Twice the user
+  could not paste with the keys (the events only on the tree's own
+  element missed them when the focus was elsewhere; a key handler alone
+  missed the window's default Edit menu). Ctrl+V, and the menu's Paste,
+  ask the main process for the browser's own paste
+  (`webContents.paste()`, `app:paste`): the page then gets a real paste
+  event, with the clipboard's files, whatever the focus. A copy puts the
+  relative path on the system's clipboard too.
+- **A cut entry is dimmed** until pasted; pasting a cut entry moves it
+  and empties the clipboard; a copy can be pasted again. The clipboard
+  is the panel's own, not the system's.
+- **New and rename are a field in place of the row**: Enter or leaving it
+  keeps the name, Escape drops it; a rename selects the name without its
+  extension. A new file opens in a tab.
+- **Drag and drop:** onto a folder, or a file (its folder), or the empty
+  area (the project); a move, a copy with Ctrl. The folder it lands in
+  is shaded with what it holds; a closed folder opens after 600 ms.
+  Never into itself. The drag still carries the path for the chat.
+- **Open tabs follow:** a moved or renamed file's tabs (file and diff),
+  or a moved folder's, take the new path (`movePaths`); a deleted one's
+  close. After each operation everything is read again, as after a turn.
+- **Errors** show in one line above the tree, in `failed`, until
+  dismissed or the next operation.
+- **From outside** (the user: "I made a screenshot, I can paste it into
+  the input field, but not the file tree"; then: "also doesn't work with
+  txt files", copied in the file manager): an `add` operation, a new file
+  from its bytes (base64, at most 32 MB) under a free name, the same on
+  a remote host. A paste takes the paste event's files (a screenshot,
+  files copied in a file manager: Chromium gives both as files), unless
+  the clipboard's text is still the path the tree copied (its copy is
+  the latest); else the tree's copy. A pasted image with no name of its
+  own is "Pasted image 2026-12-10 16-30-05.png" (its type's extension),
+  shown at once as a name field to rename it (Escape keeps that name).
+  Files dropped from outside (types `Files`) are added under their own
+  names, a copy whatever the keys; a folder cannot be read that way:
+  "folders from outside are not taken in yet". The menu's Paste is
+  always on (the clipboard is only read on paste).
+- **A folder is read each time it opens** (what it held shows
+  meanwhile): a paste into a closed folder opened it with its old list.
+- Not yet: folders from outside (dropped or copied), multi-selection,
+  undo.

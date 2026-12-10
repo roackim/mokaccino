@@ -5,7 +5,7 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, screen, session, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 import { nextZoom } from './zoom'
 import { MIN, readWindowState, windowBounds, writeWindowState } from './window-state'
 import {
@@ -61,7 +61,7 @@ const mokaSource = userMokaConfigDir(process.env)
 /** mokaccino's own moka (the bundle): in the package's resources, or built in the project (`npm run moka`). */
 const bundle = app.isPackaged ? join(process.resourcesPath, 'moka') : join(app.getAppPath(), 'build', 'moka')
 /** The moka of this machine: `MOKA` first, else the bundle's. */
-const moka = new Moka({ command: mokaCommand(join(bundle, 'moka')) })
+const moka = new Moka({ command: mokaCommand(join(bundle, 'moka')), trash: (full) => shell.trashItem(full) })
 const sshCommand = !app.isPackaged ? process.env['MOKACCINO_SSH']?.split(' ') : undefined
 const core = new Core({
   moka,
@@ -241,6 +241,9 @@ function serve(): void {
   // The page's zoom, in percent (shown as it changes).
   handle('app:zoom', () => Math.round((window?.webContents.getZoomFactor() ?? 1) * 100))
   handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))
+  // The file tree's paste (Ctrl+V, its menu): the browser's own, so the page gets a paste event with
+  // the clipboard's files (a screenshot, files copied in a file manager) as a paste in a field does.
+  handle('app:paste', () => window?.webContents.paste())
   handle('core:edit', (id, message, text, images) => {
     if (typeof text !== 'string') throw new Error('a message is text')
     return core.edit(String(id), String(message), text, images ?? [])
@@ -249,6 +252,7 @@ function serve(): void {
   handle('core:files', (id) => core.files(String(id)))
   handle('core:entries', (id, path) => core.folder(String(id), String(path ?? '')))
   handle('core:bytes', (id, path) => core.bytes(String(id), String(path)))
+  handle('core:change', (id, change) => core.change(String(id), change))
   handle('core:git', (id) => core.git(String(id)))
   handle('core:diff', (id, path) => core.diff(String(id), String(path)))
   handle('core:choices', (id, what) => core.choices(String(id), String(what) as never))
