@@ -320,6 +320,8 @@ export interface Prefs {
   codeTheme: CodeTheme
   /** The sidebar's scale against the rest (its text and rows). */
   sidebarSize: SidebarSize
+  /** Which side the sidebar (projects and sessions) is on; the project panel (files, changes…) takes the other. */
+  sidebarSide: 'left' | 'right'
   /** The file tree's delete goes to the system's trash (this machine only: a remote host has none). */
   deleteToTrash: boolean
   /** The file tree asks once more before deleting for good. */
@@ -346,6 +348,7 @@ export const DEFAULT_PREFS: Prefs = {
   fontMono: '',
   codeTheme: 'vitesse-black',
   sidebarSize: 'normal',
+  sidebarSide: 'left',
   deleteToTrash: true,
   confirmPermanentDelete: true,
 }

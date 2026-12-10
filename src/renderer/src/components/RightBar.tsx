@@ -1,7 +1,7 @@
 import { FolderTree, GitCompareArrows, SlidersHorizontal } from 'lucide-solid'
 import { For, Show, createEffect, type Component, type JSX } from 'solid-js'
 
-/** The panels the strip of icons opens, at the window's right edge. */
+/** The panels the strip of icons opens, at the window's edge opposite the sidebar. */
 export type PanelKind = 'files' | 'changes' | 'session'
 
 const PANELS: { kind: PanelKind; title: string; icon: Component<{ size?: number }>; empty: string }[] = [
@@ -15,6 +15,8 @@ export interface RightBarProps {
   open: PanelKind | null
   /** Shows a panel, or hides it (null). */
   onOpen: (kind: PanelKind | null) => void
+  /** The window's side it is on (opposite the sidebar): its borders and edge on the inner side. */
+  side: 'left' | 'right'
   /** The panel's width. */
   width: number
   onResize: (event: PointerEvent) => void
@@ -23,21 +25,23 @@ export interface RightBarProps {
   content: (kind: PanelKind) => JSX.Element | undefined
 }
 
-/** The strip of icons at the right edge, and the panel its icons open (Ctrl+B shows or hides it). */
+/** The strip of icons at the window's edge, and the panel its icons open (Ctrl+B shows or hides it). */
 export function RightBar(props: RightBarProps) {
   const shown = () => PANELS.find((panel) => panel.kind === props.open)
+  /** The border toward the chat. */
+  const inner = () => (props.side === 'left' ? 'border-r' : 'border-l')
   return (
     <>
       <Show when={shown()}>
         {(panel) => (
           <aside
-            class="relative flex shrink-0 flex-col border-l border-line bg-bg text-ui"
+            class={`relative flex shrink-0 flex-col border-line bg-bg text-ui ${inner()}`}
             aria-label={panel().title}
             ref={(element) => createEffect(() => element.style.setProperty('width', `${props.width}px`))}
           >
-            {/* The same edge as the sidebar's, on the left. */}
+            {/* The same edge as the sidebar's, toward the chat. */}
             <div
-              class="group/edge absolute top-0 bottom-0 -left-[3.5px] z-10 w-2 cursor-col-resize"
+              class={`group/edge absolute top-0 bottom-0 z-10 w-2 cursor-col-resize ${props.side === 'left' ? '-right-[3.5px]' : '-left-[3.5px]'}`}
               role="separator"
               aria-orientation="vertical"
               aria-label="Resize the panel"
@@ -53,7 +57,7 @@ export function RightBar(props: RightBarProps) {
           </aside>
         )}
       </Show>
-      <nav class="flex w-10 shrink-0 flex-col items-center gap-1 border-l border-line bg-bg pt-1.5" aria-label="Panels">
+      <nav class={`flex w-10 shrink-0 flex-col items-center gap-1 border-line bg-bg pt-1.5 ${inner()}`} aria-label="Panels">
         <For each={PANELS}>
           {(panel) => (
             <button

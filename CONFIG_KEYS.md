@@ -49,6 +49,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | Sidebar width (already kept, not a key) | 256 px, 180–480 | `src/renderer/src/App.tsx` (localStorage) |
 | ✓ `sidebarSessions` | 5 | `src/renderer/src/components/Sidebar.tsx` |
 | ✓ `sidebarSize` | normal (compact, large) | `src/renderer/src/components/Sidebar.tsx` |
+| ✓ `sidebarSide`: the sidebar (projects, sessions) left or right; the project panel (files, changes, role & sandbox) the other side | left | `src/renderer/src/App.tsx`, `Sidebar.tsx`, `RightBar.tsx` |
 | ✓ `recentSessions` | 6 | `src/renderer/src/components/Home.tsx` |
 | Open the last session on launch | no (home) | `src/renderer/src/App.tsx` |
 | Ask before deleting a session | yes (inline "Delete?") | `src/renderer/src/components/Sidebar.tsx` |

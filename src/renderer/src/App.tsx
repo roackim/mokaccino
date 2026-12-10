@@ -433,7 +433,8 @@ export function App() {
     event.preventDefault()
     const handle = event.currentTarget as HTMLElement
     handle.setPointerCapture(event.pointerId)
-    const move = (moved: PointerEvent) => setWidth(Math.round(Math.min(480, Math.max(180, moved.clientX))))
+    const move = (moved: PointerEvent) =>
+      setWidth(Math.round(Math.min(480, Math.max(180, prefs().sidebarSide === 'right' ? window.innerWidth - moved.clientX : moved.clientX))))
     const done = () => {
       handle.removeEventListener('pointermove', move)
       localStorage.setItem('sidebar-width', String(width()))
@@ -460,7 +461,11 @@ export function App() {
     const handle = event.currentTarget as HTMLElement
     handle.setPointerCapture(event.pointerId)
     const move = (moved: PointerEvent) =>
-      setPanelWidth(Math.round(Math.min(480, Math.max(180, window.innerWidth - STRIP_WIDTH - moved.clientX))))
+      setPanelWidth(
+        Math.round(
+          Math.min(480, Math.max(180, prefs().sidebarSide === 'right' ? moved.clientX - STRIP_WIDTH : window.innerWidth - STRIP_WIDTH - moved.clientX)),
+        ),
+      )
     const done = () => {
       handle.removeEventListener('pointermove', move)
       localStorage.setItem('panel-width', String(panelWidth()))
@@ -942,10 +947,12 @@ export function App() {
   }
 
   return (
-    <div class={`flex h-full overflow-hidden ${away() ? 'away' : ''}`}>
+    // The sidebar on the right (the setting): everything in the reverse order, the project panel on the left.
+    <div class={`flex h-full overflow-hidden ${prefs().sidebarSide === 'right' ? 'flex-row-reverse' : ''} ${away() ? 'away' : ''}`}>
       {/* The settings cover the whole window: the sidebar is hidden (kept, with its state). */}
       <div class={settingsOpen() || !sidebarShown() ? 'hidden' : 'contents'}>
         <Sidebar
+          side={prefs().sidebarSide}
           width={width()}
           onResize={resize}
           onResetWidth={() => (setWidth(256), localStorage.removeItem('sidebar-width'))}
@@ -1066,9 +1073,10 @@ export function App() {
           )}
         </Show>
       </main>
-      {/* With a project on screen: the strip of icons at the right edge, and its panel. */}
+      {/* With a project on screen: the strip of icons at the edge opposite the sidebar, and its panel. */}
       <Show when={shown() && !settingsOpen()}>
         <RightBar
+          side={prefs().sidebarSide === 'right' ? 'left' : 'right'}
           content={(kind) =>
             kind === 'files' ? (
               <Show when={shown() && projectSession()} keyed>

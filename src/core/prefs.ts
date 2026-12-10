@@ -40,6 +40,7 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     fontMono: family(given['fontMono'], base.fontMono),
     codeTheme: oneOf<CodeTheme>(given['codeTheme'], Object.keys(CODE_THEMES) as CodeTheme[], base.codeTheme),
     sidebarSize: oneOf<SidebarSize>(given['sidebarSize'], Object.keys(SIDEBAR_SIZES) as SidebarSize[], base.sidebarSize),
+    sidebarSide: oneOf<Prefs['sidebarSide']>(given['sidebarSide'], ['left', 'right'], base.sidebarSide),
     deleteToTrash: bool(given['deleteToTrash'], base.deleteToTrash),
     confirmPermanentDelete: bool(given['confirmPermanentDelete'], base.confirmPermanentDelete),
   }

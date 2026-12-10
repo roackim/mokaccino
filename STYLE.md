@@ -64,8 +64,8 @@ meets WCAG AA contrast on `bg` and `panel`.
   |---|---|---|
   | `text-meta` | 0.8 × (12.8 px) | keyboard hints, counts, small marks |
   | `text-small` | 13/15 × (13.9 px) | the bars under the composer, metadata, dates, picker titles |
-  | `text-label` | 14/15 × (14.9 px) | secondary text, descriptions, tool lines, fields, code |
-  | `text-ui` | 1 × (16 px) | the interface: the sidebar, buttons, settings |
+  | `text-label` | 14/15 × (14.9 px) | secondary text, descriptions, fields, code |
+  | `text-ui` | 1 × (16 px) | the interface: the sidebar, buttons, settings; thinking, tool and question lines |
   | `text-read` | 16/15 × (17.1 px) | the conversation, the composer, titles |
 
   Markdown headings are 1.3 em and 1.15 em of the conversation; the home
@@ -306,7 +306,8 @@ they show a state. Few icons; a text label when an icon is unclear.
   muted chip.
 - **An image a tool gave the model** (`read` of an image file): under its
   tool line, aligned with the name, always shown (not only expanded), same
-  size and click as in messages.
+  size and click as in messages. The trail goes on from the line's icon
+  and turns to the image (`└`), and on down past it when a line follows.
 
 ## First start: the moka setup
 

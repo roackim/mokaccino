@@ -25,8 +25,10 @@ import { projectKey, type HostState, type Project, type SessionInfo } from '../.
 import { ToolIcon } from './ToolLine'
 
 export interface SidebarProps {
-  /** In px; the right edge drags it (double-click: back to the default). */
+  /** In px; the inner edge drags it (double-click: back to the default). */
   width: number
+  /** The window's side it is on (the setting): its border and edge on the inner side. */
+  side: 'left' | 'right'
   onResize: (event: PointerEvent) => void
   onResetWidth: () => void
   projects: Project[]
@@ -71,7 +73,7 @@ export interface SidebarProps {
 export function Sidebar(props: SidebarProps) {
   return (
     <aside
-      class="scaled relative flex shrink-0 flex-col border-r border-line bg-bg text-ui"
+      class={`scaled relative flex shrink-0 flex-col border-line bg-bg text-ui ${props.side === 'right' ? 'border-l' : 'border-r'}`}
       ref={(element) =>
         createEffect(() => {
           element.style.setProperty('width', `${props.width}px`)
@@ -81,7 +83,7 @@ export function Sidebar(props: SidebarProps) {
     >
       {/* An invisible grab area centered on the border; a thin line shows after a short hover, and while dragging. */}
       <div
-        class="group/edge absolute top-0 -right-[3.5px] bottom-0 z-10 w-2 cursor-col-resize"
+        class={`group/edge absolute top-0 bottom-0 z-10 w-2 cursor-col-resize ${props.side === 'right' ? '-left-[3.5px]' : '-right-[3.5px]'}`}
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize the sidebar"

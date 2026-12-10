@@ -12,7 +12,7 @@ export function ThinkingLine(props: { part: Thinking }) {
     <div class="trail text-muted">
       <button
         type="button"
-        class="-mx-1.5 flex items-center gap-2 rounded-ui px-1.5 py-1 text-label hover:bg-raised hover:text-text"
+        class="-mx-1.5 flex items-center gap-2 rounded-ui px-1.5 py-1 text-ui hover:bg-raised hover:text-text"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >

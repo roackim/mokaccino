@@ -1428,3 +1428,25 @@ FOUNDATIONAL_DECISIONS.md, "The workspace", amended with them (point 3).
   meanwhile): a paste into a closed folder opened it with its old list.
 - Not yet: folders from outside (dropped or copied), multi-selection,
   undo.
+
+## Bigger trail lines, a read image on the trail, the sidebar's side (2026-12-10)
+
+From the user's testing notes.
+
+- **Thinking, tool and question lines at `text-ui`** (16 px, was
+  `text-label`, 14.9 px): "a bit too small compared to normal text" (17.1
+  px). The trail's geometry follows the rows (it is drawn from their
+  middle), nothing else moves.
+- **A read image on the trail** ("can't see the tree part prefix before
+  the image thumbnail"): the trail goes on from the icon beside the image
+  and turns to it (`└`, 14 px, rounded), and on down to the next line when
+  one follows. Expanded, the fold carries it as before. 6 px from the
+  block's left, not 12: the rows sit 6 px further left (their hover's
+  margin).
+- **`sidebarSide`** (Settings › Sidebar and home, Left / Right, left by
+  default): the window's row in reverse order, so the project panel and
+  its strip of icons take the other edge; borders and resize edges on the
+  inner side of each, the widths dragged from their own edge. Names, to
+  tell them apart: the **sidebar** (projects and sessions) and the
+  **project panel** (files, changes, role & sandbox; `RightBar` in the
+  code, not renamed).

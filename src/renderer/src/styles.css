@@ -236,6 +236,48 @@ body {
   top: calc(50% + 10px);
   bottom: 0;
 }
+/*
+ * An image under its line (a read of an image file): the trail goes on from
+ * the icon and turns to the image ("└"), and on down when a line follows.
+ * Expanded, the fold carries it instead. 6 px: the rows sit 6 px further
+ * left (their hover's margin) than the image's block.
+ */
+.trail:has(> .trail-image) > :first-child:not([aria-expanded='true'])::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-edge);
+  pointer-events: none;
+  top: calc(50% + 10px);
+  bottom: 0;
+}
+.trail:not(:has(> [aria-expanded='true'])) > .trail-image::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 0;
+  /* To 4 px short of the image (its block's padding: 24 px). */
+  width: 14px;
+  height: 50%;
+  border-left: 2px solid var(--color-edge);
+  border-bottom: 2px solid var(--color-edge);
+  border-bottom-left-radius: 6px;
+  pointer-events: none;
+}
+.trail:has(+ .trail):not(:has(> [aria-expanded='true'])) > .trail-image::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-edge);
+  pointer-events: none;
+}
+
 /* A question's row has no margin to the left: its icon is at the edge. */
 .trail > div:first-child::before,
 .trail > div:first-child::after {

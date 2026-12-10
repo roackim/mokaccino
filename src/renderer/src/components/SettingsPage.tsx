@@ -221,6 +221,17 @@ export function SettingsPage(props: {
                   onChange={(size) => set({ sidebarSize: size as SidebarSize })}
                 />
               </Row>
+              <Row label="Sidebar side" description="The project panel (files, changes, role & sandbox) takes the other side">
+                <Segmented
+                  label="Sidebar side"
+                  value={props.prefs.sidebarSide}
+                  options={[
+                    { value: 'left', label: 'Left' },
+                    { value: 'right', label: 'Right' },
+                  ]}
+                  onChange={(side) => set({ sidebarSide: side as Prefs['sidebarSide'] })}
+                />
+              </Row>
               <Row label="Sessions per project" description="Shown in the sidebar before “more…”">
                 <Stepper value={props.prefs.sidebarSessions} min={1} max={50} label="Sessions per project" onChange={(n) => set({ sidebarSessions: n })} />
               </Row>

@@ -25,7 +25,7 @@ export function QuestionsRecord(props: { form: Questions }) {
     <div class="group/form relative">
       <For each={props.form.items}>
         {(item) => (
-          <div class="trail text-label">
+          <div class="trail text-ui">
             <div class="flex min-w-0 items-center gap-2 py-1">
               <span class="trail-icon">
                 <ToolIcon name="ask" class={tone(item.id)} />

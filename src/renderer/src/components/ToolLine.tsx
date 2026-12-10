@@ -71,7 +71,7 @@ export function ToolLine(props: { tool: Tool }) {
   }
 
   return (
-    <div class="trail font-mono text-label">
+    <div class="trail font-mono text-ui">
       <button
         type="button"
         class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"
@@ -120,7 +120,7 @@ export function ToolLine(props: { tool: Tool }) {
       </button>
       <Show when={props.tool.image}>
         {(image) => (
-          <div class="py-1 pl-6">
+          <div class="trail-image relative py-1 pl-6">
             <button
               type="button"
               title={`${image().name} (click to enlarge)`}
