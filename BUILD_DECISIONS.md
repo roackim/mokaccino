@@ -1558,3 +1558,20 @@ moved to `ContextMenu.tsx` (generic over its actions) and shared.
   unreachable host); Fold / Unfold; Hide; Delete… (as the trash on hover:
   the red "Delete 3 sessions?" on the row, a second click).
 - No right-click on sessions yet (their hover has rename and delete).
+
+## Chat lines pass: code copy, images, questions (2026-12-10)
+
+- **A copy button on each markdown code block** (the user): top right,
+  on hover; the rendered HTML gets a `.code-box` around each `pre` with
+  the button (drawn as lucide's copy and check), one click handler on
+  the markdown.
+- **No `└` to a read image** (the user: an expanded thought has none):
+  the trail goes straight on beside it when a line follows.
+- **Questions on the trail** (the user: "uncentered and not the same
+  size"): the record's rows were in a wrapper, so the trail's sibling
+  rules never joined them to the lines around, and a row with no hover
+  margin took the tool lines' 12 px instead of its 6 (a more specific
+  rule won), 6 px off the icons. The rows are now straight in the
+  transcript and shaped as a tool line's (the hover margin): measured,
+  every join on the icon's center. "Ask again" shows on hovering any of
+  them, over the first.

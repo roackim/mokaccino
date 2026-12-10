@@ -175,6 +175,48 @@ body {
   overflow-x: auto;
   line-height: 1.45;
 }
+/* A code block's copy button: at its top right, over the code, on hover. */
+.markdown .code-box {
+  position: relative;
+  margin: 0.6em 0;
+}
+.markdown .code-box > pre {
+  margin: 0;
+}
+.markdown > .code-box:first-child {
+  margin-top: 0;
+}
+.markdown > .code-box:last-child {
+  margin-bottom: 0;
+}
+.markdown .code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-ui);
+  border: 1px solid var(--color-line);
+  background: var(--color-panel);
+  color: var(--color-muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.markdown .code-box:hover .code-copy,
+.markdown .code-copy:focus-visible,
+.markdown .code-copy[data-copied] {
+  opacity: 1;
+}
+.markdown .code-copy:hover {
+  color: var(--color-text);
+  background: var(--color-raised);
+}
+.markdown .code-copy[data-copied] {
+  color: var(--color-done);
+}
 .markdown table {
   border-collapse: collapse;
   display: block;
@@ -237,36 +279,11 @@ body {
   bottom: 0;
 }
 /*
- * An image under its line (a read of an image file): the trail goes on from
- * the icon and turns to the image ("└"), and on down when a line follows.
- * Expanded, the fold carries it instead. 6 px: the rows sit 6 px further
- * left (their hover's margin) than the image's block.
+ * An image under its line (a read of an image file): no turn to it (an
+ * expanded thought's text has none either); the trail goes on beside it
+ * when a line follows. Expanded, the fold carries it instead. 6 px: the
+ * rows sit 6 px further left (their hover's margin) than the image's block.
  */
-.trail:has(> .trail-image) > :first-child:not([aria-expanded='true'])::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  left: 12px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--color-edge);
-  pointer-events: none;
-  top: calc(50% + 10px);
-  bottom: 0;
-}
-.trail:not(:has(> [aria-expanded='true'])) > .trail-image::before {
-  content: '';
-  position: absolute;
-  left: 6px;
-  top: 0;
-  /* To 4 px short of the image (its block's padding: 24 px). */
-  width: 14px;
-  height: 50%;
-  border-left: 2px solid var(--color-edge);
-  border-bottom: 2px solid var(--color-edge);
-  border-bottom-left-radius: 6px;
-  pointer-events: none;
-}
 .trail:has(+ .trail):not(:has(> [aria-expanded='true'])) > .trail-image::after {
   content: '';
   position: absolute;
@@ -276,12 +293,6 @@ body {
   width: 2px;
   background: var(--color-edge);
   pointer-events: none;
-}
-
-/* A question's row has no margin to the left: its icon is at the edge. */
-.trail > div:first-child::before,
-.trail > div:first-child::after {
-  left: 6px;
 }
 
 /*

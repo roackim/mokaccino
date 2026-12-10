@@ -203,6 +203,9 @@ they show a state. Few icons; a text label when an icon is unclear.
   of it), the composer and what is pinned above it the same width; code blocks and
   diffs may be wider. In a narrow tab the settings under the composer
   keep only their icons.
+- **A code block** in a reply (or a thought, a markdown file): a copy
+  button at its top right on hover (`panel`, `line` border, `muted`; a
+  green check once copied).
 - **No top bar, no bottom bar.** The composer is one rounded box with the
   message and a send button (↵), which becomes stop (■) while a turn runs
   and the message is empty. Unfocused, its text is muted; focused, it is
@@ -332,8 +335,11 @@ they show a state. Few icons; a text label when an icon is unclear.
   muted chip.
 - **An image a tool gave the model** (`read` of an image file): under its
   tool line, aligned with the name, always shown (not only expanded), same
-  size and click as in messages. The trail goes on from the line's icon
-  and turns to the image (`└`), and on down past it when a line follows.
+  size and click as in messages. No turn to it (an expanded thought has
+  none): the trail goes straight on beside it when a line follows.
+- **Questions** asked (`ask`): one row each, on the trail as tool lines
+  (the same row, icon and joins, to the lines before and after), the
+  answer at the right; "ask again" over the first on hover.
 
 ## First start: the moka setup
 
