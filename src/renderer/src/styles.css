@@ -87,9 +87,18 @@ body {
   }
 }
 
-/* Thin scrollbars on the black, as in Godot. */
+/*
+ * Thin scrollbars on the black, as in Godot, out of sight until wanted:
+ * shown while the pointer is near one or it scrolls (`scrollbars.ts`).
+ * Hidden, they keep their room: nothing moves when one shows.
+ */
 * {
   scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.3s;
+}
+[data-scroll-near],
+[data-scrolling] {
   scrollbar-color: #393939 transparent;
 }
 

@@ -1593,3 +1593,31 @@ their width, the side panels' color. Settings › Appearance:
   all-black look stays unless changed.
 - Shown live while a picker moves, saved once let go (`ColorField`, as the
   accent's).
+
+## Scrollbars, a map of your messages, jump to the latest (2026-12-10)
+
+The user asked for the three.
+
+- **Scrollbars hidden until the pointer is near** (`scrollbars.ts`): one
+  pointer listener (once a frame) finds the scroll area under the pointer
+  whose bar it is within 48 px of, and marks it; a scroll marks its area
+  for 0.9 s. The stylesheet draws only marked bars; the others are
+  transparent but keep their room (no layout shift). All scroll areas,
+  not only the transcript: one rule for the window.
+- **A map of your messages** beside the transcript's scrollbar, as in
+  ChatGPT (`MessageMap`): a dash per message sent, the one in view
+  brighter; hovered, their first lines, a click scrolls there. Read from
+  the DOM (`data-user-message`), so it follows edits and growth.
+- **"Jump to the latest"** over the fade above the composer once
+  scrolled up; a click scrolls smoothly down and sticks to the end again.
+  While the turn runs, a pulsing dot says more is coming.
+
+Refined after the user tried it:
+
+- The transcript's bar 6 px in from the divider; bars fade in and out
+  (`scrollbar-color` has a 0.3 s transition).
+- The list beside the dashes no longer jiggles: the dashes' column has a
+  fixed width (a dash's width moving moved the list with it).
+- A message clicked is the one in view until you scroll yourself: one
+  near the end cannot reach the top, so the "upper third" rule picked
+  another. The click's own smooth scroll (to `scrollend`) keeps the pin.

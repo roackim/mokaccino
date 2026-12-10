@@ -1,4 +1,4 @@
-import { BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, UserCog } from 'lucide-solid'
+import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, UserCog } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, SIDEBAR_SIZES, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
@@ -26,6 +26,7 @@ import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
 import { GitDiffView } from './components/DiffViews'
 import { FolderPicker } from './components/FolderPicker'
+import { MessageMap } from './components/MessageMap'
 import { QuickOpen } from './components/QuickOpen'
 import { baseName, fileShape, projectRelative } from './views'
 import { closeWhere, emptyLayout, focusGroup, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
@@ -817,6 +818,22 @@ export function App() {
     // eslint-disable-next-line solid/reactivity -- a pane is made for one chat; another chat, another pane
     const pane = paneOf(p.id)
     let root!: HTMLDivElement
+    /** The transcript is scrolled to its end (else "Jump to the latest"). */
+    const [atEnd, setAtEnd] = createSignal(true)
+    const [scroller, setScroller] = createSignal<HTMLDivElement>()
+    /** The messages you sent, as shown (an edit hides those after the one edited). */
+    const sent = createMemo(() => {
+      const items = chat()?.transcript.items ?? []
+      const cut = editing[p.id]?.id
+      const at = cut ? items.findIndex((item) => item.kind === 'user' && item.id === cut) : -1
+      return (at < 0 ? items : items.slice(0, at)).flatMap((item) => (item.kind === 'user' ? [item.text] : []))
+    })
+    const toEnd = () => {
+      const element = pane.scroller
+      if (!element) return
+      pane.stick = true
+      element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' })
+    }
     return (
       <div ref={root} class="chat-pane flex min-h-0 flex-1 flex-col">
         <Show when={sessions[p.id]}>
@@ -825,15 +842,18 @@ export function App() {
           <div
             ref={(element) => {
               pane.scroller = element
+              setScroller(element)
               const observer = new ResizeObserver(() => {
                 if (pane.stick) element.scrollTop = element.scrollHeight
               })
               queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
               onCleanup(() => observer.disconnect())
             }}
-            class="flex-1 overflow-y-auto"
+            class="mr-1.5 flex-1 overflow-y-auto"
             onScroll={() => {
-              if (pane.scroller) pane.stick = pane.scroller.scrollHeight - pane.scroller.scrollTop - pane.scroller.clientHeight < 40
+              if (!pane.scroller) return
+              pane.stick = pane.scroller.scrollHeight - pane.scroller.scrollTop - pane.scroller.clientHeight < 40
+              setAtEnd(pane.stick)
             }}
           >
             <div>
@@ -880,6 +900,22 @@ export function App() {
             </div>
           </div>
           <div class="pointer-events-none absolute right-3 bottom-0 left-0 h-10 bg-linear-to-t from-bg to-transparent" />
+          <MessageMap scroller={scroller} messages={sent()} />
+          {/* Scrolled up: a way back down, over the fade, above the composer. */}
+          <Show when={!atEnd()}>
+            <button
+              type="button"
+              class="pop absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full border border-edge bg-panel px-3 text-small text-text shadow-lg shadow-black hover:bg-raised hover:text-bright"
+              onClick={toEnd}
+            >
+              <ArrowDown size={13} />
+              Jump to the latest
+              {/* The turn still writes below. */}
+              <Show when={busy()}>
+                <span class="size-1.5 animate-pulse rounded-full bg-running" />
+              </Show>
+            </button>
+          </Show>
         </div>
         {/* Sent while the turn runs, not read yet: apart, with a way to send at once. */}
         <Show when={chat()?.transcript.queued.length}>

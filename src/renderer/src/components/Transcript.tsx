@@ -132,7 +132,7 @@ function UserMessage(props: { text: string; images: ImageShown[]; id?: string })
   const actions = useActions()
   const canEdit = () => !!actions && !!props.id && !actions.busy()
   return (
-    <div class="group/user relative mt-4 mb-3 flex flex-col items-end first:mt-0">
+    <div class="group/user relative mt-4 mb-3 flex flex-col items-end first:mt-0" data-user-message>
       {/* A chat bubble: its top right corner square, on the side it comes from. */}
       <div class="relative max-w-[85%] rounded-box rounded-tr-none bg-raised px-3.5 py-2 text-read break-words whitespace-pre-wrap text-bright">
         <MessageText text={props.text} images={props.images} />

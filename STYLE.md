@@ -200,6 +200,21 @@ they show a state. Few icons; a text label when an icon is unclear.
   name in the same color, folders holding a change `attention`, ignored
   files dimmed. A row drags into the message as `@path`. **Changes**: the
   uncommitted files (git), each opening its diff.
+- **Scrollbars:** thin, `#393939`, out of sight until wanted: shown
+  while the pointer is within 48 px of one (its right edge; the bottom
+  for a sideways one) and while its area scrolls (0.9 s after), fading in
+  and out (0.3 s). Hidden, they keep their room: nothing moves. The
+  transcript's sits 6 px in from the divider.
+- **Your messages, beside the scrollbar** (two or more): a dash each,
+  2 px, `edge`, the one in view (the last above the view's upper third)
+  longer and `bright`. Hovered: a list of their first lines (`panel`,
+  `edge` border), the one in view `bright`; a click scrolls to it (24 px
+  below the top, or as far as it goes) and it stays the one in view until
+  you scroll yourself. The list never moves while the dashes change.
+- **Jump to the latest:** scrolled up (more than 40 px from the end), a
+  pill over the fade above the composer (`panel`, `edge`, rounded-full,
+  a down arrow), a pulsing `running` dot while the turn still writes; a
+  click scrolls smoothly to the end and follows it again.
 - **Transcript:** a centered column (Settings › Appearance › Chat width:
   860 px; by default 70 % of the chat's width, 860 to 1280 px; or all
   of it), the composer and what is pinned above it the same width; code blocks and
