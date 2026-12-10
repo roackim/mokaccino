@@ -9,6 +9,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { createEffect, onCleanup, onMount } from 'solid-js'
+import type { TerminalColor } from '../../../core/events'
 
 const api = window.mokaccino
 
@@ -35,29 +36,10 @@ api.onTerminalExit((id, code) => {
 
 const ended = (code: number | null) => `\r\n\x1b[2m[ended${code === null ? '' : ` with ${code}`}]\x1b[0m\r\n`
 
-/** The window's colors, as the theme (STYLE.md): flat black, the text's grays, the accents for ANSI. */
-const THEME = {
-  background: '#000000',
-  foreground: '#d9d9d9',
-  cursor: '#f2f2f2',
-  cursorAccent: '#000000',
-  selectionBackground: '#3a3a3a',
-  black: '#1c1c1c',
-  red: '#ff6464',
-  green: '#5fd38a',
-  yellow: '#f5c84c',
-  blue: '#5aa9ff',
-  magenta: '#906bff',
-  cyan: '#3fd4c0',
-  white: '#d9d9d9',
-  brightBlack: '#808080',
-  brightRed: '#ff8a8a',
-  brightGreen: '#89ff57',
-  brightYellow: '#ffd479',
-  brightBlue: '#8cc4ff',
-  brightMagenta: '#b39bff',
-  brightCyan: '#7ee8da',
-  brightWhite: '#f2f2f2',
+/** xterm's theme: the terminal's colors (the settings'), the cursor in the accent. */
+const theme = (colors: Record<TerminalColor, string>, accent: string) => {
+  const { selection, ...rest } = colors
+  return { ...rest, cursor: accent, cursorAccent: colors.background, selectionBackground: selection }
 }
 
 /** Keys the app keeps from the shell (all others go to it, Ctrl+W, Ctrl+E… included). */
@@ -69,13 +51,22 @@ const appKey = (event: KeyboardEvent): boolean =>
     /^[0-9]$/.test(event.key) ||
     (event.shiftKey && ['o', 'c', 'v'].includes(event.key.toLowerCase())))
 
-function make(id: string, font: { family: string; size: number }): Live {
+interface Look {
+  family: string
+  size: number
+  accent: string
+  bold: boolean
+  colors: Record<TerminalColor, string>
+}
+
+function make(id: string, look: Look): Live {
   const host = document.createElement('div')
   host.className = 'terminal-host h-full w-full'
   const term = new Terminal({
-    fontFamily: font.family,
-    fontSize: font.size,
-    theme: THEME,
+    fontFamily: look.family,
+    fontSize: look.size,
+    theme: theme(look.colors, look.accent),
+    fontWeight: look.bold ? 'bold' : 'normal',
     cursorBlink: true,
     scrollback: 5000,
     allowProposedApi: false,
@@ -127,11 +118,19 @@ export function terminalHasFocus(): string | undefined {
   return undefined
 }
 
-export function TerminalView(props: { id: string; fontFamily: string; fontSize: number; focus: boolean }) {
+export function TerminalView(props: {
+  id: string
+  fontFamily: string
+  fontSize: number
+  accent: string
+  bold: boolean
+  colors: Record<TerminalColor, string>
+  focus: boolean
+}) {
   let pane!: HTMLDivElement
   onMount(() => {
     const existing = live.get(props.id)
-    const one = existing ?? make(props.id, { family: props.fontFamily, size: props.fontSize })
+    const one = existing ?? make(props.id, { family: props.fontFamily, size: props.fontSize, accent: props.accent, bold: props.bold, colors: props.colors })
     pane.append(one.host)
     if (!existing) {
       // WebGL before opening: xterm's DOM renderer would add <style> elements, which the CSP refuses.
@@ -186,11 +185,15 @@ export function TerminalView(props: { id: string; fontFamily: string; fontSize: 
   createEffect(() => {
     const family = props.fontFamily
     const size = props.fontSize
+    const weight = props.bold ? 'bold' : 'normal'
     const one = live.get(props.id)
-    if (!one || (one.term.options.fontFamily === family && one.term.options.fontSize === size)) return
+    if (!one) return
+    const options = one.term.options
+    if (options.fontFamily === family && options.fontSize === size && options.fontWeight === weight) return
     void fontsReady(family, size).then(() => {
-      one.term.options.fontFamily = family
-      one.term.options.fontSize = size
+      options.fontFamily = family
+      options.fontSize = size
+      options.fontWeight = weight
       one.term.clearTextureAtlas()
       try {
         one.fit.fit()
@@ -198,6 +201,11 @@ export function TerminalView(props: { id: string; fontFamily: string; fontSize: 
         // Not laid out yet.
       }
     })
+  })
+  // The colors and the cursor follow the settings.
+  createEffect(() => {
+    const one = live.get(props.id)
+    if (one) one.term.options.theme = theme(props.colors, props.accent)
   })
   createEffect(() => {
     if (props.focus) queueMicrotask(() => live.get(props.id)?.term.focus())

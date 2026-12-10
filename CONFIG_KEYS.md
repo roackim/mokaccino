@@ -36,6 +36,8 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | ✓ `codeTheme`: vitesse-black, github-dark, one-dark-pro, tokyo-night, catppuccin-mocha | `github-dark` | `src/core/events.ts` (`CODE_THEMES`), used by `src/renderer/src/highlight.ts` |
 | ✓ `fontUi`: an installed family (empty: bundled) | empty: Ubuntu, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
 | ✓ `fontMono`: an installed monospace family (empty: bundled) | empty: Ubuntu Mono, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
+| ✓ `terminalBold`: a terminal's text all in bold | off | `src/core/events.ts`, `TerminalView.tsx` |
+| ✓ `terminalColors`: the user's own terminal colors, by name (`#rrggbb`) | none: `TERMINAL_COLORS` | `src/core/events.ts`, `TerminalView.tsx` |
 | Text size: the type scale's base (every size follows) | 16 px | `--size` in `src/renderer/src/styles.css` |
 | ✓ `chatWidth`: the chat's column (transcript, composer, what is pinned; a markdown file's text): narrow (860 px), wide (70 % of the chat, 860–1280 px), full | wide | `.chat-column` in `src/renderer/src/styles.css` |
 | ✓ `dividerColor`, `dividerWidth`: the lines between panes (sidebar, project panel, its strip, the settings' list, groups side by side) | `#2a2a2a`, 1 px | `.divide-l`, `.divide-r` in `src/renderer/src/styles.css` |

@@ -2,7 +2,7 @@ import type { MokaStatus } from '../../../preload'
 import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, TEXT_MAX, TEXT_MIN, TONES, type TextPart, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
+import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, terminalColors, TEXT_MAX, TEXT_MIN, TONES, type TerminalColor, type TextPart, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
 import { preview, TONE_NAMES } from '../chime'
 import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
@@ -170,6 +170,14 @@ export function SettingsPage(props: {
                   onPick={(fontMono) => set({ fontMono })}
                 />
               </Row>
+            </Section>
+            <Section title="Terminal" rule>
+              <Row label="In bold" description="All of a terminal's text in the code font's bold">
+                <Toggle on={props.prefs.terminalBold} label="Terminal in bold" onChange={(on) => set({ terminalBold: on })} />
+              </Row>
+              <TerminalColors prefs={props.prefs} onChange={set} />
+            </Section>
+            <Section title="Layout" rule>
               <Row
                 label="Chat width"
                 description={
@@ -221,6 +229,8 @@ export function SettingsPage(props: {
                   onSave={(sideColor) => set({ sideColor })}
                 />
               </Row>
+            </Section>
+            <Section title="Code" rule>
               <Row label="Code colors" description="Syntax highlighting in code blocks">
                 <select
                   class="field h-7 py-0 text-small text-text"
@@ -235,7 +245,7 @@ export function SettingsPage(props: {
                 <CodeBlock lang="typescript" text={CODE_PREVIEW} />
               </div>
             </Section>
-            <Section title="Text sizes" note="In px; Ctrl+= and Ctrl+− zoom everything">
+            <Section title="Text sizes" note="In px; Ctrl+= and Ctrl+− zoom everything" rule>
               <For each={TEXT_ROWS}>
                 {(row) => (
                   <Row label={row.label} description={row.description}>
@@ -393,9 +403,9 @@ export function Header(props: { title: string; note?: string }) {
   )
 }
 
-export function Section(props: { title?: string; note?: string; children: JSX.Element }) {
+export function Section(props: { title?: string; note?: string; rule?: boolean; children: JSX.Element }) {
   return (
-    <section>
+    <section class={props.rule ? 'border-t border-line pt-5' : ''}>
       <Show when={props.title}>
         <div class="mb-1 flex items-baseline gap-2">
           <h3 class="text-label font-medium text-bright">{props.title}</h3>
@@ -562,6 +572,125 @@ function ColorField(props: { label: string; value: string; initial: string; vari
       >
         <RotateCcw size={12} />
       </button>
+    </div>
+  )
+}
+
+/** The terminal's colors in the settings, as its preview shows them: the 8 normal and 8 bright ANSI ones, then its own three. */
+const TERMINAL_LINES: { label: string; words: [string, TerminalColor][] }[] = [
+  {
+    label: 'normal',
+    words: (['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const).map((name) => [name, name]),
+  },
+  {
+    label: 'bright',
+    words: (['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const).map((name) => [
+      name,
+      `bright${name[0]!.toUpperCase()}${name.slice(1)}` as TerminalColor,
+    ]),
+  },
+  {
+    label: '$',
+    words: [
+      ['text', 'foreground'],
+      ['selection', 'selection'],
+      ['background', 'background'],
+    ],
+  },
+]
+
+/** `brightRed` → "bright red". */
+const colorName = (name: TerminalColor) => name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
+
+/**
+ * The terminal's colors: a preview whose words are the colors, each a picker
+ * (the preview follows it as it moves, saved once let go); a changed color
+ * can go back to as it came, or all of them at once.
+ */
+function TerminalColors(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => void }) {
+  const [draft, setDraft] = createSignal<Partial<Record<TerminalColor, string>>>({})
+  const colors = () => ({ ...terminalColors(props.prefs), ...draft() })
+  const changed = (name: TerminalColor) => props.prefs.terminalColors[name] !== undefined
+  const save = (name: TerminalColor, value: string | null) => {
+    setDraft((now) => Object.fromEntries(Object.entries(now).filter(([key]) => key !== name)))
+    props.onChange({ terminalColors: { [name]: value } as Prefs['terminalColors'] })
+  }
+  const paint = (element: HTMLElement, property: string, value: () => string) =>
+    createRenderEffect(() => element.style.setProperty(property, value()))
+
+  /** A word in its color; the picker is laid over it, unseen. Selection paints behind, background outlines. */
+  const word = (text: string, name: TerminalColor) => (
+    <span class="relative">
+      <span
+        class="relative inline-block rounded-[2px] px-0.5"
+        ref={(element) => {
+          if (name === 'selection') paint(element, 'background', () => colors().selection)
+          else if (name === 'background') paint(element, 'outline', () => `1px solid ${colors().foreground}`)
+          else paint(element, 'color', () => colors()[name])
+        }}
+      >
+        {text}
+        <input
+          type="color"
+          title={`${colorName(name)}: ${colors()[name]}`}
+          aria-label={`Terminal ${colorName(name)}`}
+          class="absolute inset-0 size-full cursor-pointer opacity-0"
+          value={colors()[name]}
+          onInput={(event) => {
+            const value = event.currentTarget.value.toLowerCase()
+            setDraft((now) => ({ ...now, [name]: value }))
+          }}
+          onChange={(event) => save(name, event.currentTarget.value.toLowerCase())}
+        />
+      </span>
+      <Show when={changed(name)}>
+        <button
+          type="button"
+          class="absolute -top-2 -right-2.5 flex size-3.5 items-center justify-center rounded-full bg-bg text-muted hover:text-bright"
+          title="Back to the color as it came"
+          aria-label={`Reset the terminal ${colorName(name)}`}
+          onClick={() => save(name, null)}
+        >
+          <RotateCcw size={8} />
+        </button>
+      </Show>
+    </span>
+  )
+
+  return (
+    <div class="flex flex-col gap-2 px-4 py-2">
+      <div class="flex h-7 items-center gap-3">
+        <span class="text-label text-text">Colors</span>
+        <span class="flex-1 text-small text-muted">A click on a word</span>
+        <button
+          type="button"
+          class="flex h-7 items-center gap-1 rounded-ui px-2 text-small text-muted hover:bg-hover hover:text-bright disabled:invisible"
+          disabled={!Object.keys(props.prefs.terminalColors).length}
+          onClick={() =>
+            props.onChange({
+              terminalColors: Object.fromEntries(Object.keys(props.prefs.terminalColors).map((name) => [name, null])) as Prefs['terminalColors'],
+            })
+          }
+        >
+          <RotateCcw size={12} /> Reset all
+        </button>
+      </div>
+      <div
+        class={`flex flex-col gap-1.5 rounded-ui border border-line px-3 py-2 font-mono text-small ${props.prefs.terminalBold ? 'font-bold' : ''}`}
+        ref={(element) => {
+          paint(element, 'background', () => colors().background)
+          paint(element, 'color', () => colors().foreground)
+        }}
+      >
+        <For each={TERMINAL_LINES}>
+          {(line) => (
+            <div class="flex flex-wrap items-baseline gap-x-3">
+              <span class="w-14 shrink-0 text-muted">{line.label}</span>
+              <For each={line.words}>{([text, name]) => word(text, name)}</For>
+            </div>
+          )}
+        </For>
+      </div>
     </div>
   )
 }

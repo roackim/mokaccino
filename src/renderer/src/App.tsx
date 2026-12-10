@@ -1,7 +1,7 @@
 import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { RemoteProject } from './components/RemoteProject'
@@ -647,9 +647,12 @@ export function App() {
     }
     terminalsOpen = now
   })
-  /** A shell that exited: its tab closes, as VS Code's; with an error, it stays to show why. */
+  /**
+   * A shell that exited: its tab closes, as VS Code's, whatever its code (bash's `exit` often
+   * ends with the last command's). One that could not start (126, 127, none) stays to show why.
+   */
   const terminalEnded = (id: string, code: number | null) => {
-    if (code !== 0) return
+    if (code === null || code === 126 || code === 127) return
     const key = `terminal:${id}`
     setLayouts((all) => Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tabKey(tab) === key)])))
     if (shown() && !layout()?.groups.some((group) => group.tabs.length)) return home()
@@ -831,6 +834,9 @@ export function App() {
           id={tab.id}
           fontFamily={prefs().fontMono ? `"${prefs().fontMono}", 'Ubuntu Mono', monospace` : "'Ubuntu Mono', monospace"}
           fontSize={prefs().textSizes.file}
+          accent={accentColor(prefs())}
+          bold={prefs().terminalBold}
+          colors={terminalColors(prefs())}
           focus={!settingsOpen() && !!focusedTab() && tabKey(focusedTab()!) === tabKey(tab)}
         />
       )

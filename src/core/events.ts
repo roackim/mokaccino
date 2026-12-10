@@ -287,6 +287,39 @@ export const CODE_THEMES = {
 } as const
 export type CodeTheme = keyof typeof CODE_THEMES
 
+/**
+ * A terminal's colors as they come (`terminalColors` changes any of them):
+ * mokaccino's own (STYLE.md), as the 16 ANSI colors, its text and its
+ * background. The cursor is the accent.
+ */
+export const TERMINAL_COLORS = {
+  background: '#000000',
+  foreground: '#f2f2f2',
+  selection: '#333333',
+  black: '#5c5c5c',
+  red: '#ff5c33',
+  green: '#89ff57',
+  yellow: '#ffcc33',
+  blue: '#4fb2ff',
+  magenta: '#a56bff',
+  cyan: '#3fe0c8',
+  white: '#f2f2f2',
+  brightBlack: '#8a8a8a',
+  brightRed: '#ff7347',
+  brightGreen: '#b4ff1f',
+  brightYellow: '#ffe433',
+  brightBlue: '#4dc8ff',
+  brightMagenta: '#ff4f9a',
+  brightCyan: '#3dffe6',
+  brightWhite: '#ffffff',
+} as const
+export type TerminalColor = keyof typeof TERMINAL_COLORS
+
+/** A terminal's colors with the user's changes. */
+export function terminalColors(prefs: Pick<Prefs, 'terminalColors'>): Record<TerminalColor, string> {
+  return { ...TERMINAL_COLORS, ...prefs.terminalColors }
+}
+
 /** The color an accent has with the user's adjustments. */
 export function accentColor(prefs: Pick<Prefs, 'accent' | 'accentColors'>, name: Accent = prefs.accent): string {
   return prefs.accentColors[name] ?? ACCENTS[name]
@@ -319,6 +352,10 @@ export interface Prefs {
    */
   fontUi: string
   fontMono: string
+  /** A terminal's text all in bold (its font's bold face). */
+  terminalBold: boolean
+  /** The user's own colors for a terminal, `#rrggbb` (the others as `TERMINAL_COLORS`). */
+  terminalColors: Partial<Record<TerminalColor, string>>
   /** The code highlighting theme. */
   codeTheme: CodeTheme
   /**
@@ -367,6 +404,8 @@ export const DEFAULT_PREFS: Prefs = {
   recentSessions: 6,
   fontUi: '',
   fontMono: '',
+  terminalBold: false,
+  terminalColors: {},
   codeTheme: 'github-dark',
   textSizes: { chat: 17, trail: 16, code: 16, file: 17, sidebar: 16, panel: 16 },
   sidebarSide: 'right',

@@ -199,9 +199,17 @@ they show a state. Few icons; a text label when an icon is unclear.
   app).
 - **A terminal is a tab** ("Terminal", "Terminal 2"…), opened by Ctrl+`
   or the strip's terminal icon (under the panels' icons: it opens a tab,
-  not a panel). Flat black, the file view's font and size, the window's
-  colors for ANSI, the app's scrollbar. A shell that exits closes its tab;
-  one that ends with an error keeps it, its last line dim ("[ended with
+  not a panel). Flat black, the file view's font and size (all bold if
+  the setting says so), the app's scrollbar. Its colors are a setting
+  (Settings › Appearance › Terminal › Colors: no swatches, the preview
+  is the picker: its words each open their color's
+  picker; `text`, `selection`, `background` for the base three; a
+  changed one has a tiny reset on its corner, or reset all); as they come, vivid (after Vibrant Ink),
+  in the app's hues: red an orange-red, green the accent's green, a warm
+  yellow, a sky blue, violet, teal; bright: as saturated, a step
+  lighter (a lime green, a cyan blue), pink for magenta; text and white near-white. The cursor is the user's accent. A shell that exits closes its tab;
+  whatever its code (`exit`, `logout`); one that could not start
+  (126, 127) keeps it, its last line dim ("[ended with
   1]").
 - **Tabs, as VS Code** (a project on screen): a chat, a file and a file
   against the last commit are all tabs, in groups side by side, per

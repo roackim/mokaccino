@@ -1792,3 +1792,46 @@ Built as `FOUNDATIONAL_DECISIONS.md` says (a Python relay).
 - **Where:** Ctrl+`, and an icon in the strip under the panels' (it
   opens a tab, not a panel). The tab is "Terminal", then "Terminal 2"…
   in the project.
+
+## The terminal's colors, and all in bold (2026-12-10)
+
+The user: the colors more like mokaccino's, and an option for all bold.
+
+- The 16 ANSI colors are taken from the app's own (`STYLE.md`): the
+  states and the accents, the text's grays. Where the app has no brighter
+  sibling (red, blue, teal) a lighter one of the same hue. The cursor is
+  the accent the user picked, and follows it.
+- `terminalBold` (Settings › Appearance, "Terminal in bold", off): all
+  the text in the code font's bold (xterm's `fontWeight`); it applies to
+  open terminals at once.
+- **Then a setting for the colors** (the user: let me set them, we update
+  the defaults after): `terminalColors`, the user's own by name, over
+  `TERMINAL_COLORS` (background, text, selection, the 16 ANSI ones).
+  Settings › Appearance: a preview in the terminal's font, then a swatch
+  per color in three rows (base, normal, bright), each a picker; the
+  preview follows it as it moves, saved once let go; a changed one shows
+  its reset, "Reset all" for every one.
+- **More vivid defaults** (the user: like their Ptyxis theme, Vibrant
+  Ink, in mokaccino's hues): orange-red, the accent green `#89ff57`, warm
+  yellow, sky blue, violet, teal; brights lighter, pink `#ff4f9a` for
+  magenta; text `#f2f2f2`, black lifted to `#5c5c5c` so it reads.
+- **Brights kept saturated** (the user: they looked washed out, green and
+  blue most): a step lighter but no paler, lime `#b4ff1f`, cyan blue
+  `#4dc8ff`, and the red, yellow and teal the same way.
+- **A shell's end closes its tab whatever the code** (the user: `logout`
+  left a dead tab): bash's `exit` often ends with the last command's code
+  (1 here, from the prompt hook), so "an error keeps the tab" kept tabs
+  for nothing. Only a shell that could not start (126, 127, no code)
+  stays, to show why.
+- **Appearance in parts, the colors compact** (the user: separators; the
+  colors take too much room, the preview under them): Appearance is
+  sections with a line between (the top, Terminal, Layout, Code, Text
+  sizes; `Section`'s `rule`). The terminal colors are one grid, the names
+  once on top, the base three on a row under, the preview last; a changed
+  color has a tiny reset on its swatch's corner instead of a row of space.
+- **Then no swatches: the words are the pickers** (the user: remove the
+  color blocks, the colored words clickable instead). The preview's words
+  each carry an unseen `<input type=color>` laid over them (no underline,
+  the user's call: the pointer cursor is enough). A third line, `$ text selection
+  background`, holds the base three (selection painted behind its word,
+  background as an outline).

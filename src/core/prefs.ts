@@ -7,7 +7,7 @@
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, TEXT_MAX, TEXT_MIN, TEXT_PARTS, TONES, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from './events'
+import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, TEXT_MAX, TEXT_MIN, TERMINAL_COLORS, TEXT_PARTS, TONES, type TerminalColor, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from './events'
 
 const REASONS: Attention[] = ['approval', 'question', 'done', 'failed']
 
@@ -27,6 +27,7 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
   const notify = isObject(given['notify']) ? given['notify'] : {}
   const sounds = isObject(given['sounds']) ? given['sounds'] : {}
   const colors = isObject(given['accentColors']) ? given['accentColors'] : {}
+  const terminal = isObject(given['terminalColors']) ? given['terminalColors'] : {}
   const names = Object.keys(ACCENTS) as Accent[]
   return {
     notifications: bool(given['notifications'], base.notifications),
@@ -47,6 +48,13 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     recentSessions: whole(given['recentSessions'], 0, 20, base.recentSessions),
     fontUi: family(given['fontUi'], base.fontUi),
     fontMono: family(given['fontMono'], base.fontMono),
+    terminalBold: bool(given['terminalBold'], base.terminalBold),
+    terminalColors: Object.fromEntries(
+      (Object.keys(TERMINAL_COLORS) as TerminalColor[]).flatMap((name) => {
+        const color = terminal[name]
+        return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? [[name, color.toLowerCase()]] : []
+      }),
+    ),
     codeTheme: oneOf<CodeTheme>(given['codeTheme'], Object.keys(CODE_THEMES) as CodeTheme[], base.codeTheme),
     textSizes: Object.fromEntries(
       TEXT_PARTS.map((part) => [part, whole(sizes[part], TEXT_MIN, TEXT_MAX, base.textSizes[part])]),
@@ -83,12 +91,13 @@ export class PrefsStore extends EventEmitter<{ change: [Prefs] }> {
   }
 
   /**
-   * Applies a change (any subset; `notify`, `sounds`, `accentColors` and
-   * `textSizes` merged, a null color back to as it came), saves, and tells listeners.
+   * Applies a change (any subset; `notify`, `sounds`, `accentColors`,
+   * `terminalColors` and `textSizes` merged, a null color back to as it
+   * came), saves, and tells listeners.
    */
   async set(change: unknown): Promise<Prefs> {
     if (!isObject(change)) throw new Error('bad settings')
-    const merged = (key: 'notify' | 'sounds' | 'accentColors' | 'textSizes') =>
+    const merged = (key: 'notify' | 'sounds' | 'accentColors' | 'terminalColors' | 'textSizes') =>
       isObject(change[key]) ? { ...this.prefs[key], ...change[key] } : this.prefs[key]
     this.prefs = checkPrefs(
       {
@@ -97,6 +106,7 @@ export class PrefsStore extends EventEmitter<{ change: [Prefs] }> {
         notify: merged('notify'),
         sounds: merged('sounds'),
         accentColors: merged('accentColors'),
+        terminalColors: merged('terminalColors'),
         textSizes: merged('textSizes'),
       },
       this.prefs,
