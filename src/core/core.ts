@@ -484,6 +484,17 @@ export class Core extends EventEmitter<CoreEvents> {
     await entry.session.resume()
   }
 
+  /**
+   * Compacts the conversation now, between turns, as moka's `/compact`: the
+   * older turns become a summary; the transcript shows it as it streams.
+   */
+  async compact(id: string): Promise<void> {
+    const entry = this.entry(id)
+    this.between(entry)
+    if (!(await this.running(entry))) return
+    await entry.session.compact()
+  }
+
   /** What moka offers for this session (`moka list <what> --json`, in its project). */
   async choices(id: string, what: ChoiceKind): Promise<Choices> {
     const { meta, host } = this.entry(id)

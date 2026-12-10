@@ -266,7 +266,10 @@ they show a state. Few icons; a text label when an icon is unclear.
   `bright` and the box has a 1 px accent border. The whole composer dims
   again while another app has the focus. Under the box: ctx on the
   left (a ring that fills, `attention` past 80 %; "≈" while it is moka's
-  estimate for a reopened conversation), the session's settings
+  estimate for a reopened conversation or after a compaction). A click on
+  ctx opens a 320 px panel upward, as the pickers: the count in words, the
+  share, and "Compact now" (one row; why it is disabled only on hover).
+  The session's settings
   on the right, each with its icon (a robot for the model, a gauge for
   effort, a person with a cog for the mode, a shield for the sandbox:
   `doing` with no sandbox, `done` with one, in its list too); each opens its picker upward

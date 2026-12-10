@@ -1067,6 +1067,7 @@ export function App() {
               busy={busy()}
               onOpen={() => loadLists(session().id)}
               onChange={(change) => configure(session().id, change)}
+              onCompact={() => void api.compact(session().id)}
               onSetup={(sandbox) => void setup(session().id, sandbox)}
               onManage={() => {
                 setSettingsPage('sandboxes')

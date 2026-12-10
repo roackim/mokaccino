@@ -424,6 +424,26 @@ describe('editing', () => {
     const tokens = (await core.since(id, 0)).flatMap(({ event }) => (event.type === 'Token' ? [event.text] : []))
     expect(tokens).toEqual(['took it again'])
   })
+
+  it('compacts on demand, between turns: the summary streams, the context is estimated again', async () => {
+    env.model.script([{ text: 'one' }], [{ text: 'two' }], [{ text: 'the summary' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    for (const message of ['first', 'second']) {
+      const ended = turnEnded(core, id)
+      await core.prompt(id, message)
+      await ended
+    }
+    const ended = turnEnded(core, id)
+    await core.compact(id)
+    await ended
+    const events = (await core.since(id, 0)).map(({ event }) => event)
+    const from = events.findIndex((event) => event.type === 'CompactionStarted')
+    expect(events.slice(from).map((event) => event.type)).toEqual(['CompactionStarted', 'CompactionText', 'Compacted', 'TurnEnded'])
+    expect(events.find((event) => event.type === 'Compacted')).toMatchObject({ tokens: expect.any(Number) })
+    expect(env.model.requests).toHaveLength(3)
+  })
 })
 
 /** A tiny valid PNG (1×1, black), base64. */

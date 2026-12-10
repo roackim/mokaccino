@@ -87,6 +87,8 @@ const api = {
     ipcRenderer.invoke('core:edit', id, message, text, images),
   /** Asks the form of the ask call `call` again; its answer and what followed go (between turns). */
   redo: (id: string, call: string): Promise<void> => ipcRenderer.invoke('core:redo', id, call),
+  /** Compacts the conversation now, between turns. */
+  compact: (id: string): Promise<void> => ipcRenderer.invoke('core:compact', id),
   /** The project's files and folders for the `@` picker (folders end with `/`); starts moka if needed. */
   files: (id: string): Promise<string[]> => ipcRenderer.invoke('core:files', id),
   /** A folder of the session's project ('' the project): its entries, folders first. Read only. */

@@ -251,6 +251,12 @@ export class Session extends EventEmitter<SessionEvents> {
     this.setStatus('running')
   }
 
+  /** Compacts the history now, between turns: moka runs it as a turn (its events, then `TurnEnded`). */
+  async compact(): Promise<void> {
+    await this.connection().request('compact')
+    this.setStatus('running')
+  }
+
   /**
    * The transcript starts over: `Reset`, then `events` (the cut conversation,
    * read back). The kept events before it go.

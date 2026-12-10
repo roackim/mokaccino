@@ -1732,3 +1732,29 @@ again", and on each save ("auto refresh on changes": moka reads the
 saved file, so a change can only be checked once saved; until then the
 row says "Not saved yet"). The status now carries the models themselves
 and when it was asked.
+
+## Compact on demand (2026-12-10)
+
+The user's `big.todo`: "user trigger compact", from the ctx button.
+
+- **moka first (asked, then done on its dev):** `moka serve` had no way to
+  compact; the TUI's `/compact` calls `harness.compact` directly. A
+  `compact` method (moka 3486819) runs it between turns *as a turn*: its
+  events stream as an auto-compaction's do, then `TurnEnded`, saved after
+  it, `stop` cancels it; nothing to compact is a `Notice`, a failed summary
+  `CompactionFailed`. Error 1 during a turn, as `rewind`.
+- **The size after it (moka 2bd2b77):** `Compacted` now carries `tokens`,
+  moka's estimate after the compaction. Without it the ring kept the size
+  from before until the next reply (no reply comes after a compaction on
+  demand). The transcript shows it as an estimate ("≈"); the next reply's
+  count replaces it. Auto-compactions get it too.
+- **vendor/moka** moves to 2bd2b77 (moka's dev; it also brings 5302bbe and
+  f1c47dd). Not on GitHub until moka's dev is pushed: a fresh clone's
+  `git submodule update` fails until then.
+- **The UI:** a click on ctx opens a small panel upward, as the pickers
+  do: the count in words, the share, "Compact now". Disabled while a turn
+  runs (the panel says why) and while the count is unknown (a session
+  with nothing in it). No confirmation: compacting loses nothing on
+  screen, and the transcript shows the summary as it streams.
+- Ending as a turn, a compaction counts as a turn that ended (a
+  notification if the window is away): kept, a long one deserves it.

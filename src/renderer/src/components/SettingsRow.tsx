@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, SlidersHorizontal, UserRoundCog, Wrench } from 'lucide-solid'
+import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, Shrink, SlidersHorizontal, UserRoundCog, Wrench } from 'lucide-solid'
 import { createRenderEffect, createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
@@ -26,6 +26,8 @@ export interface SettingsRowProps {
   onSetup?: (sandbox?: string) => void
   /** Opens Settings › Sandboxes. */
   onManage?: () => void
+  /** Compacts the conversation now (between turns). */
+  onCompact?: () => void
 }
 
 /** The sandbox picker's setup rows: their keys can be no sandbox's name. */
@@ -56,7 +58,13 @@ export function SettingsRow(props: SettingsRowProps) {
 
   return (
     <div class="flex min-w-0 flex-1 items-center gap-0.5 text-label text-muted">
-      <Context used={props.context} estimated={props.estimated} window={model()?.context_window ?? null} />
+      <Context
+        used={props.context}
+        estimated={props.estimated}
+        window={model()?.context_window ?? null}
+        busy={props.busy}
+        onCompact={props.onCompact}
+      />
       <span class="flex-1" />
       <Picker
         label="Model"
@@ -187,41 +195,114 @@ export function SettingsRow(props: SettingsRowProps) {
   )
 }
 
-/** `ctx 12.3k/32k` and a thin bar; the bar turns `attention` past 80 %. */
-function Context(props: { used: number | null; estimated: boolean; window: number | null }) {
+/**
+ * `ctx 12.3k/32k` and a ring that fills as the context does (`attention`
+ * past 80 %). A click opens a panel upward: the count, and Compact now.
+ */
+function Context(props: {
+  used: number | null
+  estimated: boolean
+  window: number | null
+  busy: boolean
+  onCompact?: () => void
+}) {
   const share = () => (props.used !== null && props.window ? Math.min(1, props.used / props.window) : null)
-  // A ring that fills as the context does; `attention` past 80 %.
   const RADIUS = 5.5
   const round = 2 * Math.PI * RADIUS
+  const [open, setOpen] = createSignal(false)
+  let root!: HTMLDivElement
+  const close = (refocus = true) => {
+    setOpen(false)
+    if (refocus) root.querySelector<HTMLElement>('button')?.focus()
+  }
+  const outside = (event: MouseEvent) => open() && !root.contains(event.target as Node) && close(false)
+  document.addEventListener('mousedown', outside)
+  onCleanup(() => document.removeEventListener('mousedown', outside))
+  const nothing = () => !props.used
+  const why = () => (props.busy ? 'Compacts between turns' : nothing() ? 'Nothing to compact yet' : undefined)
+  const count = () =>
+    props.used === null
+      ? 'Unknown yet'
+      : `${props.estimated ? '≈ ' : ''}${props.used.toLocaleString('en')} tokens${props.window ? ` of ${props.window.toLocaleString('en')}` : ''}`
+
   return (
-    <span
-      class="flex shrink-0 items-center gap-1.5 px-2 font-mono text-meta"
-      title={
-        props.used === null
-          ? 'Context: known after the next reply'
-          : `Context: ${props.estimated ? 'about ' : ''}${props.used} tokens${props.window ? ` of ${props.window}` : ''}${props.estimated ? ' (estimated until the next reply)' : ''}`
-      }
+    <div
+      ref={root}
+      class="relative shrink-0"
+      onKeyDown={(event) => {
+        if (open() && event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          close()
+        }
+      }}
+      onFocusOut={(event) => {
+        const to = event.relatedTarget as Node | null
+        if (open() && to && !root.contains(to)) close(false)
+      }}
     >
-      <svg viewBox="0 0 14 14" class="size-3.5 -rotate-90" aria-hidden="true">
-        <circle cx="7" cy="7" r={RADIUS} fill="none" stroke="var(--color-hover)" stroke-width="2" />
-        <Show when={share() !== null}>
-          <circle
-            cx="7"
-            cy="7"
-            r={RADIUS}
-            fill="none"
-            stroke={share()! > 0.8 ? 'var(--color-attention)' : 'var(--color-muted)'}
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-dasharray={`${Math.max(0.5, share()! * round)} ${round}`}
-          />
+      <button
+        type="button"
+        class="flex h-7 items-center gap-1.5 rounded-ui px-2 font-mono text-meta hover:bg-hover hover:text-bright aria-expanded:bg-hover aria-expanded:text-bright"
+        title="Context: click to compact"
+        aria-label={`Context: ${count()}`}
+        aria-haspopup="dialog"
+        aria-expanded={open()}
+        onClick={() => (open() ? close() : setOpen(true))}
+      >
+        <svg viewBox="0 0 14 14" class="size-3.5 -rotate-90" aria-hidden="true">
+          <circle cx="7" cy="7" r={RADIUS} fill="none" stroke="var(--color-hover)" stroke-width="2" />
+          <Show when={share() !== null}>
+            <circle
+              cx="7"
+              cy="7"
+              r={RADIUS}
+              fill="none"
+              stroke={share()! > 0.8 ? 'var(--color-attention)' : 'var(--color-muted)'}
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-dasharray={`${Math.max(0.5, share()! * round)} ${round}`}
+            />
+          </Show>
+        </svg>
+        {props.used === null ? '–' : `${props.estimated ? '≈' : ''}${short(props.used)}`}
+        <Show when={props.window}>
+          <span class="text-muted/60">/ {short(props.window!)}</span>
         </Show>
-      </svg>
-      {props.used === null ? '–' : `${props.estimated ? '≈' : ''}${short(props.used)}`}
-      <Show when={props.window}>
-        <span class="text-muted/60">/ {short(props.window!)}</span>
+      </button>
+      <Show when={open()}>
+        <div
+          role="dialog"
+          aria-label="Context"
+          class="pop absolute bottom-full left-0 z-10 mb-2 w-80 rounded-box border border-edge bg-panel p-1 text-label text-text shadow-2xl shadow-black"
+        >
+          <div class="px-2 pt-1 pb-1 text-meta font-medium tracking-wide text-muted uppercase">Context</div>
+          <div class="flex items-baseline gap-2 px-2 pb-1">
+            <span class="text-bright">{count()}</span>
+            <Show when={share() !== null}>
+              <span class={`ml-auto font-mono text-meta ${share()! > 0.8 ? 'text-attention' : 'text-muted'}`}>
+                {Math.round(share()! * 100)} %
+              </span>
+            </Show>
+          </div>
+          <div class="mt-1 border-t border-line pt-1">
+            <button
+              type="button"
+              class="flex h-7 w-full items-center gap-2 rounded-ui px-2 text-left enabled:hover:bg-hover focus:outline-none enabled:focus:bg-hover disabled:opacity-40"
+              disabled={!!why() || !props.onCompact}
+              title={why()}
+              onClick={() => {
+                close(false)
+                props.onCompact?.()
+              }}
+            >
+              <Shrink size={14} class="shrink-0 text-muted" />
+              <span class="text-bright">Compact now</span>
+            </button>
+          </div>
+        </div>
       </Show>
-    </span>
+    </div>
   )
 }
 

@@ -76,7 +76,8 @@ export type MokaEvent =
   | (Base<'Notice'> & { message: string; level: 'info' | 'error' })
   | Base<'CompactionStarted'>
   | (Base<'CompactionText'> & { text: string })
-  | (Base<'Compacted'> & { marker_id: string })
+  /** `tokens`: the context's estimated size after it (moka 2bd2b77 on). */
+  | (Base<'Compacted'> & { marker_id: string; tokens?: number | null })
   | (Base<'CompactionFailed'> & { message: string })
   | Base<'Done'>
   | (Base<'Ready'> & {

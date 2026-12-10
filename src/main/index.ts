@@ -249,6 +249,7 @@ function serve(): void {
     return core.edit(String(id), String(message), text, images ?? [])
   })
   handle('core:redo', (id, call) => core.redo(String(id), String(call)))
+  handle('core:compact', (id) => core.compact(String(id)))
   handle('core:files', (id) => core.files(String(id)))
   handle('core:entries', (id, path) => core.folder(String(id), String(path ?? '')))
   handle('core:bytes', (id, path) => core.bytes(String(id), String(path)))

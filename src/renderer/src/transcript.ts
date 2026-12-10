@@ -197,6 +197,11 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     case 'CompactionFailed': {
       const last = items.findLast((item) => item.kind === 'compaction' && item.state === 'running')
       if (last?.kind === 'compaction') last.state = event.type === 'Compacted' ? 'done' : 'failed'
+      // No reply has counted the context since: moka's estimate, until the next one.
+      if (event.type === 'Compacted' && typeof event.tokens === 'number') {
+        transcript.context = event.tokens
+        transcript.estimated = true
+      }
       if (event.type === 'CompactionFailed') {
         items.push({ kind: 'notice', seq, level: 'error', text: event.message })
       }
