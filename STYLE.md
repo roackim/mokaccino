@@ -107,11 +107,12 @@ they show a state. Few icons; a text label when an icon is unclear.
   40 px semibold. Then the recent
   sessions (6, with state icon, project, "5 min ago"), and a "New session"
   button per project with "Open a project". With no project, only "Open a
-  project". The sidebar header ("mokaccino" with a cup) and Ctrl+0 go
-  home.
+  project". The sidebar's "Projects" title and Ctrl+0 go home (the home
+  page keeps the mark).
 - **Sidebar:** resizable by its right edge (180–480 px, kept between runs;
-  double-click the edge for the default 256 px). A "Projects" header with
-  the open-project button, then the projects, each with its sessions,
+  double-click the edge for the default 256 px). A "PROJECTS" header (as
+  the project panel's titles: `small`, uppercase, `muted`) with the
+  open-project buttons and settings, then the projects, each with its sessions,
   running and past, newest first (a few, then "more…"), close together.
   Compact rounded rows, 24 px (the header 40 px): chevron, folder, name;
   the sessions indented under it along a faint guide line, each with its
@@ -148,8 +149,11 @@ they show a state. Few icons; a text label when an icon is unclear.
   app).
 - **Tabs, as VS Code** (a project on screen): a chat, a file and a file
   against the last commit are all tabs, in groups side by side, per
-  project. A tab row: 36 px, flat, a line under it; a tab is its icon (a
-  chat's in its state color: `doing`, `attention`) and its name, the shown
+  project. A tab row: 36 px, flat, a line under it; a tab is its icon,
+  colored by its kind (a chat: `doing` or `attention` by its state, else
+  its role's color, else coffee; markdown blue, other text teal, an image
+  violet, a PDF `failed`, a diff `attention`; roles blue, sandboxes
+  green, the accents' hues), and its name, the shown
   one `bright` with a 2 px line under it (`accent` in the focused group
   when there are several, else `text`), the others `muted`; × on hover and
   on the shown tab, a middle click closes, Ctrl+W too. The shown file's

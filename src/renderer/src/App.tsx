@@ -1,7 +1,7 @@
 import { BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, UserCog } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, DEFAULT_PREFS, projectKey, SIDEBAR_SIZES, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, SIDEBAR_SIZES, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { RemoteProject } from './components/RemoteProject'
@@ -658,15 +658,22 @@ export function App() {
         title: label,
         icon: MessageSquare,
         tone: state === 'running' ? 'text-doing' : state === 'attention' ? 'text-attention' : undefined,
+        // Its role's color, as its input's outline; else mokaccino's.
+        color: (session && roleColor(session)) || TAB_COLORS.chat,
       }
     }
     if (tab.kind === 'config') {
       const roles = tab.page === 'roles'
-      return { label: roles ? 'Roles' : 'Sandboxes', title: roles ? "moka's roles" : "moka's sandboxes", icon: roles ? UserCog : Shield }
+      return {
+        label: roles ? 'Roles' : 'Sandboxes',
+        title: roles ? "moka's roles" : "moka's sandboxes",
+        icon: roles ? UserCog : Shield,
+        color: roles ? TAB_COLORS.roles : TAB_COLORS.sandboxes,
+      }
     }
-    if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows }
+    if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows, color: TAB_COLORS.diff }
     const shape = fileShape(tab.path)
-    return { label: baseName(tab.path), title: tab.path, icon: shape === 'image' ? FileImage : FileText }
+    return { label: baseName(tab.path), title: tab.path, icon: shape === 'image' ? FileImage : FileText, color: TAB_COLORS[shape] }
   }
   const tabContent = (tab: Tab): JSX.Element => {
     if (tab.kind === 'chat') return <ChatPane id={tab.id} />
@@ -1159,6 +1166,22 @@ function cleanAnswers(answers: Answers): Answers {
     Object.entries(answers).map(([id, answer]) => [id, { ...answer, text: unmention(answer.text) }]),
   )
 }
+
+/**
+ * The tabs' icons, by kind (a chat in its role's color first): the
+ * accents' hues, so each kind reads at a glance. A diff in `attention`, as a
+ * changed file in the tree.
+ */
+const TAB_COLORS = {
+  chat: ACCENTS.coffee,
+  markdown: ACCENTS.blue,
+  text: ACCENTS.teal,
+  image: ACCENTS.violet,
+  pdf: '#ff6464',
+  diff: '#f5c84c',
+  roles: ACCENTS.blue,
+  sandboxes: ACCENTS.green,
+} as const
 
 /** A small icon button in a tab row. */
 function RowButton(props: { title: string; onClick: () => void; children: JSX.Element }) {

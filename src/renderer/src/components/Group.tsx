@@ -1,5 +1,5 @@
 import { X } from 'lucide-solid'
-import { createSignal, For, Show, type Component, type JSX } from 'solid-js'
+import { createEffect, createSignal, For, Show, type Component, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { tabKey, type Group as GroupModel, type Tab } from '../layout'
 
@@ -14,8 +14,10 @@ export interface TabLook {
   label: string
   title: string
   icon: Component<{ size?: number; class?: string }>
-  /** A color class for the icon (a chat's state). */
+  /** A color class for the icon (a chat's state), over `color`. */
   tone?: string
+  /** The icon's own color, `#rrggbb` (a chat's role, a file's kind). */
+  color?: string
 }
 
 export interface GroupProps {
@@ -101,7 +103,12 @@ export function Group(props: GroupProps) {
                   onClick={() => props.onShow(key)}
                   onAuxClick={(event) => event.button === 1 && props.onClose(key)}
                 >
-                  <Dynamic component={look().icon} size={14} class={`shrink-0 ${look().tone ?? ''}`} />
+                  <span
+                    class={`flex shrink-0 ${look().tone ?? ''}`}
+                    ref={(element) => createEffect(() => element.style.setProperty('color', look().tone ? '' : (look().color ?? '')))}
+                  >
+                    <Dynamic component={look().icon} size={14} />
+                  </span>
                   <span class="max-w-52 truncate">{look().label}</span>
                   <button
                     type="button"

@@ -1,7 +1,6 @@
 import {
   Brain,
   ChevronDown,
-  Coffee,
   EyeOff,
   ChevronRight,
   Folder,
@@ -95,14 +94,15 @@ export function Sidebar(props: SidebarProps) {
       <div class="flex h-10 shrink-0 items-center justify-between pr-2 pl-4">
         <button
           type="button"
-          class={`-ml-2 flex h-7 items-center gap-2 rounded-ui px-2 hover:bg-raised ${props.page === 'home' ? 'text-bright' : 'text-text'}`}
+          class={`-ml-2 flex h-7 items-center rounded-ui px-2 text-small font-medium tracking-wide uppercase hover:bg-raised hover:text-text ${
+            props.page === 'home' ? 'text-text' : 'text-muted'
+          }`}
           title="Home (Ctrl+0)"
-          aria-label="Home"
+          aria-label="Projects, and home"
           aria-current={props.page === 'home' ? 'page' : undefined}
           onClick={() => props.onHome()}
         >
-          <Coffee size={14} class="text-coffee" />
-          <span class="font-medium">mokaccino</span>
+          Projects
         </button>
         <span class="flex items-center gap-0.5">
           <button

@@ -1450,3 +1450,15 @@ From the user's testing notes.
   tell them apart: the **sidebar** (projects and sessions) and the
   **project panel** (files, changes, role & sandbox; `RightBar` in the
   code, not renamed).
+
+## The sidebar's title, colored tab icons (2026-12-10)
+
+- **The sidebar's header says "PROJECTS"** (the user: remove "mokaccino",
+  a title instead), as the project panel's titles; still the way home
+  (Ctrl+0 too). The mark stays on the home page only.
+- **Tab icons colored** (the user: "color the icons" of the tab row): a
+  chat in its state color while it runs or waits, else its role's color
+  (as its input's outline), else coffee; a file by its kind (markdown
+  blue, other text teal, image violet, PDF red); a diff yellow, as a
+  changed file; roles blue, sandboxes green. The accents' hues
+  (`TAB_COLORS` in App.tsx), fixed, not following the chosen accent.
