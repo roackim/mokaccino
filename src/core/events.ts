@@ -234,6 +234,14 @@ export interface Project {
   path: string
 }
 
+/** A terminal (src/core/terminals.ts): a login shell in a project's folder. */
+export interface TerminalInfo {
+  id: string
+  project: Project
+  /** Its exit code once it ended (null: killed by a signal, or it never started). */
+  exit?: number | null
+}
+
 /** One string per project: its path, after `host:` when it is not local. */
 export function projectKey(project: Project): string {
   return project.host === 'local' ? project.path : `${project.host}:${project.path}`

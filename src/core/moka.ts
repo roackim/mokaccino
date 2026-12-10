@@ -22,7 +22,17 @@ export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwra
 export function mokaCommand(launcher: string, env: NodeJS.ProcessEnv = process.env): string[] | undefined {
   if (env['MOKA']) return [env['MOKA']]
   if (!existsSync(launcher)) return undefined
-  return [existsSync('/usr/bin/python3') ? '/usr/bin/python3' : 'python3', '-I', launcher]
+  return [python(), '-I', launcher]
+}
+
+/** The system's python3, as moka's launcher runs it. */
+const python = (): string => (existsSync('/usr/bin/python3') ? '/usr/bin/python3' : 'python3')
+
+/** A terminal's environment: the user's, without what mokaccino sets for itself or for moka. */
+export function terminalEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !/^(ELECTRON_|MOKACCINO_|CHROME_)/.test(name) && name !== 'MOKA_CONFIG_DIR'),
+  )
 }
 
 export interface MokaOptions {
@@ -32,6 +42,8 @@ export interface MokaOptions {
   env?: NodeJS.ProcessEnv
   /** Moves a full path to the system's trash (the file tree's delete); none: deleted for good. */
   trash?: (full: string) => Promise<void>
+  /** The terminal relay (scripts/terminal.py, `terminal` in the bundle); none: no terminal. */
+  terminal?: string
 }
 
 /** What `moka check --json` says. */
@@ -46,11 +58,24 @@ export class Moka {
   private environment: NodeJS.ProcessEnv
   private gate: Promise<void> = Promise.resolve()
   private readonly trash?: (full: string) => Promise<void>
+  private readonly relay?: string
 
   constructor(options: MokaOptions = {}) {
     this.command = options.command?.length ? options.command : ['moka']
     this.environment = options.env ?? process.env
     this.trash = options.trash
+    this.relay = options.terminal
+  }
+
+  /**
+   * A login shell in a pty of `cols` x `rows`, in `cwd`, through the relay
+   * (scripts/terminal.py): its stdout is what the terminal shows, its stdin
+   * takes frames (`terminalFrame`).
+   */
+  async terminal(cwd: string, cols: number, rows: number): Promise<ChildProcessWithoutNullStreams> {
+    await this.ready()
+    if (!this.relay || !existsSync(this.relay)) throw new Error('no terminal: build the bundle (npm run moka)')
+    return spawn(python(), ['-I', this.relay, String(cols), String(rows)], { cwd, env: terminalEnv(this.env), stdio: 'pipe' })
   }
 
   get env(): NodeJS.ProcessEnv {

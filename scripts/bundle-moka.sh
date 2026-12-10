@@ -6,6 +6,7 @@
 #             for Python 3.11 and later (plain Python files)
 #     moka    the launcher: python3 -I build/moka/moka <args>
 #     start   the door on a remote host (scripts/remote-start.py)
+#     terminal  a shell in a pty, relayed over pipes (scripts/terminal.py)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 src=vendor/moka
@@ -39,4 +40,5 @@ from moka_code.main import main  # noqa: E402
 sys.exit(main())
 PY
 cp scripts/remote-start.py "$out/start"
+cp scripts/terminal.py "$out/terminal"
 echo "moka $(cd "$src" && git describe --always --dirty) bundled in $out"

@@ -38,6 +38,7 @@ import { checkHost, type RemoteMoka } from './remote'
 import { Session, type Numbered } from './session'
 import { SETUP_ROLE } from './setup-role'
 import { HostStore, Store, type SessionMeta, type SessionStore } from './store'
+import { Terminals } from './terminals'
 
 export type { SessionInfo }
 
@@ -129,6 +130,8 @@ export class Core extends EventEmitter<CoreEvents> {
   private viewing: string | null = null
   /** moka's config version: one more at each save from the settings. */
   private config = 0
+  /** The terminals, of every project (`openTerminal`; the rest is theirs). */
+  readonly terminals = new Terminals()
 
   constructor(options: CoreOptions) {
     super()
@@ -224,6 +227,14 @@ export class Core extends EventEmitter<CoreEvents> {
     this.emit('projects', this.projects())
   }
 
+  /** Opens a terminal in a known project's folder, on its host. Resolves with its id. */
+  async openTerminal(project: unknown, cols: unknown, rows: unknown): Promise<string> {
+    const given = project as Partial<Project> | null
+    const known = this.projectList.find((one) => given && one.host === given.host && one.path === given.path)
+    if (!known) throw new Error('no such project')
+    return this.terminals.open(this.mokaOf(known.host), { ...known }, cols, rows)
+  }
+
   private mokaOf(host: string): Moka {
     return host === 'local' ? this.moka : this.hostOf(host).moka
   }
@@ -261,6 +272,7 @@ export class Core extends EventEmitter<CoreEvents> {
         .filter(({ meta }) => same(meta.project, project))
         .map(({ session }) => session.close()),
     )
+    for (const terminal of this.terminals.list()) if (same(terminal.project, project)) this.terminals.close(terminal.id)
     this.projectList = this.projectList.filter((known) => !same(known, project))
     await this.store.saveProjects(this.projectList)
     this.emit('projects', this.projects())
@@ -646,6 +658,7 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** Closes every moka: each stops, saves and exits. */
   async close(): Promise<void> {
+    this.terminals.closeAll()
     await Promise.all([...this.entries.values()].map(({ session }) => session.close()))
     for (const { moka } of this.remotes.values()) moka.close()
   }

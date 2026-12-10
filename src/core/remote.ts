@@ -119,6 +119,14 @@ export class RemoteMoka extends Moka {
     await this.connection
   }
 
+  /** A login shell on the host, in `cwd`, through the bundle's relay (`start`'s "terminal" op). */
+  override async terminal(cwd: string, cols: number, rows: number): Promise<ChildProcessWithoutNullStreams> {
+    await this.reached()
+    const child = this.start()
+    child.stdin.write(JSON.stringify({ op: 'terminal', cwd, cols, rows }) + '\n')
+    return child
+  }
+
   /** moka's config changed here: it is sent again before the next moka starts there. */
   configChanged(): void {
     this.sending = undefined

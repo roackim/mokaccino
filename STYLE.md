@@ -197,13 +197,19 @@ they show a state. Few icons; a text label when an icon is unclear.
   (the same red "Delete 3 sessions?" on the row). The resize edge shows a 2 px accent line only after a
   short hover, and while dragging. Hover styles always apply (a desktop
   app).
+- **A terminal is a tab** ("Terminal", "Terminal 2"…), opened by Ctrl+`
+  or the strip's terminal icon (under the panels' icons: it opens a tab,
+  not a panel). Flat black, the file view's font and size, the window's
+  colors for ANSI, the app's scrollbar. A shell that exits closes its tab;
+  one that ends with an error keeps it, its last line dim ("[ended with
+  1]").
 - **Tabs, as VS Code** (a project on screen): a chat, a file and a file
   against the last commit are all tabs, in groups side by side, per
   project. A tab row: 36 px, flat, a line under it; a tab is its icon,
   colored by its kind (a chat: `doing` or `attention` by its state, else
   its role's color, else orange; markdown blue, other text teal, an image
   violet, a PDF `failed`, a diff `attention`; roles blue, sandboxes
-  green, the accents' hues), and its name, the shown
+  green, a terminal `text`, the accents' hues), and its name, the shown
   one `bright` with a 2 px line under it (`accent` in the focused group
   when there are several, else `text`), the others `muted`; × on hover and
   on the shown tab, a middle click closes, Ctrl+W too. Shift+click picks
@@ -619,7 +625,13 @@ means: it is on screen and the window has the focus.
 | Ctrl+E | open a file of the project (as a view) |
 | Ctrl+O | open a project: the folder picker (a folder of this machine) |
 | Ctrl+Shift+O | open a remote project (the SSH dialog) |
+| Ctrl+` | a new terminal in the project (a tab) |
+| Ctrl+Shift+C / V (terminal) | copy the selection / paste |
 | `@` (input) | file picker |
+
+In a terminal every other key is the shell's: Ctrl+W deletes a word,
+Ctrl+E, Ctrl+B, Ctrl+H, Ctrl+O, Esc are its own. The app keeps only
+Ctrl+`, Ctrl+,, Ctrl+0…9 and Ctrl+Shift+O there.
 
 An approval or question panel takes focus when it appears, unless the input
 holds a draft: then focus stays in the input and Tab moves it to the panel.

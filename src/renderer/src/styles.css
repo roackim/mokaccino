@@ -703,3 +703,16 @@ body {
 .divide-r {
   border-right: var(--divider-width, 1px) solid var(--color-divider);
 }
+
+/* -- a terminal in a tab (TerminalView.tsx) -- */
+
+/* xterm.js sets its scrollbar's colors in a <style> element, which the CSP refuses: they are here, as the app's. */
+.terminal-view .xterm .xterm-scrollable-element > .scrollbar > .slider {
+  background: #39393980;
+}
+.terminal-view .xterm .xterm-scrollable-element > .scrollbar > .slider:hover {
+  background: #393939;
+}
+.terminal-view .xterm .xterm-scrollable-element > .scrollbar > .slider.active {
+  background: #4a4a4a;
+}

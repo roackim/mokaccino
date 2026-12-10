@@ -1758,3 +1758,37 @@ The user's `big.todo`: "user trigger compact", from the ctx button.
   screen, and the transcript shows the summary as it streams.
 - Ending as a turn, a compaction counts as a turn that ended (a
   notification if the window is away): kept, a long one deserves it.
+
+## Terminals (2026-12-10)
+
+Built as `FOUNDATIONAL_DECISIONS.md` says (a Python relay).
+
+- **The relay** (`scripts/terminal.py`): `pty.fork`, the size set in the
+  child before the shell starts (no 0×0 first prompt), `TERM=xterm-256color`,
+  `COLORTERM=truecolor`. Writes to the pty are non-blocking with a queue:
+  a big paste while the program prints cannot stall both sides. Stdin
+  closed: the pty closed and SIGHUP to the shell, which passes it to its
+  jobs (killing the process group alone left background jobs alive).
+- **The shell's environment** is moka's (the login shell's, read at
+  startup) without `MOKA_CONFIG_DIR`, `ELECTRON_*`, `MOKACCINO_*`: the
+  user's own shell, not mokaccino's.
+- **The core** (`src/core/terminals.ts`) keeps each terminal's last 512 KB
+  for a window that reloads. The renderer drops live output until the
+  replay arrives (IPC keeps order: what came before is in it).
+- **xterm.js** with the WebGL renderer, loaded before `open`: xterm's DOM
+  renderer and its scrollbar add `<style>` elements, which the CSP
+  refuses; the scrollbar's colors are in `styles.css` instead. Two
+  refused `<style>` remain in the console (the scrollbar's, empty, and
+  the DOM renderer's for the instant before WebGL takes over): harmless.
+- **One xterm per terminal, for the tab's life**: its element moves into
+  whichever pane shows it (switching tabs or groups keeps the scrollback).
+- **Keys:** everything goes to the shell but Ctrl+`, Ctrl+,, Ctrl+0…9,
+  Ctrl+Shift+O. Ctrl+W, which the main process takes from every page,
+  is sent to the shell as `^W` when a terminal has the focus (bash's
+  delete-a-word). Ctrl+Shift+C / V copy and paste.
+- **Ending:** exit 0 closes the tab (as VS Code); any other end keeps it,
+  with "[ended with N]", so a failure (a folder gone on the host) can be
+  read. A closed tab hangs the shell up; so does hiding its project.
+- **Where:** Ctrl+`, and an icon in the strip under the panels' (it
+  opens a tab, not a panel). The tab is "Terminal", then "Terminal 2"…
+  in the project.

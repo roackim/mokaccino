@@ -350,3 +350,40 @@ folders from outside.
   (file operations from the tree are allowed since 2026-12-10).
 - File access from the renderer, or one way for local and another for
   remote.
+
+---
+
+## 2026-12-10 — Terminals: a Python pty relay, no native module
+
+**Decided**
+
+1. **A terminal is a tab** of the project, beside chats and files: a login
+   shell in the project's folder, drawn by xterm.js.
+2. **The pty comes from a small Python relay** (`scripts/terminal.py`,
+   `terminal` in the bundle), not node-pty: python3 is already needed
+   wherever moka runs, so the same file runs on this machine and on a
+   remote host (`start`'s "terminal" op, over the project's ssh
+   connection). Its stdout is the terminal's bytes; its stdin takes
+   frames (typed bytes, a new size). Tried first (resize, Ctrl+C, 100 MB
+   in 0.6 s, a hangup that ends the jobs).
+3. **Terminals end with the app.** A window that reloads gets each one's
+   last output back; a restart drops their tabs.
+
+**Why**
+
+- node-pty has no Linux binary: it is compiled on install (a compiler
+  everywhere mokaccino is built), one build per architecture, and the
+  first native module in a package that carries no `node_modules`.
+- One path for local and remote; tests run the real relay.
+
+**Rules out**
+
+- Native modules for the terminal; a terminal that needs anything on a
+  host but python3.
+- For now: terminals that survive a quit (tmux on the host may come later).
+
+**Later**
+
+- A shell in a sandbox: needs moka to expose its sandbox shell command
+  (`shell_argv`, the TUI's `/sandbox terminal`) on its command line; asked
+  of the user before moka is touched.

@@ -1,4 +1,4 @@
-import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, UserCog } from 'lucide-solid'
+import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
@@ -31,7 +31,8 @@ import { QuickOpen } from './components/QuickOpen'
 import { ServerBanner } from './components/ServerBanner'
 import type { MokaStatus } from '../../preload'
 import { baseName, fileShape, projectRelative } from './views'
-import { closeWhere, emptyLayout, focusGroup, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
+import { closeWhere, emptyLayout, focusGroup, movePaths, moveTab, nextTerminal, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, terminalIds, within, type Layout, type Tab } from './layout'
+import { disposeTerminal, terminalHasFocus, TerminalView } from './components/TerminalView'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
@@ -255,8 +256,20 @@ export function App() {
     // Ctrl+W: the tab in the focused group closes (the window does not).
     // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each Ctrl+W
     const offCloseTab = api.onCloseTab(() => {
+      // In a terminal, Ctrl+W is the shell's (delete a word).
+      const terminal = terminalHasFocus()
+      if (terminal) return void api.writeTerminal(terminal, '\x17')
       const tab = focusedTab()
       if (tab && !settingsOpen()) closeTabKey(picked()[0] ?? tabKey(tab))
+    })
+    const offTerminalExit = api.onTerminalExit(terminalEnded)
+    // Terminals end with the app: tabs kept from an earlier run go.
+    void api.terminals().then((running) => {
+      const known = new Set(running.map((one) => one.id))
+      setLayouts((all) =>
+        Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tab.kind === 'terminal' && !known.has(tab.id))])),
+      )
+      for (const one of running) if (one.exit !== undefined) terminalEnded(one.id, one.exit)
     })
     const offChime = api.onChime(chime)
     const offPrefs = api.onPrefs(setPrefs)
@@ -266,6 +279,7 @@ export function App() {
       offPrefs()
       offShow()
       offCloseTab()
+      offTerminalExit()
       offEvent()
       offSession()
       offRemoved()
@@ -363,6 +377,11 @@ export function App() {
       else if (settingsOpen()) closeSettings()
       else if (active() && editing[active()!] && !running()) endEdit(active()!)
       else stop()
+    }
+    // Ctrl+`: a new terminal in the project on screen.
+    if (event.ctrlKey && event.key === '`') {
+      event.preventDefault()
+      if (shown() && !settingsOpen()) void openTerminal()
     }
     // Ctrl+0: home.
     if (event.ctrlKey && event.key === '0') {
@@ -605,6 +624,38 @@ export function App() {
     const key = shown()
     if (key) updateLayout(key, (now) => openTab(now, tab))
   }
+  /** Opens a terminal in the project on screen, in its focused group. */
+  const openTerminal = async () => {
+    const project = shownProject()
+    const key = shown()
+    if (!project || !key) return
+    try {
+      const id = await api.openTerminal(project, 80, 24)
+      updateLayout(key, (now) => openTab(now, { kind: 'terminal', id, n: nextTerminal(now) }))
+    } catch (error) {
+      alert(`No terminal: ${(error as Error).message}`)
+    }
+  }
+  // A terminal whose tab is gone (closed, its project hidden) ends: its shell gets a hangup.
+  let terminalsOpen = new Set<string>()
+  createEffect(() => {
+    const now = new Set(Object.values(layouts()).flatMap((one) => terminalIds(one)))
+    for (const id of terminalsOpen) {
+      if (now.has(id)) continue
+      void api.closeTerminal(id).catch(() => {})
+      disposeTerminal(id)
+    }
+    terminalsOpen = now
+  })
+  /** A shell that exited: its tab closes, as VS Code's; with an error, it stays to show why. */
+  const terminalEnded = (id: string, code: number | null) => {
+    if (code !== 0) return
+    const key = `terminal:${id}`
+    setLayouts((all) => Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tabKey(tab) === key)])))
+    if (shown() && !layout()?.groups.some((group) => group.tabs.length)) return home()
+    settleActive()
+  }
+
   /** The file tree changed the project: open files follow a move, close with a delete; all is read again. */
   const filesChanged = (change: { moved?: [string, string]; deleted?: string }) => {
     const key = shown()
@@ -764,12 +815,25 @@ export function App() {
         color: roles ? TAB_COLORS.roles : TAB_COLORS.sandboxes,
       }
     }
+    if (tab.kind === 'terminal') {
+      const label = tab.n > 1 ? `Terminal ${tab.n}` : 'Terminal'
+      return { label, title: `${label}, in ${shownProject()?.path ?? 'the project'}`, icon: SquareTerminal, color: TAB_COLORS.terminal }
+    }
     if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows, color: TAB_COLORS.diff }
     const shape = fileShape(tab.path)
     return { label: baseName(tab.path), title: tab.path, icon: shape === 'image' ? FileImage : FileText, color: TAB_COLORS[shape] }
   }
   const tabContent = (tab: Tab): JSX.Element => {
     if (tab.kind === 'chat') return <ChatPane id={tab.id} />
+    if (tab.kind === 'terminal')
+      return (
+        <TerminalView
+          id={tab.id}
+          fontFamily={prefs().fontMono ? `"${prefs().fontMono}", 'Ubuntu Mono', monospace` : "'Ubuntu Mono', monospace"}
+          fontSize={prefs().textSizes.file}
+          focus={!settingsOpen() && !!focusedTab() && tabKey(focusedTab()!) === tabKey(tab)}
+        />
+      )
     if (tab.kind === 'config')
       return (
         <div class="min-h-0 flex-1 overflow-y-auto">
@@ -804,7 +868,7 @@ export function App() {
   }
   /** The shown tab's buttons, at the end of its row. */
   const tabActions = (tab: Tab): JSX.Element => {
-    if (tab.kind === 'chat' || tab.kind === 'config') return undefined
+    if (tab.kind === 'chat' || tab.kind === 'config' || tab.kind === 'terminal') return undefined
     const key = tabKey(tab)
     const markdown = tab.kind === 'file' && fileShape(tab.path) === 'markdown'
     return (
@@ -1248,6 +1312,7 @@ export function App() {
           project={!!shown()}
           scale={prefs().textSizes.panel / 16}
           onSettings={openSettings}
+          onTerminal={() => void openTerminal()}
           content={(kind) =>
             kind === 'sessions' ? (
               <Show when={shownProject()}>
@@ -1369,6 +1434,7 @@ const TAB_COLORS = {
   diff: '#f5c84c',
   roles: ACCENTS.blue,
   sandboxes: ACCENTS.green,
+  terminal: '#d9d9d9',
 } as const
 
 /** A small icon button in a tab row. */

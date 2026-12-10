@@ -4,7 +4,7 @@
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState, SandboxEntry, SandboxFile, SandboxMachine } from '../core/events'
-import type { DirEntry, FileBytes, FileChange, GitState } from '../core/events'
+import type { DirEntry, FileBytes, FileChange, GitState, TerminalInfo } from '../core/events'
 
 /** The parts of moka's config the settings edit, as saved. */
 export interface MokaParts {
@@ -176,6 +176,21 @@ const api = {
   paste: (): Promise<void> => ipcRenderer.invoke('app:paste'),
   /** Opens a local project's folder in the file manager. */
   reveal: (path: string): Promise<void> => ipcRenderer.invoke('app:reveal', path),
+  /** Opens a terminal (a login shell) in `project`'s folder, `cols` x `rows`; resolves with its id. */
+  openTerminal: (project: Project, cols: number, rows: number): Promise<string> =>
+    ipcRenderer.invoke('terminal:open', project, cols, rows),
+  /** Bytes typed into a terminal. */
+  writeTerminal: (id: string, data: string): Promise<void> => ipcRenderer.invoke('terminal:write', id, data),
+  resizeTerminal: (id: string, cols: number, rows: number): Promise<void> =>
+    ipcRenderer.invoke('terminal:resize', id, cols, rows),
+  /** Closes a terminal: its shell and jobs get a hangup. */
+  closeTerminal: (id: string): Promise<void> => ipcRenderer.invoke('terminal:close', id),
+  /** What a terminal showed so far (a window that reloads), and its exit code if it ended. */
+  replayTerminal: (id: string): Promise<{ data: Uint8Array; exit?: number | null }> => ipcRenderer.invoke('terminal:replay', id),
+  /** The terminals that run (or ended, not closed yet). */
+  terminals: (): Promise<TerminalInfo[]> => ipcRenderer.invoke('terminal:list'),
+  onTerminalData: (listener: (id: string, data: Uint8Array) => void): Unsubscribe => subscribe('terminal:data', listener),
+  onTerminalExit: (listener: (id: string, code: number | null) => void): Unsubscribe => subscribe('terminal:exit', listener),
 }
 
 export type MokaccinoApi = typeof api

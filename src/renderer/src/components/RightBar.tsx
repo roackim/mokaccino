@@ -1,4 +1,4 @@
-import { FolderTree, GitCompareArrows, MessagesSquare, Settings as Gear, SlidersHorizontal } from 'lucide-solid'
+import { FolderTree, GitCompareArrows, MessagesSquare, Settings as Gear, SlidersHorizontal, SquareTerminal } from 'lucide-solid'
 import { For, Show, createEffect, type Component, type JSX } from 'solid-js'
 
 /** The panels the strip of icons opens, at the window's edge opposite the sidebar. */
@@ -28,6 +28,8 @@ export interface RightBarProps {
   onResetWidth: () => void
   /** Opens the settings (the gear at the strip's foot). */
   onSettings: () => void
+  /** Opens a new terminal in the project (a tab, not a panel). */
+  onTerminal: () => void
   /** What a panel holds; nothing yet: what it will hold, in one line. */
   content: (kind: PanelKind) => JSX.Element | undefined
 }
@@ -89,6 +91,18 @@ export function RightBar(props: RightBarProps) {
             </button>
           )}
         </For>
+        {/* A new terminal: opens a tab, not a panel. */}
+        <Show when={props.project}>
+          <button
+            type="button"
+            class="flex h-8 w-8 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text"
+            title="New terminal (Ctrl+`)"
+            aria-label="New terminal"
+            onClick={() => props.onTerminal()}
+          >
+            <SquareTerminal size={16} />
+          </button>
+        </Show>
         {/* The settings at the foot, as VS Code's gear. */}
         <button
           type="button"

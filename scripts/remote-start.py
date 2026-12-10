@@ -7,6 +7,9 @@ one JSON object, so nothing is ever quoted for the host's shell and no
 secret is ever on a command line.
 
     {"op": "hello"}                       -> {"home", "python", "ok", "env"}
+    {"op": "terminal", "cwd", "cols", "rows"} -> a login shell in a pty
+                                             (./terminal): the rest of the
+                                             input is its frames
     {"op": "moka", "cwd", "args", "env"}  -> moka runs: the rest of the input
                                              and all of the output are its own
     {"op": "read", "path"}                -> the file's text; exit 3: none
@@ -307,6 +310,14 @@ def main():
         moka = os.path.join(HERE, "moka")
         args = [os.path.expanduser(arg) if arg.startswith("~/") else arg for arg in request["args"]]
         os.execve(sys.executable, [sys.executable, "-I", moka] + args, env)
+    elif op == "terminal":
+        try:
+            os.chdir(where(request["cwd"]))
+        except OSError as error:
+            fail("no such folder: %s (%s)" % (request["cwd"], error.strerror), 2)
+        terminal = os.path.join(HERE, "terminal")
+        os.execv(sys.executable, [sys.executable, "-I", terminal,
+                                  str(int(request["cols"])), str(int(request["rows"]))])
     elif op == "read":
         try:
             with open(where(request["path"]), encoding="utf-8") as source:

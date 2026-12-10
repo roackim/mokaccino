@@ -61,7 +61,11 @@ const mokaSource = userMokaConfigDir(process.env)
 /** mokaccino's own moka (the bundle): in the package's resources, or built in the project (`npm run moka`). */
 const bundle = app.isPackaged ? join(process.resourcesPath, 'moka') : join(app.getAppPath(), 'build', 'moka')
 /** The moka of this machine: `MOKA` first, else the bundle's. */
-const moka = new Moka({ command: mokaCommand(join(bundle, 'moka')), trash: (full) => shell.trashItem(full) })
+const moka = new Moka({
+  command: mokaCommand(join(bundle, 'moka')),
+  trash: (full) => shell.trashItem(full),
+  terminal: join(bundle, 'terminal'),
+})
 const sshCommand = !app.isPackaged ? process.env['MOKACCINO_SSH']?.split(' ') : undefined
 const core = new Core({
   moka,
@@ -269,6 +273,15 @@ function serve(): void {
   handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
   handle('core:answer', (id, answers) => core.answer(String(id), answers))
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
+  // Terminals: a shell per tab, in a project's folder (src/core/terminals.ts).
+  handle('terminal:open', (project, cols, rows) => core.openTerminal(project, cols, rows))
+  handle('terminal:write', (id, data) => core.terminals.write(String(id), data))
+  handle('terminal:resize', (id, cols, rows) => core.terminals.resize(String(id), cols, rows))
+  handle('terminal:close', (id) => core.terminals.close(String(id)))
+  handle('terminal:replay', (id) => core.terminals.replay(String(id)))
+  handle('terminal:list', () => core.terminals.list())
+  core.terminals.on('data', (id, data) => window?.webContents.send('terminal:data', id, data))
+  core.terminals.on('exit', (id, code) => window?.webContents.send('terminal:exit', id, code))
   // moka's config, as the settings' forms show it (FOUNDATIONAL_DECISIONS.md).
   handle('moka:config', async () => {
     await moka.ready()

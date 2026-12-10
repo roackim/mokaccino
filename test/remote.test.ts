@@ -10,6 +10,7 @@ import { Core } from '../src/core/core'
 import { Moka } from '../src/core/moka'
 import { checkHost, RemoteMoka } from '../src/core/remote'
 import { Session } from '../src/core/session'
+import { Terminals } from '../src/core/terminals'
 import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
 import { MODEL } from './fake-model'
 import { mokaEnv, next, tokens, type MokaEnv } from './moka-env'
@@ -286,6 +287,18 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
     expect(machine.images).toMatchObject({ box: null })
     expect(Object.keys(machine.backends).sort()).toEqual(['bubblewrap', 'docker', 'podman'])
     expect(machine.folder).toBe(join(home, '.mokaccino-server', 'config'))
+  })
+
+  it('opens a terminal on the host, in the project, through the bundle', async () => {
+    const moka = remote({ FAKE_SSH_SHELL: '/bin/sh' })
+    mkdirSync(join(home, 'app'))
+    const terminals = new Terminals()
+    let shown = ''
+    terminals.on('data', (_, data) => (shown += Buffer.from(data).toString()))
+    const id = await terminals.open(moka, { host: 'buddy', path: '~/app' }, 90, 20)
+    terminals.write(id, 'echo "at $(pwd) $(stty size)"\r')
+    await vi.waitFor(() => expect(shown).toContain(`at ${join(home, 'app')} 20 90`), { timeout: 10000 })
+    terminals.close(id)
   })
 
   it('lists the folders of the host', async () => {

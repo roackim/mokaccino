@@ -12,6 +12,8 @@ export type Tab =
   | { kind: 'diff'; path: string }
   /** moka's roles or sandboxes, edited as in the settings (one tab each). */
   | { kind: 'config'; page: 'roles' | 'sandboxes' }
+  /** A terminal (the core's id), its number in the project ("Terminal 2"). */
+  | { kind: 'terminal'; id: string; n: number }
 
 export interface Group {
   tabs: Tab[]
@@ -31,7 +33,11 @@ export interface Layout {
 export const MAX_GROUPS = 4
 
 export const tabKey = (tab: Tab): string =>
-  tab.kind === 'chat' ? `chat:${tab.id}` : tab.kind === 'config' ? `config:${tab.page}` : `${tab.kind}:${tab.path}`
+  tab.kind === 'chat' || tab.kind === 'terminal'
+    ? `${tab.kind}:${tab.id}`
+    : tab.kind === 'config'
+      ? `config:${tab.page}`
+      : `${tab.kind}:${tab.path}`
 
 export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], size: 1 }], focused: 0 })
 
@@ -207,7 +213,8 @@ export function readLayout(value: unknown): Layout | undefined {
         (tab: Tab) =>
           (tab?.kind === 'chat' && typeof tab.id === 'string') ||
           ((tab?.kind === 'file' || tab?.kind === 'diff') && typeof tab.path === 'string') ||
-          (tab?.kind === 'config' && (tab.page === 'roles' || tab.page === 'sandboxes')),
+          (tab?.kind === 'config' && (tab.page === 'roles' || tab.page === 'sandboxes')) ||
+          (tab?.kind === 'terminal' && typeof tab.id === 'string' && typeof tab.n === 'number'),
       ),
       active: typeof group?.active === 'string' ? group.active : undefined,
       size: typeof group?.size === 'number' && group.size > 0 ? group.size : 1,
@@ -217,3 +224,11 @@ export function readLayout(value: unknown): Layout | undefined {
   return { groups: kept, focused: Math.min(Math.max(0, Number(focused) || 0), kept.length - 1) }
 }
 
+
+/** The terminals' ids in a layout. */
+export const terminalIds = (layout: Layout | undefined): string[] =>
+  (layout?.groups ?? []).flatMap((group) => group.tabs.flatMap((tab) => (tab.kind === 'terminal' ? [tab.id] : [])))
+
+/** The number for a new terminal of the layout: one more than its highest. */
+export const nextTerminal = (layout: Layout | undefined): number =>
+  Math.max(0, ...(layout?.groups ?? []).flatMap((group) => group.tabs.flatMap((tab) => (tab.kind === 'terminal' ? [tab.n] : [])))) + 1
