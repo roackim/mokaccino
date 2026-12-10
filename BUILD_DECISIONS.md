@@ -1462,3 +1462,28 @@ From the user's testing notes.
   blue, other text teal, image violet, PDF red); a diff yellow, as a
   changed file; roles blue, sandboxes green. The accents' hues
   (`TAB_COLORS` in App.tsx), fixed, not following the chosen accent.
+
+## The settings' gear in the panel strip (2026-12-10)
+
+The user: a settings icon in the project panel's strip, moved from the
+sidebar's header. At the strip's foot, as VS Code's gear. The strip now
+shows on every page (home too, with the gear alone; a project's panels
+only with a project on screen), so the settings stay one click away,
+also with the sidebar hidden (Ctrl+H). Ctrl+, unchanged.
+
+## Defaults, and one way to send (2026-12-10)
+
+The user's choices:
+
+- **No "Send / new line" setting:** Enter sends, Shift+Enter and
+  Alt+Enter start a new line, always. The Input page of the settings went
+  with it (it held only that); a saved `send` is ignored.
+- **The "coffee" accent is "orange"**, `#ffaf24` (the color the user had
+  set for coffee), and it is the default accent. A saved `coffee` (the
+  accent, or its adjusted color) is read as orange. The `coffee` color of
+  the mark (`#c8956a`) is another thing and stays.
+- **Defaults:** code colors GitHub Dark; the sidebar on the right ("I like
+  it left but I think I'm not the norm"); sounds Falling for an approval,
+  a question and a failure, Soft for done.
+- **A Settings button on the home page** (the user), last and centered,
+  muted, with its key (Ctrl+,), with or without a project.

@@ -13,7 +13,13 @@ const REASONS: Attention[] = ['approval', 'question', 'done', 'failed']
 
 /** `value` made valid: each key checked, the default where it is not. */
 export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
-  const given = isObject(value) ? value : {}
+  const given = isObject(value) ? { ...value } : {}
+  // "coffee", the accent's name before 2026-12-10, is orange now (its own color with it).
+  if (given['accent'] === 'coffee') given['accent'] = 'orange'
+  if (isObject(given['accentColors']) && 'coffee' in given['accentColors']) {
+    const { coffee, ...rest } = given['accentColors']
+    given['accentColors'] = { orange: coffee, ...rest }
+  }
   const notify = isObject(given['notify']) ? given['notify'] : {}
   const sounds = isObject(given['sounds']) ? given['sounds'] : {}
   const colors = isObject(given['accentColors']) ? given['accentColors'] : {}
@@ -33,7 +39,6 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
         return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? [[name, color.toLowerCase()]] : []
       }),
     ),
-    send: oneOf<Prefs['send']>(given['send'], ['enter', 'alt-enter', 'ctrl-enter'], base.send),
     sidebarSessions: whole(given['sidebarSessions'], 1, 50, base.sidebarSessions),
     recentSessions: whole(given['recentSessions'], 0, 20, base.recentSessions),
     fontUi: family(given['fontUi'], base.fontUi),

@@ -907,7 +907,6 @@ export function App() {
               ? 'e.g. podman, Python 3.12 and uv, network on'
               : undefined
           }
-          send={prefs().send}
           images={draftImages[session().id] ?? []}
           refused={
             answer()
@@ -979,7 +978,6 @@ export function App() {
           onHome={home}
           shown={shown()}
           onShowProject={showProject}
-          onSettings={openSettings}
           page={settingsOpen() ? 'settings' : shown() ? 'session' : 'home'}
           few={prefs().sidebarSessions}
           scale={SIDEBAR_SIZES[prefs().sidebarSize]}
@@ -1025,6 +1023,7 @@ export function App() {
                   onCreate={(project) => void create(project)}
                   onOpenProject={() => void openProject()}
                   onOpenRemote={() => setRemoteOpen(true)}
+                  onSettings={openSettings}
                   hosts={hosts()}
                 />
                 }
@@ -1080,10 +1079,12 @@ export function App() {
           )}
         </Show>
       </main>
-      {/* With a project on screen: the strip of icons at the edge opposite the sidebar, and its panel. */}
-      <Show when={shown() && !settingsOpen()}>
+      {/* The strip of icons at the edge opposite the sidebar (the settings; a project's panels), and its panel. */}
+      <Show when={!settingsOpen()}>
         <RightBar
           side={prefs().sidebarSide === 'right' ? 'left' : 'right'}
+          project={!!shown()}
+          onSettings={openSettings}
           content={(kind) =>
             kind === 'files' ? (
               <Show when={shown() && projectSession()} keyed>
@@ -1173,7 +1174,7 @@ function cleanAnswers(answers: Answers): Answers {
  * changed file in the tree.
  */
 const TAB_COLORS = {
-  chat: ACCENTS.coffee,
+  chat: ACCENTS.orange,
   markdown: ACCENTS.blue,
   text: ACCENTS.teal,
   image: ACCENTS.violet,

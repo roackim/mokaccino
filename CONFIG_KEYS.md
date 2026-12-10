@@ -21,7 +21,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | Notify even for the session on screen | never | `src/core/core.ts` (`call`) |
 | ✓ `sound` | on | `src/main/index.ts` (`app:chime`) |
 | ✓ `volume` (0–100) | 50 | `src/renderer/src/chime.ts` |
-| ✓ `sounds.<reason>`: rise, tap, fall, bell, arpeggio, soft, none | tap, tap, rise, fall | `src/renderer/src/chime.ts` (`TUNES`) |
+| ✓ `sounds.<reason>`: rise, tap, fall, bell, arpeggio, soft, none | fall, fall, soft, fall | `src/renderer/src/chime.ts` (`TUNES`) |
 | Count in the window title | on | `src/main/index.ts` (`title`) |
 | Count on the app icon | on | `src/main/index.ts` (`badge`) |
 | Taskbar urgent hint when waiting | on | `src/main/index.ts` (`flashFrame`) |
@@ -31,9 +31,9 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 
 | Key | Now | Where |
 |---|---|---|
-| ✓ `accent`: green, teal, blue, violet, pink, coffee, custom; ✓ `accentColors.<name>`: `#rrggbb` to adjust one | green | `src/core/events.ts` (`ACCENTS`), set on the root by `App.tsx` |
+| ✓ `accent`: green, teal, blue, violet, pink, orange (once `coffee`), custom; ✓ `accentColors.<name>`: `#rrggbb` to adjust one | orange | `src/core/events.ts` (`ACCENTS`), set on the root by `App.tsx` |
 | The whole palette (a theme) | black theme | `src/renderer/src/styles.css` |
-| ✓ `codeTheme`: vitesse-black, github-dark, one-dark-pro, tokyo-night, catppuccin-mocha | `vitesse-black` | `src/core/events.ts` (`CODE_THEMES`), used by `src/renderer/src/highlight.ts` |
+| ✓ `codeTheme`: vitesse-black, github-dark, one-dark-pro, tokyo-night, catppuccin-mocha | `github-dark` | `src/core/events.ts` (`CODE_THEMES`), used by `src/renderer/src/highlight.ts` |
 | ✓ `fontUi`: an installed family (empty: bundled) | empty: Ubuntu, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
 | ✓ `fontMono`: an installed monospace family (empty: bundled) | empty: Ubuntu Mono, bundled | `src/core/events.ts`, set on the root by `App.tsx` |
 | Text size: the type scale's base (every size follows) | 16 px | `--size` in `src/renderer/src/styles.css` |
@@ -49,7 +49,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | Sidebar width (already kept, not a key) | 256 px, 180–480 | `src/renderer/src/App.tsx` (localStorage) |
 | ✓ `sidebarSessions` | 5 | `src/renderer/src/components/Sidebar.tsx` |
 | ✓ `sidebarSize` | normal (compact, large) | `src/renderer/src/components/Sidebar.tsx` |
-| ✓ `sidebarSide`: the sidebar (projects, sessions) left or right; the project panel (files, changes, role & sandbox) the other side | left | `src/renderer/src/App.tsx`, `Sidebar.tsx`, `RightBar.tsx` |
+| ✓ `sidebarSide`: the sidebar (projects, sessions) left or right; the project panel (files, changes, role & sandbox) the other side | right | `src/renderer/src/App.tsx`, `Sidebar.tsx`, `RightBar.tsx` |
 | ✓ `recentSessions` | 6 | `src/renderer/src/components/Home.tsx` |
 | Open the last session on launch | no (home) | `src/renderer/src/App.tsx` |
 | Ask before deleting a session | yes (inline "Delete?") | `src/renderer/src/components/Sidebar.tsx` |
@@ -100,4 +100,4 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | Key | Now | Where |
 |---|---|---|
 | Shortcuts (home, settings, sessions, stop, approve / deny) | Ctrl+0, Ctrl+,, Ctrl+1…9, Esc, y / n | `src/renderer/src/App.tsx`, `STYLE.md` |
-| ✓ `send`: `enter`, `alt-enter` or `ctrl-enter` | `enter` | `src/renderer/src/components/Input.tsx` |
+| What sends: Enter (Shift+Enter, Alt+Enter: a new line); the `send` setting is gone (2026-12-10) | fixed | `src/renderer/src/components/Input.tsx` |

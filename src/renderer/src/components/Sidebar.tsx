@@ -15,7 +15,6 @@ import {
   PenLine,
   Plus,
   RefreshCw,
-  Settings as Gear,
   Shrink,
   Trash2,
 } from 'lucide-solid'
@@ -56,7 +55,6 @@ export interface SidebarProps {
   /** Shows a project (its tabs, its right panel), as a click on one of its sessions does. */
   onShowProject: (project: Project) => void
   /** Shows the settings page. */
-  onSettings: () => void
   /** What the main view shows. */
   page: 'home' | 'settings' | 'session'
   /** Sessions shown per project before "more…". */
@@ -122,16 +120,6 @@ export function Sidebar(props: SidebarProps) {
             onClick={() => props.onOpenRemote()}
           >
             <FolderInput size={15} />
-          </button>
-          <button
-            type="button"
-            class={`flex size-7 items-center justify-center rounded-ui hover:bg-hover hover:text-bright ${props.page === 'settings' ? 'bg-hover text-bright' : 'text-muted'}`}
-            title="Settings (Ctrl+,)"
-            aria-label="Settings"
-            aria-current={props.page === 'settings' ? 'page' : undefined}
-            onClick={() => props.onSettings()}
-          >
-            <Gear size={15} />
           </button>
         </span>
       </div>

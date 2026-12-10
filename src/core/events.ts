@@ -254,8 +254,8 @@ export type Tone = (typeof TONES)[number]
 
 /**
  * The accent colors to choose from, as they come (each can be adjusted, and
- * `custom` is the user's own). The defaults are the user's picks (2026-12-06); coffee
- * is close to `doing` (running, asks).
+ * `custom` is the user's own). The defaults are the user's picks (2026-12-06);
+ * orange (once "coffee"; its value the user's, 2026-12-10) is the default.
  */
 export const ACCENTS = {
   green: '#89ff57',
@@ -263,7 +263,7 @@ export const ACCENTS = {
   blue: '#5aa9ff',
   violet: '#906bff',
   pink: '#da2b76',
-  coffee: '#ff9a47',
+  orange: '#ffaf24',
   custom: '#9ab8ff',
 } as const
 export type Accent = keyof typeof ACCENTS
@@ -299,12 +299,6 @@ export interface Prefs {
   accent: Accent
   /** The user's own color for an accent, `#rrggbb` (the others are as they come). */
   accentColors: Partial<Record<Accent, string>>
-  /**
-   * What sends a message: `enter` (Shift+Enter: new line), `alt-enter` (Enter
-   * sends, Alt+Enter or Shift+Enter: new line, as in Claude Code), or
-   * `ctrl-enter` (Ctrl+Enter sends, Enter: new line).
-   */
-  send: 'enter' | 'alt-enter' | 'ctrl-enter'
   /** Sessions shown per project in the sidebar before "more…". */
   sidebarSessions: number
   /** Recent sessions on the home page (0: none). */
@@ -338,17 +332,16 @@ export const DEFAULT_PREFS: Prefs = {
   sound: true,
   volume: 50,
   notify: { approval: true, question: true, done: true, failed: true },
-  sounds: { approval: 'tap', question: 'tap', done: 'rise', failed: 'fall' },
-  accent: 'green',
+  sounds: { approval: 'fall', question: 'fall', done: 'soft', failed: 'fall' },
+  accent: 'orange',
   accentColors: {},
-  send: 'enter',
   sidebarSessions: 5,
   recentSessions: 6,
   fontUi: '',
   fontMono: '',
-  codeTheme: 'vitesse-black',
+  codeTheme: 'github-dark',
   sidebarSize: 'normal',
-  sidebarSide: 'left',
+  sidebarSide: 'right',
   deleteToTrash: true,
   confirmPermanentDelete: true,
 }

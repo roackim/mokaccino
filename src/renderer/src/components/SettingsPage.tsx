@@ -1,4 +1,4 @@
-import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Keyboard, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
+import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { accentColor, ACCENTS, CODE_THEMES, TONES, type Accent, type Attention, type CodeTheme, type SidebarSize, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
@@ -180,32 +180,6 @@ export function SettingsPage(props: {
               </div>
             </Section>
             </Match>
-            <Match when={page() === 'input'}>
-              <Header title="Input" note="Saved as you change it." />
-              <Section>
-              <Row
-                label="Send / new line"
-                description={
-                  {
-                    enter: 'The usual: Shift+Enter starts a new line',
-                    'alt-enter': 'Shift+Enter starts a new line too',
-                    'ctrl-enter': 'For long messages: Enter starts a new line',
-                  }[props.prefs.send]
-                }
-              >
-                <Segmented
-                  label="Send / new line"
-                  value={props.prefs.send}
-                  options={[
-                    { value: 'enter', label: 'Enter / Shift+Enter' },
-                    { value: 'alt-enter', label: 'Enter / Alt+Enter' },
-                    { value: 'ctrl-enter', label: 'Ctrl+Enter / Enter' },
-                  ]}
-                  onChange={(send) => set({ send: send as Prefs['send'] })}
-                />
-              </Row>
-            </Section>
-            </Match>
             <Match when={page() === 'sidebar'}>
               <Header title="Sidebar and home" note="Saved as you change them." />
               <Section>
@@ -286,7 +260,7 @@ async function brew(beans: string[], strength = 2): Promise<Cup> {
   return serve(cup, \`\${beans.length} beans\`)
 }`
 
-type PageId = 'notifications' | 'appearance' | 'input' | 'sidebar' | 'files' | MokaPart
+type PageId = 'notifications' | 'appearance' | 'sidebar' | 'files' | MokaPart
 
 const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof Bell }[] }[] = [
   {
@@ -294,7 +268,6 @@ const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof 
     pages: [
       { id: 'notifications', label: 'Notifications', icon: Bell },
       { id: 'appearance', label: 'Appearance', icon: Palette },
-      { id: 'input', label: 'Input', icon: Keyboard },
       { id: 'sidebar', label: 'Sidebar and home', icon: PanelLeft },
       { id: 'files', label: 'Files', icon: FolderTree },
     ],
@@ -456,7 +429,7 @@ export const ACCENT_NAMES: Record<Accent, string> = {
   blue: 'Blue',
   violet: 'Violet',
   pink: 'Pink',
-  coffee: 'Coffee',
+  orange: 'Orange',
   custom: 'Your own',
 }
 

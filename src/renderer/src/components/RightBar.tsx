@@ -1,4 +1,4 @@
-import { FolderTree, GitCompareArrows, SlidersHorizontal } from 'lucide-solid'
+import { FolderTree, GitCompareArrows, Settings as Gear, SlidersHorizontal } from 'lucide-solid'
 import { For, Show, createEffect, type Component, type JSX } from 'solid-js'
 
 /** The panels the strip of icons opens, at the window's edge opposite the sidebar. */
@@ -11,6 +11,8 @@ const PANELS: { kind: PanelKind; title: string; icon: Component<{ size?: number 
 ]
 
 export interface RightBarProps {
+  /** A project is on screen: its panels can open (else the strip holds only the settings). */
+  project: boolean
   /** The panel shown, or none. */
   open: PanelKind | null
   /** Shows a panel, or hides it (null). */
@@ -21,13 +23,18 @@ export interface RightBarProps {
   width: number
   onResize: (event: PointerEvent) => void
   onResetWidth: () => void
+  /** Opens the settings (the gear at the strip's foot). */
+  onSettings: () => void
   /** What a panel holds; nothing yet: what it will hold, in one line. */
   content: (kind: PanelKind) => JSX.Element | undefined
 }
 
-/** The strip of icons at the window's edge, and the panel its icons open (Ctrl+B shows or hides it). */
+/**
+ * The strip of icons at the window's edge, and the panel its icons open
+ * (Ctrl+B shows or hides it); the settings' gear at its foot, on every page.
+ */
 export function RightBar(props: RightBarProps) {
-  const shown = () => PANELS.find((panel) => panel.kind === props.open)
+  const shown = () => (props.project ? PANELS.find((panel) => panel.kind === props.open) : undefined)
   /** The border toward the chat. */
   const inner = () => (props.side === 'left' ? 'border-r' : 'border-l')
   return (
@@ -57,8 +64,8 @@ export function RightBar(props: RightBarProps) {
           </aside>
         )}
       </Show>
-      <nav class={`flex w-10 shrink-0 flex-col items-center gap-1 border-line bg-bg pt-1.5 ${inner()}`} aria-label="Panels">
-        <For each={PANELS}>
+      <nav class={`flex w-10 shrink-0 flex-col items-center gap-1 border-line bg-bg py-1.5 ${inner()}`} aria-label="Panels">
+        <For each={props.project ? PANELS : []}>
           {(panel) => (
             <button
               type="button"
@@ -74,6 +81,16 @@ export function RightBar(props: RightBarProps) {
             </button>
           )}
         </For>
+        {/* The settings at the foot, as VS Code's gear. */}
+        <button
+          type="button"
+          class="mt-auto flex h-8 w-8 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text"
+          title="Settings (Ctrl+,)"
+          aria-label="Settings"
+          onClick={() => props.onSettings()}
+        >
+          <Gear size={16} />
+        </button>
       </nav>
     </>
   )

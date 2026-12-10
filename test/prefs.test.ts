@@ -18,27 +18,31 @@ function file(): string {
 describe('settings', () => {
   it('keep what is valid and take the default for the rest', () => {
     expect(checkPrefs(null)).toEqual(DEFAULT_PREFS)
-    expect(checkPrefs({ send: 'alt-enter' }).send).toBe('alt-enter')
+    // The accent once named coffee is orange, its own color with it.
+    expect(checkPrefs({ accent: 'coffee', accentColors: { coffee: '#ffaf24', blue: '#000080' } })).toMatchObject({
+      accent: 'orange',
+      accentColors: { orange: '#ffaf24', blue: '#000080' },
+    })
     expect(checkPrefs({ accent: 'blue', sounds: { done: 'bell', failed: 'kazoo' } })).toMatchObject({
       accent: 'blue',
       sounds: { done: 'bell', failed: 'fall' },
     })
-    expect(checkPrefs({ accent: 'orange' }).accent).toBe('green')
+    expect(checkPrefs({ accent: 'brown' }).accent).toBe('orange')
     // A font is a family's name only: nothing that could end the CSS string.
     expect(checkPrefs({ fontUi: ' JetBrains Mono ', fontMono: 'x"; color: red' })).toMatchObject({
       fontUi: 'JetBrains Mono',
       fontMono: 'x color: red',
     })
     expect(checkPrefs({ fontUi: 3 }).fontUi).toBe('')
-    expect(checkPrefs({ codeTheme: 'github-dark' }).codeTheme).toBe('github-dark')
-    expect(checkPrefs({ codeTheme: 'solarized-light' }).codeTheme).toBe('vitesse-black')
+    expect(checkPrefs({ codeTheme: 'one-dark-pro' }).codeTheme).toBe('one-dark-pro')
+    expect(checkPrefs({ codeTheme: 'solarized-light' }).codeTheme).toBe('github-dark')
     expect(checkPrefs({ deleteToTrash: false, confirmPermanentDelete: 'no' })).toMatchObject({ deleteToTrash: false, confirmPermanentDelete: true })
     expect(checkPrefs({ accentColors: { blue: '#1E90FF', pink: 'red', custom: '#123456', nope: '#000000' } }).accentColors).toEqual({
       blue: '#1e90ff',
       custom: '#123456',
     })
     expect(
-      checkPrefs({ sound: false, volume: 150, send: 'tab', sidebarSessions: 8, notify: { done: false, failed: 'no' }, extra: 1 }),
+      checkPrefs({ sound: false, volume: 150, sidebarSessions: 8, notify: { done: false, failed: 'no' }, extra: 1 }),
     ).toEqual({
       ...DEFAULT_PREFS,
       sound: false,

@@ -10,8 +10,6 @@ export interface InputProps {
   running: boolean
   /** The empty input's hint (default: Message). */
   placeholder?: string
-  /** What sends: Enter (Shift+Enter: new line; with `alt-enter`, Alt+Enter too), or Ctrl+Enter (Enter: new line). */
-  send: 'enter' | 'alt-enter' | 'ctrl-enter'
   /** The draft, kept by the app (the pending panel reads it). */
   text: string
   onText: (text: string) => void
@@ -41,8 +39,7 @@ export interface InputProps {
 }
 
 /**
- * The message input. Enter sends, Shift+Enter is a new line (by the
- * settings, Alt+Enter too; or Ctrl+Enter sends and Enter is a new line). While a turn
+ * The message input. Enter sends, Shift+Enter or Alt+Enter is a new line. While a turn
  * runs, a message steers it, and the stop button (or Esc) stops it. `@`
  * opens a picker of the project's files; a mention is sent as the plain path.
  * A pasted or dropped image goes in at the cursor as a small thumbnail.
@@ -234,14 +231,14 @@ export function Input(props: InputProps) {
                   props.answering.onUp()
                   return
                 }
-                // Alt+Enter is no new line in a text area by itself: it is put in (undo keeps it).
-                if (event.key === 'Enter' && event.altKey && props.send === 'alt-enter') {
+                // Enter sends; Shift+Enter and Alt+Enter start a new line. Alt+Enter is no new line in a
+                // text area by itself: it is put in (undo keeps it).
+                if (event.key === 'Enter' && event.altKey) {
                   event.preventDefault()
                   document.execCommand('insertText', false, '\n')
                   return
                 }
-                const sends = props.send === 'ctrl-enter' ? event.ctrlKey || event.metaKey : !event.shiftKey
-                if (event.key === 'Enter' && sends && !event.isComposing) {
+                if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
                   event.preventDefault()
                   send()
                 }
@@ -256,7 +253,7 @@ export function Input(props: InputProps) {
                   fallback={
                     <button
                       type="button"
-                      title={`${props.running ? 'Steer' : 'Send'} (${props.send === 'ctrl-enter' ? 'Ctrl+Enter' : 'Enter'})`}
+                      title={`${props.running ? 'Steer' : 'Send'} (Enter)`}
                       aria-label={props.running ? 'Steer the running turn' : 'Send'}
                       disabled={empty() || !!props.refused}
                       class="m-1.5 flex size-9 shrink-0 items-center justify-center rounded-ui text-muted transition-colors enabled:text-bright enabled:hover:bg-hover disabled:opacity-60"

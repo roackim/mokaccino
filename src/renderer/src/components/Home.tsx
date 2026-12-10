@@ -1,4 +1,4 @@
-import { Coffee, FolderPlus, FolderInput, Plus } from 'lucide-solid'
+import { Coffee, FolderPlus, FolderInput, Plus, Settings as Gear } from 'lucide-solid'
 import { For, Show } from 'solid-js'
 import type { HostState, Project, SessionInfo } from '../../../core/events'
 import { ago } from '../format'
@@ -15,11 +15,12 @@ export interface HomeProps {
   onCreate: (project: Project) => void
   onOpenProject: () => void
   onOpenRemote: () => void
+  onSettings: () => void
   /** Each remote host of a project, as it is reached: a new session waits for it. */
   hosts: Record<string, HostState>
 }
 
-/** What the window shows with no session open: the mark, recent sessions, a way to start. */
+/** What the window shows with no session open: the mark, recent sessions, a way to start, the settings. */
 export function Home(props: HomeProps) {
   const name = (project: Project) => project.path.split('/').filter(Boolean).at(-1) ?? project.path
 
@@ -103,6 +104,14 @@ export function Home(props: HomeProps) {
             </div>
           </section>
         </Show>
+
+        {/* The settings, from the start (the gear of the strip, Ctrl+, too). */}
+        <div class="flex justify-center">
+          <button type="button" class="button text-muted" title="Settings (Ctrl+,)" onClick={() => props.onSettings()}>
+            <Gear size={14} /> Settings
+            <kbd class="font-mono text-meta text-muted">Ctrl+,</kbd>
+          </button>
+        </div>
       </div>
     </div>
   )

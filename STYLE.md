@@ -107,12 +107,13 @@ they show a state. Few icons; a text label when an icon is unclear.
   40 px semibold. Then the recent
   sessions (6, with state icon, project, "5 min ago"), and a "New session"
   button per project with "Open a project". With no project, only "Open a
-  project". The sidebar's "Projects" title and Ctrl+0 go home (the home
-  page keeps the mark).
+  project". Last, centered, a muted "Settings  Ctrl+," button. The
+  sidebar's "Projects" title and Ctrl+0 go home (the home page keeps the
+  mark).
 - **Sidebar:** resizable by its right edge (180–480 px, kept between runs;
   double-click the edge for the default 256 px). A "PROJECTS" header (as
   the project panel's titles: `small`, uppercase, `muted`) with the
-  open-project buttons and settings, then the projects, each with its sessions,
+  open-project buttons, then the projects, each with its sessions,
   running and past, newest first (a few, then "more…"), close together.
   Compact rounded rows, 24 px (the header 40 px): chevron, folder, name;
   the sessions indented under it along a faint guide line, each with its
@@ -151,7 +152,7 @@ they show a state. Few icons; a text label when an icon is unclear.
   against the last commit are all tabs, in groups side by side, per
   project. A tab row: 36 px, flat, a line under it; a tab is its icon,
   colored by its kind (a chat: `doing` or `attention` by its state, else
-  its role's color, else coffee; markdown blue, other text teal, an image
+  its role's color, else orange; markdown blue, other text teal, an image
   violet, a PDF `failed`, a diff `attention`; roles blue, sandboxes
   green, the accents' hues), and its name, the shown
   one `bright` with a 2 px line under it (`accent` in the focused group
@@ -167,9 +168,11 @@ they show a state. Few icons; a text label when an icon is unclear.
   gutter that stays at the left.
 - **The window** opens as it was left; the first time on 90 % of the
   widest screen (at most 2400 × 1400), centered.
-- **Right edge** (a project on screen): a 40 px strip of icons (Files,
-  Changes, Role & sandbox), `muted`, the open one `bright` on `hover`. An
-  icon opens its panel left of the strip; again closes it. The panel: an
+- **Right edge** (the side opposite the sidebar, a setting): a 40 px
+  strip of icons (Files, Changes, Role & sandbox, with a project on
+  screen), `muted`, the open one `bright` on `hover`; the settings' gear
+  at its foot, on every page. An icon opens its panel beside the strip;
+  again closes it. The panel: an
   uppercase title, 260 px, resized by its left edge as the sidebar
   (180–480 px, kept). **Files**: the branch (↑ ahead, ↓ behind, how many
   changed), then the tree, 24 px rows indented 12 px a level, folders read
@@ -523,7 +526,7 @@ means: it is on screen and the window has the focus.
 
 | Key | Action |
 |---|---|
-| Enter / Shift+Enter | send / new line |
+| Enter / Shift+Enter or Alt+Enter | send / new line |
 | Esc | stop the running turn |
 | `y` / `n` (approval panel focused) | approve / deny |
 | Ctrl+0 | home |
