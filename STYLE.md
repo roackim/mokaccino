@@ -111,20 +111,50 @@ they show a state. Few icons; a text label when an icon is unclear.
 ```
 
 - **Home page:** what the window shows on launch and with no session open
-  (nothing opens by itself). the mark, as in the sidebar's header but large:
-  Lucide's coffee cup in `coffee` (`#c8956a`) and "mokaccino" `bright`,
-  40 px semibold. Then the recent
-  sessions (6, with state icon, project, "5 min ago"), and a "New session"
-  button per project with "Open a project" (the folder picker, Ctrl+O:
-  as Ctrl+E's list, a path typed as in a shell, `~/` the home; the folders
-  of the folder typed, those starting with the name after its `/` first,
-  hidden ones once a `.` is typed; the first row "Open <folder>" (accent
-  open folder) with nothing after the `/`; Tab or a click goes into the
-  chosen folder, Enter or a double click opens it; it starts beside the
-  last local project). With no project, only "Open a
-  project". Last, centered, a muted "Settings  Ctrl+," button. The
-  sidebar's "Projects" title and Ctrl+0 go home (the home page keeps the
-  mark).
+  (nothing opens by itself). One 560 px column, centered both ways, left
+  aligned inside, 48 px between its blocks:
+  - The mark: Lucide's coffee cup in `coffee`, "mokaccino" `bright`,
+    28 px semibold.
+  - The main block. Before any session, "Get started": three steps on a
+    trail (as the chat's lines), a 24 px circle each and a 2 px line down
+    to the next (`done`/40 under a done step, else `edge`). Done: a `done`
+    disc and check, the label muted; the next: an `accent` ring and
+    number, the label `bright` (`text-read`), then why (muted) and its
+    buttons; later ones: an `edge` ring, muted. Step 1 with servers none
+    of which answers: a `panel` box listing each (a `failed` ×, its name
+    in mono, moka's reason), then "Configure servers" (primary) and "Check
+    again". Step 3: a button per project (primary only if there is one).
+    After the first session: "Recent" (36 px rows: state icon, title,
+    project, "5 min ago", its Ctrl+n key caps on hover) and "New session"
+    (a button per project). A server that stops answering then is the
+    banner's, not this page's.
+  - moka's config has problems: one `attention` link line.
+  - Under a `line` rule, the ways in as rows with their key caps at the
+    right (`raised` caps, `line` border, mono `text-meta`): Open a project
+    Ctrl O, Open a remote project Ctrl Shift O, Settings Ctrl ,.
+
+  The folder picker (Ctrl+O): as Ctrl+E's list, a path typed as in a
+  shell, `~/` the home; the folders of the folder typed, those starting
+  with the name after its `/` first, hidden ones once a `.` is typed; the
+  first row "Open <folder>" (accent open folder) with nothing after the
+  `/`; Tab or a click goes into the chosen folder, Enter or a double
+  click opens it; it starts beside the last local project. The sidebar's
+  "Projects" title and Ctrl+0 go home.
+- **The servers' banner:** across the whole window at its top, 36 px,
+  over the sidebar and the panels too, on every page (the settings
+  included). From `moka list servers --json` (each server, whether it
+  answers, why not) and `moka list models --json`: a server counts when it
+  answers with a model at least ("lists no models" else).
+  Its action is filled (`failed`, or `attention` for a warning): a
+  server-cog icon, "Configure servers" ("Add a server" with a plus when
+  there is none), an arrow: it says what it does and that it goes
+  somewhere (the servers' settings). No server, or no model reached: an
+  error (`failed` icon, `failed`/10 background, `failed`/40 line under
+  it), what is wrong ("No model can be reached. ds: HTTP 401 (check the
+  API key)"), "Check again" (spins while asking) and a `failed` button
+  "Servers" / "Add a server". Some servers down, others answering: a
+  warning in `attention`, the same buttons and a × (gone until what it
+  says changes). Only model lists are asked for (GET `/models`): no prompt is sent.
 - **Sidebar:** resizable by its right edge (180–480 px, kept between runs;
   double-click the edge for the default 256 px). A "PROJECTS" header (as
   the project panel's titles: `small`, uppercase, `muted`) with the
@@ -585,6 +615,7 @@ means: it is on screen and the window has the focus.
 | Ctrl+H | show or hide the sidebar |
 | Ctrl+E | open a file of the project (as a view) |
 | Ctrl+O | open a project: the folder picker (a folder of this machine) |
+| Ctrl+Shift+O | open a remote project (the SSH dialog) |
 | `@` (input) | file picker |
 
 An approval or question panel takes focus when it appears, unless the input
@@ -598,3 +629,12 @@ Focus is always visible (an `accent` ring).
 - Short labels, sentence case, no exclamation marks.
 - Errors in moka's style: what happened → what to do.
 - moka's words: mode (a role), sandbox, steer, effort.
+
+- **Servers page (settings):** over the list, "Checked 2 min ago" and
+  "Check again" (spins while asking). Each server's row ends with its
+  state: "3 models" and a `done` dot, else moka's reason in `failed` and a
+  `failed` dot; "Not saved yet" for a server only in the form (moka reads
+  the saved file). Asked fresh on opening the page and on each save.
+  Under "Add a server", "Available models": every model moka lists, one
+  row each (name in mono, a "default" tag after it, its server at the
+  right), at most 320 px then it scrolls.

@@ -1,3 +1,4 @@
+import type { MokaStatus } from '../../../preload'
 import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
@@ -24,6 +25,10 @@ export function SettingsPage(props: {
   onChange: (change: Partial<Prefs>) => void
   /** moka's config was saved: the lists moka gives change. */
   onMokaSaved: () => void
+  /** Whether moka's servers answer, and their models (the window's); asking again now. */
+  status: MokaStatus | undefined
+  checking: boolean
+  onCheck: () => void
   /** Every session, and the remote hosts (Sandboxes: who uses which, and where). */
   sessions: SessionInfo[]
   hosts: Record<string, HostState>
@@ -292,7 +297,7 @@ export function SettingsPage(props: {
             </Section>
             </Match>
             <Match when={page() === 'servers'}>
-              <MokaServersPage onSaved={props.onMokaSaved} />
+              <MokaServersPage onSaved={props.onMokaSaved} status={props.status} checking={props.checking} onCheck={props.onCheck} />
             </Match>
             <Match when={page() === 'roles'}>
               <MokaRolesPage prefs={props.prefs} onSaved={props.onMokaSaved} />

@@ -294,6 +294,9 @@ function serve(): void {
       problems,
     }
   })
+  // The home page's checklist and the window's banner: the servers, the models moka reaches
+  // (and why a server gives none: its key, its address), the config's problems. `fresh`: not the last one.
+  handle('moka:status', (fresh) => mokaStatus(fresh === true))
   // What a machine (this one, or a remote host) says about the sandboxes: backends, images.
   handle('moka:machine', async (host) => {
     const where = String(host)
@@ -431,3 +434,54 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   void core.close().finally(() => app.quit())
 })
+
+/**
+ * The last status, for 30 s: asked on each focus of the window, it would
+ * otherwise ask every server for its models each time. `fresh` (Check
+ * again, moka's config saved) asks now.
+ */
+let statusAsked: { at: number; status: Promise<unknown> } | undefined
+function mokaStatus(fresh: boolean): Promise<unknown> {
+  if (!fresh && statusAsked && Date.now() - statusAsked.at < 30_000) return statusAsked.status
+  const status = readStatus()
+  statusAsked = { at: Date.now(), status }
+  status.catch(() => (statusAsked = undefined))
+  return status
+}
+
+async function readStatus() {
+  await moka.ready()
+  const failed = (error: unknown) => ({ items: [] as unknown[], error: (error as Error).message })
+  const [servers, problems, listed, models] = await Promise.all([
+    readServers(mokaFolder),
+    checkConfig(),
+    moka.list(['servers'], homedir()).catch(failed),
+    moka.list(['models'], homedir()).catch(failed),
+  ])
+  // `moka list servers --json`: each server, whether it answers, and why not (`cannot connect`,
+  // `HTTP 401 (check the API key)`); `moka list models --json`: what each offers. A server is
+  // usable when it answers with at least one model. Only model lists are asked for: no prompt is sent.
+  const listedModels = models.items.flatMap((item) => {
+    const one = item as { server?: unknown; name?: unknown; default?: unknown } | null
+    return typeof one?.server === 'string' && typeof one.name === 'string'
+      ? [{ server: one.server, name: one.name, ...(one.default === true ? { default: true } : {}) }]
+      : []
+  })
+  const offered = new Map<string, number>()
+  for (const model of listedModels) offered.set(model.server, (offered.get(model.server) ?? 0) + 1)
+  const reached = listed.items.flatMap((item) => {
+    const one = item as { name?: unknown; reachable?: unknown; error?: unknown }
+    if (typeof one.name !== 'string') return []
+    const count = offered.get(one.name) ?? 0
+    const error = typeof one.error === 'string' && one.error ? one.error : one.reachable === true && !count ? 'lists no models' : undefined
+    return [{ name: one.name, reachable: one.reachable === true && count > 0, models: count, ...(error ? { error } : {}) }]
+  })
+  return {
+    servers: reached,
+    models: listedModels,
+    checked: new Date().toISOString(),
+    problems: problems.length,
+    unread: !!servers.error,
+    ...(listed.error && !reached.length && servers.servers.length ? { failure: listed.error } : {}),
+  }
+}

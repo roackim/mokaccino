@@ -117,7 +117,7 @@ export function Sidebar(props: SidebarProps) {
           <button
             type="button"
             class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
-            title="Open a remote project folder"
+            title="Open a remote project folder (Ctrl+Shift+O)"
             aria-label="Open remote project"
             onClick={() => props.onOpenRemote()}
           >

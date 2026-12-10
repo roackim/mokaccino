@@ -3,7 +3,7 @@
  * Context, MCP servers. Each part is edited as a draft, kept while the
  * pages change, saved with its Save button, then checked by moka.
  */
-import { Ban, Check, ChevronRight, Copy, Plus, Trash2, TriangleAlert } from 'lucide-solid'
+import { Ban, Check, ChevronRight, Copy, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-solid'
 import { createEffect, createSignal, For, Index, on, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, reconcile, unwrap } from 'solid-js/store'
 import {
@@ -24,7 +24,8 @@ import {
   type ServerType,
   type ToolLevel,
 } from '../../../core/events'
-import type { MokaConfig, MokaParts } from '../../../preload'
+import type { MokaConfig, MokaParts, MokaStatus } from '../../../preload'
+import { ago } from '../format'
 import { ACCENT_NAMES, Header, Row, Section, Segmented, Toggle } from './SettingsPage'
 import { paint } from './SettingsRow'
 
@@ -352,6 +353,59 @@ export function AddButton(props: { label: string; onClick: () => void }) {
   )
 }
 
+/** At the right of a server's row: a dot and its model count, or why it gives none. */
+function ServerState(props: { state: MokaStatus['servers'][number] | undefined; checking: boolean }) {
+  return (
+    <span class="flex w-44 shrink-0 items-center justify-end gap-2 text-small">
+      <Show
+        when={props.state}
+        fallback={<span class="text-muted">{props.checking ? 'Checking…' : 'Not saved yet'}</span>}
+      >
+        {(state) => (
+          <>
+            <span class={`min-w-0 truncate ${state().reachable ? 'text-text' : 'text-failed'}`} title={state().error}>
+              {state().reachable ? `${state().models} model${state().models === 1 ? '' : 's'}` : (state().error ?? 'no answer')}
+            </span>
+            <span class={`size-2 shrink-0 rounded-full ${state().reachable ? 'bg-done' : 'bg-failed'}`} aria-hidden="true" />
+          </>
+        )}
+      </Show>
+    </span>
+  )
+}
+
+/** Every model moka lists now, from the saved servers: what a session can pick. */
+function ModelList(props: { status: MokaStatus | undefined }) {
+  const models = () => props.status?.models ?? []
+  return (
+    <section class="flex flex-col gap-2">
+      <div class="flex items-baseline gap-2">
+        <h3 class="text-label font-medium text-bright">Available models</h3>
+        <span class="text-small text-muted">{models().length}: what a session can pick, from the saved servers.</span>
+      </div>
+      <List empty={props.status ? 'No model: no server lists one.' : 'Checking…'} count={models().length}>
+        <div class="max-h-80 overflow-y-auto">
+          <For each={models()}>
+            {(model) => (
+              <div class="flex h-9 min-w-0 items-center gap-3 border-line px-4 not-first:border-t">
+                <span class="flex min-w-0 flex-1 items-center gap-2">
+                  <span class="min-w-0 truncate font-mono text-label text-bright" title={model.name}>
+                    {model.name}
+                  </span>
+                  <Show when={model.default}>
+                    <span class="shrink-0 rounded-ui border border-line px-1.5 text-meta text-muted">default</span>
+                  </Show>
+                </span>
+                <span class="w-36 shrink-0 truncate text-right font-mono text-small text-muted">{model.server}</span>
+              </div>
+            )}
+          </For>
+        </div>
+      </List>
+    </section>
+  )
+}
+
 /** A free name: `base`, else `base-2`… */
 export function freeName(base: string, taken: string[]): string {
   let name = base
@@ -367,21 +421,39 @@ const LEVEL_OPTIONS = [
 
 // -- servers ----------------------------------------------------------------
 
-export function MokaServersPage(props: { onSaved: () => void }) {
+export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus | undefined; checking: boolean; onCheck: () => void }) {
   const [open, setOpen] = createSignal<number>()
+  // Fresh on opening the page; saving asks again too (the window's onMokaSaved).
+  onMount(() => props.onCheck())
+  /** A server as moka last saw it: only the saved file is asked, so a server not saved yet has none. */
+  const seen = (name: string) => (saved.servers?.some((one) => one.name === name) ? props.status?.servers.find((one) => one.name === name) : undefined)
   const servers = () => drafts.servers ?? []
   const about = (name: string) =>
     mokaProblems('servers')
       .filter((problem) => problem.message.startsWith(`[servers.${name}]`))
       .map((problem) => problem.message.replace(/^\[servers\.[^\]]+\]\.?\s*/, ''))
   const general = () => mokaProblems('servers').filter((problem) => !/^\[servers\.[^\]]+\]/.test(problem.message))
-  const add = () => {
-    const name = freeName('deepseek', servers().map((server) => server.name))
-    setDrafts('servers', servers().length, { name, type: 'deepseek', api_key: '$DEEPSEEK_API_KEY', rest: {} })
+  /** A new server of the type picked, nothing else filled: its name from the type, no key, no address. */
+  const add = (type: ServerType) => {
+    const base = { deepseek: 'deepseek', openrouter: 'openrouter', llamacpp: 'local', 'openai-compatible': 'server' }[type]
+    setDrafts('servers', servers().length, { name: freeName(base, servers().map((server) => server.name)), type, rest: {} })
     setOpen(servers().length - 1)
   }
   return (
     <MokaPage part="servers" title="Servers" note="Where the models come from. API keys are environment variables ($NAME)." file="servers.toml" onSaved={props.onSaved}>
+      <div class="-mb-2 flex items-center justify-end gap-2 text-small text-muted">
+        <Show when={props.status?.checked}>{(checked) => <span>Checked {ago(checked())}</span>}</Show>
+        <button
+          type="button"
+          class="flex h-6 items-center gap-1.5 rounded-ui px-2 hover:bg-hover hover:text-bright disabled:opacity-50"
+          title="Ask each server again (only for its model list: no prompt is sent)"
+          disabled={props.checking}
+          onClick={() => props.onCheck()}
+        >
+          <RefreshCw size={12} class={props.checking ? 'animate-spin' : ''} />
+          {props.checking ? 'Checking…' : 'Check again'}
+        </button>
+      </div>
       <List empty="No server yet: moka needs one to reach a model." count={servers().length}>
         <Index each={servers()}>
           {(server, index) => {
@@ -405,6 +477,7 @@ export function MokaServersPage(props: { onSaved: () => void }) {
                           ? 'key in the file'
                           : server().api_key || 'no key'}
                     </span>
+                    <ServerState state={seen(server().name)} checking={props.checking} />
                   </>
                 }
               >
@@ -466,7 +539,21 @@ export function MokaServersPage(props: { onSaved: () => void }) {
         </Index>
       </List>
       <For each={general()}>{(problem) => <Problem text={problem.message} />}</For>
-      <AddButton label="Add a server" onClick={add} />
+      {/* No type is assumed: the user picks it, then fills the rest. */}
+      <div class="flex flex-col gap-2">
+        <span class="text-label text-muted">Add a server</span>
+        <div class="flex flex-wrap gap-2">
+          <For each={SERVER_TYPES}>
+            {(known) => (
+              <button type="button" class="button" onClick={() => add(known.type)}>
+                <Plus size={14} />
+                {known.label}
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
+      <ModelList status={props.status} />
     </MokaPage>
   )
 }

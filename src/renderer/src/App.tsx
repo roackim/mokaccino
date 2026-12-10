@@ -28,6 +28,8 @@ import { GitDiffView } from './components/DiffViews'
 import { FolderPicker } from './components/FolderPicker'
 import { MessageMap } from './components/MessageMap'
 import { QuickOpen } from './components/QuickOpen'
+import { ServerBanner } from './components/ServerBanner'
+import type { MokaStatus } from '../../preload'
 import { baseName, fileShape, projectRelative } from './views'
 import { closeWhere, emptyLayout, focusGroup, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
 import { Sidebar, sessionState } from './components/Sidebar'
@@ -70,6 +72,24 @@ export function App() {
   // The questions are done: the input is the message again, and has the focus (its box may be new).
   createEffect(on(answering, (now, before) => before && !now && queueMicrotask(() => inputOf()?.focus()), { defer: true }))
   const [prefs, setPrefs] = createSignal<Prefs>(DEFAULT_PREFS)
+  /**
+   * Whether moka reaches a model (ServerBanner, the home page's first
+   * step): read at start, when the window comes back, when the settings
+   * close or moka's config is saved, and on "Check again" (`fresh`).
+   */
+  const [modelStatus, setModelStatus] = createSignal<MokaStatus>()
+  const [checking, setChecking] = createSignal(false)
+  const checkModels = (fresh = false) => {
+    setChecking(true)
+    void api
+      .mokaStatus(fresh)
+      .then(setModelStatus, () => {})
+      .finally(() => setChecking(false))
+  }
+  checkModels()
+  const onWindowFocus = () => checkModels()
+  window.addEventListener('focus', onWindowFocus)
+  onCleanup(() => window.removeEventListener('focus', onWindowFocus))
   const home = () => (setSettingsOpen(false), setActive(undefined), setShown(undefined))
   /** The session the settings were opened from, to go back to. */
   let beforeSettings: string | undefined
@@ -81,6 +101,7 @@ export function App() {
   }
   const closeSettings = () => {
     setSettingsOpen(false)
+    checkModels()
     if (beforeSettings && sessions[beforeSettings]) select(beforeSettings)
   }
   const [drafts, setDrafts] = createStore<Record<string, string>>({})
@@ -359,10 +380,16 @@ export function App() {
       event.preventDefault()
       if (shown() && !settingsOpen()) openPanel(panel() ? null : (localStorage.getItem('panel-last') as PanelKind | null) ?? 'files')
     }
-    // Ctrl+O: open a project (a folder of this machine).
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'o') {
+    // Ctrl+O: open a project (a folder of this machine); Ctrl+Shift+O: a remote one.
+    if (event.ctrlKey && event.key.toLowerCase() === 'o') {
       event.preventDefault()
-      setPickingFolder((open) => !open)
+      if (event.shiftKey) {
+        setPickingFolder(false)
+        setRemoteOpen((open) => !open)
+      } else {
+        setRemoteOpen(false)
+        setPickingFolder((open) => !open)
+      }
     }
     // Ctrl+E: open a file of the project (with a session on screen).
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'e') {
@@ -1054,8 +1081,19 @@ export function App() {
   }
 
   return (
-    // The sidebar on the right (the setting): everything in the reverse order, the project panel on the left.
-    <div class={`flex h-full overflow-hidden ${prefs().sidebarSide === 'right' ? 'flex-row-reverse' : ''} ${away() ? 'away' : ''}`}>
+    <div class={`flex h-full flex-col ${away() ? 'away' : ''}`}>
+      {/* moka reaches no model (or some server fails): across the whole window, over everything. */}
+      <ServerBanner
+        status={modelStatus()}
+        checking={checking()}
+        onRetry={() => checkModels(true)}
+        onServers={() => {
+          setSettingsPage('servers')
+          openSettings()
+        }}
+      />
+      {/* The sidebar on the right (the setting): everything in the reverse order, the project panel on the left. */}
+      <div class={`flex min-h-0 flex-1 overflow-hidden ${prefs().sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
       {/* The settings cover the whole window: the sidebar is hidden (kept, with its state). */}
       <div class={settingsOpen() || !sidebarShown() ? 'hidden' : 'contents'}>
         <Sidebar
@@ -1103,7 +1141,11 @@ export function App() {
                     // moka's lists changed: dropped, and the open session's asked again now.
                     setLists(reconcile({}))
                     if (active()) loadLists(active()!)
+                    checkModels(true)
                   }}
+                  status={modelStatus()}
+                  checking={checking()}
+                  onCheck={() => checkModels(true)}
                   onClose={closeSettings}
                   sessions={ordered()}
                   hosts={hosts()}
@@ -1128,8 +1170,14 @@ export function App() {
                   onCreate={(project) => void create(project)}
                   onOpenProject={() => void openProject()}
                   onOpenRemote={() => setRemoteOpen(true)}
-                  onSettings={openSettings}
+                  onSettings={(page) => {
+                    if (page) setSettingsPage(page)
+                    openSettings()
+                  }}
                   hosts={hosts()}
+                  status={modelStatus()}
+                  checking={checking()}
+                  onRetry={() => checkModels(true)}
                 />
                 }
               >
@@ -1294,6 +1342,7 @@ export function App() {
           }}
         />
       </Show>
+      </div>
     </div>
   )
 }

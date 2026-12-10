@@ -1641,3 +1641,94 @@ sizes, a stepper in px (10 to 28) and a reset each:
   base size; Ctrl+= and Ctrl+− zoom everything.
 - The trail's fold starts under the header row's icon at any trail size
   (it was 26 px, for 16 px).
+
+## The home page, again: minimal, and the first steps (2026-12-10)
+
+The user: the home page "looks bad"; minimal, and an onboarding helper
+(is a server set up, a model…, else say so).
+
+- A small mark, no tagline, a narrow left-aligned column.
+- Until set up, "Get started": 1. a model server, 2. a project, 3. a
+  session; only the next step open, with why and one button. A server
+  counts once one exists and, for DeepSeek and OpenRouter, its API key is
+  there: written in, or a `$VARIABLE` set in mokaccino's environment (the
+  one moka gets). llama.cpp and OpenAI-compatible need none. The model
+  is not checked: moka asks the server for its models once a session
+  starts, and the picker shows them (a check here would need a session).
+- `moka:status` (main): the servers by name, those without their key,
+  and `moka check`'s problem count; read on each visit and when the
+  window comes back (a key exported, a server added elsewhere). Problems
+  show as one line on top, set up or not; "Review" opens Settings ›
+  Servers.
+- Once set up: the recent sessions and a new one per project, as before
+  but smaller; the other ways in (open a project, remote, settings) as a
+  quiet line at the bottom, with their keys.
+
+Then, the user: warn when no model or server can be reached, and still
+point to the servers; mokaccino is unusable without one. A banner:
+
+- `moka list models --json` (what a new session runs too) tells which
+  models moka reaches; each server that gives none is a line of its
+  stderr (`server "ds": HTTP 401 (check the API key)`, `cannot
+  connect`). `Moka.list` now returns every such line (`failures`). This
+  replaces guessing a missing key from the environment: moka says it.
+- **ServerBanner**, over the main area on every page (the settings too,
+  with "Check again" while fixing): an error when there is no server or
+  no model reached, with why per server; a dismissible warning when some
+  servers fail and others answer. "Servers" opens Settings › Servers.
+- The home page's first step is done once moka lists a model, and shows
+  the same reasons.
+- Read at start, on the window's focus (cached 30 s in main: each read
+  asks every server for its models), when the settings close, when moka's
+  config is saved and on "Check again" (fresh).
+
+Refined after the user saw it:
+
+- The steps on a trail, as the chat's lines (circles joined by a line,
+  green under a step done), no box around the next one.
+- Step 1's failures as rows (× in red, the server's name, moka's reason)
+  instead of a sentence, with "Check again" beside "Fix the servers".
+- The banner across the whole window, above the sidebar and the panels:
+  it is about the app, not the chat (the user was unsure; my call: a
+  window that cannot talk to a model is broken everywhere, and the
+  banner then never moves with the sidebar's side).
+- Ctrl+Shift+O opens the remote project dialog (Ctrl+O the folder
+  picker; each closes the other).
+
+Redone after the user's harsh review ("only the tree idea is good"; the
+layout, the bottom, the hierarchy):
+
+- **A false alarm fixed first.** The banner said "No model can be
+  reached" on the user's working setup: their server answers but lists no
+  models (`moka list models` gives none, yet sessions run with the model
+  last picked). The status now comes from `moka list servers --json`,
+  which says per server whether it answers and why not.
+- **Reversed right after:** the user expects the warning for their setup
+  (a server that answers with an empty list is not usable: nothing can be
+  picked for a new session). A server counts only when it answers *and*
+  `moka list models --json` gives at least one model from it; else its
+  reason is "lists no models". Both lists are asked for, in
+  parallel.
+- **Hierarchy.** "Get started" only before the first session: a returning
+  user never sees onboarding again (their servers failing is the
+  banner's). The mark, then the one main block, then the shortcuts.
+- **Layout.** One column centered both ways (it floated high in empty
+  space), bigger steps (`text-read`), more room between them.
+- **The bottom.** The crammed line of links with inline key hints became
+  rows, as the recent sessions', with key caps at the right, under a
+  rule; the same caps for Ctrl+n on a recent session's hover.
+- Step 1's failures in a box, one row per server.
+
+"Add a server" no longer adds a DeepSeek server with `$DEEPSEEK_API_KEY`
+filled in (the user: why is everything DeepSeek?). It offers the four
+types as buttons; the one picked adds a server of that type named after
+it (`deepseek`, `openrouter`, `local` for llama.cpp, `server`), with no
+key and no address: the fields show hints only.
+
+The servers page shows each server's state (its model count, or why
+none) and, below, every model moka lists. From the window's status (the
+banner's), so the two agree; asked fresh on opening the page, on "Check
+again", and on each save ("auto refresh on changes": moka reads the
+saved file, so a change can only be checked once saved; until then the
+row says "Not saved yet"). The status now carries the models themselves
+and when it was asked.

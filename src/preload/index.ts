@@ -15,6 +15,23 @@ export interface MokaParts {
   sandboxes: SandboxEntry[]
 }
 
+export interface MokaStatus {
+  /**
+   * The servers of moka's config: `reachable` when it answers with at least one model; else why
+   * (`cannot connect`, `HTTP 401 (check the API key)`, `lists no models`).
+   */
+  servers: { name: string; reachable: boolean; models: number; error?: string }[]
+  /** Every model moka lists, by server; `default`: moka's default. */
+  models: { server: string; name: string; default?: boolean }[]
+  /** When this was asked (ISO). */
+  checked: string
+  /** `moka list servers` itself failed: its last word. */
+  failure?: string
+  problems: number
+  /** servers.toml is not valid TOML. */
+  unread: boolean
+}
+
 export interface MokaConfig {
   folder: string
   servers: ServerEntry[]
@@ -107,6 +124,8 @@ const api = {
   sandboxMachine: (host: string): Promise<SandboxMachine> => ipcRenderer.invoke('moka:machine', host),
   /** A project's folder in moka's config (`projects/<key>`): its key. `make`: made when missing. */
   mokaProject: (path: string, host: string, make = false): Promise<string> => ipcRenderer.invoke('moka:project', path, host, make),
+  /** Whether moka can run: its servers, the models it reaches, why a server gives none, the config's problems. `fresh`: asked again now. */
+  mokaStatus: (fresh = false): Promise<MokaStatus> => ipcRenderer.invoke('moka:status', fresh),
   /** Imports the user's moka config into mokaccino's folder, or starts from moka's defaults. */
   mokaChoose: (how: 'import' | 'fresh'): Promise<void> => ipcRenderer.invoke('moka:choose', how),
   /** The session's events numbered above `after`. */
