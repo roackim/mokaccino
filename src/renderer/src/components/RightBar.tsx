@@ -37,13 +37,13 @@ export interface RightBarProps {
 export function RightBar(props: RightBarProps) {
   const shown = () => (props.project ? PANELS.find((panel) => panel.kind === props.open) : undefined)
   /** The border toward the chat. */
-  const inner = () => (props.side === 'left' ? 'border-r' : 'border-l')
+  const inner = () => (props.side === 'left' ? 'divide-r' : 'divide-l')
   return (
     <>
       <Show when={shown()}>
         {(panel) => (
           <aside
-            class={`relative flex shrink-0 flex-col border-line bg-bg text-ui ${inner()}`}
+            class={`relative flex shrink-0 flex-col bg-side text-ui ${inner()}`}
             aria-label={panel().title}
             ref={(element) => createEffect(() => element.style.setProperty('width', `${props.width}px`))}
           >
@@ -65,7 +65,7 @@ export function RightBar(props: RightBarProps) {
           </aside>
         )}
       </Show>
-      <nav class={`flex w-10 shrink-0 flex-col items-center gap-1 border-line bg-bg py-1.5 ${inner()}`} aria-label="Panels">
+      <nav class={`flex w-10 shrink-0 flex-col items-center gap-1 bg-side py-1.5 ${inner()}`} aria-label="Panels">
         <For each={props.project ? PANELS : []}>
           {(panel) => (
             <button

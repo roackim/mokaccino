@@ -405,6 +405,13 @@ export function App() {
 
   // The accent of the settings, over the stylesheet's.
   createEffect(() => document.documentElement.style.setProperty('--color-accent', accentColor(prefs())))
+  // The panes' lines and the side panels' background, over the stylesheet's.
+  createEffect(() => {
+    const root = document.documentElement.style
+    root.setProperty('--color-divider', prefs().dividerColor)
+    root.setProperty('--divider-width', `${prefs().dividerWidth}px`)
+    root.setProperty('--color-side', prefs().sideColor)
+  })
   // The fonts of the settings, the bundled ones behind them.
   createEffect(() => {
     const root = document.documentElement.style
@@ -1099,7 +1106,7 @@ export function App() {
             <Index each={now().groups}>
               {(group, index) => (
                 <div
-                  class={`relative flex min-w-[240px] flex-col ${index ? 'border-l border-line' : ''}`}
+                  class={`relative flex min-w-[240px] flex-col ${index ? 'divide-l' : ''}`}
                   ref={(element) => createEffect(() => element.style.setProperty('flex', `${group().size} 1 0px`))}
                 >
                   {/* Between two groups: the sidebar's edge, which moves the split. */}

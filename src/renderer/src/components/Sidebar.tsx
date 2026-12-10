@@ -72,7 +72,7 @@ export interface SidebarProps {
 export function Sidebar(props: SidebarProps) {
   return (
     <aside
-      class={`scaled relative flex shrink-0 flex-col border-line bg-bg text-ui ${props.side === 'right' ? 'border-l' : 'border-r'}`}
+      class={`scaled relative flex shrink-0 flex-col bg-side text-ui ${props.side === 'right' ? 'divide-l' : 'divide-r'}`}
       ref={(element) =>
         createEffect(() => {
           element.style.setProperty('width', `${props.width}px`)

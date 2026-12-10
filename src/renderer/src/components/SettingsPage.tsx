@@ -1,7 +1,7 @@
 import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { accentColor, ACCENTS, CODE_THEMES, TONES, type Accent, type Attention, type CodeTheme, type SidebarSize, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
+import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, TONES, type Accent, type Attention, type CodeTheme, type SidebarSize, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
 import { preview, TONE_NAMES } from '../chime'
 import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
@@ -41,7 +41,7 @@ export function SettingsPage(props: {
 
   return (
     <div class="flex min-h-0 flex-1">
-      <nav aria-label="Settings" class="flex w-56 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-3 pt-3 pb-6">
+      <nav aria-label="Settings" class="flex w-56 shrink-0 flex-col gap-4 overflow-y-auto divide-r bg-side px-3 pt-3 pb-6">
         <button
           type="button"
           class="flex h-8 items-center gap-2 self-start rounded-ui px-2 text-label text-muted hover:bg-hover hover:text-bright"
@@ -184,6 +184,36 @@ export function SettingsPage(props: {
                     { value: 'full', label: 'Full' },
                   ]}
                   onChange={(width) => set({ chatWidth: width as Prefs['chatWidth'] })}
+                />
+              </Row>
+              <Row label="Dividers" description="The lines between the sidebar, the chat and the project panel">
+                <div class="flex items-center gap-2">
+                  <Segmented
+                    label="Divider width"
+                    value={String(props.prefs.dividerWidth)}
+                    options={[
+                      { value: '1', label: '1 px' },
+                      { value: '2', label: '2 px' },
+                      { value: '3', label: '3 px' },
+                    ]}
+                    onChange={(width) => set({ dividerWidth: Number(width) as Prefs['dividerWidth'] })}
+                  />
+                  <ColorField
+                    label="Divider color"
+                    value={props.prefs.dividerColor}
+                    initial={DEFAULT_PREFS.dividerColor}
+                    variable="--color-divider"
+                    onSave={(dividerColor) => set({ dividerColor })}
+                  />
+                </div>
+              </Row>
+              <Row label="Side panels" description="The background of the sidebar and the project panel (the chat stays black)">
+                <ColorField
+                  label="Side panels color"
+                  value={props.prefs.sideColor}
+                  initial={DEFAULT_PREFS.sideColor}
+                  variable="--color-side"
+                  onSave={(sideColor) => set({ sideColor })}
                 />
               </Row>
               <Row label="Code colors" description="Syntax highlighting in code blocks">
@@ -452,6 +482,58 @@ export const ACCENT_NAMES: Record<Accent, string> = {
   pink: 'Pink',
   orange: 'Orange',
   custom: 'Your own',
+}
+
+const HEX = /^#[0-9a-f]{6}$/i
+
+/**
+ * A color of the settings: a picker and its hex, shown live while they move
+ * (`variable`, on the window), saved once let go; reset to as it came.
+ */
+function ColorField(props: { label: string; value: string; initial: string; variable: string; onSave: (color: string) => void }) {
+  const [hex, setHex] = createSignal<string>()
+  const show = (color: string) => document.documentElement.style.setProperty(props.variable, color)
+  return (
+    <div class="flex items-center gap-1.5">
+      <input
+        type="color"
+        aria-label={`Pick the ${props.label.toLowerCase()}`}
+        class="h-7 w-9 cursor-pointer rounded-ui border border-line bg-bg p-0.5"
+        value={props.value}
+        onInput={(event) => show(event.currentTarget.value)}
+        onChange={(event) => props.onSave(event.currentTarget.value.toLowerCase())}
+      />
+      <input
+        type="text"
+        aria-label={`${props.label} as hex`}
+        spellcheck={false}
+        maxLength={7}
+        class={`field h-7 w-22 py-0 font-mono text-small ${hex() !== undefined && !HEX.test(hex()!) ? 'border-failed!' : ''}`}
+        value={hex() ?? props.value}
+        onInput={(event) => {
+          const value = event.currentTarget.value.trim()
+          setHex(value)
+          if (HEX.test(value)) show(value)
+        }}
+        onChange={(event) => {
+          const value = event.currentTarget.value.trim()
+          if (HEX.test(value)) props.onSave(value.toLowerCase())
+          else show(props.value)
+          setHex(undefined)
+        }}
+      />
+      <button
+        type="button"
+        class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright disabled:invisible"
+        title="Back to the color as it came"
+        aria-label={`Reset the ${props.label.toLowerCase()}`}
+        disabled={props.value === props.initial}
+        onClick={() => props.onSave(props.initial)}
+      >
+        <RotateCcw size={12} />
+      </button>
+    </div>
+  )
 }
 
 /** Shows `color` as the accent everywhere, without saving (while a picker moves). */

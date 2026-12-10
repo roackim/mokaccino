@@ -28,6 +28,8 @@ that has a token.
 | `raised` | `#141414` | the user's messages, hovered rows |
 | `hover` | `#1c1c1c` | the active session, hovered controls and options |
 | `line` | `#1c1c1c` | 1 px separators and frames |
+| `divider` | `#2a2a2a` (the settings') | the lines between panes: sidebar, project panel, strip, the settings' list, groups side by side; 1 to 3 px (the settings') |
+| `side` | `#000000` (the settings') | the background of the sidebar, the project panel, its strip, the settings' list |
 | `edge` | `#333333` | outlines of controls (the composer, fields, buttons) |
 | `text` | `#d9d9d9` | main text |
 | `bright` | `#f2f2f2` | what is typed, titles, the active row |

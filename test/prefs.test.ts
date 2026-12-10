@@ -51,6 +51,19 @@ describe('settings', () => {
     })
   })
 
+  it('take a divider color and width and a side panels color, else the defaults', () => {
+    expect(checkPrefs({ dividerColor: '#3A3A3A', dividerWidth: 2, sideColor: '#0a0a0a' })).toMatchObject({
+      dividerColor: '#3a3a3a',
+      dividerWidth: 2,
+      sideColor: '#0a0a0a',
+    })
+    expect(checkPrefs({ dividerColor: 'red', dividerWidth: 5, sideColor: '#fff' })).toMatchObject({
+      dividerColor: DEFAULT_PREFS.dividerColor,
+      dividerWidth: 1,
+      sideColor: '#000000',
+    })
+  })
+
   it('are saved on each change and read back; a broken file is the defaults', async () => {
     const path = file()
     const store = new PrefsStore(path)

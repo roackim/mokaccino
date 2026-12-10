@@ -319,6 +319,11 @@ export interface Prefs {
    * of it, 860 to 1280 px), or `full` (all of it).
    */
   chatWidth: 'narrow' | 'wide' | 'full'
+  /** The lines between the window's panes (sidebar, project panel, strip, side-by-side groups): color, then width in px. */
+  dividerColor: string
+  dividerWidth: 1 | 2 | 3
+  /** The background of the sidebar, the project panel and its strip (the chat stays black). */
+  sideColor: string
   /** Which side the sidebar (projects and sessions) is on; the project panel (files, changes…) takes the other. */
   sidebarSide: 'left' | 'right'
   /** The file tree's delete goes to the system's trash (this machine only: a remote host has none). */
@@ -348,6 +353,9 @@ export const DEFAULT_PREFS: Prefs = {
   sidebarSize: 'normal',
   sidebarSide: 'right',
   chatWidth: 'wide',
+  dividerColor: '#2a2a2a',
+  dividerWidth: 1,
+  sideColor: '#000000',
   deleteToTrash: true,
   confirmPermanentDelete: true,
 }

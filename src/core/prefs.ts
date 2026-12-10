@@ -46,6 +46,9 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     codeTheme: oneOf<CodeTheme>(given['codeTheme'], Object.keys(CODE_THEMES) as CodeTheme[], base.codeTheme),
     sidebarSize: oneOf<SidebarSize>(given['sidebarSize'], Object.keys(SIDEBAR_SIZES) as SidebarSize[], base.sidebarSize),
     chatWidth: oneOf<Prefs['chatWidth']>(given['chatWidth'], ['narrow', 'wide', 'full'], base.chatWidth),
+    dividerColor: hex(given['dividerColor'], base.dividerColor),
+    dividerWidth: oneOf<Prefs['dividerWidth']>(given['dividerWidth'], [1, 2, 3], base.dividerWidth),
+    sideColor: hex(given['sideColor'], base.sideColor),
     sidebarSide: oneOf<Prefs['sidebarSide']>(given['sidebarSide'], ['left', 'right'], base.sidebarSide),
     deleteToTrash: bool(given['deleteToTrash'], base.deleteToTrash),
     confirmPermanentDelete: bool(given['confirmPermanentDelete'], base.confirmPermanentDelete),
@@ -113,7 +116,7 @@ function bool(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
-function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+function oneOf<T extends string | number>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback
 }
 
@@ -125,4 +128,9 @@ function family(value: unknown, fallback: string): string {
 
 function whole(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : fallback
+}
+
+/** A color as `#rrggbb` (lower case), else the default. */
+function hex(value: unknown, fallback: string): string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback
 }

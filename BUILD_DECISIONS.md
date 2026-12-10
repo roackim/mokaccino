@@ -1575,3 +1575,21 @@ moved to `ContextMenu.tsx` (generic over its actions) and shared.
   transcript and shaped as a tool line's (the hover margin): measured,
   every join on the icon's center. "Ask again" shows on hovering any of
   them, over the first.
+
+## Dividers and side panels, as settings (2026-12-10)
+
+The user found the line between the chat and the sidebar too faint
+(`line`, #1c1c1c, on black), and asked for settings: the dividers' color,
+their width, the side panels' color. Settings › Appearance:
+
+- **Dividers**: 1, 2 or 3 px, and a color (picker, hex, reset), by
+  default #2a2a2a, 1 px: a bit clearer than before, still thin. Only the
+  lines between panes (`.divide-l`, `.divide-r`: the sidebar, the project
+  panel and its strip, the settings' list, groups side by side); the
+  frames inside a pane (code blocks, the composer, the tab row's line)
+  keep `line`.
+- **Side panels**: a background for the sidebar, the project panel, its
+  strip and the settings' list (`--color-side`), black by default: the
+  all-black look stays unless changed.
+- Shown live while a picker moves, saved once let go (`ColorField`, as the
+  accent's).
