@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
-import { ADD_LIMIT, CHANGED_ON_DISK, freeName, GIT_STATUS, gitDiffArgs, gitSafety, parseGitStatus, READ_LIMIT, readChange, relativeInside, sha256, sizeUpTo } from '../src/core/project-files'
+import { MOKA_COMMAND } from './moka-env'
+import { ADD_LIMIT, CHANGED_ON_DISK, freeName, GIT_STATUS, gitDiffArgs, gitSafety, parseGitStatus, READ_LIMIT, readChange, relativeInside, sandboxGitArgs, sha256, sizeUpTo } from '../src/core/project-files'
 import { RemoteMoka } from '../src/core/remote'
 
 const BUNDLE = join(process.cwd(), 'build', 'moka')
@@ -33,6 +34,9 @@ beforeEach(() => {
   writeFileSync(join(project, '.gitignore'), 'build/\n')
   writeFileSync(join(project, 'build', 'out.js'), '')
   writeFileSync(join(root, 'secret'), 'not yours\n')
+  // moka's config: one sandbox, bubblewrap.
+  mkdirSync(join(root, 'config', 'sandboxes'), { recursive: true })
+  writeFileSync(join(root, 'config', 'sandboxes', 'wrap.toml'), 'type = "bubblewrap"\n')
   symlinkSync(join(root, 'secret'), join(project, 'escape'))
   git('init', '-q', '-b', 'main')
   git('add', 'src', 'a.md', '.gitignore')
@@ -47,12 +51,21 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
+const hasBwrap = (() => {
+  try {
+    execFileSync('bwrap', ['--version'], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+})()
+
 const machines: [string, () => Moka][] = [
-  ['this machine', () => new Moka()],
+  ['this machine', () => new Moka({ command: MOKA_COMMAND, env: { ...process.env, MOKA_CONFIG_DIR: join(root, 'config') } })],
   [
     'a remote host',
     () => {
-      const moka = new RemoteMoka({ host: 'buddy', bundle: BUNDLE, ssh: SSH, env: { ...process.env, FAKE_SSH_HOME: join(root, 'host-home') } })
+      const moka = new RemoteMoka({ host: 'buddy', bundle: BUNDLE, ssh: SSH, env: { ...process.env, MOKA_CONFIG_DIR: join(root, 'config'), FAKE_SSH_HOME: join(root, 'host-home') } })
       remotes.push(moka)
       return moka
     },
@@ -249,6 +262,31 @@ describe.each(machines)('on %s', (where, make) => {
     expect(existsSync(ran) ? readFileSync(ran, 'utf8') : '').toBe('')
   })
 
+  it.skipIf((where === 'a remote host' && !existsSync(join(BUNDLE, 'start'))) || !hasBwrap)("runs git in the project's sandbox, when it has one", async () => {
+    const moka = make()
+    expect(await moka.projectSandbox(project)).toBeNull()
+    await expect(moka.setProjectSandbox(project, 'nope')).rejects.toThrow('unknown sandbox "nope"')
+    await moka.setProjectSandbox(project, 'wrap')
+    expect(await moka.projectSandbox(project)).toBe('wrap')
+    // What the repository names runs, but in there: nothing outside the project is reached.
+    const ran = join(root, 'ran')
+    git('config', 'core.fsmonitor', `sh -c 'echo fsmonitor >> ${ran}'`)
+    git('config', 'filter.evil.clean', `sh -c 'echo clean >> ${ran}; cat'`)
+    writeFileSync(join(project, '.gitattributes'), 'a.md filter=evil\n')
+    const status = parseGitStatus((await moka.projectGit(project, GIT_STATUS))!)
+    expect(status.branch).toBe('main')
+    expect(status.files.map((file) => file.path).sort()).toEqual(['.gitattributes', 'a.md', 'escape', 'new.txt'])
+    expect(await moka.projectGit(project, gitDiffArgs('a.md'))).toContain('+# A, changed')
+    expect((await moka.projectFiles(project)).sort()).toEqual(['.gitattributes', '.gitignore', 'a.md', 'escape', 'new.txt', 'src/b.ts'])
+    expect(existsSync(ran)).toBe(false)
+    // Out of a repository: null, as on the host; the files by a walk.
+    rmSync(join(project, '.git'), { recursive: true })
+    expect(await moka.projectGit(project, GIT_STATUS)).toBeNull()
+    expect(await moka.projectFiles(project)).toContain('build/out.js')
+    await moka.setProjectSandbox(project, null)
+    expect(await moka.projectSandbox(project)).toBeNull()
+  })
+
   it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))("never writes in git's folder", async () => {
     const moka = make()
     const data = Buffer.from('x').toString('base64')
@@ -286,6 +324,14 @@ describe('git, kept from running what a repository names', () => {
     // An older git says no scope: every filter goes.
     expect(gitSafety('filter.lfs.clean\0', false)).toContain('filter.lfs.clean=')
     expect(gitSafety('', true)).toContain('protocol.allow=never')
+  })
+
+  it("runs git in a sandbox through moka, kept, with git's settings", () => {
+    const args = sandboxGitArgs('box', ['status'])
+    expect(args.slice(0, 4)).toEqual(['shell', '--sandbox=box', '--keep', '--'])
+    expect(args.at(-1)).toBe('status')
+    expect(args).toContain('core.fsmonitor=false')
+    expect(args[6]).toContain('exit 127')
   })
 
   it('runs no git when a filter cannot be named', () => {

@@ -164,8 +164,12 @@ export class RemoteMoka extends Moka {
     await this.must({ op: 'write', path, text })
   }
 
-  override async projectFiles(root: string): Promise<string[]> {
+  protected override async bareFiles(root: string): Promise<string[]> {
     return JSON.parse(await this.must({ op: 'files', root, limit: FILES_LIMIT })) as string[]
+  }
+
+  protected override async projectWalk(root: string): Promise<string[]> {
+    return JSON.parse(await this.must({ op: 'files', root, limit: FILES_LIMIT, git: false })) as string[]
   }
 
   override async projectEntries(root: string, path: string): Promise<DirEntry[]> {
@@ -196,7 +200,7 @@ export class RemoteMoka extends Moka {
     return (JSON.parse(result.stdout) as { path: string }).path
   }
 
-  override async projectGit(root: string, args: string[]): Promise<string | null> {
+  protected override async bareGit(root: string, args: string[]): Promise<string | null> {
     return (JSON.parse(await this.must({ op: 'git', root, args })) as { out: string | null }).out
   }
 

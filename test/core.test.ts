@@ -572,6 +572,30 @@ describe("moka's config saved", () => {
   })
 })
 
+describe("a project's sandbox", () => {
+  it('is the first one a session of it runs in, never changed after', async () => {
+    const sandboxes = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes')
+    mkdirSync(sandboxes, { recursive: true })
+    for (const name of ['wrap', 'other']) writeFileSync(join(sandboxes, `${name}.toml`), 'type = "bubblewrap"\n')
+    env.model.script([{ text: 'one' }, { text: 'two' }, { text: 'three' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const run = async (sandbox: string | null) => {
+      const { id } = await core.create(env.project, { ...settings, sandbox })
+      const ended = turnEnded(core, id)
+      await core.prompt(id, 'hi')
+      await ended
+    }
+    // On the host: the project keeps none (git runs bare, as the agent).
+    await run(null)
+    expect(await env.moka.projectSandbox(env.project)).toBeNull()
+    await run('wrap')
+    expect(await env.moka.projectSandbox(env.project)).toBe('wrap')
+    await run('other')
+    expect(await env.moka.projectSandbox(env.project)).toBe('wrap')
+  })
+})
+
 describe('sandbox setup', () => {
   /** A core whose setup role goes in the test's moka config, as main writes it. */
   async function setupCore(): Promise<Core> {

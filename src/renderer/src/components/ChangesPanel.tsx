@@ -1,7 +1,7 @@
-import { createResource, createEffect, For, on, Show, type JSX } from 'solid-js'
+import { createResource, createEffect, createSignal, For, on, Show, type JSX } from 'solid-js'
 import type { GitFile, Project } from '../../../core/events'
 import { baseName } from '../views'
-import { GIT_MARKS } from './FilesPanel'
+import { GIT_MARKS, plain } from './FilesPanel'
 
 export interface ChangesPanelProps {
   /** The project on screen (no session needed). */
@@ -15,13 +15,22 @@ export interface ChangesPanelProps {
 
 /** What changed in the project: the files git says are uncommitted (every chat shares one working tree). */
 export function ChangesPanel(props: ChangesPanelProps) {
-  const [git, { refetch }] = createResource(() => props.project, (project) => window.mokaccino.git(project).catch(() => null))
+  // Why git could not answer (its sandbox not ready, no git in it): said instead of "not a repository".
+  const [failed, setFailed] = createSignal<string>()
+  const [git, { refetch }] = createResource(
+    () => props.project,
+    (project) =>
+      window.mokaccino.git(project).then(
+        (state) => (setFailed(undefined), state),
+        (error: unknown) => (setFailed(plain(error)), null),
+      ),
+  )
   createEffect(on(() => props.refresh, () => void refetch(), { defer: true }))
 
   return (
     <div class="min-h-0 flex-1 overflow-auto pb-4">
       <Section title="Uncommitted" count={git()?.files.length ?? 0}>
-        <Show when={git() !== null} fallback={<Hint>Not a git repository.</Hint>}>
+        <Show when={git() !== null} fallback={<Hint>{failed() ?? 'Not a git repository.'}</Hint>}>
           <Show when={git()?.files.length} fallback={<Hint>{git.loading ? 'Reading…' : 'Nothing to commit.'}</Hint>}>
             <For each={git()!.files}>
               {(file) => (

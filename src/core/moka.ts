@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import type { SandboxType } from './events'
-import { localBring, localBytes, localChange, localEntries, localFiles, localGit, type DirEntry, type FileBytes, type FileChange } from './project-files'
+import { GIT_FILES, gitFiles, localBring, localBytes, localChange, localEntries, localFiles, localGit, localWalk, sandboxGitArgs, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
 /** Each sandbox backend's program. */
 export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwrap', podman: 'podman', docker: 'docker' }
@@ -53,9 +53,18 @@ export interface MokaCheck {
   problems: { file: string | null; message: string }[]
 }
 
+/** How long a project's sandbox is taken as read (ms): one change is seen within it. */
+const SANDBOX_KEPT = 10_000
+/** The longest a git, or `moka project`, may take (ms): a container that starts, a big repository. */
+const GIT_TIME = 60_000
+
+/** The last line of what moka said on stderr, its `moka: ` left out. */
+const lastLine = (stderr: string): string => stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '') ?? ''
+
 export class Moka {
   readonly command: readonly string[]
   private environment: NodeJS.ProcessEnv
+  private readonly sandboxes = new Map<string, { sandbox: string | null; at: number }>()
   private gate: Promise<void> = Promise.resolve()
   private readonly trash?: (full: string) => Promise<void>
   private readonly relay?: string
@@ -162,10 +171,27 @@ export class Moka {
     return localEntries(root, path)
   }
 
-  /** A project's files where moka runs, relative (quick open; at most `FILES_LIMIT`). */
+  /**
+   * A project's files where moka runs, relative (quick open; at most
+   * `FILES_LIMIT`): git's, in the project's sandbox when it has one (see
+   * `projectGit`), else a walk.
+   */
   async projectFiles(root: string): Promise<string[]> {
     await this.ready()
+    const sandbox = await this.projectSandbox(root)
+    if (sandbox === null) return this.bareFiles(root)
+    const listed = await this.sandboxGit(root, sandbox, GIT_FILES).catch(() => null)
+    return listed !== null ? gitFiles(listed) : this.projectWalk(root)
+  }
+
+  /** The files with git on the host (with `gitSafety`), else a walk. */
+  protected bareFiles(root: string): Promise<string[]> {
     return localFiles(root)
+  }
+
+  /** The files by a walk, no git. */
+  protected projectWalk(root: string): Promise<string[]> {
+    return localWalk(root)
   }
 
   /** A file of a project where moka runs: its bytes, unless too big (never outside `root`). */
@@ -183,10 +209,76 @@ export class Moka {
     return localBring(root, into, full)
   }
 
-  /** git in a project where moka runs (status, diff, show): its output; null when not a repository. */
+  /**
+   * git in a project where moka runs (status, diff, show): its output; null
+   * when not a repository. git gets the agent's limits (the agent can write
+   * `.git/config`, which names commands git runs): in the project's sandbox
+   * when it has one, through moka (`sandboxGitArgs`); bare, with
+   * `gitSafety`, when it has none (its agent runs on the host anyway).
+   * Throws when the sandbox cannot run git (not ready, no git in it).
+   */
   async projectGit(root: string, args: string[]): Promise<string | null> {
     await this.ready()
+    const sandbox = await this.projectSandbox(root)
+    return sandbox === null ? this.bareGit(root, args) : this.sandboxGit(root, sandbox, args)
+  }
+
+  /** git on the host, with `gitSafety`. */
+  protected bareGit(root: string, args: string[]): Promise<string | null> {
     return localGit(root, args)
+  }
+
+  private async sandboxGit(root: string, sandbox: string, args: string[]): Promise<string | null> {
+    const { code, stdout, stderr } = await this.runMoka(sandboxGitArgs(sandbox, args), root, GIT_TIME)
+    if (code === 0) return stdout
+    if (code === 127) throw new Error(`no git in the sandbox ${sandbox}`)
+    if (code === 2 || code === null) throw new Error(lastLine(stderr) || `git in the sandbox ${sandbox}: no answer`)
+    return null
+  }
+
+  /**
+   * The project's sandbox, as moka keeps it (`moka project`: the active one,
+   * which its sessions run in unless told otherwise); null: none. Read again
+   * after `SANDBOX_KEPT` ms.
+   */
+  async projectSandbox(root: string): Promise<string | null> {
+    await this.ready()
+    const known = this.sandboxes.get(root)
+    if (known && Date.now() - known.at < SANDBOX_KEPT) return known.sandbox
+    const { code, stdout, stderr } = await this.runMoka(['project', '--json'], root, GIT_TIME)
+    if (code !== 0) throw new Error(lastLine(stderr) || `moka project exited (${code})`)
+    const sandbox = (JSON.parse(stdout) as { sandbox?: unknown }).sandbox
+    const value = typeof sandbox === 'string' ? sandbox : null
+    this.sandboxes.set(root, { sandbox: value, at: Date.now() })
+    return value
+  }
+
+  /** Makes `sandbox` the project's (`moka project --sandbox`); null: none. */
+  async setProjectSandbox(root: string, sandbox: string | null): Promise<void> {
+    await this.ready()
+    this.sandboxes.delete(root)
+    const { code, stderr } = await this.runMoka(['project', ...(sandbox === null ? ['--no-sandbox'] : ['--sandbox', sandbox])], root, GIT_TIME)
+    if (code !== 0) throw new Error(lastLine(stderr) || `moka project exited (${code})`)
+  }
+
+  /** Runs `moka <args>` in `cwd`, nothing on its input: what it said, and how it ended (null: killed after `time` ms). */
+  private async runMoka(args: string[], cwd: string, time: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
+    const child = this.spawn(args, cwd)
+    child.stdin.end()
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text))
+    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text))
+    const timer = setTimeout(() => child.kill('SIGKILL'), time)
+    try {
+      const code = await new Promise<number | null>((resolve, reject) => {
+        child.once('error', reject)
+        child.once('close', (code) => resolve(code))
+      })
+      return { code, stdout, stderr }
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /** Deletes a file where moka runs (a conversation); nothing when there is none. */

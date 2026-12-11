@@ -2115,3 +2115,33 @@ dropped, never reproduced).
 - **The host-name check is tested without the bundle** (F63, first part);
   the loud gate is left to batch 2, with F74 (the remote tests run the
   bundle's copy of `remote-start.py`).
+
+## Audit batch 1b: git in the project's sandbox (2026-12-11)
+
+- **git gets the agent's limits, no more** (user's rule): a project with
+  no sandbox, git runs bare on the host, with batch 1's settings (the
+  agent runs there anyway; the user accepted it). A project with a
+  sandbox, git runs in it, through moka: whatever the repository makes git
+  run stays in there. No race left.
+- **The project's sandbox is moka's**: the `active` sandbox of its
+  `project.toml`, which its sessions already run in unless told
+  otherwise. moka gained (on dev, `1777490`, asked and agreed): `moka
+  shell -- CMD` (one command, no TTY, its exit code), `--keep` (podman,
+  docker: a container kept per sandbox and project, reused by `exec`,
+  stopping itself after 10 minutes unused: nothing to clean up after a
+  crash), and `moka project --sandbox NAME | --no-sandbox` (`--json` says
+  it).
+- **A session that runs in a sandbox, in a project with none, makes it the
+  project's** (before its moka starts), never after: a second sandbox
+  does not replace the first. A setup session (on the host, by design)
+  does not. Clearing it is the user's explicit act (moka's `/sandbox`).
+- In the sandbox, git gets the fixed settings (no fsmonitor, hooks,
+  fetch…) so it answers as on the host; filters are not listed (one more
+  start of the sandbox) and run in there. No git in the sandbox: the
+  changes panel says so (it said "Not a git repository" for any failure);
+  quick open falls back to a walk.
+- The project's sandbox is read with `moka project --json` and taken as
+  read for 10 s. Each git through a sandbox costs a moka start (~0.1 s),
+  plus `exec` for a container.
+- Not done: choosing the project's sandbox in mokaccino's window (needs
+  the smoke tests of batch 2 first).

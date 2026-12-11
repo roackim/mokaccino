@@ -820,9 +820,25 @@ export class Core extends EventEmitter<CoreEvents> {
     if (entry.meta.setup) await this.prepareSetup()
     entry.config = this.config
     entry.sandboxChanged = false
+    await this.adoptSandbox(entry)
     const file = this.storeOf(entry.host).conversation(entry.id)
     const exists = (await this.mokaOf(entry.host).readFile(file)) !== undefined
     await entry.session.start(exists ? file : undefined)
+  }
+
+  /**
+   * A session about to run in a sandbox, in a project with none: that
+   * sandbox becomes the project's, so mokaccino's own git runs there too
+   * (`Moka.projectGit`): the agent may have written `.git/config`. Not a
+   * setup session (it runs on the host, writing moka's config). Failing,
+   * the session still starts.
+   */
+  private async adoptSandbox(entry: Entry): Promise<void> {
+    const sandbox = entry.meta.settings.sandbox
+    if (entry.meta.setup || typeof sandbox !== 'string') return
+    const moka = this.mokaOf(entry.host)
+    const root = entry.meta.project.path
+    if ((await moka.projectSandbox(root).catch(() => undefined)) === null) await moka.setProjectSandbox(root, sandbox).catch(() => undefined)
   }
 
   /** History changes between turns only. */

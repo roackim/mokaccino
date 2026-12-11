@@ -43,7 +43,7 @@ const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : n
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 /** An IPC error, without Electron's wrapping. */
-const plain = (error: unknown) => String((error as Error).message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+export const plain = (error: unknown) => String((error as Error).message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /** A pasted image's name, as screenshots are named: "Pasted image 2026-12-10 16-30-05.png". */
 function pastedName(type: string, now = new Date()): string {

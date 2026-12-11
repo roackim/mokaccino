@@ -22,7 +22,7 @@ secret is ever on a command line.
     {"op": "config", "files"}             -> moka's config, replaced (see below)
     {"op": "texts", "path"}               -> {name: text}: a folder's text files
     {"op": "which", "programs"}           -> {program: true/false}: on the PATH
-    {"op": "files", "root", "limit"}      -> [path]: a project's files (quick open)
+    {"op": "files", "root", "limit", "git"} -> [path]: a project's files (quick open); "git": false, a walk
     {"op": "entries", "root", "path"}     -> [{"name", "dir"}]: a project's folder
     {"op": "bytes", "root", "path", "limit"} -> {"size", "data"?}: a project's
                                              file, base64, unless over the limit
@@ -397,11 +397,12 @@ def git(root, args):
 WALK_SKIPPED = (".git", "node_modules", "__pycache__", ".venv", "venv", ".cache", ".mypy_cache", ".pytest_cache", ".tox")
 
 
-def files(root, limit):
+def files(root, limit, use_git=True):
     """A project's files, relative: git's (tracked, and new ones not ignored) in a
-    repository, else a walk; at most `limit`. As localFiles in project-files.ts."""
+    repository, else (or not `use_git`) a walk; at most `limit`. As localFiles
+    and localWalk in project-files.ts."""
     base = inside(root, "")
-    safety = git_safety(base, os.environ)
+    safety = use_git and git_safety(base, os.environ)
     done = safety and run_git(base, safety + ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], os.environ)
     if done and done[1] == 0:
         return list(dict.fromkeys(name for name in done[0].split("\0") if name))[:limit]
@@ -505,7 +506,7 @@ def main():
         path = env.get("PATH", os.defpath)
         reply({str(name): shutil.which(str(name), path=path) is not None for name in request["programs"]})
     elif op == "files":
-        reply(files(request["root"], int(request["limit"])))
+        reply(files(request["root"], int(request["limit"]), request.get("git", True) is not False))
     elif op == "entries":
         folder = inside(request["root"], request.get("path", ""))
         try:
