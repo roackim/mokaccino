@@ -133,8 +133,15 @@ const api = {
    */
   mokaConfig: (): Promise<MokaConfig> => ipcRenderer.invoke('moka:config'),
   /** Writes one part (the previous files kept as `.bak`), then checks the config with moka. */
-  saveMoka: <Part extends keyof MokaParts>(part: Part, value: MokaParts[Part]): Promise<{ problems: ConfigProblem[] }> =>
-    ipcRenderer.invoke('moka:save', part, value),
+  /**
+   * Saves a part of moka's config. `base`: the part as read (JSON); refused
+   * ("changed on disk") when the files say otherwise now. Gives the part as
+   * now on disk.
+   */
+  saveMoka: <Part extends keyof MokaParts>(part: Part, value: MokaParts[Part], base?: string): Promise<{ problems: ConfigProblem[]; part: MokaParts[Part] }> =>
+    ipcRenderer.invoke('moka:save', part, value, base),
+  /** moka's config changed on disk (a save, an agent, a hand edit). */
+  onMokaChanged: (listener: () => void): Unsubscribe => subscribe('moka:changed', listener),
   /** What a machine (`local`, or a remote host: reached first) says about the sandboxes: backends, images. */
   sandboxMachine: (host: string): Promise<SandboxMachine> => ipcRenderer.invoke('moka:machine', host),
   /** A project's folder in moka's config (`projects/<key>`): its key. `make`: made when missing. */

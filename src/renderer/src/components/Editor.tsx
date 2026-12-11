@@ -25,7 +25,7 @@ import {
 } from '@codemirror/view'
 import { createEffect, onCleanup, onMount, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import { projectKey, type Project } from '../../../core/events'
+import { CHANGED_ON_DISK, projectKey, type Project } from '../../../core/events'
 import { frameLook, syntaxLook } from '../editor-look'
 import { codeTheme } from '../highlight'
 
@@ -130,7 +130,7 @@ export async function saveEditor(key: string): Promise<boolean> {
     await api.change(one.project, { op: 'save', path: one.path, data: base64Of(bytes), ...(!one.force && { base: one.base }) })
   } catch (error) {
     const message = String((error as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-    if (message.includes('changed on disk')) {
+    if (message.includes(CHANGED_ON_DISK)) {
       const now = await api.bytes(one.project, one.path).catch(() => undefined)
       if (now?.data !== undefined) {
         const read = bytesOf(now.data)

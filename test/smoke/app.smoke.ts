@@ -210,4 +210,28 @@ describe('the app', () => {
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
+
+  it("shows moka's config as the files are now, and never saves over a change unasked", async () => {
+    const sandboxes = join(run.root, 'xdg-config', 'mokaccino', 'moka', 'sandboxes')
+    mkdirSync(sandboxes, { recursive: true })
+    const ui = await run.launch()
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
+    await ui.key(',', 'Comma', 188, CTRL)
+    await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
+    await ui.click('nav[aria-label="Settings"] button', 'Sandboxes')
+    await ui.until(`document.body.innerText.includes('Add a sandbox')`)
+    // The agent of a setup session writes one: the page shows it.
+    writeFileSync(join(sandboxes, 'agentbox.toml'), 'type = "bubblewrap"\n')
+    await ui.until(`document.body.innerText.includes('agentbox')`)
+    // A change in the form, then another on disk: said, and Revert takes the files.
+    await ui.click('button', 'Add a sandbox')
+    await ui.until(`document.body.innerText.includes('Unsaved changes')`)
+    writeFileSync(join(sandboxes, 'second.toml'), 'type = "bubblewrap"\n')
+    await ui.until(`document.body.innerText.includes('The files changed on disk since')`)
+    await ui.click('button', 'Revert')
+    await ui.until(`document.body.innerText.includes('second') && !document.body.innerText.includes('The files changed on disk')`)
+    expect(readdirSync(sandboxes).sort()).toEqual(['agentbox.toml', 'second.toml'])
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
 })

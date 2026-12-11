@@ -674,7 +674,8 @@ function EditForm(props: { sandbox: SandboxEntry; set: (change: Partial<SandboxE
 /** The files as they are on disk (the saved ones: a draft is not written yet). */
 function FileView(props: { sandbox: SandboxEntry; known: boolean }) {
   const file = () => (props.known ? loaded()?.sandboxFiles[fileOf(props.sandbox)] : undefined)
-  const savedBuild = () => saved.sandboxes?.find((one) => one.name === props.sandbox.name)?.build
+  // By its file: a project's own of a global one's name has its own build file.
+  const savedBuild = () => saved.sandboxes?.find((one) => fileOf(one) === fileOf(props.sandbox))?.build
   return (
     <Show when={file()} fallback={<p class="text-label text-muted">Not saved yet: Save writes its file.</p>}>
       {(shown) => (

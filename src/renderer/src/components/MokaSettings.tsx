@@ -14,6 +14,7 @@ import {
   ROLE_TOOLS,
   SERVER_TYPES,
   type Accent,
+  CHANGED_ON_DISK,
   type ConfigProblem,
   type ContextValues,
   type McpEntry,
@@ -27,6 +28,7 @@ import {
 import type { MokaConfig, MokaParts, MokaStatus } from '../../../preload'
 import { ago } from '../format'
 import { ACCENT_NAMES, Header, Row, Section, Segmented, Toggle } from './SettingsPage'
+import { plain } from './FilesPanel'
 import { paint } from './SettingsRow'
 
 export type MokaPart = keyof MokaParts
@@ -41,27 +43,58 @@ export { drafts, loaded, saved, setDrafts }
 const [problems, setProblems] = createSignal<ConfigProblem[]>([])
 const [status, setStatus] = createStore<Partial<Record<MokaPart, { busy?: boolean; error?: string; done?: boolean }>>>({})
 let loading: Promise<void> | undefined
+/** Per part: the files changed on disk under unsaved changes (the agent, a hand edit). */
+const [stale, setStale] = createStore<Partial<Record<MokaPart, boolean>>>({})
+/** Why moka's config could not be read (a page says so, rather than "Reading…" for ever). */
+const [unreadable, setUnreadable] = createSignal<string>()
 
 export const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
-/** Reads moka's config once (again after `force`); the drafts start as what is saved. */
+const PARTS: MokaPart[] = ['servers', 'roles', 'context', 'mcp', 'sandboxes']
+
+/**
+ * Reads moka's config (once; again with `force`, as when it changes on
+ * disk). A part with no unsaved change takes what is read; one with
+ * changes keeps them, and what it was read as (its save is refused over
+ * other changes), and is marked `stale` when the files differ.
+ */
 function load(force = false): Promise<void> {
   if (loading && !force) return loading
-  loading = window.mokaccino.mokaConfig().then((config) => {
-    setLoaded(config)
-    const parts: MokaParts = {
-      servers: config.servers,
-      roles: config.roles,
-      context: config.context.values,
-      mcp: config.mcp,
-      sandboxes: config.sandboxes,
-    }
-    setSaved(reconcile(clone(parts)))
-    setDrafts(reconcile(clone(parts)))
-    setProblems(config.problems)
-  })
+  loading = window.mokaccino.mokaConfig().then(
+    (config) => {
+      setUnreadable(undefined)
+      setLoaded(config)
+      const parts: MokaParts = {
+        servers: config.servers,
+        roles: config.roles,
+        context: config.context.values,
+        mcp: config.mcp,
+        sandboxes: config.sandboxes,
+      }
+      for (const part of PARTS) {
+        if (mokaDirty(part)) {
+          if (JSON.stringify(parts[part]) !== JSON.stringify(saved[part])) setStale(part, true)
+          continue
+        }
+        setSaved(part, reconcile(clone(parts[part])) as never)
+        setDrafts(part, reconcile(clone(parts[part])) as never)
+        setStale(part, false)
+      }
+      setProblems(config.problems)
+    },
+    (error: unknown) => {
+      // Not kept: the next page or change reads again.
+      loading = undefined
+      setUnreadable(plain(error))
+    },
+  )
   return loading
 }
+
+// Changed on disk (a save, the agent of a setup session, a hand edit): read again, once read at all.
+window.mokaccino.onMokaChanged(() => {
+  if (loading) void load(true)
+})
 
 export function mokaDirty(part: MokaPart): boolean {
   return drafts[part] !== undefined && JSON.stringify(drafts[part]) !== JSON.stringify(saved[part])
@@ -85,24 +118,29 @@ function otherProblems(): ConfigProblem[] {
   return problems().filter((problem) => problem.file === null || !Object.values(FILES).some((is) => is(problem.file!)))
 }
 
-async function save(part: MokaPart, onSaved: () => void): Promise<void> {
+/** Saves a part; refused when its files changed since read, unless `over` (the user's choice). */
+async function save(part: MokaPart, onSaved: () => void, over = false): Promise<void> {
   setStatus(part, reconcile({ busy: true }))
   try {
     const value = clone(unwrap(drafts[part]))
-    const { problems: found } = await window.mokaccino.saveMoka(part, value as never)
-    setSaved(part, reconcile(clone(value)))
+    const base = over || saved[part] === undefined ? undefined : JSON.stringify(saved[part])
+    const { problems: found, part: now } = await window.mokaccino.saveMoka(part, value as never, base)
+    // What is on disk now: the base of the next save; the form too, unless typed into meanwhile.
+    if (JSON.stringify(drafts[part]) === JSON.stringify(value)) setDrafts(part, reconcile(clone(now)) as never)
+    setSaved(part, reconcile(clone(now)) as never)
+    setStale(part, false)
     setProblems(found)
     // The sandbox files as now written (the File view), without touching the other parts' drafts.
     if (part === 'sandboxes') {
-      const now = await window.mokaccino.mokaConfig()
-      setLoaded((config) => config && { ...config, sandboxFiles: now.sandboxFiles, unread: now.unread })
+      const read = await window.mokaccino.mokaConfig().catch(() => undefined)
+      if (read) setLoaded((config) => config && { ...config, sandboxFiles: read.sandboxFiles, unread: read.unread })
     }
     setStatus(part, reconcile({ done: true }))
     onSaved()
   } catch (failure) {
-    setStatus(part, reconcile({
-      error: String((failure as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''),
-    }))
+    const why = plain(failure)
+    if (why === CHANGED_ON_DISK) setStale(part, true)
+    setStatus(part, reconcile(why === CHANGED_ON_DISK ? {} : { error: why }))
   }
 }
 
@@ -129,9 +167,11 @@ export async function copyToProject(
   return focus
 }
 
+/** The unsaved changes dropped; stale, what is on disk now is read. */
 function revert(part: MokaPart): void {
   setDrafts(part, reconcile(clone(saved[part])) as never)
   setStatus(part, reconcile({}))
+  if (stale[part]) void load(true)
 }
 
 // -- shared pieces ----------------------------------------------------------
@@ -146,7 +186,10 @@ export function MokaPage(props: { part: MokaPart; title: string; note: string; f
       <For each={unread()}>
         {(error) => <Problem text={`${error}. Saving replaces the file (the old one is kept as .bak).`} />}
       </For>
-      <Show when={loaded()} fallback={<p class="text-label text-muted">Reading moka's config…</p>}>
+      <Show
+        when={loaded()}
+        fallback={<p class="text-label text-muted">{unreadable() ? `moka's config could not be read: ${unreadable()}` : "Reading moka's config…"}</p>}
+      >
         {props.children}
       </Show>
       <Show when={otherProblems().length}>
@@ -196,13 +239,20 @@ function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
         }
       >
         <div class="pop flex items-center gap-3 rounded-box border border-edge bg-bg px-4 py-2.5">
-          <span class="size-1.5 rounded-full bg-accent" />
-          <span class="flex-1 text-label text-text">Unsaved changes</span>
+          <span class={`size-1.5 rounded-full ${stale[props.part] ? 'bg-attention' : 'bg-accent'}`} />
+          <span role={stale[props.part] ? 'alert' : undefined} class="flex-1 text-label text-text">
+            {stale[props.part] ? 'The files changed on disk since: Revert takes them, Save writes yours over them' : 'Unsaved changes'}
+          </span>
           <button type="button" class="button" disabled={state().busy} onClick={() => revert(props.part)}>
             Revert
           </button>
-          <button type="button" class="button-primary" disabled={state().busy} onClick={() => void save(props.part, props.onSaved)}>
-            Save
+          <button
+            type="button"
+            class="button-primary"
+            disabled={state().busy}
+            onClick={() => void save(props.part, props.onSaved, !!stale[props.part])}
+          >
+            {stale[props.part] ? 'Save over' : 'Save'}
           </button>
         </div>
       </Show>

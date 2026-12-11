@@ -2226,3 +2226,30 @@ dropped, never reproduced).
   by hand in App.tsx use it.
 - Tests: `layout.test.ts` drops on index 0 and across groups; smoke: a
   chat removed from disk between two runs leaves no tab.
+
+## Audit batch 6: moka's config kept fresh (2026-12-11)
+
+- **The window hears when moka's config changes on disk** (F54): main
+  watches mokaccino's moka config folder (recursive, settled 300 ms; moka's
+  own `state.toml` left out) and says `moka:changed`; the moka pages and
+  the Role & sandbox panel read it again. Whoever wrote it: a save, the
+  agent of a setup session, a hand edit.
+- **A part with unsaved changes keeps them**; when its files changed
+  under them, its bar says so ("The files changed on disk since"): Revert
+  takes the files, "Save over" writes the form over them, the user's
+  choice. Its save sends the part as read (`base`, its JSON): main refuses
+  ("changed on disk") when the files differ, as an editor's save does,
+  for a change the watcher has not told yet. A save gives back the part
+  as now on disk: the next base, and the form (unless typed into
+  meanwhile).
+- A first read that fails is not kept: the page says why, the next page
+  or change reads again. A sandbox save whose re-read fails is still a
+  save.
+- `CHANGED_ON_DISK` lives in `events.ts` (the window reads it too; the
+  editor matched the words by hand).
+- **A project's own sandbox shows its own build file** (F56), found by
+  its file, not its name.
+- Tests: `watchConfig` (told once per burst, not for `state.toml`, no
+  folder no error); smoke: a sandbox the agent writes shows on the open
+  page; a change on disk under a draft is said, Revert takes it, nothing
+  is set aside.

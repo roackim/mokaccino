@@ -244,6 +244,12 @@ export interface TerminalInfo {
   exit?: number | null
 }
 
+/**
+ * A save refused: the file (or moka's config) is no longer what was read.
+ * The same words in remote-start.py; the window knows the refusal by them.
+ */
+export const CHANGED_ON_DISK = 'changed on disk'
+
 /** One string per project: its path, after `host:` when it is not local. */
 export function projectKey(project: Project): string {
   return project.host === 'local' ? project.path : `${project.host}:${project.path}`

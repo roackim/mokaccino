@@ -13,7 +13,9 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cp, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
-import type { DirEntry, FileBytes, FileChange, GitFile, GitState } from './events'
+import { CHANGED_ON_DISK, type DirEntry, type FileBytes, type FileChange, type GitFile, type GitState } from './events'
+
+export { CHANGED_ON_DISK }
 
 export type { DirEntry, FileBytes, FileChange, GitFile, GitState }
 
@@ -249,8 +251,6 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
   }
 }
 
-/** A save refused: the file is no longer what was edited. As remote-start.py's. */
-export const CHANGED_ON_DISK = 'changed on disk'
 
 /** Bytes' SHA-256, in hex. */
 export const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')

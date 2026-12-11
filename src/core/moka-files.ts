@@ -4,6 +4,7 @@
  * written whole from it. A key a form does not show is kept as it was.
  */
 import { createHash } from 'node:crypto'
+import { watch, type FSWatcher } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
@@ -768,4 +769,33 @@ export async function ensureMokaProject(folder: string, resolved: string): Promi
   const there = await readFile(meta, 'utf8').catch(() => undefined)
   if (there === undefined) await writeFile(meta, stringify({ path: resolved }) + '\n')
   return key
+}
+
+/** How long the config folder must be still before a change is told (ms): one save writes several files. */
+const SETTLE = 300
+
+/**
+ * Calls `changed` when moka's config folder changes (a file written,
+ * added, renamed or removed, anywhere in it: a role, a sandbox, a
+ * project's own), once things settle. What moka writes for itself
+ * (`state.toml`, its caches) is left out. Watching nothing (no folder, no
+ * watcher) is no error. Returns the way to stop.
+ */
+export function watchConfig(folder: string, changed: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let watcher: FSWatcher | undefined
+  try {
+    watcher = watch(folder, { recursive: true }, (_, name) => {
+      if (name && /(^|\/)state\.toml$|\.tmp$/.test(name)) return
+      clearTimeout(timer)
+      timer = setTimeout(changed, SETTLE)
+    })
+    watcher.on('error', () => watcher?.close())
+  } catch {
+    // no folder yet, or no way to watch it
+  }
+  return () => {
+    clearTimeout(timer)
+    watcher?.close()
+  }
 }

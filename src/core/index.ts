@@ -40,6 +40,7 @@ export {
   SERVER_TYPES,
   SERVERS_FILE,
   serversToml,
+  watchConfig,
   writeConfigFile,
   type ServerEntry,
   type ServerType,

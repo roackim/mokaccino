@@ -42,10 +42,13 @@ import {
   SERVERS_FILE,
   serversToml,
   userMokaConfigDir,
+  watchConfig,
   writeConfigFile,
   withShellEnv,
   writeSetupRole,
+  CHANGED_ON_DISK,
   type Attention,
+  type ConfigProblem,
   type MokaSetup,
   type SessionInfo,
 } from '../core'
@@ -355,8 +358,24 @@ function serve(): void {
     const resolved = host === 'local' ? await realpath(path).catch(() => path) : path
     return make === true ? ensureMokaProject(mokaFolder, resolved) : mokaProjectKey(resolved)
   })
-  handle('moka:save', async (part, value) => {
+  /** A part of moka's config as the forms get it, read now. */
+  const readPart = async (part: unknown): Promise<unknown> => {
+    if (part === 'servers') return (await readServers(mokaFolder)).servers
+    if (part === 'roles') return (await readRoles(mokaFolder)).roles
+    if (part === 'context') return (await readContext(mokaFolder)).values
+    if (part === 'mcp') return (await readMcp(mokaFolder)).servers
+    if (part === 'sandboxes') return (await readSandboxes(mokaFolder)).sandboxes
+    throw new Error('unknown part')
+  }
+  // `base`: the part as the form read it (JSON); the files changed since (the agent, a hand edit): refused, as an editor's save.
+  handle('moka:save', async (part, value, base) => {
     await moka.ready()
+    if (typeof base === 'string' && JSON.stringify(await readPart(part)) !== base) throw new Error(CHANGED_ON_DISK)
+    const done = await savePart(part, value)
+    // What is on disk now, the base of the next save.
+    return { ...done, part: await readPart(part) }
+  })
+  const savePart = async (part: unknown, value: unknown): Promise<{ problems: ConfigProblem[] }> => {
     if (part === 'servers') await writeConfigFile(mokaFolder, SERVERS_FILE, serversToml(checkServers(value)))
     else if (part === 'roles') await writeRoles(mokaFolder, checkRoles(value))
     else if (part === 'mcp') await writeConfigFile(mokaFolder, MCP_FILE, mcpToml(checkMcp(value)))
@@ -372,7 +391,9 @@ function serve(): void {
     } else throw new Error('unknown part')
     core.configChanged()
     return { problems: await checkConfig() }
-  })
+  }
+  // moka's config changed on disk (a save, the agent of a setup session, a hand edit): the window reads it again.
+  watchConfig(mokaFolder, () => window?.webContents.send('moka:changed'))
   handle('moka:setup', async () => ({ state: await setup, source: mokaSource, folder: mokaFolder }))
   handle('moka:choose', (how) => {
     if (how !== 'import' && how !== 'fresh') throw new Error('import or fresh')

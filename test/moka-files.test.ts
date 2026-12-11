@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MOKA_COMMAND } from './moka-env'
 import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
 import {
+  watchConfig,
   checkContext,
   checkMcp,
   checkRoles,
@@ -253,5 +254,30 @@ describe('mcp.toml', () => {
     writeFileSync(join(folder, 'mcp.toml'), mcpToml(checkMcp([{ name: 'files', type: 'stdio', command: 'true', args: ['x'], rest: {} }])))
     const moka = new Moka({ command: MOKA_COMMAND, env: { ...process.env, MOKA_CONFIG_DIR: folder } })
     expect(await moka.check(temp())).toMatchObject({ ok: true, problems: [] })
+  })
+})
+
+describe("moka's config, watched", () => {
+  it('tells a change once things settle, not moka’s own state', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'mokaccino-watch-'))
+    mkdirSync(join(folder, 'sandboxes'))
+    let told = 0
+    const stop = watchConfig(folder, () => told++)
+    try {
+      writeFileSync(join(folder, 'state.toml'), 'last_server = "x"\n')
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      expect(told).toBe(0)
+      // One save writes several files: told once.
+      writeFileSync(join(folder, 'sandboxes', 'a.toml'), 'type = "bubblewrap"\n')
+      writeFileSync(join(folder, 'sandboxes', 'b.toml'), 'type = "bubblewrap"\n')
+      await vi.waitFor(() => expect(told).toBe(1), { timeout: 3000 })
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(told).toBe(1)
+    } finally {
+      stop()
+      rmSync(folder, { recursive: true, force: true })
+    }
+    // No folder: nothing to watch, no error.
+    watchConfig(join(folder, 'gone'), () => told++)()
   })
 })
