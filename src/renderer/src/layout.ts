@@ -12,8 +12,8 @@ export type Tab =
   | { kind: 'diff'; path: string }
   /** moka's roles or sandboxes, edited as in the settings (one tab each). */
   | { kind: 'config'; page: 'roles' | 'sandboxes' }
-  /** A terminal (the core's id), its number in the project ("Terminal 2"). */
-  | { kind: 'terminal'; id: string; n: number }
+  /** A terminal (the core's id), its number in the project ("Terminal 2"), the sandbox it runs in. */
+  | { kind: 'terminal'; id: string; n: number; sandbox?: string }
 
 export interface Group {
   tabs: Tab[]

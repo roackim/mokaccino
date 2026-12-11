@@ -185,9 +185,9 @@ const api = {
   paste: (): Promise<void> => ipcRenderer.invoke('app:paste'),
   /** Opens a local project's folder in the file manager. */
   reveal: (path: string): Promise<void> => ipcRenderer.invoke('app:reveal', path),
-  /** Opens a terminal (a login shell) in `project`'s folder, `cols` x `rows`; resolves with its id. */
-  openTerminal: (project: Project, cols: number, rows: number): Promise<string> =>
-    ipcRenderer.invoke('terminal:open', project, cols, rows),
+  /** Opens a terminal (a login shell) in `project`'s folder, `cols` x `rows`, in `sandbox` if given; resolves with its id. */
+  openTerminal: (project: Project, cols: number, rows: number, sandbox?: string): Promise<string> =>
+    ipcRenderer.invoke('terminal:open', project, cols, rows, sandbox),
   /** Bytes typed into a terminal. */
   writeTerminal: (id: string, data: string): Promise<void> => ipcRenderer.invoke('terminal:write', id, data),
   resizeTerminal: (id: string, cols: number, rows: number): Promise<void> =>

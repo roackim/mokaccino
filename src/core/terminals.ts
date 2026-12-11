@@ -50,16 +50,19 @@ const cells = (value: unknown, name: string): number => {
 export class Terminals extends EventEmitter<TerminalEvents> {
   private readonly running = new Map<string, Running>()
 
-  /** Opens a terminal in `project`'s folder, through `moka` (its host's). Resolves with its id once it runs. */
-  async open(moka: Moka, project: Project, cols: unknown, rows: unknown): Promise<string> {
+  /**
+   * Opens a terminal in `project`'s folder, through `moka` (its host's); in
+   * `sandbox` when given. Resolves with its id once it runs.
+   */
+  async open(moka: Moka, project: Project, cols: unknown, rows: unknown, sandbox?: string): Promise<string> {
     const width = cells(cols, 'cols')
     const height = cells(rows, 'rows')
     const id = randomUUID()
-    const entry: Running = { info: { id, project }, kept: [], keptBytes: 0 }
+    const entry: Running = { info: { id, project, ...(sandbox !== undefined && { sandbox }) }, kept: [], keptBytes: 0 }
     this.running.set(id, entry)
     let child: ChildProcessWithoutNullStreams
     try {
-      child = await moka.terminal(project.path, width, height)
+      child = await moka.terminal(project.path, width, height, sandbox)
     } catch (error) {
       this.running.delete(id)
       throw error

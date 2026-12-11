@@ -2,6 +2,7 @@ import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, Messa
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { ContextMenu } from './components/ContextMenu'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { RemoteProject } from './components/RemoteProject'
@@ -188,11 +189,15 @@ export function App() {
   const inputOf = () => (active() ? panes.get(active()!)?.input : undefined)
 
   /** Asks moka for the project's lists; again each time a picker opens (servers come and go). */
-  const loadLists = (project: Project) => {
-    const path = projectKey(project)
-    void api.choices(project, 'models').then(({ items, error }) => setLists(path, { models: items as ModelChoice[], error }))
-    void api.choices(project, 'roles').then(({ items }) => setLists(path, { roles: items as NamedChoice[] }))
-    void api.choices(project, 'sandboxes').then(({ items }) => setLists(path, { sandboxes: items as NamedChoice[] }))
+  const loadLists = (given: Project) => {
+    const path = projectKey(given)
+    // A plain object: a session's project is the store's proxy, which IPC cannot copy.
+    const project = { host: given.host, path: given.path }
+    // A moka that restarts meanwhile (a setting changed) fails it: the lists stay as they were.
+    const kept = () => {}
+    void api.choices(project, 'models').then(({ items, error }) => setLists(path, { models: items as ModelChoice[], error }), kept)
+    void api.choices(project, 'roles').then(({ items }) => setLists(path, { roles: items as NamedChoice[] }), kept)
+    void api.choices(project, 'sandboxes').then(({ items }) => setLists(path, { sandboxes: items as NamedChoice[] }), kept)
   }
   /** The session's role's own color, if it has one (its outline, its name in the picker). */
   const roleColor = (session: SessionInfo) => {
@@ -376,10 +381,13 @@ export function App() {
       else if (active() && editing[active()!] && !running()) endEdit(active()!)
       else stop()
     }
-    // Ctrl+`: a new terminal in the project on screen.
-    if (event.ctrlKey && event.key === '`') {
+    // Ctrl+`: a new terminal in the project on screen; Ctrl+Shift+`: in one of its sandboxes (a menu).
+    if (event.ctrlKey && (event.key === '`' || event.code === 'Backquote')) {
       event.preventDefault()
-      if (shown() && !settingsOpen()) void openTerminal()
+      if (shown() && !settingsOpen()) {
+        if (event.shiftKey) askTerminal()
+        else void openTerminal()
+      }
     }
     // Ctrl+Tab / Ctrl+Shift+Tab: the next / previous tab of the focused group, round.
     if (event.ctrlKey && event.key === 'Tab') {
@@ -487,6 +495,7 @@ export function App() {
     root.setProperty('--code-size', `${sizes.code}px`)
     root.setProperty('--file-size', `${sizes.file}px`)
   })
+  createEffect(() => document.documentElement.style.setProperty('--code-line', String(prefs().codeLineHeight / 100)))
   // The fonts of the settings, the bundled ones behind them.
   createEffect(() => {
     const root = document.documentElement.style
@@ -641,14 +650,31 @@ export function App() {
     const key = shown()
     if (key) updateLayout(key, (now) => openTab(now, tab))
   }
-  /** Opens a terminal in the project on screen, in its focused group. */
-  const openTerminal = async () => {
+  /** The sandboxes of the project on screen: a terminal can open in any of them. */
+  const projectSandboxes = () => {
+    const key = shown()
+    return (key && lists[key]?.sandboxes) || []
+  }
+  /** The terminal icon's menu (its right-click, Ctrl+Shift+`): a terminal on the host or in a sandbox. */
+  const [terminalMenu, setTerminalMenu] = createSignal<{ x: number; y: number }>()
+  /** Opens that menu beside the strip's terminal icon. */
+  const askTerminal = () => {
+    const button = document.querySelector('[aria-label="New terminal"]')
+    if (!button) return
+    const at = button.getBoundingClientRect()
+    setTerminalMenu({ x: prefs().sidebarSide === 'right' ? at.right + 4 : at.left - 212, y: at.top })
+  }
+  /** When each terminal of this window opened: one that ends right away stays, to show why. */
+  const terminalOpened = new Map<string, number>()
+  /** Opens a terminal in the project on screen, in its focused group; in `sandbox` when given. */
+  const openTerminal = async (sandbox?: string) => {
     const project = shownProject()
     const key = shown()
     if (!project || !key) return
     try {
-      const id = await api.openTerminal(project, 80, 24)
-      updateLayout(key, (now) => openTab(now, { kind: 'terminal', id, n: nextTerminal(now) }))
+      const id = await api.openTerminal(project, 80, 24, sandbox)
+      terminalOpened.set(id, Date.now())
+      updateLayout(key, (now) => openTab(now, { kind: 'terminal', id, n: nextTerminal(now), ...(sandbox && { sandbox }) }))
     } catch (error) {
       alert(`No terminal: ${(error as Error).message}`)
     }
@@ -666,10 +692,13 @@ export function App() {
   })
   /**
    * A shell that exited: its tab closes, as VS Code's, whatever its code (bash's `exit` often
-   * ends with the last command's). One that could not start (126, 127, none) stays to show why.
+   * ends with the last command's). One that could not start (125 to 127, none, or ended within
+   * 3 s: a sandbox not built…) stays to show why.
    */
   const terminalEnded = (id: string, code: number | null) => {
-    if (code === null || code === 126 || code === 127) return
+    const opened = terminalOpened.get(id)
+    terminalOpened.delete(id)
+    if (code === null || (code >= 125 && code <= 127) || (opened !== undefined && Date.now() - opened < 3000)) return
     const key = `terminal:${id}`
     setLayouts((all) => Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tabKey(tab) === key)])))
     if (shown() && !layout()?.groups.some((group) => group.tabs.length)) return home()
@@ -837,7 +866,8 @@ export function App() {
     }
     if (tab.kind === 'terminal') {
       const label = tab.n > 1 ? `Terminal ${tab.n}` : 'Terminal'
-      return { label, title: `${label}, in ${shownProject()?.path ?? 'the project'}`, icon: SquareTerminal, color: TAB_COLORS.terminal }
+      const where = tab.sandbox ? `the sandbox ${tab.sandbox}` : (shownProject()?.path ?? 'the project')
+      return { label, title: `${label}, in ${where}`, icon: tab.sandbox ? Shield : SquareTerminal, color: tab.sandbox ? TAB_COLORS.sandboxes : TAB_COLORS.terminal }
     }
     if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows, color: TAB_COLORS.diff }
     const shape = fileShape(tab.path)
@@ -850,7 +880,8 @@ export function App() {
         <TerminalView
           id={tab.id}
           fontFamily={prefs().fontMono ? `"${prefs().fontMono}", 'Ubuntu Mono', monospace` : "'Ubuntu Mono', monospace"}
-          fontSize={prefs().textSizes.file}
+          fontSize={prefs().textSizes.terminal}
+          lineHeight={prefs().codeLineHeight / 100}
           accent={accentColor(prefs())}
           bold={prefs().terminalBold}
           colors={terminalColors(prefs())}
@@ -1336,6 +1367,7 @@ export function App() {
           scale={prefs().textSizes.panel / 16}
           onSettings={openSettings}
           onTerminal={() => void openTerminal()}
+          onTerminalMenu={(x, y) => setTerminalMenu({ x, y })}
           content={(kind) =>
             kind === 'sessions' ? (
               <Show when={shownProject()}>
@@ -1391,6 +1423,7 @@ export function App() {
                       void copyToProject(part, entry, project, mokaSaved).then((focus) => openConfig(part, focus))
                     }}
                     onNewSandbox={projectSession() ? () => void setup(projectSession()!) : undefined}
+                    onTerminal={(name) => void openTerminal(name)}
                   />
                 )}
               </Show>
@@ -1415,6 +1448,24 @@ export function App() {
         {(where) => <QuickOpen where={where} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} />}
       </Show>
       <Lightbox />
+      <Show when={terminalMenu()}>
+        {(at) => (
+          <ContextMenu
+            x={at().x}
+            y={at().y}
+            items={[
+              { label: 'New terminal', act: '', hint: 'Ctrl+`' },
+              ...(projectSandboxes().length ? (['line'] as const) : []),
+              ...projectSandboxes().map((sandbox) => ({ label: `In ${sandbox.name}`, act: sandbox.name })),
+            ]}
+            onAct={(name) => {
+              setTerminalMenu(undefined)
+              void openTerminal(name || undefined)
+            }}
+            onClose={() => setTerminalMenu(undefined)}
+          />
+        )}
+      </Show>
       <MokaSetup />
       <Show when={pickingFolder()}>
         <FolderPicker

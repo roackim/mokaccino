@@ -301,6 +301,19 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
     terminals.close(id)
   })
 
+  it("opens a terminal in a sandbox of the host: moka's shell there, with its config", async () => {
+    const moka = remote()
+    mkdirSync(join(home, 'app'))
+    const terminals = new Terminals()
+    let shown = ''
+    terminals.on('data', (_, data) => (shown += Buffer.from(data).toString()))
+    let ended: number | null | undefined
+    terminals.on('exit', (_, code) => (ended = code))
+    await terminals.open(moka, { host: 'buddy', path: '~/app' }, 90, 20, 'nope')
+    await vi.waitFor(() => expect(ended).toBe(2), { timeout: 15000 })
+    expect(shown).toContain('unknown sandbox "nope"')
+  })
+
   it('lists the folders of the host', async () => {
     mkdirSync(join(home, 'work'))
     const core = await open()

@@ -119,11 +119,19 @@ export class RemoteMoka extends Moka {
     await this.connection
   }
 
-  /** A login shell on the host, in `cwd`, through the bundle's relay (`start`'s "terminal" op). */
-  override async terminal(cwd: string, cols: number, rows: number): Promise<ChildProcessWithoutNullStreams> {
-    await this.reached()
+  /** A login shell on the host (or in its `sandbox`), in `cwd`, through the bundle's relay (`start`'s "terminal" op). */
+  override async terminal(cwd: string, cols: number, rows: number, sandbox?: string): Promise<ChildProcessWithoutNullStreams> {
+    if (sandbox === undefined) {
+      await this.reached()
+      const child = this.start()
+      child.stdin.write(JSON.stringify({ op: 'terminal', cwd, cols, rows }) + '\n')
+      return child
+    }
+    // In a sandbox: moka's, so its config there first; with moka's environment.
+    await this.ready()
     const child = this.start()
-    child.stdin.write(JSON.stringify({ op: 'terminal', cwd, cols, rows }) + '\n')
+    const env = { ...this.hello?.env, ...this.keys }
+    child.stdin.write(JSON.stringify({ op: 'terminal', cwd, cols, rows, sandbox, env }) + '\n')
     return child
   }
 

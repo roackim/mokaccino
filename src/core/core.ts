@@ -232,10 +232,11 @@ export class Core extends EventEmitter<CoreEvents> {
     this.emit('projects', this.projects())
   }
 
-  /** Opens a terminal in a known project's folder, on its host. Resolves with its id. */
-  async openTerminal(project: unknown, cols: unknown, rows: unknown): Promise<string> {
+  /** Opens a terminal in a known project's folder, on its host; in its `sandbox` when given. Resolves with its id. */
+  async openTerminal(project: unknown, cols: unknown, rows: unknown, sandbox?: unknown): Promise<string> {
     const known = this.knownProject(project)
-    return this.terminals.open(this.mokaOf(known.host), { ...known }, cols, rows)
+    const inside = sandbox === undefined || sandbox === null ? undefined : checked(sandbox, 'sandbox')
+    return this.terminals.open(this.mokaOf(known.host), { ...known }, cols, rows, inside)
   }
 
   /** A project of the sidebar, as the window names it (never any other folder). */

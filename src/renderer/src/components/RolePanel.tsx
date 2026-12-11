@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, ChevronRight, CopyPlus, Globe, Plus, Shield, UserCog } from 'lucide-solid'
+import { Bot, ChevronDown, ChevronRight, CopyPlus, Globe, Plus, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
 import type { Project, RoleEntry, SandboxEntry } from '../../../core/events'
 import { loadMokaConfig, saved } from './MokaSettings'
@@ -13,6 +13,8 @@ export interface RolePanelProps {
   onCopy: (part: 'roles' | 'sandboxes', entry: RoleEntry | SandboxEntry) => void
   /** A sandbox made with the agent (a setup session). */
   onNewSandbox?: () => void
+  /** Opens a terminal in sandbox `name`. */
+  onTerminal: (name: string) => void
 }
 
 /**
@@ -68,6 +70,7 @@ export function RolePanel(props: RolePanelProps) {
                   network={sandbox.network}
                   tag="project"
                   onClick={() => props.onOpenSandbox({ name: sandbox.name, project: sandbox.project })}
+                  terminal={() => props.onTerminal(sandbox.name)}
                 />
               )}
             </For>
@@ -82,6 +85,7 @@ export function RolePanel(props: RolePanelProps) {
                   dim={replaced(sandbox.name, mine(saved.sandboxes))}
                   onClick={() => props.onOpenSandbox({ name: sandbox.name })}
                   copy={key() ? () => props.onCopy('sandboxes', sandbox) : undefined}
+                  terminal={replaced(sandbox.name, mine(saved.sandboxes)) ? undefined : () => props.onTerminal(sandbox.name)}
                 />
               )}
             </For>
@@ -204,7 +208,7 @@ function HeadButton(props: { label: string; onClick: () => void; children: JSX.E
 /**
  * A row: icon and name (a role's in its color, a sandbox's icon `done`),
  * its note muted; "project" on a project's own; a global one has
- * "copy to this project" on hover.
+ * "copy to this project" on hover; a sandbox, a terminal in it.
  */
 function Row(props: {
   icon: JSX.Element
@@ -218,6 +222,8 @@ function Row(props: {
   dim?: boolean
   onClick: () => void
   copy?: () => void
+  /** A sandbox's: opens a terminal in it. */
+  terminal?: () => void
 }) {
   return (
     <div class={`group/row flex h-7 items-center hover:bg-raised ${props.dim ? 'opacity-45' : ''}`}>
@@ -252,6 +258,17 @@ function Row(props: {
           onClick={() => props.copy!()}
         >
           <CopyPlus size={14} />
+        </button>
+      </Show>
+      <Show when={props.terminal}>
+        <button
+          type="button"
+          class="mr-2 flex size-6 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text"
+          title={`New terminal in ${props.name}`}
+          aria-label={`New terminal in ${props.name}`}
+          onClick={() => props.terminal!()}
+        >
+          <SquareTerminal size={14} />
         </button>
       </Show>
     </div>

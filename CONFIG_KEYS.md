@@ -42,6 +42,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | ✓ `chatWidth`: the chat's column (transcript, composer, what is pinned; a markdown file's text): narrow (860 px), wide (70 % of the chat, 860–1280 px), full | wide | `.chat-column` in `src/renderer/src/styles.css` |
 | ✓ `dividerColor`, `dividerWidth`: the lines between panes (sidebar, project panel, its strip, the settings' list, groups side by side) | `#2a2a2a`, 1 px | `.divide-l`, `.divide-r` in `src/renderer/src/styles.css` |
 | ✓ `sideColor`: the background of the sidebar, the project panel, its strip and the settings' list (the chat stays black) | `#000000` | `--color-side` in `src/renderer/src/styles.css` |
+| ✓ `codeLineHeight`: code's line height (files, diffs, code blocks, terminals), in % of its size, 100–200 | 125 (was 145–150) | `--code-line` in `src/renderer/src/styles.css`, set by `App.tsx` |
 | Code size in a tab (files, diffs) | 17 px (17/16 of the base) | `--text-code-view` in `src/renderer/src/styles.css` |
 | Line numbers in a file tab | on | `src/renderer/src/components/FileView.tsx` |
 | ctx ring warning threshold | 80 % | `src/renderer/src/components/SettingsRow.tsx` |
@@ -52,7 +53,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 |---|---|---|
 | Sidebar width (already kept, not a key) | 256 px, 180–480 | `src/renderer/src/App.tsx` (localStorage) |
 | ✓ `sidebarSessions` | 5 | `src/renderer/src/components/Sidebar.tsx` |
-| ✓ `textSizes`: text sizes in px (10–28), `chat` (replies, your messages, the composer), `trail` (thoughts, tool lines, questions), `code` (code in markdown), `file` (a file in a tab), `sidebar`, `panel` (the project panel; both scaled whole). The old `sidebarSize` (compact, normal, large) is read as `sidebar` 14, 16, 18 | 17, 16, 16, 17, 16, 16 | `src/renderer/src/styles.css` (`--chat-size`…, `.scaled`) |
+| ✓ `textSizes`: text sizes in px (10–28), `chat` (replies, your messages, the composer), `trail` (thoughts, tool lines, questions), `code` (code in markdown), `file` (a file in a tab), `terminal` (a terminal tab; missing, it takes `file`'s, as it did), `sidebar`, `panel` (the project panel; both scaled whole). The old `sidebarSize` (compact, normal, large) is read as `sidebar` 14, 16, 18 | 17, 16, 16, 17, 17, 16, 16 | `src/renderer/src/styles.css` (`--chat-size`…, `.scaled`) |
 | ✓ `sidebarSide`: the sidebar (projects, sessions) left or right; the project panel (files, changes, role & sandbox) the other side | right | `src/renderer/src/App.tsx`, `Sidebar.tsx`, `RightBar.tsx` |
 | ✓ `recentSessions` | 6 | `src/renderer/src/components/Home.tsx` |
 | Open the last session on launch | no (home) | `src/renderer/src/App.tsx` |

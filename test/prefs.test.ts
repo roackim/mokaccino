@@ -69,6 +69,8 @@ describe('settings', () => {
       ...DEFAULT_PREFS.textSizes,
       chat: 19,
     })
+    expect(checkPrefs({ textSizes: { file: 15 } }).textSizes.terminal).toBe(15)
+    expect(checkPrefs({ textSizes: { file: 15, terminal: 20 } }).textSizes.terminal).toBe(20)
     expect(checkPrefs({ sidebarSize: 'large' }).textSizes.sidebar).toBe(18)
     expect(checkPrefs({ sidebarSize: 'compact', textSizes: { sidebar: 15 } }).textSizes.sidebar).toBe(15)
     expect(checkPrefs({ sidebarSize: 'normal' })).not.toHaveProperty('sidebarSize')

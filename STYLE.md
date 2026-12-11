@@ -199,7 +199,11 @@ they show a state. Few icons; a text label when an icon is unclear.
   app).
 - **A terminal is a tab** ("Terminal", "Terminal 2"…), opened by Ctrl+`
   or the strip's terminal icon (under the panels' icons: it opens a tab,
-  not a panel). Flat black, the file view's font and size (all bold if
+  not a panel). One in a sandbox: the terminal icon on each sandbox's
+  row (Role & sandbox panel), or the strip's terminal icon's right-click
+  menu (Ctrl+Shift+` opens it beside the icon): "New terminal", then "In
+  <sandbox>" for each. Its tab has a green shield for icon (the sandboxes'
+  color), the sandbox in its tooltip. Flat black, the file view's font and size (all bold if
   the setting says so), the app's scrollbar. Its colors are a setting
   (Settings › Appearance › Terminal › Colors: no swatches, the preview
   is the picker: its words each open their color's
@@ -634,6 +638,7 @@ means: it is on screen and the window has the focus.
 | Ctrl+O | open a project: the folder picker (a folder of this machine) |
 | Ctrl+Shift+O | open a remote project (the SSH dialog) |
 | Ctrl+` | a new terminal in the project (a tab) |
+| Ctrl+Shift+` | the terminal icon's menu: a new terminal, or one in a sandbox of the project |
 | Ctrl+Tab / Ctrl+Shift+Tab | the next / previous tab of the focused group, round |
 | Ctrl+\\ | the shown tab into a new group on the right (its group holding another); by the key's place, as VS Code: Ctrl+\* on a French keyboard |
 | Ctrl+Shift+C / V (terminal) | copy the selection / paste (also its right-click menu: Copy, Paste, Select all, Clear) |
@@ -641,8 +646,8 @@ means: it is on screen and the window has the focus.
 
 In a terminal every other key is the shell's: Ctrl+W deletes a word,
 Ctrl+E, Ctrl+B, Ctrl+H, Ctrl+O, Esc are its own. The app keeps only
-Ctrl+`, Ctrl+,, Ctrl+0…9, Ctrl+Tab, Ctrl+\\ (not the shell's quit) and
-Ctrl+Shift+O there.
+Ctrl+` (and Ctrl+Shift+`), Ctrl+,, Ctrl+0…9, Ctrl+Tab, Ctrl+\\ (not the
+shell's quit) and Ctrl+Shift+O there.
 
 An approval or question panel takes focus when it appears, unless the input
 holds a draft: then focus stays in the input and Tab moves it to the panel.

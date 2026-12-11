@@ -1960,3 +1960,46 @@ behaviours: Ctrl+\ to split, Ctrl+Tab between tabs".
   AltGr).
 - In a terminal both are the app's: Ctrl+Tab means nothing to a shell;
   Ctrl+\ is its quit signal (SIGQUIT), rarely typed on purpose.
+
+## Code's line height, terminals in a sandbox (2026-12-11)
+
+big.todo: "customizable line height (seems super weird in the files
+viewer right now)"; "terminal emulator: inside sandbox to test them".
+
+- **`codeLineHeight`, a setting** (Settings › Appearance › Code, a
+  stepper of 0.05, 1.00 to 2.00; kept in % so it stays a whole number):
+  a file in a tab, its gutter and diff bands, the diff views, code
+  blocks in replies. One CSS variable (`--code-line`) replaces the
+  fixed 1.5 / 1.45. **Default 1.25** (less, as asked). The chat's text
+  keeps its own 1.55: prose reads better looser.
+- **A terminal in a sandbox runs `moka shell --sandbox=NAME`** in the
+  relay's pty (a new moka command, on moka's dev branch: it resolves the
+  sandbox as `moka serve` does and becomes `shell_argv`'s shell, what
+  the TUI's `/terminal` opens). mokaccino builds no podman, docker or
+  bwrap command itself: the sandbox's mounts, network and limits stay
+  moka's, so the shell sees what the tools see. A remote host: the
+  helper's "terminal" op with `sandbox` (and moka's env, its config
+  sent first).
+- **Which sandbox: any of the project's, not a chat's** (the user: it
+  should not be linked to a chat); no session needed. **Where:** a
+  terminal icon on each sandbox's row in the Role & sandbox panel (not
+  on a global one the project replaces with its own), and the strip's
+  terminal icon's right-click menu ("New terminal", then "In <name>"),
+  which Ctrl+Shift+` opens beside the icon. No icon of its own in the
+  strip (a shield button was tried, and dropped).
+- **A terminal that ends within 3 s stays open** (and on 125, as podman
+  and docker fail with it), so a sandbox not built, or a runtime missing,
+  shows moka's reason instead of a tab that flashes away. moka's hint
+  ("→ /sandbox build NAME") names the TUI's command; Settings ›
+  Sandboxes builds it here.
+- **Found on the way:** opening a chat from the sidebar threw when its
+  project's lists were not loaded yet: the lists are asked by project
+  since "A project with no session", and a session's project is the
+  store's proxy, which IPC cannot copy. `loadLists` sends a plain copy,
+  and a list that fails (a moka restarting) leaves them as they were.
+- **A terminal's text matches code's:** it had the file viewer's size
+  already, but xterm's own line height (1.0) made it look smaller and
+  tighter. It takes `codeLineHeight` now, and its own size
+  (`textSizes.terminal`, Settings › Appearance › Text sizes), 17 px as
+  the file viewer; a settings file without it takes `file`'s.
+

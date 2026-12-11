@@ -9,7 +9,9 @@ secret is ever on a command line.
     {"op": "hello"}                       -> {"home", "python", "ok", "env"}
     {"op": "terminal", "cwd", "cols", "rows"} -> a login shell in a pty
                                              (./terminal): the rest of the
-                                             input is its frames
+                                             input is its frames; with
+                                             "sandbox" (and "env", as moka's),
+                                             `moka shell` in that sandbox
     {"op": "moka", "cwd", "args", "env"}  -> moka runs: the rest of the input
                                              and all of the output are its own
     {"op": "read", "path"}                -> the file's text; exit 3: none
@@ -346,8 +348,15 @@ def main():
         except OSError as error:
             fail("no such folder: %s (%s)" % (request["cwd"], error.strerror), 2)
         terminal = os.path.join(HERE, "terminal")
-        os.execv(sys.executable, [sys.executable, "-I", terminal,
-                                  str(int(request["cols"])), str(int(request["rows"]))])
+        size = [str(int(request["cols"])), str(int(request["rows"]))]
+        if "sandbox" not in request:
+            os.execv(sys.executable, [sys.executable, "-I", terminal] + size)
+        env = dict(os.environ)
+        env.update({str(key): str(value) for key, value in request.get("env", {}).items()})
+        env["MOKA_CONFIG_DIR"] = CONFIG
+        os.execve(sys.executable, [sys.executable, "-I", terminal] + size
+                  + [sys.executable, "-I", os.path.join(HERE, "moka"), "shell",
+                     "--sandbox=" + str(request["sandbox"])], env)
     elif op == "read":
         try:
             with open(where(request["path"]), encoding="utf-8") as source:

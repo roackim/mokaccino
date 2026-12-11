@@ -53,6 +53,19 @@ describe('terminals', () => {
     expect(terminals.replay(term.id).exit).toBe(7)
   })
 
+  it("in a sandbox: moka's shell, with moka's environment, in the pty", async () => {
+    folder = mkdtempSync(join(tmpdir(), 'mokaccino-terminal-'))
+    // A stand-in for moka: says what it was asked and where it reads its config.
+    const command = ['/bin/sh', '-c', 'echo "asked: $* config=$MOKA_CONFIG_DIR tty=$(stty size)"', 'moka']
+    const moka = new Moka({ terminal: relay, command, env: { ...process.env, MOKA_CONFIG_DIR: '/conf' } })
+    terminals = new Terminals()
+    let shown = ''
+    terminals.on('data', (_, data) => (shown += Buffer.from(data).toString('utf8')))
+    const id = await terminals.open(moka, { host: 'local', path: folder }, 90, 20, 'box')
+    await vi.waitFor(() => expect(shown).toContain('asked: shell --sandbox=box config=/conf tty=20 90'), { timeout: 5000 })
+    expect(terminals.list()[0]).toMatchObject({ id, sandbox: 'box' })
+  })
+
   it('Ctrl+C reaches the program; the shell carries on', async () => {
     const term = await open()
     term.type('sleep 30; echo slept\r')

@@ -30,6 +30,8 @@ export interface RightBarProps {
   onSettings: () => void
   /** Opens a new terminal in the project (a tab, not a panel). */
   onTerminal: () => void
+  /** The terminal icon's right-click: a menu (a terminal in a sandbox), at the pointer. */
+  onTerminalMenu: (x: number, y: number) => void
   /** What a panel holds; nothing yet: what it will hold, in one line. */
   content: (kind: PanelKind) => JSX.Element | undefined
 }
@@ -99,6 +101,10 @@ export function RightBar(props: RightBarProps) {
             title="New terminal (Ctrl+`)"
             aria-label="New terminal"
             onClick={() => props.onTerminal()}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              props.onTerminalMenu(event.clientX, event.clientY)
+            }}
           >
             <SquareTerminal size={16} />
           </button>

@@ -48,6 +48,7 @@ const appKey = (event: KeyboardEvent): boolean =>
   event.ctrlKey &&
   !event.altKey &&
   (event.key === '`' ||
+    event.code === 'Backquote' ||
     event.key === ',' ||
     event.key === 'Tab' ||
     event.code === 'Backslash' ||
@@ -57,6 +58,7 @@ const appKey = (event: KeyboardEvent): boolean =>
 interface Look {
   family: string
   size: number
+  line: number
   accent: string
   bold: boolean
   colors: Record<TerminalColor, string>
@@ -68,6 +70,7 @@ function make(id: string, look: Look): Live {
   const term = new Terminal({
     fontFamily: look.family,
     fontSize: look.size,
+    lineHeight: look.line,
     theme: theme(look.colors, look.accent),
     fontWeight: look.bold ? 'bold' : 'normal',
     cursorBlink: true,
@@ -125,6 +128,8 @@ export function TerminalView(props: {
   id: string
   fontFamily: string
   fontSize: number
+  /** The line height, as code's (a multiple of the size). */
+  lineHeight: number
   accent: string
   bold: boolean
   colors: Record<TerminalColor, string>
@@ -133,7 +138,7 @@ export function TerminalView(props: {
   let pane!: HTMLDivElement
   onMount(() => {
     const existing = live.get(props.id)
-    const one = existing ?? make(props.id, { family: props.fontFamily, size: props.fontSize, accent: props.accent, bold: props.bold, colors: props.colors })
+    const one = existing ?? make(props.id, { family: props.fontFamily, size: props.fontSize, line: props.lineHeight, accent: props.accent, bold: props.bold, colors: props.colors })
     pane.append(one.host)
     if (!existing) {
       // WebGL before opening: xterm's DOM renderer would add <style> elements, which the CSP refuses.
@@ -188,14 +193,16 @@ export function TerminalView(props: {
   createEffect(() => {
     const family = props.fontFamily
     const size = props.fontSize
+    const line = props.lineHeight
     const weight = props.bold ? 'bold' : 'normal'
     const one = live.get(props.id)
     if (!one) return
     const options = one.term.options
-    if (options.fontFamily === family && options.fontSize === size && options.fontWeight === weight) return
+    if (options.fontFamily === family && options.fontSize === size && options.lineHeight === line && options.fontWeight === weight) return
     void fontsReady(family, size).then(() => {
       options.fontFamily = family
       options.fontSize = size
+      options.lineHeight = line
       options.fontWeight = weight
       one.term.clearTextureAtlas()
       try {

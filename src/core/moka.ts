@@ -70,12 +70,15 @@ export class Moka {
   /**
    * A login shell in a pty of `cols` x `rows`, in `cwd`, through the relay
    * (scripts/terminal.py): its stdout is what the terminal shows, its stdin
-   * takes frames (`terminalFrame`).
+   * takes frames (`terminalFrame`). `sandbox`: a shell in that sandbox
+   * instead (`moka shell`), as its tools run.
    */
-  async terminal(cwd: string, cols: number, rows: number): Promise<ChildProcessWithoutNullStreams> {
+  async terminal(cwd: string, cols: number, rows: number, sandbox?: string): Promise<ChildProcessWithoutNullStreams> {
     await this.ready()
     if (!this.relay || !existsSync(this.relay)) throw new Error('no terminal: build the bundle (npm run moka)')
-    return spawn(python(), ['-I', this.relay, String(cols), String(rows)], { cwd, env: terminalEnv(this.env), stdio: 'pipe' })
+    const size = [String(cols), String(rows)]
+    if (sandbox === undefined) return spawn(python(), ['-I', this.relay, ...size], { cwd, env: terminalEnv(this.env), stdio: 'pipe' })
+    return spawn(python(), ['-I', this.relay, ...size, ...this.command, 'shell', `--sandbox=${sandbox}`], { cwd, env: this.env, stdio: 'pipe' })
   }
 
   get env(): NodeJS.ProcessEnv {

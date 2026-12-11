@@ -2,7 +2,7 @@ import type { MokaStatus } from '../../../preload'
 import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, terminalColors, TEXT_MAX, TEXT_MIN, TONES, type TerminalColor, type TextPart, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
+import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, terminalColors, TEXT_MAX, TEXT_MIN, TONES, type TerminalColor, type TextPart, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../core/events'
 import { preview, TONE_NAMES } from '../chime'
 import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
@@ -240,6 +240,29 @@ export function SettingsPage(props: {
                 >
                   <For each={Object.entries(CODE_THEMES)}>{([name, label]) => <option value={name}>{label}</option>}</For>
                 </select>
+              </Row>
+              <Row label="Line height" description="Files, diffs, code blocks and terminals">
+                <div class="flex items-center gap-1.5">
+                  <Stepper
+                    value={props.prefs.codeLineHeight}
+                    min={LINE_MIN}
+                    max={LINE_MAX}
+                    step={5}
+                    show={(value) => (value / 100).toFixed(2)}
+                    label="Line height"
+                    onChange={(codeLineHeight) => set({ codeLineHeight })}
+                  />
+                  <button
+                    type="button"
+                    class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright disabled:invisible"
+                    title={`Back to ${(DEFAULT_PREFS.codeLineHeight / 100).toFixed(2)}`}
+                    aria-label="Reset the line height"
+                    disabled={props.prefs.codeLineHeight === DEFAULT_PREFS.codeLineHeight}
+                    onClick={() => set({ codeLineHeight: DEFAULT_PREFS.codeLineHeight })}
+                  >
+                    <RotateCcw size={12} />
+                  </button>
+                </div>
               </Row>
               <div class="px-4 pb-2">
                 <CodeBlock lang="typescript" text={CODE_PREVIEW} />
@@ -494,8 +517,18 @@ export function Segmented(props: {
   )
 }
 
-export function Stepper(props: { value: number; min: number; max: number; label: string; onChange: (value: number) => void }) {
-  const step = (by: number) => props.onChange(Math.min(props.max, Math.max(props.min, props.value + by)))
+export function Stepper(props: {
+  value: number
+  min: number
+  max: number
+  label: string
+  onChange: (value: number) => void
+  /** How much a click adds or takes (1). */
+  step?: number
+  /** What it shows of `value` (the number). */
+  show?: (value: number) => string
+}) {
+  const step = (by: number) => props.onChange(Math.min(props.max, Math.max(props.min, props.value + by * (props.step ?? 1))))
   return (
     <div class="flex items-center rounded-ui border border-line bg-bg" role="group" aria-label={props.label}>
       <button
@@ -507,7 +540,7 @@ export function Stepper(props: { value: number; min: number; max: number; label:
       >
         −
       </button>
-      <span class="w-7 text-center font-mono text-small text-bright">{props.value}</span>
+      <span class="min-w-7 text-center font-mono text-small text-bright">{props.show ? props.show(props.value) : props.value}</span>
       <button
         type="button"
         class="h-7 w-7 text-muted hover:text-bright disabled:opacity-40"
@@ -537,6 +570,7 @@ const TEXT_ROWS: { part: TextPart; label: string; description: string }[] = [
   { part: 'trail', label: 'Trail', description: 'Thoughts, tool lines, questions' },
   { part: 'code', label: 'Code', description: 'Code in replies, thoughts and markdown files' },
   { part: 'file', label: 'File viewer', description: 'A file opened in a tab, its line numbers' },
+  { part: 'terminal', label: 'Terminal', description: 'A terminal tab' },
   { part: 'sidebar', label: 'Sidebar', description: 'Projects and sessions: text and rows' },
   { part: 'panel', label: 'Project panel', description: 'Sessions, files, changes, role & sandbox: text and rows' },
 ]

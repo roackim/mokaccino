@@ -74,6 +74,8 @@ body,
 /* Native controls (a select's list, scrollbars) drawn dark. */
 html {
   color-scheme: dark;
+  /* Code's line height (the setting, in App.tsx). */
+  --code-line: 1.25;
 }
 
 body {
@@ -194,7 +196,7 @@ body {
   border: 1px solid var(--color-line);
   padding: 0.75em 1em;
   overflow-x: auto;
-  line-height: 1.45;
+  line-height: var(--code-line);
 }
 /* A code block's copy button: at its top right, over the code, on hover. */
 .markdown .code-box {
@@ -576,6 +578,9 @@ body {
 .diff .d2h-code-line-ctn {
   font-family: var(--font-mono);
 }
+.diff .d2h-diff-table td {
+  line-height: var(--code-line);
+}
 .diff .d2h-dark-color-scheme :is(.d2h-del, .d2h-code-linenumber.d2h-del) {
   background: color-mix(in srgb, var(--color-failed) 13%, transparent);
   border-color: transparent;
@@ -627,7 +632,7 @@ body {
 .code-view .code-gutter {
   font-family: var(--font-mono);
   font-size: var(--text-code-view);
-  line-height: 1.5;
+  line-height: var(--code-line);
 }
 .code-view .code-gutter {
   padding-top: 12px;
@@ -639,10 +644,10 @@ body {
   top: 12px;
   z-index: 20;
   font-size: var(--text-code-view);
-  line-height: 1.5;
+  line-height: var(--code-line);
 }
 .code-view .diff-band {
-  height: 1.5em;
+  height: calc(var(--code-line) * 1em);
 }
 .code-view .diff-band-add {
   background: color-mix(in srgb, var(--color-done) 14%, transparent);

@@ -282,7 +282,7 @@ function serve(): void {
   handle('core:answer', (id, answers) => core.answer(String(id), answers))
   core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
   // Terminals: a shell per tab, in a project's folder (src/core/terminals.ts).
-  handle('terminal:open', (project, cols, rows) => core.openTerminal(project, cols, rows))
+  handle('terminal:open', (project, cols, rows, sandbox) => core.openTerminal(project, cols, rows, sandbox))
   handle('terminal:write', (id, data) => core.terminals.write(String(id), data))
   handle('terminal:resize', (id, cols, rows) => core.terminals.resize(String(id), cols, rows))
   handle('terminal:close', (id) => core.terminals.close(String(id)))

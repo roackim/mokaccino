@@ -7,7 +7,7 @@
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, TEXT_MAX, TEXT_MIN, TERMINAL_COLORS, TEXT_PARTS, TONES, type TerminalColor, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from './events'
+import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, TEXT_MAX, TEXT_MIN, TERMINAL_COLORS, TEXT_PARTS, TONES, type TerminalColor, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from './events'
 
 const REASONS: Attention[] = ['approval', 'question', 'done', 'failed']
 
@@ -24,6 +24,8 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
   const sizes = isObject(given['textSizes']) ? { ...given['textSizes'] } : {}
   const old = ({ compact: 14, normal: 16, large: 18 } as Record<string, number>)[String(given['sidebarSize'])]
   if (sizes['sidebar'] === undefined && old) sizes['sidebar'] = old
+  // A terminal had the file viewer's size before its own (2026-12-11).
+  if (sizes['terminal'] === undefined && sizes['file'] !== undefined) sizes['terminal'] = sizes['file']
   const notify = isObject(given['notify']) ? given['notify'] : {}
   const sounds = isObject(given['sounds']) ? given['sounds'] : {}
   const colors = isObject(given['accentColors']) ? given['accentColors'] : {}
@@ -68,6 +70,7 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     confirmPermanentDelete: bool(given['confirmPermanentDelete'], base.confirmPermanentDelete),
     bringWarn: bool(given['bringWarn'], base.bringWarn),
     bringWarnMb: whole(given['bringWarnMb'], 1, 1_000_000, base.bringWarnMb),
+    codeLineHeight: whole(given['codeLineHeight'], LINE_MIN, LINE_MAX, base.codeLineHeight),
   }
 }
 

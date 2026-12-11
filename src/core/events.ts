@@ -238,6 +238,8 @@ export interface Project {
 export interface TerminalInfo {
   id: string
   project: Project
+  /** The sandbox it runs in (`moka shell`); none: on the host. */
+  sandbox?: string
   /** Its exit code once it ended (null: killed by a signal, or it never started). */
   exit?: number | null
 }
@@ -361,7 +363,7 @@ export interface Prefs {
   /**
    * Text sizes, in px (Settings › Appearance): the chat (replies, your
    * messages, the composer), the trail (thoughts, tool lines, questions),
-   * code in markdown, a file in a tab, the sidebar and the project panel
+   * code in markdown, a file in a tab, a terminal, the sidebar and the project panel
    * (their text and rows, scaled together).
    */
   textSizes: TextSizes
@@ -385,15 +387,20 @@ export interface Prefs {
   bringWarn: boolean
   /** In MB: what is big enough to ask first. */
   bringWarnMb: number
+  /** Code's line height (a file in a tab, diffs, code blocks), in % of its text size. */
+  codeLineHeight: number
 }
 
 /** The parts of the window whose text has its own size. */
-export const TEXT_PARTS = ['chat', 'trail', 'code', 'file', 'sidebar', 'panel'] as const
+export const TEXT_PARTS = ['chat', 'trail', 'code', 'file', 'terminal', 'sidebar', 'panel'] as const
 export type TextPart = (typeof TEXT_PARTS)[number]
 export type TextSizes = Record<TextPart, number>
 /** The text sizes' bounds, in px. */
 export const TEXT_MIN = 10
 export const TEXT_MAX = 28
+/** Code's line height's bounds, in %. */
+export const LINE_MIN = 100
+export const LINE_MAX = 200
 
 /** The settings before any change (`CONFIG_KEYS.md` lists them). */
 export const DEFAULT_PREFS: Prefs = {
@@ -411,7 +418,7 @@ export const DEFAULT_PREFS: Prefs = {
   terminalBold: false,
   terminalColors: {},
   codeTheme: 'github-dark',
-  textSizes: { chat: 17, trail: 16, code: 16, file: 17, sidebar: 16, panel: 16 },
+  textSizes: { chat: 17, trail: 16, code: 16, file: 17, terminal: 17, sidebar: 16, panel: 16 },
   sidebarSide: 'right',
   chatWidth: 'wide',
   dividerColor: '#2a2a2a',
@@ -421,6 +428,7 @@ export const DEFAULT_PREFS: Prefs = {
   confirmPermanentDelete: true,
   bringWarn: true,
   bringWarnMb: 100,
+  codeLineHeight: 125,
 }
 
 
