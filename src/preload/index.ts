@@ -109,6 +109,9 @@ const api = {
   pathOf: (file: File): string => webUtils.getPathForFile(file),
   /** The project's repository (branch, changed and ignored files); null when it is not in one. */
   git: (where: Place): Promise<GitState | null> => ipcRenderer.invoke('core:git', where),
+  /** A project's sandbox: where mokaccino's git runs and its new chats start; null: none. */
+  projectSandbox: (where: Place): Promise<string | null> => ipcRenderer.invoke('core:projectSandbox', where),
+  setProjectSandbox: (where: Place, sandbox: string | null): Promise<void> => ipcRenderer.invoke('core:setProjectSandbox', where, sandbox),
   /** One file against the last commit, a unified diff ("" untracked or unchanged; null: no repository or commit). */
   diff: (where: Place, path: string): Promise<string | null> => ipcRenderer.invoke('core:diff', where, path),
   /** What moka offers for the session: servers, models, roles (modes) or sandboxes. */

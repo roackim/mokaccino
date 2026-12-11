@@ -2,6 +2,7 @@ import { Bot, ChevronDown, ChevronRight, CopyPlus, Globe, Plus, Shield, SquareTe
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
 import type { Project, RoleEntry, SandboxEntry } from '../../../core/events'
 import { loadMokaConfig, saved } from './MokaSettings'
+import { plain } from './FilesPanel'
 import { paint } from './SettingsRow'
 
 export interface RolePanelProps {
@@ -37,6 +38,28 @@ export function RolePanel(props: RolePanelProps) {
   /** A global one the project has its own of: replaced here. */
   const replaced = (name: string, own: { name: string }[]) => own.some((one) => one.name === name)
   const sandboxCount = () => mine(saved.sandboxes).length + globals(saved.sandboxes).length
+  // The project's sandbox: where its new chats start, and mokaccino's git runs.
+  const [chosen, { refetch: rechoose }] = createResource(
+    () => props.project,
+    (project) => window.mokaccino.projectSandbox(project).catch(() => null),
+  )
+  const [choosing, setChoosing] = createSignal<string>()
+  /** What can be the project's: its own, and the global ones it has none of. */
+  const choices = () => [
+    ...mine(saved.sandboxes).map((one) => one.name),
+    ...globals(saved.sandboxes)
+      .filter((one) => !replaced(one.name, mine(saved.sandboxes)))
+      .map((one) => one.name),
+  ]
+  const choose = async (name: string) => {
+    setChoosing(undefined)
+    try {
+      await window.mokaccino.setProjectSandbox(props.project, name || null)
+    } catch (error) {
+      setChoosing(plain(error))
+    }
+    await rechoose()
+  }
   const roleCount = () => mine(roles()).length + globals(roles()).length
 
   return (
@@ -59,6 +82,29 @@ export function RolePanel(props: RolePanelProps) {
         }
       >
         <Show when={saved.sandboxes} fallback={<Hint>Reading…</Hint>}>
+          <Show when={sandboxCount()}>
+            <div class="flex items-center gap-2 py-1 pr-3 pl-7">
+              <label for="project-sandbox" class="shrink-0 text-small text-muted">
+                The project's
+              </label>
+              <select
+                id="project-sandbox"
+                aria-label="The project's sandbox"
+                class="field h-7 min-w-0 flex-1"
+                value={chosen() ?? ''}
+                disabled={chosen.loading}
+                onChange={(event) => void choose(event.currentTarget.value)}
+              >
+                <option value="">None: on the machine itself</option>
+                <For each={choices()}>{(name) => <option value={name}>{name}</option>}</For>
+                {/* One the project names but that is gone: shown as it is. */}
+                <Show when={chosen() && !choices().includes(chosen()!)}>
+                  <option value={chosen()!}>{chosen()} (missing)</option>
+                </Show>
+              </select>
+            </div>
+            <Hint>{choosing() ?? 'New chats start in it; the changes, diffs and quick open run git in it.'}</Hint>
+          </Show>
           <Show when={sandboxCount()} fallback={<Hint>No sandbox: tools run on the machine itself.</Hint>}>
             <For each={mine(saved.sandboxes)}>
               {(sandbox) => (

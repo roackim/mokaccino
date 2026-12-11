@@ -285,6 +285,8 @@ function serve(): void {
     return sizeUpTo(paths as string[], Number(limit) || 0)
   })
   handle('core:git', (where) => core.git(where))
+  handle('core:projectSandbox', (where) => core.projectSandbox(where))
+  handle('core:setProjectSandbox', (where, sandbox) => core.setProjectSandbox(where, sandbox))
   handle('core:diff', (where, path) => core.diff(where, String(path)))
   handle('core:choices', (where, what) => core.choices(where, String(what) as never))
   handle('core:configure', (id, change) => core.configure(String(id), change))

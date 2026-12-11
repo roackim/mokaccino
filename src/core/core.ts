@@ -333,6 +333,11 @@ export class Core extends EventEmitter<CoreEvents> {
     if (project.host !== 'local') await this.reach(project.host)
     const chosen: Settings = { ...this.last, ...settings }
     if (!chosen.server) Object.assign(chosen, await this.defaultModel(project))
+    // A new chat starts in its project's sandbox, when it has one (not one asked for, not a setup session).
+    if (!setup && !('sandbox' in settings)) {
+      const sandbox = await this.mokaOf(project.host).projectSandbox(project.path).catch(() => null)
+      if (sandbox !== null) chosen.sandbox = sandbox
+    }
     const now = new Date().toISOString()
     const id = randomUUID()
     const number = setup ? undefined : this.nextNumber(project)
@@ -486,6 +491,21 @@ export class Core extends EventEmitter<CoreEvents> {
   async diff(where: unknown, path: string): Promise<string | null> {
     const { host, path: root } = this.placeOf(where)
     return this.mokaOf(host).projectGit(root, gitDiffArgs(String(path)))
+  }
+
+  /**
+   * A project's sandbox (moka's active one, see `Moka.projectSandbox`):
+   * where mokaccino's git runs, and new chats of it start; null: none.
+   */
+  async projectSandbox(where: unknown): Promise<string | null> {
+    const project = this.knownProject(where)
+    return this.mokaOf(project.host).projectSandbox(project.path)
+  }
+
+  /** Makes `sandbox` a project's sandbox; null: none (git then runs on its machine, bare). */
+  async setProjectSandbox(where: unknown, sandbox: unknown): Promise<void> {
+    const project = this.knownProject(where)
+    await this.mokaOf(project.host).setProjectSandbox(project.path, sandbox === null ? null : checked(sandbox, 'sandbox'))
   }
 
   /** The session's project's repository: its branch and changed files; null when it is not in one. */

@@ -2143,8 +2143,11 @@ dropped, never reproduced).
 - The project's sandbox is read with `moka project --json` and taken as
   read for 10 s. Each git through a sandbox costs a moka start (~0.1 s),
   plus `exec` for a container.
-- Not done: choosing the project's sandbox in mokaccino's window (needs
-  the smoke tests of batch 2 first).
+- **Chosen in the window** (done after batch 2, with a smoke test): Role &
+  sandbox › Sandboxes, "The project's": none, or one of the project's own
+  and the global ones it has none of (one named but gone shows as
+  missing). A new chat starts in it (when the window asks for no sandbox
+  of its own: it never does), over the last chat's choice.
 
 ## Audit batch 2: smoke tests kept (2026-12-11)
 

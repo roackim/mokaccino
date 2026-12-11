@@ -593,6 +593,17 @@ describe("a project's sandbox", () => {
     expect(await env.moka.projectSandbox(env.project)).toBe('wrap')
     await run('other')
     expect(await env.moka.projectSandbox(env.project)).toBe('wrap')
+    // A new chat starts in it, unless told otherwise.
+    const project = { host: 'local', path: env.project }
+    const { server, model, role } = settings
+    expect((await core.create(env.project, { server, model, role })).settings.sandbox).toBe('wrap')
+    expect((await core.create(env.project, settings)).settings.sandbox).toBeNull()
+    // Chosen in the window.
+    await core.setProjectSandbox(project, 'other')
+    expect(await core.projectSandbox(project)).toBe('other')
+    await core.setProjectSandbox(project, null)
+    expect(await core.projectSandbox(project)).toBeNull()
+    await expect(core.setProjectSandbox(project, 'nope')).rejects.toThrow('unknown sandbox "nope"')
   })
 })
 

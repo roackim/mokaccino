@@ -4,7 +4,7 @@
  * window. `npm run smoke` builds the app first.
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { headless, words } from '../../scripts/headless'
@@ -85,6 +85,30 @@ describe('the app', () => {
     const ui = await session()
     await ui.click('button', 'Changes')
     await ui.until(`document.body.innerText.includes('fresh.txt') && document.body.innerText.includes('kept.txt')`)
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it("chooses the project's sandbox: new chats start in it", async () => {
+    const config = join(run.root, 'xdg-config', 'mokaccino', 'moka')
+    mkdirSync(join(config, 'sandboxes'), { recursive: true })
+    writeFileSync(join(config, 'sandboxes', 'wrap.toml'), 'type = "bubblewrap"\n')
+    const ui = await session()
+    await ui.until(`document.body.innerText.includes('no sandbox')`)
+    await ui.click('button', 'Role & sandbox')
+    const picker = `document.querySelector('[aria-label="The project\\'s sandbox"]')`
+    await ui.until(`${picker} && !${picker}.disabled && [...${picker}.options].some((o) => o.value === 'wrap')`)
+    expect(await ui.evaluate(`${picker}.value`)).toBe('')
+    await ui.evaluate(`(() => { const s = ${picker}; s.value = 'wrap'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+    // moka keeps it, in the project's own file.
+    const projects = join(config, 'projects')
+    await expect
+      .poll(() => readdirSync(projects).map((key) => readFileSync(join(projects, key, 'project.toml'), 'utf8')).join(''))
+      .toContain('active = "wrap"')
+    await ui.until(`${picker}.value === 'wrap'`)
+    await ui.click('button', 'New session in alpha')
+    await ui.until(`document.body.innerText.includes('Chat #2')`)
+    await ui.until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'wrap')`)
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
