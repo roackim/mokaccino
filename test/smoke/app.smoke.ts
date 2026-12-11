@@ -4,7 +4,7 @@
  * window. `npm run smoke` builds the app first.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { headless, words } from '../../scripts/headless'
@@ -231,6 +231,36 @@ describe('the app', () => {
     await ui.click('button', 'Revert')
     await ui.until(`document.body.innerText.includes('second') && !document.body.innerText.includes('The files changed on disk')`)
     expect(readdirSync(sandboxes).sort()).toEqual(['agentbox.toml', 'second.toml'])
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it('says a failed call in a notice, and a listing that fails in quick open', async () => {
+    run.model.script([{ text: 'hi' }])
+    const ui = await session()
+    await ui.send('Hello')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('hi')`)
+    // The session's folder cannot be written: the rename fails, and says so.
+    const sessions = join(run.root, 'state', 'mokaccino', 'sessions')
+    const folder = join(sessions, readdirSync(sessions)[0]!)
+    chmodSync(folder, 0o500)
+    try {
+      await ui.click('button', 'Rename')
+      await ui.until(`document.querySelector('[aria-label="Session title"]')`)
+      await ui.call('Input.insertText', { text: 'Another name' })
+      await ui.key('Enter', 'Enter', 13)
+      await ui.until(`[...document.querySelectorAll('[role="alert"]')].some((one) => one.textContent.includes('Not renamed'))`)
+    } finally {
+      chmodSync(folder, 0o700)
+    }
+    // The project's folder gone: quick open says the listing failed, not "No file matches".
+    renameSync(run.projects[0]!, `${run.projects[0]!}.away`)
+    try {
+      await ui.key('e', 'KeyE', 69, CTRL)
+      await ui.until(`document.body.innerText.includes('Cannot list the files')`)
+    } finally {
+      renameSync(`${run.projects[0]!}.away`, run.projects[0]!)
+    }
     expect(ui.errors).toEqual([])
     await ui.quit()
   })

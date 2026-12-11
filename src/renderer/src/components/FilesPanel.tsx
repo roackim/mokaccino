@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitBranch, RefreshCw, X } from 'lucide-solid'
+import { errorText } from '../notices'
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import type { DirEntry, FileChange, GitFile, GitState, Project } from '../../../core/events'
@@ -43,7 +44,6 @@ const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : n
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 /** An IPC error, without Electron's wrapping. */
-export const plain = (error: unknown) => String((error as Error).message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /** A pasted image's name, as screenshots are named: "Pasted image 2026-12-10 16-30-05.png". */
 function pastedName(type: string, now = new Date()): string {
@@ -157,7 +157,7 @@ export function FilesPanel(props: FilesPanelProps) {
       props.onChanged(change.op === 'move' ? { moved: [change.from, made] } : change.op === 'delete' ? { deleted: change.path } : {})
       return made
     } catch (error) {
-      setFailure(plain(error))
+      setFailure(errorText(error))
       return undefined
     }
   }
@@ -234,7 +234,7 @@ export function FilesPanel(props: FilesPanelProps) {
       const last = made.at(-1)
       if (last) setSelected(last)
     } catch (error) {
-      setFailure(plain(error))
+      setFailure(errorText(error))
     } finally {
       setCopying(undefined)
     }

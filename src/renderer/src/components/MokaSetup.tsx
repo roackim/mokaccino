@@ -1,4 +1,5 @@
 import { createSignal, onMount, Show } from 'solid-js'
+import { errorText, failed } from '../notices'
 
 /**
  * The first start: mokaccino keeps its own moka config, so it asks once
@@ -10,8 +11,9 @@ export function MokaSetup() {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal('')
   onMount(async () => {
-    const setup = await window.mokaccino.mokaSetup()
-    if (setup.state === 'offer') setSource(setup.source)
+    // Not known (the main process failed to look): said, rather than no question and no moka.
+    const setup = await window.mokaccino.mokaSetup().catch((failure: unknown) => failed("Could not look at moka's setup", failure))
+    if (setup && setup.state === 'offer') setSource(setup.source)
   })
   const choose = async (how: 'import' | 'fresh') => {
     setBusy(true)
@@ -20,7 +22,7 @@ export function MokaSetup() {
       await window.mokaccino.mokaChoose(how)
       setSource(undefined)
     } catch (failure) {
-      setError(String((failure as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setError(errorText(failure))
     } finally {
       setBusy(false)
     }

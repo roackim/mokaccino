@@ -28,6 +28,7 @@ import { createStore } from 'solid-js/store'
 import { CHANGED_ON_DISK, projectKey, type Project } from '../../../core/events'
 import { frameLook, syntaxLook } from '../editor-look'
 import { codeTheme } from '../highlight'
+import { errorText, notify } from '../notices'
 
 const api = window.mokaccino
 
@@ -129,14 +130,14 @@ export async function saveEditor(key: string): Promise<boolean> {
   try {
     await api.change(one.project, { op: 'save', path: one.path, data: base64Of(bytes), ...(!one.force && { base: one.base }) })
   } catch (error) {
-    const message = String((error as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    const message = errorText(error)
     if (message.includes(CHANGED_ON_DISK)) {
       const now = await api.bytes(one.project, one.path).catch(() => undefined)
       if (now?.data !== undefined) {
         const read = bytesOf(now.data)
         setClash(key, { base: await sha256(read), text: textOf(read) })
       }
-    } else alert(`Could not save ${one.path}: ${message}`)
+    } else notify(`Could not save ${one.path}: ${message}`)
     return false
   }
   one.base = await sha256(bytes)

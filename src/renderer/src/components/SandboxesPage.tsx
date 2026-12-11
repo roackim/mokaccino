@@ -47,6 +47,7 @@ import {
   Text,
 } from './MokaSettings'
 import { Segmented, Toggle } from './SettingsPage'
+import { errorText } from '../notices'
 
 const api = window.mokaccino
 
@@ -70,7 +71,7 @@ function ask(host: string): void {
       setMachines(host, {
         backends: { bubblewrap: false, podman: false, docker: false },
         images: {},
-        error: failure.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''),
+        error: errorText(failure),
       }),
     )
 }

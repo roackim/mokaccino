@@ -5,6 +5,7 @@ import { toSent } from '../images'
 import { dropMention, insertMention, mentionAt, PATH_DRAG, rank, unmention } from '../mentions'
 import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'
 import { paint } from './SettingsRow'
+import { failed } from '../notices'
 
 export interface InputProps {
   running: boolean
@@ -98,7 +99,14 @@ export function Input(props: InputProps) {
     if (found?.start !== was?.start) {
       setFiles(undefined)
       if (found && found.start !== dismissed) {
-        void props.onFiles().then((list) => mention()?.start === found.start && setFiles(list), () => setFiles([]))
+        void props.onFiles().then(
+          (list) => mention()?.start === found.start && setFiles(list),
+          (error: unknown) => {
+            // Not "No matching file": the listing failed, and says why.
+            setFiles([])
+            failed('Could not list the files', error)
+          },
+        )
       }
     }
     if (!found) dismissed = -1

@@ -2253,3 +2253,36 @@ dropped, never reproduced).
   folder no error); smoke: a sandbox the agent writes shows on the open
   page; a change on disk under a draft is said, Revert takes it, nothing
   is set aside.
+
+## Audit batch 7: one way to say something failed (2026-12-11)
+
+- **`notices.ts`** holds the window's one way (F1, F49, F6):
+  `errorText` (an error's words without Electron's wrapper; the nine
+  copies, and `plain`, are gone; the diff view now strips it too),
+  `notify` / `failed` (a notice at the bottom right, `role=alert`, gone
+  after 8 s or when closed, the same words not doubled), `call(promise,
+  what)` (a call whose failure is said: "Not renamed: why") and `ask(text,
+  yes)` (an in-app question, the browser's `confirm` gone).
+- **Every call the window fired and forgot says its failure**: stop,
+  approve, deny, answer, redo, compact, rename, delete, restart, a
+  setting, the prefs, a new session, use a sandbox, copy into a project.
+  `since` failing is said, and the live events held meanwhile are shown
+  rather than held for ever. Pass E's: moka's setup look, a pasted image
+  that cannot be read, the `@` listing (no more "No matching file" for a
+  failure). A last net: an unhandled rejection is a notice.
+- `alert` and `confirm` are gone: a failure is a notice; hiding a
+  project with turns running and editing a compacted message ask in the
+  app. The compacted edit keeps its text in the box while asked.
+- **A tab, a side panel or quick open that throws shows why** (F57), in
+  its place, with "Try again" (`Guarded`, Solid's `ErrorBoundary`); the
+  rest of the window goes on. Quick open and the role panel read their
+  resource's error first: quick open says "Cannot list the files: why".
+- **A session out of the list because its host is out of reach keeps its
+  tab** (F75): `removed` says why (`deleted` or `away`); away, the tab
+  keeps its title and draft and says "<host> is out of reach: this chat
+  comes back when it answers". Read again: a ready host never turns
+  unreachable (`reach` returns early); it happens when a listing fails
+  halfway, so rarer than the audit said.
+- Tests: the core's `removed` says `deleted`; smoke: a rename that cannot
+  be written shows "Not renamed" (failed on the old window), quick open
+  on a project folder gone says the listing failed.

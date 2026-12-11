@@ -1,10 +1,9 @@
 import { ArrowUp, Folder, LoaderCircle, Server } from 'lucide-solid'
 import { createSignal, For, onMount, Show } from 'solid-js'
 import type { Project } from '../../../core/events'
+import { errorText } from '../notices'
 
 /** An IPC error, without Electron's wrapping. */
-const plain = (error: unknown) =>
-  String((error as Error).message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /**
  * Adds a folder of an ssh host as a project (FOUNDATIONAL_DECISIONS.md,
@@ -50,7 +49,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
       setTyped(listed.path)
       setFolders(listed.folders)
     } catch (failure) {
-      setError(plain(failure))
+      setError(errorText(failure))
     } finally {
       setBusy(undefined)
     }
@@ -67,7 +66,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
     try {
       props.onAdded(await window.mokaccino.addRemote(on, path()))
     } catch (failure) {
-      setError(plain(failure))
+      setError(errorText(failure))
     } finally {
       setBusy(undefined)
     }

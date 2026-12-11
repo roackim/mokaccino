@@ -2,6 +2,7 @@ import type { Project } from '../../../core/events'
 import { createResource, For, Match, Switch, type JSX } from 'solid-js'
 import { addedDiff, decodeText, diffRows, languageOf, type DiffRow } from '../views'
 import { CodeBlock } from './CodeBlock'
+import { errorText } from '../notices'
 
 /**
  * A file against the last commit: git's diff, or the whole file when git
@@ -22,7 +23,7 @@ export function GitDiffView(props: { project: Project; path: string; refresh: nu
   return (
     <div class="tab-view flex min-h-0 flex-1 flex-col overflow-auto">
       <Switch>
-        <Match when={diff.error as Error | undefined}>{(error) => <Note>Cannot read it: {error().message}</Note>}</Match>
+        <Match when={diff.error as Error | undefined}>{(error) => <Note>Cannot read it: {errorText(error())}</Note>}</Match>
         <Match when={diff.loading && !diff.latest}>
           <Note>Reading…</Note>
         </Match>

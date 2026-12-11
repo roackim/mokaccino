@@ -2,6 +2,7 @@ import { Image } from 'lucide-solid'
 import { createEffect, createMemo, on, For, onCleanup, onMount, Show, type JSX } from 'solid-js'
 import type { PastedImage } from '../../../core/events'
 import { hasMarker, isImage, marker, markerAt, nextNumber, segments, shown } from '../images'
+import { call } from '../notices'
 
 const ZERO_WIDTH = String.fromCharCode(0x200b)
 
@@ -91,7 +92,7 @@ export function attach(
   const numbered = files.map((file) => ({ file, n: n++ }))
   area.focus()
   document.execCommand('insertText', false, numbered.map((item) => marker(item.n)).join(' '))
-  for (const { file, n } of numbered) void readImage(file, n).then(add, () => undefined)
+  for (const { file, n } of numbered) void call(readImage(file, n), `Could not read ${file.name || 'the image'}`).then((image) => image && add(image))
 }
 
 /** The images of a paste (a screenshot), if it is only images: a paste with text stays text. */

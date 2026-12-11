@@ -3,7 +3,7 @@
  * is one intent or one subscription, checked again by the core.
  */
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState, SandboxEntry, SandboxFile, SandboxMachine } from '../core/events'
+import type { Answers, Attention, ChoiceKind, PastedImage, Prefs, Tone, Choices, Numbered, Project, RemovedWhy, SessionInfo, Settings, ConfigProblem, ContextValues, McpEntry, RoleEntry, ServerEntry, HostState, SandboxEntry, SandboxFile, SandboxMachine } from '../core/events'
 import type { DirEntry, FileBytes, FileChange, GitState, TerminalInfo } from '../core/events'
 
 /** Where the workspace reads and writes: a project of the sidebar, or a session (its id). */
@@ -170,7 +170,8 @@ const api = {
   onSession: (listener: (info: SessionInfo) => void): Unsubscribe => subscribe('core:session', listener),
   onProjects: (listener: (projects: Project[]) => void): Unsubscribe => subscribe('core:projects', listener),
   /** A session was deleted. */
-  onRemoved: (listener: (id: string) => void): Unsubscribe => subscribe('core:removed', listener),
+  /** A session left the list: deleted, or `away` (its host out of reach; back when it answers). */
+  onRemoved: (listener: (id: string, why: RemovedWhy) => void): Unsubscribe => subscribe('core:removed', listener),
   /** Deletes a session for good (its moka stops; its files go). */
   remove: (id: string): Promise<void> => ipcRenderer.invoke('core:delete', id),
   /** The session on screen in the focused window, or null: it needs no calling. */

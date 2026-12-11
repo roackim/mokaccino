@@ -3,6 +3,7 @@ import { projectKey, type FileBytes, type Project } from '../../../core/events'
 import { decodeText, fileShape, imageType, sizeText } from '../views'
 import { Editor, editorKey, editorText } from './Editor'
 import { Markdown } from './Markdown'
+import { errorText } from '../notices'
 
 /**
  * One file of the project: a text file in its editor, markdown rendered
@@ -28,7 +29,7 @@ export function FileView(props: { project: Project; path: string; refresh: numbe
             <Pdf project={props.project} path={props.path} refresh={props.refresh} />
           </Match>
           <Match when={file.error as Error | undefined}>
-            {(error) => <Note>Cannot read it: {error().message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}</Note>}
+            {(error) => <Note>Cannot read it: {errorText(error())}</Note>}
           </Match>
           <Match when={file.loading && !file.latest}>
             <Note>Reading…</Note>

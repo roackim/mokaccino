@@ -3,6 +3,7 @@ import { createMemo, createResource, createSignal, For, onMount, Show } from 'so
 import type { Project } from '../../../core/events'
 import { rank } from '../mentions'
 import { baseName } from '../views'
+import { errorText } from '../notices'
 
 /**
  * Ctrl+E: a file of the project by a few letters of its path, opened as a
@@ -16,7 +17,8 @@ export function QuickOpen(props: { where: Project; onOpen: (path: string) => voi
   )
   const [query, setQuery] = createSignal('')
   const [chosen, setChosen] = createSignal(0)
-  const found = createMemo(() => rank(files() ?? [], query().trim()))
+  // Its error read first (reading a failed resource throws): said in the list.
+  const found = createMemo(() => (files.error ? [] : rank(files() ?? [], query().trim())))
   let input!: HTMLInputElement
   let list!: HTMLDivElement
   onMount(() => input.focus())
@@ -71,7 +73,7 @@ export function QuickOpen(props: { where: Project; onOpen: (path: string) => voi
         <div ref={list} class="max-h-80 overflow-y-auto p-1 font-mono text-label" role="listbox" aria-label="Files">
           <Show
             when={found().length}
-            fallback={<div class="px-2.5 py-1 text-muted">{files.loading ? 'Reading the project…' : 'No file matches.'}</div>}
+            fallback={<div class="px-2.5 py-1 text-muted">{files.error ? `Cannot list the files: ${errorText(files.error)}` : files.loading ? 'Reading the project…' : 'No file matches.'}</div>}
           >
             <For each={found()}>
               {(path, index) => (

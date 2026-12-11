@@ -1,10 +1,9 @@
 import { CornerDownLeft, Folder, FolderOpen } from 'lucide-solid'
 import { createMemo, createResource, createSignal, For, onMount, Show } from 'solid-js'
 import { matchFolders, splitTyped } from '../folders'
+import { errorText } from '../notices'
 
 /** An IPC error, without Electron's wrapping. */
-const plain = (error: unknown) =>
-  String((error as Error).message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /**
  * Ctrl+O, "Open a project": a folder of this machine by its path, typed as
@@ -21,7 +20,7 @@ export function FolderPicker(props: { start: string; onOpen: (path: string) => P
   // The folder listed, read once per folder typed (the name after it only filters).
   const [listed] = createResource(
     () => split().dir,
-    (dir) => window.mokaccino.folders('local', dir.length > 1 ? dir.replace(/\/$/, '') : dir).catch((error: unknown) => ({ path: '', folders: [] as string[], error: plain(error) })),
+    (dir) => window.mokaccino.folders('local', dir.length > 1 ? dir.replace(/\/$/, '') : dir).catch((error: unknown) => ({ path: '', folders: [] as string[], error: errorText(error) })),
   )
   /** The rows: the folder typed itself (with nothing after its `/`), then its folders that match. */
   const rows = createMemo(() => {
@@ -62,7 +61,7 @@ export function FolderPicker(props: { start: string; onOpen: (path: string) => P
     try {
       await props.onOpen(path)
     } catch (error) {
-      setFailure(plain(error))
+      setFailure(errorText(error))
     } finally {
       setOpening(false)
     }

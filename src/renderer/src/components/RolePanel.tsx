@@ -2,7 +2,7 @@ import { Bot, ChevronDown, ChevronRight, CopyPlus, Globe, Plus, Shield, SquareTe
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
 import type { Project, RoleEntry, SandboxEntry } from '../../../core/events'
 import { loadMokaConfig, saved } from './MokaSettings'
-import { plain } from './FilesPanel'
+import { errorText } from '../notices'
 import { paint } from './SettingsRow'
 
 export interface RolePanelProps {
@@ -32,7 +32,7 @@ export function RolePanel(props: RolePanelProps) {
     (project) => window.mokaccino.mokaProject(project.path, project.host),
   )
   const mine = <T extends { scope?: string; project?: string }>(all: T[] | undefined) =>
-    (all ?? []).filter((one) => one.scope === 'local' && one.project === key())
+    (all ?? []).filter((one) => one.scope === 'local' && !key.error && one.project === key())
   const globals = <T extends { scope?: string }>(all: T[] | undefined) => (all ?? []).filter((one) => one.scope !== 'local')
   const roles = () => (saved.roles ?? []).filter((role) => !role.name.startsWith('_'))
   /** A global one the project has its own of: replaced here. */
@@ -56,7 +56,7 @@ export function RolePanel(props: RolePanelProps) {
     try {
       await window.mokaccino.setProjectSandbox(props.project, name || null)
     } catch (error) {
-      setChoosing(plain(error))
+      setChoosing(errorText(error))
     }
     await rechoose()
   }

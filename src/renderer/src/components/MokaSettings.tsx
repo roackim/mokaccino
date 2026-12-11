@@ -28,7 +28,7 @@ import {
 import type { MokaConfig, MokaParts, MokaStatus } from '../../../preload'
 import { ago } from '../format'
 import { ACCENT_NAMES, Header, Row, Section, Segmented, Toggle } from './SettingsPage'
-import { plain } from './FilesPanel'
+import { errorText } from '../notices'
 import { paint } from './SettingsRow'
 
 export type MokaPart = keyof MokaParts
@@ -85,7 +85,7 @@ function load(force = false): Promise<void> {
     (error: unknown) => {
       // Not kept: the next page or change reads again.
       loading = undefined
-      setUnreadable(plain(error))
+      setUnreadable(errorText(error))
     },
   )
   return loading
@@ -138,7 +138,7 @@ async function save(part: MokaPart, onSaved: () => void, over = false): Promise<
     setStatus(part, reconcile({ done: true }))
     onSaved()
   } catch (failure) {
-    const why = plain(failure)
+    const why = errorText(failure)
     if (why === CHANGED_ON_DISK) setStale(part, true)
     setStatus(part, reconcile(why === CHANGED_ON_DISK ? {} : { error: why }))
   }

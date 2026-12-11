@@ -260,6 +260,9 @@ export function hostOfKey(key: string): string {
   return key.startsWith('/') ? 'local' : key.slice(0, key.indexOf(':'))
 }
 
+/** Why a session left the list: deleted for good, or `away` (its host out of reach). */
+export type RemovedWhy = 'deleted' | 'away'
+
 /** A remote host, as the core reaches it: its sessions are listed once it is `ready`. */
 export interface HostState {
   state: 'connecting' | 'ready' | 'unreachable'

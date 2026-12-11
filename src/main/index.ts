@@ -413,8 +413,8 @@ function serve(): void {
     window?.webContents.send('core:projects', projects)
     badge()
   })
-  core.on('removed', (id) => {
-    window?.webContents.send('core:removed', id)
+  core.on('removed', (id, why) => {
+    window?.webContents.send('core:removed', id, why)
     badge()
   })
   core.on('attention', notify)

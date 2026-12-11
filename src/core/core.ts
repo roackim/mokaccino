@@ -13,7 +13,7 @@ import { homedir } from 'node:os'
 import { EventEmitter } from 'node:events'
 import { rename, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage } from './events'
+import { IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage, type RemovedWhy } from './events'
 import type {
   Activity,
   HostState,
@@ -53,8 +53,8 @@ export interface CoreEvents {
   session: [SessionInfo]
   /** The project list changed. */
   projects: [Project[]]
-  /** A session was deleted. */
-  removed: [string]
+  /** A session is gone: deleted, or `away` (its host out of reach: it comes back when it answers). */
+  removed: [string, RemovedWhy]
   /** A remote host's state changed (all of them, by host). */
   hosts: [Record<string, HostState>]
   /** A session the user is not looking at now needs them (each time it starts to). */
@@ -221,7 +221,7 @@ export class Core extends EventEmitter<CoreEvents> {
       for (const entry of [...this.entries.values()]) {
         if (entry.host !== host || entry.session.status !== 'stopped') continue
         this.entries.delete(entry.id)
-        this.emit('removed', entry.id)
+        this.emit('removed', entry.id, 'away')
       }
     }
     this.emit('hosts', this.hosts())
@@ -413,7 +413,7 @@ export class Core extends EventEmitter<CoreEvents> {
     const store = this.storeOf(entry.host)
     await this.mokaOf(entry.host).removeFile(store.conversation(id))
     await store.removeSession(id)
-    this.emit('removed', id)
+    this.emit('removed', id, 'deleted')
   }
 
   /**

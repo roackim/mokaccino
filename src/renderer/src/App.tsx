@@ -20,7 +20,9 @@ import { Pending, type AnswerBinding } from './components/Pending'
 import { QueuedMessages } from './components/QueuedMessages'
 import { RightBar, type PanelKind } from './components/RightBar'
 import { SessionsPanel } from './components/SessionsPanel'
-import { FilesPanel, plain } from './components/FilesPanel'
+import { FilesPanel } from './components/FilesPanel'
+import { Guarded, Notices } from './components/Notices'
+import { ask, call, errorText, failed } from './notices'
 import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
 import { copyToProject, MokaRolesPage, type ConfigFocus } from './components/MokaSettings'
@@ -67,6 +69,8 @@ export function App() {
   /** The remote project dialog is open. */
   const [remoteOpen, setRemoteOpen] = createSignal(false)
   const [sessions, setSessions] = createStore<Record<string, SessionInfo>>({})
+  /** The sessions out of the list because their host is out of reach: their tabs' label, and where. */
+  const [outOfReach, setOutOfReach] = createStore<Record<string, { title: string; host: string }>>({})
   const [active, setActive] = createSignal<string>()
   /** The settings page is open (in place of home or a session). */
   const [settingsOpen, setSettingsOpen] = createSignal(false)
@@ -172,8 +176,9 @@ export function App() {
         held: [],
       }
       views.set(id, created)
-      void api.since(id, 0).then((past) => {
-        past.forEach(created.apply)
+      // Not read (moka's host gone meanwhile): said, and what came live is shown rather than held for ever.
+      void call(api.since(id, 0), 'Could not read the conversation').then((past) => {
+        past?.forEach(created.apply)
         created.held?.forEach(created.apply)
         created.held = undefined
       })
@@ -210,8 +215,8 @@ export function App() {
     return roles?.find((item) => item.name === name)?.color
   }
   const configure = (id: string, change: Change) => {
-    // A refused change (a turn started meanwhile) changes nothing; a failed restart is in the events.
-    void api.configure(id, change).catch(() => {})
+    // A refused change (a turn started meanwhile) changes nothing, and says so; a failed restart is in the events.
+    void call(api.configure(id, change), 'Not changed')
   }
 
   const select = (id: string) => {
@@ -235,10 +240,20 @@ export function App() {
       if (known.held) known.held.push(numbered)
       else known.apply(numbered)
     })
-    const offSession = api.onSession((info) => setSessions(info.id, reconcile(info)))
+    const offSession = api.onSession((info) => {
+      setOutOfReach(info.id, undefined!)
+      setSessions(info.id, reconcile(info))
+    })
     // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each event
-    const offRemoved = api.onRemoved((id) => {
+    const offRemoved = api.onRemoved((id, why) => {
       views.delete(id)
+      // Its host out of reach: its tab and draft stay, saying so, until it answers (then it is back, or gone for good).
+      if (why === 'away') {
+        const was = sessions[id]
+        if (was) setOutOfReach(id, { title: was.setup ? 'Sandbox setup' : was.title || 'New session', host: was.project.host })
+        setSessions(id, undefined!)
+        return
+      }
       setDrafts(id, undefined!)
       setDraftImages(id, undefined!)
       setEditing(id, undefined!)
@@ -324,8 +339,7 @@ export function App() {
     )
 
   const create = async (project: Project) => {
-    // A remote host may not answer: its state in the sidebar says why.
-    const info = await api.create(project).catch(() => undefined)
+    const info = await call(api.create(project), 'Could not start a session')
     if (!info) return
     setSessions(info.id, info)
     select(info.id)
@@ -342,7 +356,7 @@ export function App() {
       info = await api.setup(typeof from === 'string' ? from : { host: from.host, path: from.path }, sandbox)
     } catch (error) {
       // A remote host that does not answer, most likely: say so, never nothing.
-      alert(`Could not start the sandbox setup: ${String((error as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`)
+      failed('Could not start the sandbox setup', error)
       return
     }
     setSessions(info.id, info)
@@ -370,7 +384,7 @@ export function App() {
   }
   /** "Use it": the sandbox goes to the session the setup came from, which is shown. */
   const useSandbox = async (id: string, name: string) => {
-    const origin = await api.useSandbox(id, name).catch(() => undefined)
+    const origin = await call(api.useSandbox(id, name), 'Could not use the sandbox')
     if (origin && sessions[origin]) select(origin)
   }
   /** Ctrl+O, the home's and the sidebar's "Open a project": the folder picker. */
@@ -393,18 +407,18 @@ export function App() {
     const running = Object.values(sessions).some(
       (session) => projectKey(session.project) === projectKey(project) && sessionState(session) === 'running',
     )
-    if (running && !confirm(`Hide ${name}? Its running turns stop; its sessions stay.`)) return
-    await api.removeProject(project)
+    if (running && !(await ask(`Hide ${name}? Its running turns stop; its sessions stay.`, 'Hide'))) return
+    if ((await call(api.removeProject(project).then(() => true), `Could not hide ${name}`)) === undefined) return
     if (shown() === projectKey(project)) home()
   }
   /** Deletes a project's sessions for good (confirmed in the sidebar) and hides it. */
   const deleteProject = async (project: Project) => {
     if (shown() === projectKey(project)) home()
-    await api.deleteProject(project).catch((error: Error) => alert(`Could not delete: ${error.message}`))
+    await call(api.deleteProject(project), 'Could not delete')
   }
   const stop = () => {
     const id = active()
-    if (id && running()) void api.stop(id)
+    if (id && running()) void call(api.stop(id), 'Could not stop')
   }
 
   const onKey = (event: KeyboardEvent) => {
@@ -721,7 +735,7 @@ export function App() {
       terminalOpened.set(id, Date.now())
       updateLayout(key, (now) => openTab(now, { kind: 'terminal', id, n: nextTerminal(now), ...(sandbox && { sandbox }) }))
     } catch (error) {
-      alert(`No terminal: ${(error as Error).message}`)
+      failed('No terminal', error)
     }
   }
   // A file's editor whose tab is gone lets its text go.
@@ -932,7 +946,7 @@ export function App() {
     if (tab.kind === 'chat') {
       const session = sessions[tab.id]
       const state = session ? sessionState(session) : 'none'
-      const label = session?.setup ? 'Sandbox setup' : session?.title || 'New session'
+      const label = session?.setup ? 'Sandbox setup' : session?.title || outOfReach[tab.id]?.title || 'New session'
       return {
         label,
         title: label,
@@ -967,7 +981,9 @@ export function App() {
       dirty: !!project && isDirty(editorKey(project, tab.path)),
     }
   }
-  const tabContent = (tab: Tab): JSX.Element => {
+  /** A tab's body; one that throws (a host gone under a reading) shows why, the rest of the window goes on. */
+  const tabContent = (tab: Tab): JSX.Element => <Guarded what={untrack(() => tabLook(tab).label)}>{tabBody(tab)}</Guarded>
+  const tabBody = (tab: Tab): JSX.Element => {
     if (tab.kind === 'chat') return <ChatPane id={tab.id} />
     if (tab.kind === 'terminal')
       return (
@@ -1093,6 +1109,13 @@ export function App() {
     }
     return (
       <div ref={root} class="chat-pane flex min-h-0 flex-1 flex-col">
+        <Show when={!sessions[p.id] && outOfReach[p.id]}>
+          {(gone) => (
+            <p role="status" class="m-auto max-w-md p-8 text-center text-label text-muted">
+              {gone().host} is out of reach: this chat comes back when it answers.
+            </p>
+          )}
+        </Show>
         <Show when={sessions[p.id]}>
         {/* The transcript fades into the black above the composer as it scrolls. */}
         <div class="relative flex min-h-0 flex-1 flex-col">
@@ -1134,7 +1157,7 @@ export function App() {
                   value={{
                     busy,
                     edit: (message) => startEdit(session().id, message),
-                    redo: (call) => void api.redo(session().id, call),
+                    redo: (tool) => void call(api.redo(session().id, tool), 'Could not run it again'),
                     openFile,
                     isFile,
                   }}
@@ -1179,7 +1202,7 @@ export function App() {
           <QueuedMessages
             queued={chat()!.transcript.queued}
             waiting={!!pend()}
-            onSendNow={() => void api.stop(session().id)}
+            onSendNow={() => void call(api.stop(session().id), 'Could not stop')}
           />
         </Show>
         <Show when={pend()}>
@@ -1187,9 +1210,9 @@ export function App() {
             <Pending
               waiting={now()}
               draft={!!drafts[session().id]?.trim()}
-              onApprove={(call) => void api.approve(session().id, call)}
-              onDeny={(call, reason) => void api.deny(session().id, call, reason)}
-              onAnswer={(answers) => void api.answer(session().id, answers && cleanAnswers(answers))}
+              onApprove={(tool) => void call(api.approve(session().id, tool), 'Not approved')}
+              onDeny={(tool, reason) => void call(api.deny(session().id, tool, reason), 'Not denied')}
+              onAnswer={(answers) => void call(api.answer(session().id, answers && cleanAnswers(answers)), 'Not answered')}
               onDone={() => pane.input?.focus()}
               focusInput={() => pane.input?.focus()}
               onAnswering={(binding) => setAnswerings((all) => ({ ...all, [p.id]: binding }))}
@@ -1210,7 +1233,7 @@ export function App() {
                 class="button h-7"
                 disabled={busy()}
                 title={busy() ? 'After this turn' : "Restart this session's moka"}
-                onClick={() => void api.restart(session().id).catch(() => {})}
+                onClick={() => void call(api.restart(session().id), 'Not restarted')}
               >
                 Restart
               </button>
@@ -1274,21 +1297,29 @@ export function App() {
               const now = drafts[id] ?? ''
               setDrafts(id, now.trim() ? `${typed}\n\n${now}` : typed)
               setDraftImages(id, [...images, ...(draftImages[id] ?? []).filter((one) => !images.some((mine) => mine.n === one.n))])
-              setFailures(id, plain(error))
+              setFailures(id, errorText(error))
             }
             const edit = editing[id]
             if (edit) {
-              if (edit.compacted && !confirm('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.')) return false
-              pane.stick = true
-              // The draft set aside comes back once the core took the edit; refused, the edit stays open.
-              api.edit(id, edit.id, text, images).then(() => endEdit(id), putBack)
-              return
+              const send = () => {
+                pane.stick = true
+                // The draft set aside comes back once the core took the edit; refused, the edit stays open.
+                api.edit(id, edit.id, text, images).then(() => endEdit(id), putBack)
+              }
+              if (!edit.compacted) return void send()
+              // Asked first, the text kept in the box meanwhile; yes: sent from there.
+              void ask('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.', 'Edit').then((yes) => {
+                if (!yes) return
+                if (drafts[id] === typed) setDrafts(id, '')
+                send()
+              })
+              return false
             }
             setDraftImages(id, undefined!)
             api.prompt(id, text, images).catch(putBack)
           }}
           onFiles={() => api.files(session().id)}
-          onStop={() => busy() && void api.stop(p.id)}
+          onStop={() => busy() && void call(api.stop(p.id), 'Could not stop')}
           footer={
             <SettingsRow
               session={session()}
@@ -1298,7 +1329,7 @@ export function App() {
               busy={busy()}
               onOpen={() => loadLists(session().project)}
               onChange={(change) => configure(session().id, change)}
-              onCompact={() => void api.compact(session().id)}
+              onCompact={() => void call(api.compact(session().id), 'Not compacted')}
               onSetup={(sandbox) => void setup(session().id, sandbox)}
               onManage={() => {
                 setSettingsPage('sandboxes')
@@ -1344,8 +1375,8 @@ export function App() {
           onReach={(host) => void api.reach(host).catch(() => {})}
           onHideProject={(project) => void hideProject(project)}
           onDeleteProject={(project) => void deleteProject(project)}
-          onRename={(id, title) => void api.rename(id, title)}
-          onDelete={(id) => void api.remove(id)}
+          onRename={(id, title) => void call(api.rename(id, title), 'Not renamed')}
+          onDelete={(id) => void call(api.remove(id), 'Not deleted')}
           onHome={home}
           shown={shown()}
           onShowProject={showProject}
@@ -1368,7 +1399,7 @@ export function App() {
               fallback={
                 <SettingsPage
                   prefs={prefs()}
-                  onChange={(change) => void api.setPrefs(change)}
+                  onChange={(change) => void call(api.setPrefs(change), 'Not saved')}
                   onMokaSaved={() => {
                     // moka's lists changed: dropped, and the open session's asked again now.
                     setLists(reconcile({}))
@@ -1492,8 +1523,8 @@ export function App() {
                     active={active()}
                     onSelect={select}
                     onCreate={() => void create(project())}
-                    onRename={(id, title) => void api.rename(id, title)}
-                    onDelete={(id) => void api.remove(id)}
+                    onRename={(id, title) => void call(api.rename(id, title), 'Not renamed')}
+                    onDelete={(id) => void call(api.remove(id), 'Not deleted')}
                     drafted={(id) => !!drafts[id]?.trim()}
                   />
                 )}
@@ -1501,43 +1532,49 @@ export function App() {
             ) : kind === 'files' ? (
               <Show when={shownProject()} keyed>
                 {(project) => (
-                  <FilesPanel
-                    project={project}
-                    root={project.path}
-                    trash={prefs().deleteToTrash && shownProject()?.host === 'local'}
-                    confirmPermanent={prefs().confirmPermanentDelete}
-                    warnOver={prefs().bringWarn ? prefs().bringWarnMb * 1024 * 1024 : undefined}
-                    current={focusedTab()?.kind === 'file' ? (focusedTab() as { path: string }).path : undefined}
-                    onOpen={(path) => openView({ kind: 'file', path })}
-                    refresh={refresh()}
-                    onChanged={filesChanged}
-                  />
+                  <Guarded what="The files">
+                    <FilesPanel
+                      project={project}
+                      root={project.path}
+                      trash={prefs().deleteToTrash && shownProject()?.host === 'local'}
+                      confirmPermanent={prefs().confirmPermanentDelete}
+                      warnOver={prefs().bringWarn ? prefs().bringWarnMb * 1024 * 1024 : undefined}
+                      current={focusedTab()?.kind === 'file' ? (focusedTab() as { path: string }).path : undefined}
+                      onOpen={(path) => openView({ kind: 'file', path })}
+                      refresh={refresh()}
+                      onChanged={filesChanged}
+                    />
+                  </Guarded>
                 )}
               </Show>
             ) : kind === 'changes' ? (
               <Show when={shownProject()} keyed>
                 {(project) => (
-                  <ChangesPanel
-                    project={project}
-                    current={focusedTab() && tabKey(focusedTab()!)}
-                    onOpenDiff={(path) => openView({ kind: 'diff', path })}
-                    refresh={refresh()}
-                  />
+                  <Guarded what="The changes">
+                    <ChangesPanel
+                      project={project}
+                      current={focusedTab() && tabKey(focusedTab()!)}
+                      onOpenDiff={(path) => openView({ kind: 'diff', path })}
+                      refresh={refresh()}
+                    />
+                  </Guarded>
                 )}
               </Show>
             ) : (
               <Show when={shownProject()} keyed>
                 {(project) => (
-                  <RolePanel
-                    project={project}
-                    onOpenRole={(focus) => openConfig('roles', focus)}
-                    onOpenSandbox={(focus) => openConfig('sandboxes', focus)}
-                    onCopy={(part, entry) => {
-                      void copyToProject(part, entry, project, mokaSaved).then((focus) => openConfig(part, focus))
-                    }}
-                    onNewSandbox={() => void setup(projectSession() ?? project)}
-                    onTerminal={(name) => void openTerminal(name)}
-                  />
+                  <Guarded what="The role and sandbox">
+                    <RolePanel
+                      project={project}
+                      onOpenRole={(focus) => openConfig('roles', focus)}
+                      onOpenSandbox={(focus) => openConfig('sandboxes', focus)}
+                      onCopy={(part, entry) => {
+                        void call(copyToProject(part, entry, project, mokaSaved), 'Could not copy it').then((focus) => focus && openConfig(part, focus))
+                      }}
+                      onNewSandbox={() => void setup(projectSession() ?? project)}
+                      onTerminal={(name) => void openTerminal(name)}
+                    />
+                  </Guarded>
                 )}
               </Show>
             )
@@ -1558,9 +1595,10 @@ export function App() {
         </div>
       </Show>
       <Show when={quickOpen() && shownProject()} keyed>
-        {(where) => <QuickOpen where={where} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} />}
+        {(where) => <Guarded what="Quick open"><QuickOpen where={where} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} /></Guarded>}
       </Show>
       <Lightbox />
+      <Notices />
       <Show when={askingSave()}>{(ask) => <AskSave names={ask().names} onAnswer={(answer) => ask().answer(answer)} />}</Show>
       <Show when={terminalMenu()}>
         {(at) => (
