@@ -1,10 +1,10 @@
 import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { accentColor, ACCENTS, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
-import { dirtyKeys, disposeEditor, isDirty, moveEditor, saveEditor } from './components/Editor'
+import { dirtyKeys, disposeEditor, editorKey, isDirty, moveEditor, saveEditor } from './components/Editor'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { RemoteProject } from './components/RemoteProject'
@@ -248,8 +248,14 @@ export function App() {
       if (shown() && !layout()?.groups.some((group) => group.tabs.length)) home()
       else if (active() === id) settleActive()
     })
-    const offHosts = api.onHosts(setHosts)
-    void api.hosts().then(setHosts)
+    // A host reached: its sessions are listed (they came before this); tabs of those gone close.
+    const reached = (now: Record<string, HostState>) => {
+      const before = hosts()
+      setHosts(now)
+      for (const [host, state] of Object.entries(now)) if (state.state === 'ready' && before[host]?.state !== 'ready') pruneChats(host)
+    }
+    const offHosts = api.onHosts(reached)
+    void api.hosts().then(reached)
     const offProjects = api.onProjects((list) => {
       setProjects(list)
       // The sessions of a project shown again come back.
@@ -296,8 +302,26 @@ export function App() {
     const [list, all] = await Promise.all([api.projects(), api.sessions()])
     setProjects(list)
     setSessions(Object.fromEntries(all.map((info) => [info.id, info])))
+    pruneChats('local')
     // No session opens by itself: the window starts on the home page.
   })
+
+  /**
+   * The chat tabs, kept from an earlier run, whose session the core does not
+   * have (gone while the app was closed) close, in `host`'s projects: once
+   * its sessions are listed (this machine's at start, a remote host's once
+   * reached).
+   */
+  const pruneChats = (host: string) =>
+    setLayouts((all) =>
+      Object.fromEntries(
+        Object.entries(all).map(([key, one]) => [
+          key,
+          // eslint-disable-next-line solid/reactivity -- read once, when the host's sessions are listed
+          hostOfKey(key) === host ? closeWhere(one, (tab) => tab.kind === 'chat' && !sessions[tab.id]) : one,
+        ]),
+      ),
+    )
 
   const create = async (project: Project) => {
     // A remote host may not answer: its state in the sidebar says why.
@@ -400,7 +424,7 @@ export function App() {
       const tab = focusedTab()
       const project = shown()
       if (tab?.kind === 'file' && project && !settingsOpen())
-        void saveEditor(`${project}\n${tab.path}`).then((saved) => saved && setRefresh((count) => count + 1))
+        void saveEditor(editorKey(project, tab.path)).then((saved) => saved && setRefresh((count) => count + 1))
     }
     // Ctrl+`: a new terminal in the project on screen; Ctrl+Shift+`: in one of its sandboxes (a menu).
     if (event.ctrlKey && (event.key === '`' || event.code === 'Backquote')) {
@@ -705,7 +729,7 @@ export function App() {
   createEffect(() => {
     const now = new Set(
       Object.entries(layouts()).flatMap(([key, one]) =>
-        one.groups.flatMap((group) => group.tabs.flatMap((tab) => (tab.kind === 'file' ? [`${key}\n${tab.path}`] : []))),
+        one.groups.flatMap((group) => group.tabs.flatMap((tab) => (tab.kind === 'file' ? [editorKey(key, tab.path)] : []))),
       ),
     )
     for (const key of editorsOpen) if (!now.has(key)) disposeEditor(key)
@@ -748,7 +772,7 @@ export function App() {
       for (const tab of layout()?.groups.flatMap((group) => group.tabs) ?? [])
         if (tab.kind === 'file' && within(tab.path, from)) {
           const path = to + tab.path.slice(from.length)
-          moveEditor(`${key}\n${tab.path}`, `${key}\n${path}`, path)
+          moveEditor(editorKey(key, tab.path), editorKey(key, path), path)
         }
       updateLayout(key, (now) => movePaths(now, from, to))
     }
@@ -820,7 +844,7 @@ export function App() {
     if (!project) return
     // A picked tab closes with the others picked (Shift+click, Ctrl+click).
     const keys = picked().includes(key) ? picked() : [key]
-    const files = keys.filter((one) => one.startsWith('file:')).map((one) => `${project}\n${one.slice('file:'.length)}`)
+    const files = keys.filter((one) => one.startsWith('file:')).map((one) => editorKey(project, one.slice('file:'.length)))
     if (!(await settleUnsaved(files))) return
     unpick()
     updateLayout(project, (now) => closeWhere(now, (tab) => keys.includes(tabKey(tab))))
@@ -940,7 +964,7 @@ export function App() {
       title: tab.path,
       icon: shape === 'image' ? FileImage : FileText,
       color: TAB_COLORS[shape],
-      dirty: !!project && isDirty(`${project}\n${tab.path}`),
+      dirty: !!project && isDirty(editorKey(project, tab.path)),
     }
   }
   const tabContent = (tab: Tab): JSX.Element => {

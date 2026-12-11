@@ -59,8 +59,8 @@ const [dirty, setDirty] = createStore<Record<string, boolean>>({})
 /** Per editor with unsaved text: the file changed on disk meanwhile (its new bytes), to take or not. */
 const [clash, setClash] = createStore<Record<string, { base: string; text: string } | undefined>>({})
 
-/** The editor of `path` in `project`: one per file. */
-export const editorKey = (project: Project, path: string): string => `${projectKey(project)}\n${path}`
+/** The editor of `path` in a project (its `projectKey`): one per file. */
+export const editorKey = (project: string, path: string): string => `${project}\n${path}`
 
 /** The editor of that key holds unsaved text. */
 export const isDirty = (key: string): boolean => !!dirty[key]
@@ -230,7 +230,7 @@ function make(key: string, project: Project, path: string, text: string, base: s
  */
 export function Editor(props: { project: Project; path: string; data: string; focus: boolean; onSaved: () => void }) {
   let pane!: HTMLDivElement
-  const key = () => editorKey(props.project, props.path)
+  const key = () => editorKey(projectKey(props.project), props.path)
   onMount(() => {
     // The bytes read: a new editor, or the one kept, told what is on disk now.
     createEffect(() => {

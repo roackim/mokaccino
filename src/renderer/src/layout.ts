@@ -165,8 +165,11 @@ export function moveTab(layout: Layout, key: string, to: number, side: 'left' | 
   let target: Group
   if (side === 'center' || next.groups.length >= MAX_GROUPS) {
     target = next.groups[to]!
-    const at = index ?? target.tabs.findIndex((one) => tabKey(one) === target.active) + 1
-    target.tabs.splice(Math.max(0, Math.min(at || target.tabs.length, target.tabs.length)), 0, tab!)
+    // Dropped on a tab: in its place (within a group, as VS Code: dragged right, after it; left, before it).
+    // Else after the shown tab, or last.
+    const shown = target.tabs.findIndex((one) => tabKey(one) === target.active)
+    const at = index ?? (shown < 0 ? target.tabs.length : shown + 1)
+    target.tabs.splice(Math.max(0, Math.min(at, target.tabs.length)), 0, tab!)
   } else {
     // A new group, half of the one it splits.
     const split = next.groups[to]!

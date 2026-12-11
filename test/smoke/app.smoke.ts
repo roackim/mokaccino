@@ -4,7 +4,7 @@
  * window. `npm run smoke` builds the app first.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { headless, words } from '../../scripts/headless'
@@ -183,6 +183,31 @@ describe('the app', () => {
     await ui.sleep(300)
     expect(await ui.shows('Another name')).toBe(false)
     expect(await ui.shows('Chat #1')).toBe(true)
+    await ui.quit()
+  })
+
+  it("closes the tab of a chat gone while the app was closed", async () => {
+    run.model.script([{ text: 'one' }], [{ text: 'two' }])
+    let ui = await session()
+    await ui.send('First')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('one')`)
+    await ui.click('button', 'New session in alpha')
+    await ui.until(`document.body.innerText.includes('Chat #2')`)
+    await ui.send('Second')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('two')`)
+    await ui.quit()
+    // Chat #1 goes behind the app's back.
+    const sessions = join(run.root, 'state', 'mokaccino', 'sessions')
+    const first = readdirSync(sessions).find((id) => (JSON.parse(readFileSync(join(sessions, id, 'session.json'), 'utf8')) as { number?: number }).number === 1)!
+    rmSync(join(sessions, first), { recursive: true })
+
+    ui = await run.launch()
+    await ui.until(`document.body.innerText.includes('Chat #2')`)
+    await ui.click('button', 'Chat #2')
+    await ui.until(`document.body.innerText.includes('two')`)
+    const tabs = await ui.evaluate<string[]>(`[...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim())`)
+    expect(tabs).toEqual(['Chat #2'])
+    expect(ui.errors).toEqual([])
     await ui.quit()
   })
 })

@@ -249,6 +249,11 @@ export function projectKey(project: Project): string {
   return project.host === 'local' ? project.path : `${project.host}:${project.path}`
 }
 
+/** The host of a `projectKey` (a local one is an absolute path). */
+export function hostOfKey(key: string): string {
+  return key.startsWith('/') ? 'local' : key.slice(0, key.indexOf(':'))
+}
+
 /** A remote host, as the core reaches it: its sessions are listed once it is `ready`. */
 export interface HostState {
   state: 'connecting' | 'ready' | 'unreachable'

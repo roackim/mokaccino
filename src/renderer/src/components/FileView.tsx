@@ -49,7 +49,7 @@ export function FileView(props: { project: Project; path: string; refresh: numbe
           <Match when={shape() === 'markdown' && !props.source && text() !== undefined}>
             {/* What the editor holds, unsaved or not, when the source was edited. */}
             <div class="mx-auto chat-column px-6 py-4 text-chat">
-              <Markdown text={editorText(editorKey(props.project, props.path)) ?? text()!} />
+              <Markdown text={editorText(editorKey(projectKey(props.project), props.path)) ?? text()!} />
             </div>
           </Match>
           <Match when={text() !== undefined && file()?.data}>

@@ -2210,3 +2210,19 @@ dropped, never reproduced).
 - Smoke: Escape in a menu during a turn, the turn goes on; `g y n` typed
   as an approval comes stay in the draft, Tab then `y` approves; a rename
   cancelled. Each failed on the code before.
+
+## Audit batch 5: tabs (2026-12-11)
+
+- **A tab dropped on another takes its place, the first one too** (F47:
+  index 0 read as none, the tab went last). Within a group, as VS Code:
+  dragged right it lands after the tab dropped on, left before it.
+- **Chat tabs of sessions gone while the app was closed close** (F69,
+  confirmed by the smoke test: a "New session" tab, empty): once a host's
+  sessions are listed (this machine's at start, a remote host's when it
+  is reached), its projects' chat tabs whose session the core does not
+  have go, as terminals' already did. `hostOfKey` reads a project key's
+  host.
+- **One `editorKey`** (F2), taking a project key; the five keys written
+  by hand in App.tsx use it.
+- Tests: `layout.test.ts` drops on index 0 and across groups; smoke: a
+  chat removed from disk between two runs leaves no tab.

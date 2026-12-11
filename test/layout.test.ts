@@ -33,6 +33,17 @@ describe('the project layout', () => {
     expect(layout.groups.reduce((sum, group) => sum + group.size, 0)).toBe(1)
   })
 
+  it('puts a tab dropped on another in its place, the first one too', () => {
+    const three = () => openTab(openTab(openTab(emptyLayout(), file('a')), file('b')), file('c'))
+    expect(keys(moveTab(three(), 'file:c', 0, 'center', 0))).toEqual([['file:c', 'file:a', 'file:b']])
+    expect(keys(moveTab(three(), 'file:a', 0, 'center', 2))).toEqual([['file:b', 'file:c', 'file:a']])
+    expect(keys(moveTab(three(), 'file:c', 0, 'center', 1))).toEqual([['file:a', 'file:c', 'file:b']])
+    // Into another group: before the tab dropped on, its first place too.
+    let two = moveTab(three(), 'file:c', 0, 'right')
+    two = moveTab(two, 'file:a', 1, 'center', 0)
+    expect(keys(two)).toEqual([['file:b'], ['file:a', 'file:c']])
+  })
+
   it('closes a tab, showing its neighbor, never removing the last group', () => {
     let layout = openTab(openTab(openTab(emptyLayout(), chat('a')), file('x')), file('y'))
     layout = showTab(layout, 'file:x')
