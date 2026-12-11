@@ -177,7 +177,18 @@ export class RemoteMoka extends Moka {
   }
 
   override async projectBytes(root: string, path: string, limit = READ_LIMIT): Promise<FileBytes> {
-    return JSON.parse(await this.must({ op: 'bytes', root, path: relativeInside(path), limit })) as FileBytes
+    // A line, then the file's bytes raw (not base64 in JSON: a big PDF would be held several times over).
+    await this.ready()
+    const child = this.start()
+    const pieces: Buffer[] = []
+    child.stdout.on('data', (piece: Buffer) => pieces.push(piece))
+    const { code, stderr } = await this.run(child, JSON.stringify({ op: 'bytes', root, path: relativeInside(path), limit }) + '\n', true)
+    if (code !== 0) throw this.failure(stderr, code)
+    const all = Buffer.concat(pieces)
+    pieces.length = 0
+    const line = all.indexOf(10)
+    const head = JSON.parse(all.subarray(0, line).toString('utf8')) as { size: number; follows?: boolean }
+    return head.follows ? { size: head.size, data: all.subarray(line + 1).toString('base64') } : { size: head.size }
   }
 
   override async projectChange(root: string, change: FileChange): Promise<string> {

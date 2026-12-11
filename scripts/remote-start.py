@@ -25,8 +25,9 @@ secret is ever on a command line.
     {"op": "files", "root", "limit", "git", "env"?}
                                           -> [path]: a project's files (quick open); "git": false, a walk
     {"op": "entries", "root", "path"}     -> [{"name", "dir"}]: a project's folder
-    {"op": "bytes", "root", "path", "limit"} -> {"size", "data"?}: a project's
-                                             file, base64, unless over the limit
+    {"op": "bytes", "root", "path", "limit"} -> {"size"}: a project's file over
+                                             the limit; else {"size", "follows"}
+                                             and its bytes, raw, after the line
     {"op": "git", "root", "args", "env"?} -> {"out"}, or {"out": null}: not a
                                              repository (status, diff, show only)
                                              "env" (which, files, git): hello's,
@@ -588,8 +589,12 @@ def main():
         if size > int(request["limit"]):
             reply({"size": size})
         else:
+            # Its bytes as they are, after the line, a piece at a time: never the whole
+            # file in memory, nor a third more of it as base64 in JSON.
             with open(path, "rb") as source:
-                reply({"size": size, "data": base64.b64encode(source.read()).decode("ascii")})
+                reply({"size": size, "follows": True})
+                shutil.copyfileobj(source, sys.stdout.buffer, 1 << 20)
+                sys.stdout.buffer.flush()
     elif op == "git":
         reply({"out": git(request["root"], request["args"], given_env(request))})
     elif op == "change":

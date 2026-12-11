@@ -2355,3 +2355,30 @@ dropped, never reproduced).
 - Tests: the session keeps `Ready` without its history, the request still
   carries the conversation; remote: three git calls and a listing run no
   login shell (4 before).
+
+## Audit batch 11: measured performance (2026-12-11)
+
+Measured first (headless app, fake model and host), fixed what showed:
+
+- **A long streaming reply blocked the window** (F60): 50 k characters
+  (prose and code blocks, word by word) gave 134 long tasks, 11 s of a
+  18 s stream (16 k: 0.1 s, fine). Now the blocks done are rendered once
+  and kept; only the last one, growing, again each frame
+  (`streaming.ts` `settledEnd`: after the last blank line outside a code
+  fence that a new unindented line follows); the reply is rendered whole
+  when it ends. Same reply: 2 long tasks, 0.2 s. A selection in the done
+  blocks now stays while the reply goes on. Until the end, a list or a
+  reference split at a blank line may render a little differently.
+- **A big file from a host** (F41): a 200 MB file took 840 MB in the
+  host's Python (base64 in JSON) and 1.9 s. Now `bytes` answers a JSON
+  line then the raw bytes, copied a piece at a time: 23 MB on the host,
+  0.34 s.
+- **Not fixed, measured fine**: a session's events (F28): 20 turns of
+  2000 words keep 8 k events, 0.7 MB, `since` of the tail 0.04 ms (moka
+  batches its deltas). A terminal printing 300 MB (`yes`, F71): main
+  stayed ~200 MB, the window answered within 9 ms (median, 50 ms max), no
+  long task.
+- Tests: `settledEnd` (cuts, fences open, closed, not closed by another);
+  smoke: a selection in a streaming reply's first paragraph stays (lost
+  before), the reply whole at the end. The remote file tests run the new
+  `bytes` on both machines.
