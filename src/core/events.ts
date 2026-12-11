@@ -297,7 +297,7 @@ export type CodeTheme = keyof typeof CODE_THEMES
 export const TERMINAL_COLORS = {
   background: '#000000',
   foreground: '#f2f2f2',
-  selection: '#333333',
+  selection: '#f2f2f2',
   black: '#5c5c5c',
   red: '#ff5c33',
   green: '#89ff57',

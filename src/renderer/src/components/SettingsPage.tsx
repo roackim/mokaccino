@@ -675,7 +675,10 @@ function TerminalColors(props: { prefs: Prefs; onChange: (change: Partial<Prefs>
       <span
         class="relative inline-block rounded-[2px] px-0.5"
         ref={(element) => {
-          if (name === 'selection') paint(element, 'background', () => colors().selection)
+          if (name === 'selection') {
+            paint(element, 'background', () => colors().selection)
+            paint(element, 'color', () => colors().background)
+          }
           else if (name === 'background') paint(element, 'outline', () => `1px solid ${colors().foreground}`)
           else paint(element, 'color', () => colors()[name])
         }}

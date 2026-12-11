@@ -40,7 +40,8 @@ const ended = (code: number | null) => `\r\n\x1b[2m[ended${code === null ? '' : 
 /** xterm's theme: the terminal's colors (the settings'), the cursor in the accent. */
 const theme = (colors: Record<TerminalColor, string>, accent: string) => {
   const { selection, ...rest } = colors
-  return { ...rest, cursor: accent, cursorAccent: colors.background, selectionBackground: selection }
+  // A selection in negative: its color behind, the background's for the text.
+  return { ...rest, cursor: accent, cursorAccent: colors.background, selectionBackground: selection, selectionForeground: colors.background }
 }
 
 /** Keys the app keeps from the shell (all others go to it, Ctrl+W, Ctrl+E… included). */

@@ -2003,3 +2003,12 @@ viewer right now)"; "terminal emulator: inside sandbox to test them".
   (`textSizes.terminal`, Settings › Appearance › Text sizes), 17 px as
   the file viewer; a settings file without it takes `file`'s.
 
+## A terminal's selection in negative (2026-12-11)
+
+- The selection shows in negative: the text's color behind (`selection`,
+  now `#f2f2f2` by default, was a dark `#333333`), the background's for
+  the text (xterm's `selectionForeground`). xterm.js cannot swap each
+  cell's own colors, so colored text turns black too, as a block of
+  inverse video. A `selection` of one's own still sets what is behind;
+  the preview's "selection" word shows both.
+
