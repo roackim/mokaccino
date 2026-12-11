@@ -140,6 +140,11 @@ export class RemoteMoka extends Moka {
     this.sending = undefined
   }
 
+  /** The helper takes `~` as the host's home. */
+  protected override homeFolder(): string {
+    return '~'
+  }
+
   override spawn(args: string[], cwd: string): ChildProcessWithoutNullStreams {
     const child = this.start()
     // The host's login environment, the keys over it.

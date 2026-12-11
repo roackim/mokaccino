@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
 import { MokaSettings } from '../src/core/moka-settings'
-import { CHANGED_ON_DISK, type ServerEntry } from '../src/shared'
+import { aboutServer, CHANGED_ON_DISK, withoutSection, type ServerEntry } from '../src/shared'
 import { MOKA_COMMAND } from './moka-env'
 
 let folder: string
@@ -48,6 +48,15 @@ describe("mokaccino's moka config, for the settings", () => {
     await settings.save('servers', [server('mine')])
     expect(readFileSync(join(folder, 'servers.toml'), 'utf8')).toContain('[servers.mine]')
     await expect(settings.save('nothing', [])).rejects.toThrow('unknown part')
+  })
+
+  it("tells a server's problems by their section, not their words", async () => {
+    writeFileSync(join(folder, 'servers.toml'), '[servers.one]\ntype = "llamacpp"\napi_key = "$MOKACCINO_TEST_NO_SUCH_KEY"\n')
+    const problems = await settings.check()
+    const one = problems.find((problem) => aboutServer(problem, 'one'))
+    expect(one?.section).toBe('servers.one')
+    expect(withoutSection(one!)).toBe('api_key: $MOKACCINO_TEST_NO_SUCH_KEY is not set')
+    expect(problems.some((problem) => aboutServer(problem, 'on'))).toBe(false)
   })
 
   it('keys a project, making its folder only when asked', async () => {

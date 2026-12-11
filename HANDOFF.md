@@ -151,7 +151,7 @@ correctly"). Add a profile for that checkout's
   - `session.ts`: one moka process.
   - `moka.ts`: a machine where projects live (moka run there, its files,
     git); `remote.ts`: the same over ssh.
-  - `reader.ts`: conversation files read back into events.
+  - `replay.ts`: `moka replay`'s output (a conversation file as events) read.
   - `store.ts`: mokaccino's own files.
   - `moka-files.ts`: the config files the settings' forms read and write.
   - `moka-settings.ts`: the config as the settings use it (read, saved

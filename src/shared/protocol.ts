@@ -93,13 +93,18 @@ export type MokaEvent =
       history: unknown[]
     })
   | (Base<'TurnEnded'> & { outcome: TurnOutcome })
+  /**
+   * A past conversation's context size (`moka replay`, last): moka's
+   * estimate from the last compaction on; a file keeps no usage.
+   */
+  | (Base<'ContextEstimate'> & { tokens: number })
 
 export type EventType = SessionEvent['type']
 export type EventOf<T extends EventType> = Extract<SessionEvent, { type: T }>
 
 /**
- * mokaccino's own events, numbered in the same stream as moka's. The
- * conversation reader (phase 5) sends the same ones for a past session.
+ * mokaccino's own events, numbered in the same stream as moka's. A past
+ * session's `User` comes from `moka replay`'s `UserMessage`.
  */
 type CoreEvent =
   /**
@@ -118,17 +123,21 @@ type CoreEvent =
   /** Something went wrong outside a turn: moka could not start, or died. */
   | (Base<'Failure'> & { message: string })
   /**
-   * A past conversation's context size, estimated as moka does after
-   * `--load` (characters / 3, from the last compaction): files keep no usage.
-   */
-  | (Base<'ContextEstimate'> & { tokens: number })
-  /**
    * The conversation was cut back (an edit, a form redone): the events that
    * follow, read back from its file, replace the transcript.
    */
   | Base<'Reset'>
 
 export type SessionEvent = MokaEvent | CoreEvent
+
+/**
+ * What `moka replay` sends (a conversation file as events): moka's, and
+ * each user message, which live is mokaccino's own `User` (sent by it).
+ * `data`: the image's base64, as the file kept it (null: none).
+ */
+export type ReplayEvent =
+  | MokaEvent
+  | (Base<'UserMessage'> & { message_id: string; text: string; images: { n: number; name: string; mime: string; data: string | null }[] })
 
 /** An image a tool call returned (moka's image reference, plus its bytes in base64). */
 interface CallImage {

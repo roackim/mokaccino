@@ -2592,3 +2592,37 @@ Measured first (headless app, fake model and host), fixed what showed:
   - The approval panel is `[data-pending]`, not `#pending`: two chats
     side by side no longer repeat an id (Tab from the input goes to its
     own pane's panel, as before).
+
+## Audit batch 17: moka reads its own files, and says what its config takes (2026-12-11)
+
+moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
+
+- **`moka replay FILE`** (F33, F36): moka turns a conversation file into
+  the events `moka serve` sends, one JSON line each: a `UserMessage` (new:
+  live, the user's message is mokaccino's own `User`) and its `Start`, each
+  reply through moka's `turn_events`, the ask forms (`Questions`) as live,
+  a read's image given back to its read, a compaction after the entry it
+  ended on (as moka's TUI; the reader put it at the marker), and last
+  `ContextEstimate` (moved from mokaccino's events to moka's).
+  - `reader.ts` is gone; `replay.ts` reads moka's lines (a `UserMessage`
+    becomes `User`, an unknown outcome `unknown`). `Moka.replay` runs it
+    from the home folder (the project's may be gone): exit 3, no file.
+  - The estimate is moka's: images counted, tool calls measured as moka
+    writes them (`", "`). The drift the audit found is gone with the copy.
+  - A past session now costs one moka start (~0.2 s, over ssh for a remote
+    host) instead of reading the file: the file no longer crosses ssh whole.
+  - The test against the live stream is kept (test/replay.test.ts): a
+    session folded live and replayed from its file draw the same.
+- **`moka schema`** (F33): the server types and their addresses, the
+  tools in order, a role's defaults, `context.toml`'s keys and defaults, the
+  sandbox types, name pattern and default image, the image types.
+  - mokaccino keeps its copies (the forms need them before any moka runs,
+    and the labels are the window's), and test/moka-schema.test.ts checks
+    them against the bundled moka's `schema`. It found one drift: a sandbox
+    name was capped at 64 characters here, not in moka: dropped.
+- **`moka check --json` gives each problem's `section`** (F72): the table
+  it is about (`servers.<name>`), from the `[...]` its message starts with,
+  in moka where the words are written. The servers and MCP pages pick a
+  server's problems by it (`aboutServer`) and show them without it
+  (`withoutSection`): an MCP server's problem no longer repeats its table.
+- moka's docs (docs/headless.md) describe `replay`, `check`, `schema`.

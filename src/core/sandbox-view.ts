@@ -10,7 +10,7 @@
 import type { SandboxEntry, SandboxType } from '../shared'
 
 /** moka's image when a container sandbox names none (`sandbox.DEFAULT_IMAGE`). */
-const DEFAULT_IMAGE = 'python:3.12-slim'
+export const DEFAULT_IMAGE = 'python:3.12-slim'
 /** The host folders bubblewrap shows, read-only, when they exist (`_bubblewrap_argv`). */
 const BUBBLEWRAP_SYSTEM = ['/usr', '/lib', '/lib64', '/bin', '/etc'] as const
 /** The host variables bubblewrap keeps; every other one is cleared. */

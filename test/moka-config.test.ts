@@ -55,6 +55,6 @@ describe("mokaccino's moka config folder", () => {
     writeFileSync(join(folder, 'servers.toml'), '[servers.x]\ntype = "deepseek"\napi_key = "$MOKACCINO_TEST_UNSET_KEY"\n')
     const checked = await moka.check(project)
     expect(checked.ok).toBe(false)
-    expect(checked.problems).toContainEqual({ file: 'servers.toml', message: expect.stringContaining('MOKACCINO_TEST_UNSET_KEY') })
+    expect(checked.problems).toContainEqual({ file: 'servers.toml', section: 'servers.x', message: expect.stringContaining('MOKACCINO_TEST_UNSET_KEY') })
   })
 })

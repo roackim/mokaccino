@@ -1,13 +1,13 @@
 /**
- * The conversation reader against the live stream: a session folded from its
- * live events and the same session read back from its file draw the same
+ * `moka replay` against the live stream: a session folded from its live
+ * events and the same session replayed from its file draw the same
  * transcript.
  */
-import { readFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Numbered, SessionEvent } from '../src/shared'
-import { readConversation } from '../src/core/reader'
+import { replayEvents } from '../src/core/replay'
 import { emptyTranscript, fold, type Item, type Transcript } from '../src/renderer/src/transcript'
 import { mokaEnv, next, type MokaEnv } from './moka-env'
 
@@ -43,7 +43,7 @@ function drawn(items: Item[]): unknown[] {
   })
 }
 
-describe('the conversation reader', () => {
+describe('a replayed conversation', () => {
   it('draws a past session as it was drawn live', async () => {
     env.model.script(
       [{ reasoning: 'Let me check.' }, { text: 'Looking.' }, { tool: 'bash', args: { command: 'echo hi; exit 3' }, id: 'c1' }],
@@ -67,7 +67,7 @@ describe('the conversation reader', () => {
     await session.close()
 
     const live = session.since().map(({ event }) => event)
-    const read = readConversation(readFileSync(file, 'utf8'))
+    const read = (await env.moka.replay(file))!
     expect(drawn(folded(read).items)).toEqual(drawn(folded(live).items))
     // One reply per model request, live too: four in the first turn.
     expect(folded(read).items.map((item) => item.kind)).toEqual([
@@ -75,28 +75,41 @@ describe('the conversation reader', () => {
     ])
   })
 
-  it('refuses what is not a conversation', () => {
-    expect(() => readConversation('{"role": "x"}')).toThrow('no history')
-    expect(() => readConversation('not json')).toThrow()
+  it('is none without a file, and refused when the file is not a conversation', async () => {
+    expect(await env.moka.replay(join(env.root, 'none.json'))).toBeUndefined()
+    const file = join(env.root, 'odd.json')
+    writeFileSync(file, '{"role": "x"}')
+    await expect(env.moka.replay(file)).rejects.toThrow()
   })
 
-  it('skips entries it does not know', () => {
-    const events = readConversation(
-      JSON.stringify({ history: [{ role: 'user', content: 'hi' }, 42, { role: 'weird' }, { role: 'assistant', content: 'yo' }] }),
-    )
-    expect(events.map((event) => event.type)).toEqual(['User', 'Start', 'Token', 'TurnEnded', 'ContextEstimate'])
+  it("ends with moka's estimate, which counts the images", async () => {
+    const file = join(env.root, 'images.json')
+    const history = [{ id: 'u1', role: 'user', content: 'see', images: [{ n: 1, name: 'p.png', mime: 'image/png', width: 280, height: 280 }] }]
+    writeFileSync(file, JSON.stringify({ history }))
+    const events = (await env.moka.replay(file))!
+    expect(events.map((event) => event.type)).toEqual(['User', 'Start', 'TurnEnded', 'ContextEstimate'])
+    const estimate = events.at(-1)
+    expect(estimate?.type === 'ContextEstimate' && estimate.tokens).toBeGreaterThan(1)
   })
+})
 
-  it('estimates the context as moka does: characters / 3, from the last compaction', () => {
-    const history = [
-      { role: 'user', content: 'x'.repeat(300) },
-      { role: 'assistant', content: '[COMPACTION_SUMMARY]\n\n' + 'y'.repeat(70) },
-      { role: 'user', content: 'z'.repeat(30) },
-      { role: 'assistant', content: '', tool_calls: [{ id: 'c', function: { name: 'bash', arguments: '{}' } }] },
+describe('replayEvents', () => {
+  it("makes a user message mokaccino's own, and reads an unknown outcome as unknown", () => {
+    const lines = [
+      { v: 1, type: 'UserMessage', message_id: 'u1', text: 'hi', images: [{ n: 1, name: 'a.png', mime: 'image/png', data: 'QUJD' }, { n: 2, name: 'b.png', mime: 'image/png', data: null }] },
+      { v: 1, type: 'ToolResult', id: 'c', name: 'bash', outcome: 'exploded', output: '', answer: null, rule: '', message: '' },
     ]
-    const tokens = Math.floor(
-      ('[COMPACTION_SUMMARY]\n\n'.length + 70 + 30 + JSON.stringify(history[3]!.tool_calls).length) / 3,
-    )
-    expect(readConversation(JSON.stringify({ history })).at(-1)).toEqual({ v: 1, type: 'ContextEstimate', tokens })
+    const events = replayEvents(lines.map((line) => JSON.stringify(line)).join('\n') + '\nnot json\n')
+    expect(events[0]).toEqual({
+      v: 1,
+      type: 'User',
+      text: 'hi',
+      images: [
+        { n: 1, name: 'a.png', url: 'data:image/png;base64,QUJD' },
+        { n: 2, name: 'b.png', url: '' },
+      ],
+    })
+    expect(events[1]?.type === 'ToolResult' && events[1].outcome).toBe('unknown')
+    expect(events).toHaveLength(2)
   })
 })

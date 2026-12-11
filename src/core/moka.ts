@@ -11,7 +11,8 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
-import type { SandboxType } from '../shared'
+import type { ConfigProblem, SandboxType, SessionEvent } from '../shared'
+import { replayEvents } from './replay'
 import { GIT_FILES, gitFiles, localBring, localFolders, localBytes, localChange, localEntries, localFiles, localGit, localWalk, sandboxGitArgs, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
 /** Each sandbox backend's program. */
@@ -54,7 +55,7 @@ export interface MokaOptions {
 export interface MokaCheck {
   ok: boolean
   notes: string[]
-  problems: { file: string | null; message: string }[]
+  problems: ConfigProblem[]
 }
 
 /** How long a project's sandbox is taken as read (ms): one change is seen within it. */
@@ -126,6 +127,11 @@ export class Moka {
   /** The folders in a folder of this machine (the folder pickers); `path` resolved, `~` by default. */
   folders(path = '~'): Promise<{ path: string; folders: string[] }> {
     return localFolders(path, homedir())
+  }
+
+  /** The home folder where moka runs, as a `cwd`. */
+  protected homeFolder(): string {
+    return homedir()
   }
 
   /** Settles once moka may start (see `hold`). */
@@ -296,6 +302,20 @@ export class Moka {
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  /**
+   * A conversation file where moka runs, as the events that drew it
+   * (`moka replay`); undefined when there is none. Throws when it is not
+   * one.
+   */
+  async replay(path: string): Promise<SessionEvent[] | undefined> {
+    await this.ready()
+    // Run from the home folder: the project's may be gone, its conversations kept.
+    const { code, stdout, stderr } = await this.runMoka(['replay', path], this.homeFolder())
+    if (code === 3) return undefined
+    if (code !== 0) throw new Error(lastLine(stderr) || `moka replay exited (${code})`)
+    return replayEvents(stdout)
   }
 
   /** Deletes a file where moka runs (a conversation); nothing when there is none. */

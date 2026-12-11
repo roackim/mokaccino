@@ -85,11 +85,15 @@ One change in moka for v1: a `files` method in `moka serve` returning
 follows the user's context settings and works over SSH later, since moka runs
 where the files are.
 
-mokaccino reads moka's conversation files itself. A reader in the core turns
-a file into the events a live session sends, one event per saved message
-(whole text, not token by token), as moka's `sessions.turn_events` does for
-its TUI. The window draws live and past sessions with the same code. The file
-format is shared between the two, which lockstep allows.
+moka reads its own conversation files: `moka replay` turns a file into the
+events a live session sends, one event per saved message (whole text, not
+token by token), as its TUI redraws a resumed conversation, then the
+context's estimate. The window draws live and past sessions with the same
+code, and the file's format stays moka's alone.
+
+What the settings' forms must know before any moka runs (server types,
+tools, defaults, patterns) is copied; a test checks the copy against
+`moka schema`.
 
 ## Architecture
 

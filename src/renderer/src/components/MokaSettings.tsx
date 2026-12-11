@@ -22,7 +22,7 @@ import {
   type ServerType,
   type ToolLevel,
 } from '../../../shared'
-import { ACCENT_NAMES, isHex } from '../../../shared'
+import { aboutServer, ACCENT_NAMES, isHex, withoutSection } from '../../../shared'
 import type { MokaStatus } from '../../../shared'
 import { ago } from '../format'
 import { clone, type ConfigFocus, drafts, entryFile, freeName, mokaProblems, saved, setDrafts } from '../moka-config'
@@ -128,9 +128,9 @@ export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus
   const servers = () => drafts.servers ?? []
   const about = (name: string) =>
     mokaProblems('servers')
-      .filter((problem) => problem.message.startsWith(`[servers.${name}]`))
-      .map((problem) => problem.message.replace(/^\[servers\.[^\]]+\]\.?\s*/, ''))
-  const general = () => mokaProblems('servers').filter((problem) => !/^\[servers\.[^\]]+\]/.test(problem.message))
+      .filter((problem) => aboutServer(problem, name))
+      .map(withoutSection)
+  const general = () => mokaProblems('servers').filter((problem) => !problem.section?.startsWith('servers.'))
   /** A new server of the type picked, nothing else filled: its name from the type, no key, no address. */
   const add = (type: ServerType) => {
     const base = { deepseek: 'deepseek', openrouter: 'openrouter', llamacpp: 'local', 'openai-compatible': 'server' }[type]
@@ -640,9 +640,9 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
   const servers = () => drafts.mcp ?? []
   const about = (name: string) =>
     mokaProblems('mcp')
-      .filter((problem) => problem.message.includes(`[servers.${name}]`))
-      .map((problem) => problem.message)
-  const general = () => mokaProblems('mcp').filter((problem) => !/\[servers\.[^\]]+\]/.test(problem.message))
+      .filter((problem) => aboutServer(problem, name))
+      .map(withoutSection)
+  const general = () => mokaProblems('mcp').filter((problem) => !problem.section?.startsWith('servers.'))
   const add = () => {
     const name = freeName('server', servers().map((server) => server.name))
     setDrafts('mcp', servers().length, { name, type: 'stdio', command: 'npx', args: ['-y', ''], rest: {} })

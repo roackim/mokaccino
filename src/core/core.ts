@@ -34,7 +34,6 @@ import type {
 import { mokaProjectKey, readRoles } from './moka-files'
 import { GIT_STATUS, gitDiffArgs, parseGitStatus, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
 import { listedModels, type Moka } from './moka'
-import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
 import { Session, type Numbered } from './session'
 import { SETUP_ROLE } from './setup-role'
@@ -900,10 +899,10 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** The cut conversation, read back from the file moka just saved, replaces the session's events. */
   private async reread(entry: Entry): Promise<void> {
-    const text = (await this.mokaOf(entry.host).readFile(this.storeOf(entry.host).conversation(entry.id))) ?? ''
+    const events = (await this.mokaOf(entry.host).replay(this.storeOf(entry.host).conversation(entry.id))) ?? []
     entry.replaying = true
     try {
-      entry.session.reset(text ? readConversation(text) : [])
+      entry.session.reset(events)
     } finally {
       entry.replaying = false
     }
@@ -912,15 +911,16 @@ export class Core extends EventEmitter<CoreEvents> {
   /** Reads the conversation file into the session's events, once. */
   private restore(entry: Entry): Promise<void> {
     entry.restored ??= (async () => {
-      const text = await this.mokaOf(entry.host).readFile(this.storeOf(entry.host).conversation(entry.id))
-      if (text === undefined) return
+      let events: SessionEvent[] | undefined
+      try {
+        events = await this.mokaOf(entry.host).replay(this.storeOf(entry.host).conversation(entry.id))
+      } catch (error) {
+        events = [{ v: EVENT_SCHEMA, type: 'Failure', message: `could not read the conversation: ${(error as Error).message}` }]
+      }
+      if (events === undefined) return
       entry.replaying = true
       try {
-        entry.session.restore(readConversation(text))
-      } catch (error) {
-        entry.session.restore([
-          { v: EVENT_SCHEMA, type: 'Failure', message: `could not read the conversation: ${(error as Error).message}` },
-        ])
+        entry.session.restore(events)
       } finally {
         entry.replaying = false
       }

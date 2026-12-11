@@ -5,7 +5,7 @@ export const SANDBOX_TYPES = ['bubblewrap', 'podman', 'docker'] as const
 export type SandboxType = (typeof SANDBOX_TYPES)[number]
 
 /** A sandbox's name, as moka takes it (`projects.validate_name`). */
-export const SANDBOX_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+export const SANDBOX_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 
 /** One sandbox file, as Settings › Sandboxes shows and edits it. */
 export interface SandboxEntry {
@@ -86,8 +86,20 @@ export interface ServerEntry {
 /** A problem `moka check` found: `file` relative to the config folder, null when none is to blame. */
 export interface ConfigProblem {
   file: string | null
+  /** The table it is about (`servers.<name>`, as its message starts `[servers.<name>]`); null or none: none. */
+  section?: string | null
   message: string
 }
+
+/** Whether `problem` is about the `[servers.<name>]` table (or a table inside it). */
+export const aboutServer = (problem: ConfigProblem, name: string): boolean =>
+  problem.section === `servers.${name}` || !!problem.section?.startsWith(`servers.${name}.`)
+
+/** A problem's message without its section, which the form shows by its place. */
+export const withoutSection = (problem: ConfigProblem): string =>
+  problem.section && problem.message.startsWith(`[${problem.section}]`)
+    ? problem.message.slice(problem.section.length + 2).replace(/^\.?\s*/, '')
+    : problem.message
 
 /** A tool's setting in a role: hidden from the model, confirmed first, or run at once. */
 export type ToolLevel = 'no' | 'ask' | 'yes'
