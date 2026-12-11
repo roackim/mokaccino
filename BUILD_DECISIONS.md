@@ -2083,3 +2083,35 @@ dropped, never reproduced).
   has no session to "Use it" in, so its card offers none. The Settings'
   sandboxes page finds a project on that machine the same way.
 
+
+## Audit batch 1: git without the repository's commands (2026-12-11)
+
+- **git never runs what a repository's config names** (audit F38; the
+  user chose this over a read-only `.git` in moka's sandbox). The agent
+  can write `.git/config`; mokaccino's git runs on the host. Every git
+  call, here (`localGit`) and on a host (`start`'s `git` and `files`),
+  goes with `-c` options that win over the repository's config and reach
+  the gits git starts: `core.fsmonitor=false`, `core.hooksPath=/dev/null`,
+  `protocol.allow=never` with `GIT_NO_LAZY_FETCH=1` (a partial clone
+  would fetch, with the repository's `core.sshCommand`),
+  `log.showSignature=false`. Diffs add `--no-textconv` (`--no-ext-diff`
+  was there). Status and diff don't look into submodules
+  (`--ignore-submodules=dirty`: git would run in them with their own
+  config); a submodule moved to another commit still shows.
+- **Filters**: git has no switch for them all, so `git config` (which
+  runs nothing) lists the filters set first, and each is emptied. Only
+  the repository's (scope local or worktree, its includes too): the
+  user's global or system ones, such as LFS, still work. A git older than
+  2.26 has no `--show-scope`: every filter is emptied then. A filter whose
+  name has an `=` cannot be given to `-c`: git is not run at all (no
+  changes panel; quick open walks the folder).
+- **Known and accepted:** a race between the listing and the run (an
+  agent that adds a filter in those milliseconds gets it run once); the
+  user's own git tools on the folder still obey what the agent wrote.
+- **Nothing is written inside `.git`** (F39): create, add, copy, move,
+  save and a file brought in are refused anywhere under a `.git` folder,
+  a nested repository's too, and through a link to one; a link to `.git`
+  can still be deleted as a link. Reading is unchanged.
+- **The host-name check is tested without the bundle** (F63, first part);
+  the loud gate is left to batch 2, with F74 (the remote tests run the
+  bundle's copy of `remote-start.py`).

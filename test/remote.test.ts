@@ -56,6 +56,15 @@ function everything(folder: string): string {
   return all
 }
 
+// Pure: run with or without the bundle.
+describe('a host name', () => {
+  it('takes a host name, never an option', () => {
+    expect(checkHost('gpu1')).toBe('gpu1')
+    expect(checkHost('me@box.example.org')).toBe('me@box.example.org')
+    for (const bad of ['-oProxyCommand=x', '', 'a b', 'local', 'a;b', 7]) expect(() => checkHost(bad)).toThrow('bad host')
+  })
+})
+
 describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote host', () => {
   it('gets moka installed once, in a folder per bundle', async () => {
     const moka = remote()
@@ -188,12 +197,6 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote host', () => {
 
   it('says why it cannot be reached', async () => {
     await expect(remote({}, 'unreachable').ready()).rejects.toThrow('unreachable: ')
-  })
-
-  it('takes a host name, never an option', () => {
-    expect(checkHost('gpu1')).toBe('gpu1')
-    expect(checkHost('me@box.example.org')).toBe('me@box.example.org')
-    for (const bad of ['-oProxyCommand=x', '', 'a b', 'local', 'a;b', 7]) expect(() => checkHost(bad)).toThrow('bad host')
   })
 })
 

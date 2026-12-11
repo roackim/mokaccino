@@ -178,15 +178,25 @@ def config(files):
         shutil.rmtree(building, ignore_errors=True)
 
 
-def inside(root, path):
-    """`path` in the project `root`, links resolved; exit 4 when outside."""
+def inside(root, path, writing=False):
+    """`path` in the project `root`, links resolved; exit 4 when outside, 3
+    when `writing` in git's folder."""
     base = os.path.realpath(where(root))
     if os.path.isabs(path):
         fail("not a path in the project: " + path, 4)
     full = os.path.realpath(os.path.join(base, path or "."))
     if full != base and not full.startswith(base + os.sep):
         fail("outside the project: " + path, 4)
+    if writing and full != base:
+        left_alone(os.path.relpath(full, base))
     return full
+
+
+def left_alone(relative):
+    """Exit 3 when a relative path is or goes through git's folder (any: a
+    nested repository's too). As leftAlone in project-files.ts."""
+    if ".git" in relative.split(os.sep):
+        fail(".git is left alone", 3)
 
 
 def item(root, path):
@@ -199,9 +209,8 @@ def item(root, path):
     name = os.path.basename(clean)
     if clean == "." or name in (".", ".."):
         fail("not an entry of the project: " + path, 4)
-    if name == ".git":
-        fail(".git is left alone", 3)
-    return os.path.join(inside(root, os.path.dirname(clean)), name)
+    left_alone(clean)
+    return os.path.join(inside(root, os.path.dirname(clean), True), name)
 
 
 def free_name(folder, name):
@@ -225,7 +234,7 @@ def receive(root, into, name):
     if "/" in name or name in ("", ".", ".."):
         fail("not a name: " + name, 3)
     item(root, os.path.join(into or "", name))
-    folder = inside(root, into)
+    folder = inside(root, into, True)
     target = os.path.join(folder, free_name(folder, name))
     # Unpacked aside in the same folder, then renamed: never half there under its name.
     aside = tempfile.mkdtemp(prefix=".mokaccino-", dir=folder)
@@ -273,7 +282,7 @@ def change(root, change):
             return relative(target)
         if op == "copy":
             source = item(root, change["from"])
-            folder = inside(root, change["into"])
+            folder = inside(root, change["into"], True)
             if folder == source or folder.startswith(source + os.sep):
                 fail("a folder cannot be copied into itself", 3)
             target = os.path.join(folder, free_name(folder, os.path.basename(source)))
@@ -283,7 +292,7 @@ def change(root, change):
                 shutil.copy2(source, target, follow_symlinks=False)
             return relative(target)
         if op == "add":
-            folder = inside(root, change["into"])
+            folder = inside(root, change["into"], True)
             name = str(change["name"])
             if "/" in name:
                 fail("not a name: " + name, 3)
@@ -302,7 +311,7 @@ def change(root, change):
                 os.remove(full)
             return relative(full)
         if op == "save":
-            full = inside(root, change["path"])
+            full = inside(root, change["path"], True)
             if not os.path.isfile(full):
                 fail("not a file: " + change["path"], 3)
             if change.get("base") is not None:
@@ -324,17 +333,64 @@ GIT_COMMANDS = ("status", "diff", "show")
 GIT_REFUSED = ("--output", "--ext-diff", "--textconv", "-c", "--exec-path", "--git-dir", "--work-tree")
 
 
-def git(root, args):
-    if not args or args[0] not in GIT_COMMANDS or any(str(arg).startswith(GIT_REFUSED) for arg in args):
-        fail("git: not allowed: " + " ".join(map(str, args)), 2)
-    env = dict(login_env() or os.environ)
-    env["GIT_OPTIONAL_LOCKS"] = "0"
+#: git's environment: no lock taken, nothing fetched (a partial clone), no prompt. As GIT_ENV in project-files.ts.
+GIT_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+
+
+def run_git(base, args, env):
+    """git, as it is, in `base`: (output, exit code); None when git is missing."""
+    env = dict(env)
+    env.update(GIT_ENV)
     try:
-        done = subprocess.run(["git", "-C", inside(root, ""), "--no-pager"] + [str(arg) for arg in args],
+        done = subprocess.run(["git", "-C", base, "--no-pager"] + args,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
     except OSError:
         return None
-    return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
+    return done.stdout.decode("utf-8", "replace"), done.returncode
+
+
+def git_safety(base, env):
+    """git's options that keep it from running what a repository names (its
+    config can be written from the sandbox); None when they cannot be given.
+    As gitSafety and localGit in project-files.ts: read them there."""
+    pattern = "^filter\\..*\\.(clean|smudge|process)$"
+    scoped = True
+    listed = run_git(base, ["config", "-z", "--name-only", "--show-scope", "--get-regexp", pattern], env)
+    if listed is not None and listed[1] not in (0, 1):
+        # An older git, without --show-scope (2.26).
+        scoped = False
+        listed = run_git(base, ["config", "-z", "--name-only", "--get-regexp", pattern], env)
+    if listed is None or listed[1] not in (0, 1):
+        return None
+    safety = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
+              "-c", "log.showSignature=false"]
+    records = iter(listed[0].split("\0"))
+    names = []
+    for record in records:
+        scope, key = (record, next(records, "")) if scoped else ("local", record)
+        if not key or scope in ("global", "system", "command"):
+            continue
+        name = key[len("filter."):key.rfind(".")]
+        if "=" in name:
+            return None
+        if name not in names:
+            names.append(name)
+    for name in names:
+        for command in ("clean", "smudge", "process"):
+            safety += ["-c", "filter.%s.%s=" % (name, command)]
+    return safety
+
+
+def git(root, args):
+    if not args or args[0] not in GIT_COMMANDS or any(str(arg).startswith(GIT_REFUSED) for arg in args):
+        fail("git: not allowed: " + " ".join(map(str, args)), 2)
+    base = inside(root, "")
+    env = login_env() or os.environ
+    safety = git_safety(base, env)
+    if safety is None:
+        return None
+    done = run_git(base, safety + [str(arg) for arg in args], env)
+    return done[0] if done is not None and done[1] == 0 else None
 
 
 #: Folders a walk skips (out of a repository); as WALK_SKIPPED in src/core/project-files.ts.
@@ -345,16 +401,10 @@ def files(root, limit):
     """A project's files, relative: git's (tracked, and new ones not ignored) in a
     repository, else a walk; at most `limit`. As localFiles in project-files.ts."""
     base = inside(root, "")
-    env = dict(os.environ)
-    env["GIT_OPTIONAL_LOCKS"] = "0"
-    try:
-        done = subprocess.run(["git", "-C", base, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
-        if done.returncode == 0:
-            names = done.stdout.decode("utf-8", "replace").split("\0")
-            return list(dict.fromkeys(name for name in names if name))[:limit]
-    except OSError:
-        pass
+    safety = git_safety(base, os.environ)
+    done = safety and run_git(base, safety + ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], os.environ)
+    if done and done[1] == 0:
+        return list(dict.fromkeys(name for name in done[0].split("\0") if name))[:limit]
     found = []
     for folder, folders, names in os.walk(base):
         folders[:] = sorted(name for name in folders if name not in WALK_SKIPPED)

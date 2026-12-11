@@ -26,13 +26,55 @@ export const READ_LIMIT = 10 * 1024 * 1024
 /** The largest file taken in from outside (`add`: a pasted screenshot, a file dropped). */
 export const ADD_LIMIT = 32 * 1024 * 1024
 
-/** git's arguments for the state, the same on any host. */
-export const GIT_STATUS = ['status', '--porcelain=v2', '--branch', '-z', '--ignored=matching']
+/**
+ * git's arguments for the state, the same on any host. Submodules are not
+ * looked into (`dirty`): git would run there with their own config.
+ */
+export const GIT_STATUS = ['status', '--porcelain=v2', '--branch', '-z', '--ignored=matching', '--ignore-submodules=dirty']
 
-/** git's arguments for one file against the last commit. */
+/** git's arguments for one file against the last commit: no program of the repository's turns it to text. */
 export function gitDiffArgs(path: string): string[] {
-  return ['diff', '--no-color', '--no-ext-diff', 'HEAD', '--', relativeInside(path)]
+  return ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty', 'HEAD', '--', relativeInside(path)]
 }
+
+/**
+ * What lists the filters a config names (`filter.<name>.clean` …), to
+ * switch off the repository's own: `git config` runs nothing. With
+ * `--show-scope` (git 2.26+), each name after where it is set.
+ */
+export function gitFilters(scoped: boolean): string[] {
+  return ['config', '-z', '--name-only', ...(scoped ? ['--show-scope'] : []), '--get-regexp', '^filter\\..*\\.(clean|smudge|process)$']
+}
+
+/**
+ * git's options that keep it from running what a repository names (its
+ * config can be written from the sandbox): no fsmonitor, hooks, signature
+ * check or fetch, and each filter the repository sets emptied (from
+ * `gitFilters`' output; the user's own, global, system or given to git,
+ * such as LFS, are kept; all of them when not `scoped`). Given last, they
+ * win over the repository's config and reach the gits git starts. null when
+ * a filter's name cannot be given to `-c` (it has an `=`): git is then not
+ * run. As remote-start.py's `git_safety`.
+ */
+export function gitSafety(listed: string, scoped: boolean): string[] | null {
+  const safety = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never', '-c', 'log.showSignature=false']
+  const records = listed.split('\0')
+  const names = new Set<string>()
+  for (let index = 0; index < records.length; index++) {
+    const scope = scoped ? records[index++] : 'local'
+    const key = records[index]
+    if (!key || scope === 'global' || scope === 'system' || scope === 'command') continue
+    names.add(key.slice('filter.'.length, key.lastIndexOf('.')))
+  }
+  for (const name of names) {
+    if (name.includes('=')) return null
+    for (const command of ['clean', 'smudge', 'process']) safety.push('-c', `filter.${name}.${command}=`)
+  }
+  return safety
+}
+
+/** git's environment: no lock taken, nothing fetched (a partial clone), no prompt. */
+export const GIT_ENV = { GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
 
 /**
  * A path relative to the project, cleaned: no leading `/`, no `.` or
@@ -45,25 +87,36 @@ export function relativeInside(path: string): string {
   return clean === '.' ? '' : clean.replace(/\/$/, '')
 }
 
-/** `path` in `root`, links resolved; throws when it ends up outside. */
-async function resolveInside(root: string, path: string): Promise<string> {
+/**
+ * `path` in `root`, links resolved; throws when it ends up outside, or,
+ * `writing`, in git's folder.
+ */
+async function resolveInside(root: string, path: string, writing = false): Promise<string> {
   const base = await realpath(root)
   const full = await realpath(join(base, relativeInside(path)))
   if (full !== base && !full.startsWith(base + sep)) throw new Error(`outside the project: ${path}`)
+  if (writing && full !== base) leftAlone(full.slice(base.length + 1))
   return full
+}
+
+/** Throws when a relative path is or goes through git's folder (any of them: a nested repository's too). */
+function leftAlone(relative: string): void {
+  const hidden = relative.split(sep).find((part) => HIDDEN.includes(part))
+  if (hidden) throw new Error(`${hidden} is left alone`)
 }
 
 /**
  * An entry of the project, its folder's links resolved but not its own name
  * (a link is moved, copied or deleted as a link). Its name is one plain
- * name, never git's folder; throws when its folder leaves the project.
+ * name; neither it nor its folder is in git's folder; throws when its folder
+ * leaves the project.
  */
 async function itemInside(root: string, path: string): Promise<string> {
   const clean = relativeInside(path)
   const name = basename(clean)
   if (!clean || name === '.' || name === '..') throw new Error(`not an entry of the project: ${path}`)
-  if (HIDDEN.includes(name)) throw new Error(`${name} is left alone`)
-  return join(await resolveInside(root, dirname(clean)), name)
+  leftAlone(clean)
+  return join(await resolveInside(root, dirname(clean), true), name)
 }
 
 const exists = (full: string) => lstat(full).then(() => true, () => false)
@@ -143,7 +196,7 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
     }
     case 'copy': {
       const from = await itemInside(root, change.from)
-      const folder = await resolveInside(root, change.into)
+      const folder = await resolveInside(root, change.into, true)
       if (folder === from || folder.startsWith(from + sep)) throw new Error('a folder cannot be copied into itself')
       const name = await freeName(basename(from), (name) => exists(join(folder, name)))
       const to = join(folder, name)
@@ -154,7 +207,7 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
       // One plain name, checked as an entry's (not git's folder).
       if (change.name.includes('/')) throw new Error(`not a name: ${change.name}`)
       await itemInside(root, join(relativeInside(change.into), change.name))
-      const folder = await resolveInside(root, change.into)
+      const folder = await resolveInside(root, change.into, true)
       const to = join(folder, await freeName(change.name, (name) => exists(join(folder, name))))
       await writeFile(to, Buffer.from(change.data, 'base64'), { flag: 'wx' })
       return relative(to)
@@ -169,7 +222,7 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
       return relative(full)
     }
     case 'save': {
-      const full = await resolveInside(root, change.path)
+      const full = await resolveInside(root, change.path, true)
       const now = await stat(full)
       if (!now.isFile()) throw new Error(`not a file: ${change.path}`)
       if (change.base !== undefined && sha256(await readFile(full)) !== change.base) throw new Error(CHANGED_ON_DISK)
@@ -195,7 +248,7 @@ export async function localBring(root: string, into: string, full: string): Prom
   const base = await realpath(root)
   const name = basename(full)
   await itemInside(root, join(relativeInside(into), name))
-  const folder = await resolveInside(root, into)
+  const folder = await resolveInside(root, into, true)
   const to = join(folder, await freeName(name, (name) => exists(join(folder, name))))
   if (to === full || folder.startsWith(full + sep)) throw new Error('a folder cannot be copied into itself')
   await cp(full, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true })
@@ -288,15 +341,34 @@ export async function localFiles(root: string): Promise<string[]> {
   return found
 }
 
-/** Runs git in `root`: its output, or null when git is missing or fails (not a repository). */
-export function localGit(root: string, args: string[]): Promise<string | null> {
+/** git, as it is, in `root`: its output and exit code; null when git is missing. */
+function runGit(root: string, args: string[]): Promise<{ out: string; code: number | null } | null> {
   return new Promise((resolve) => {
-    const child = spawn('git', ['-C', root, ...args], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } })
+    const child = spawn('git', ['-C', root, ...args], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...GIT_ENV } })
     const chunks: Buffer[] = []
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
     child.on('error', () => resolve(null))
-    child.on('close', (code) => resolve(code === 0 ? Buffer.concat(chunks).toString('utf8') : null))
+    child.on('close', (code) => resolve({ out: Buffer.concat(chunks).toString('utf8'), code }))
   })
+}
+
+/**
+ * Runs git in `root`, with `gitSafety`: its output, or null when git is
+ * missing or fails (not a repository).
+ */
+export async function localGit(root: string, args: string[]): Promise<string | null> {
+  // 1: no filter named; else an older git, without --show-scope.
+  let scoped = true
+  let filters = await runGit(root, ['--no-pager', ...gitFilters(true)])
+  if (filters && filters.code !== 0 && filters.code !== 1) {
+    scoped = false
+    filters = await runGit(root, ['--no-pager', ...gitFilters(false)])
+  }
+  if (!filters || (filters.code !== 0 && filters.code !== 1)) return null
+  const safety = gitSafety(filters.out, scoped)
+  if (!safety) return null
+  const done = await runGit(root, [...safety, ...args])
+  return done?.code === 0 ? done.out : null
 }
 
 /** `git status --porcelain=v2 --branch -z --ignored=matching`, read. */

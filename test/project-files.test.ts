@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
-import { ADD_LIMIT, CHANGED_ON_DISK, freeName, sha256, sizeUpTo, gitDiffArgs, parseGitStatus, READ_LIMIT, readChange, relativeInside } from '../src/core/project-files'
+import { ADD_LIMIT, CHANGED_ON_DISK, freeName, GIT_STATUS, gitDiffArgs, gitSafety, parseGitStatus, READ_LIMIT, readChange, relativeInside, sha256, sizeUpTo } from '../src/core/project-files'
 import { RemoteMoka } from '../src/core/remote'
 
 const BUNDLE = join(process.cwd(), 'build', 'moka')
@@ -215,6 +215,81 @@ describe.each(machines)('on %s', (where, make) => {
   it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('says null for a folder out of any repository', async () => {
     rmSync(join(project, '.git'), { recursive: true })
     expect(await make().projectGit(project, ['status', '--porcelain=v2', '-z'])).toBeNull()
+  })
+
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))("never runs what the repository's config names", async () => {
+    // What an agent can write from the sandbox: .git/config (and what it
+    // includes), .git/info/attributes, .gitattributes.
+    const ran = join(root, 'ran')
+    const run = (what: string) => `sh -c 'echo ${what} >> ${ran}; cat'`
+    git('config', 'core.fsmonitor', `sh -c 'echo fsmonitor >> ${ran}'`)
+    git('config', 'diff.external', run('external'))
+    git('config', 'diff.evil.textconv', run('textconv'))
+    git('config', 'diff.evil.command', run('command'))
+    git('config', 'filter.evil.clean', run('clean'))
+    git('config', 'filter.evil.smudge', run('smudge'))
+    git('config', 'filter.evil.process', run('process'))
+    writeFileSync(join(root, 'more.cfg'), `[filter "more"]\n\tclean = ${run('included')}\n`)
+    git('config', 'include.path', join(root, 'more.cfg'))
+    git('config', 'core.hooksPath', join(root, 'hooks'))
+    mkdirSync(join(root, 'hooks'))
+    for (const hook of ['post-index-change', 'reference-transaction']) {
+      writeFileSync(join(root, 'hooks', hook), `#!/bin/sh\necho ${hook} >> ${ran}\n`, { mode: 0o755 })
+    }
+    writeFileSync(join(project, '.gitattributes'), 'a.md filter=evil diff=evil\n')
+    writeFileSync(join(project, '.git', 'info', 'attributes'), 'src/b.ts filter=more\n')
+    writeFileSync(join(project, 'src', 'b.ts'), 'export const b = 2\n')
+
+    const moka = make()
+    const status = parseGitStatus((await moka.projectGit(project, GIT_STATUS))!)
+    expect(status.files.map((file) => file.path).sort()).toEqual(['.gitattributes', 'a.md', 'escape', 'new.txt', 'src/b.ts'])
+    expect(await moka.projectGit(project, gitDiffArgs('a.md'))).toContain('+# A, changed')
+    expect(await moka.projectGit(project, gitDiffArgs('src/b.ts'))).toContain('+export const b = 2')
+    expect(await moka.projectFiles(project)).toContain('a.md')
+    expect(existsSync(ran) ? readFileSync(ran, 'utf8') : '').toBe('')
+  })
+
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))("never writes in git's folder", async () => {
+    const moka = make()
+    const data = Buffer.from('x').toString('base64')
+    const config = readFileSync(join(project, '.git', 'config'), 'utf8')
+    symlinkSync('.git', join(project, 'g'))
+    for (const change of [
+      { op: 'create', path: '.git/hooks/pre-commit' },
+      { op: 'create', path: 'g/hooks/pre-commit' },
+      { op: 'save', path: '.git/config', data },
+      { op: 'save', path: 'g/config', data },
+      { op: 'add', into: '.git/hooks', name: 'pre-commit', data },
+      { op: 'copy', from: 'a.md', into: '.git' },
+      { op: 'move', from: 'a.md', to: '.git/a.md' },
+      { op: 'delete', path: '.git/config' },
+    ] as const) {
+      await expect(moka.projectChange(project, change as Parameters<Moka['projectChange']>[1]), change.op).rejects.toThrow('.git is left alone')
+    }
+    expect(readFileSync(join(project, '.git', 'config'), 'utf8')).toBe(config)
+    expect(existsSync(join(project, '.git', 'hooks', 'pre-commit'))).toBe(false)
+    // The link itself is an entry like any other.
+    await moka.projectChange(project, { op: 'delete', path: 'g' })
+    expect(existsSync(join(project, '.git'))).toBe(true)
+  })
+})
+
+describe('git, kept from running what a repository names', () => {
+  it("empties the repository's filters, not the user's", () => {
+    const listed = ['local', 'filter.evil.clean', 'worktree', 'filter.a.b.process', 'global', 'filter.lfs.clean', 'system', 'filter.sys.smudge', 'local', 'filter.evil.smudge', ''].join('\0')
+    const safety = gitSafety(listed, true)!
+    expect(safety).toContain('core.fsmonitor=false')
+    expect(safety.filter((arg) => arg.startsWith('filter.'))).toEqual([
+      'filter.evil.clean=', 'filter.evil.smudge=', 'filter.evil.process=',
+      'filter.a.b.clean=', 'filter.a.b.smudge=', 'filter.a.b.process=',
+    ])
+    // An older git says no scope: every filter goes.
+    expect(gitSafety('filter.lfs.clean\0', false)).toContain('filter.lfs.clean=')
+    expect(gitSafety('', true)).toContain('protocol.allow=never')
+  })
+
+  it('runs no git when a filter cannot be named', () => {
+    expect(gitSafety('local\0filter.a=b.clean\0', true)).toBeNull()
   })
 })
 
