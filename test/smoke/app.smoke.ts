@@ -264,4 +264,26 @@ describe('the app', () => {
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
+
+  it("keeps a hidden project's chat tabs for when it is shown again", async () => {
+    run.model.script([{ text: 'hi' }])
+    let ui = await session()
+    await ui.send('Hello')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('hi')`)
+    await ui.quit()
+    // Hidden while the app is closed: its sessions are not listed at start.
+    const projects = join(run.root, 'state', 'mokaccino', 'projects.json')
+    const kept = readFileSync(projects, 'utf8')
+    writeFileSync(projects, '[]\n')
+    ui = await run.launch()
+    await ui.sleep(1500)
+    await ui.quit()
+    writeFileSync(projects, kept)
+    ui = await run.launch()
+    await ui.until(`document.body.innerText.includes('Chat #1')`)
+    // Its chat tab is still in the project's layout (not reopened by a click).
+    const chats = await ui.evaluate<number>(`Object.values(JSON.parse(localStorage.getItem('layouts') ?? '{}')).flatMap((one) => one.groups.flatMap((group) => group.tabs)).filter((tab) => tab.kind === 'chat').length`)
+    expect(chats).toBe(1)
+    await ui.quit()
+  })
 })

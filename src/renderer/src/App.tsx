@@ -327,16 +327,20 @@ export function App() {
    * its sessions are listed (this machine's at start, a remote host's once
    * reached).
    */
-  const pruneChats = (host: string) =>
+  const pruneChats = (host: string) => {
+    // Read once, now that the host's sessions are listed.
+    const listed = untrack(() => new Set(projects().map(projectKey)))
+    const gone = (id: string) => untrack(() => !sessions[id])
     setLayouts((all) =>
       Object.fromEntries(
         Object.entries(all).map(([key, one]) => [
           key,
-          // eslint-disable-next-line solid/reactivity -- read once, when the host's sessions are listed
-          hostOfKey(key) === host ? closeWhere(one, (tab) => tab.kind === 'chat' && !sessions[tab.id]) : one,
+          // A hidden project's sessions are not listed, not gone: its tabs wait for it to be shown again.
+          hostOfKey(key) === host && listed.has(key) ? closeWhere(one, (tab) => tab.kind === 'chat' && gone(tab.id)) : one,
         ]),
       ),
     )
+  }
 
   const create = async (project: Project) => {
     const info = await call(api.create(project), 'Could not start a session')

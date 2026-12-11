@@ -2286,3 +2286,7 @@ dropped, never reproduced).
 - Tests: the core's `removed` says `deleted`; smoke: a rename that cannot
   be written shows "Not renamed" (failed on the old window), quick open
   on a project folder gone says the listing failed.
+- **Fix to batch 5** (found reviewing, 2026-12-11): a hidden project's
+  sessions are not listed, but are not gone: its chat tabs are kept
+  (closing gone chats' tabs looks only at the projects shown). Smoke: a
+  project hidden over one run keeps its chat tab (failed before).
