@@ -79,7 +79,7 @@ describe('projects', () => {
 })
 
 describe('sessions', () => {
-  it('start moka on the first message, which is numbered first and names the session', async () => {
+  it('start moka on the first message, which is numbered first', async () => {
     env.model.script([{ text: 'hello' }])
     const core = await open()
     await core.addProject(env.project)
@@ -95,12 +95,12 @@ describe('sessions', () => {
     expect(types.slice(0, 2)).toEqual(['Ready', 'User'])
     expect(statuses).toEqual(['starting', 'idle', 'running', 'idle'])
     expect(core.list()).toMatchObject([
-      { id, project: { host: 'local', path: env.project }, title: 'Fix the flaky login test', status: 'idle', lastOutcome: 'done' },
+      { id, project: { host: 'local', path: env.project }, title: 'Chat #1', status: 'idle', lastOutcome: 'done' },
     ])
     // Saved just after the turn ends.
     await vi.waitFor(() => {
       const meta = JSON.parse(readFileSync(join(env.root, 'mokaccino', 'sessions', id, 'session.json'), 'utf8'))
-      expect(meta).toMatchObject({ title: 'Fix the flaky login test', lastOutcome: 'done', settings: { model: MODEL } })
+      expect(meta).toMatchObject({ number: 1, lastOutcome: 'done', settings: { model: MODEL } })
     })
   })
 
@@ -164,17 +164,25 @@ describe('sessions', () => {
     expect(core.list().map((info) => info.lastOutcome)).toEqual(['done', 'done'])
   })
 
-  it('go back to the first message when the title is cleared', async () => {
+  it('are "Chat #n" in their project, for good, back to it when the title is cleared', async () => {
     env.model.script([{ text: 'ok' }])
     const core = await open()
     await core.addProject(env.project)
-    const { id } = await core.create(env.project, settings)
+    const { id, title } = await core.create(env.project, settings)
+    expect(title).toBe('Chat #1')
     const ended = turnEnded(core, id)
     await core.prompt(id, 'first words')
     await ended
-    await core.rename(id, 'named')
-    await core.rename(id, '  ')
-    expect(core.list()[0]?.title).toBe('first words')
+    const titleOf = (one: string) => core.list().find((session) => session.id === one)?.title
+    expect(titleOf(id)).toBe('Chat #1')
+    const second = await core.create(env.project, settings)
+    expect(second.title).toBe('Chat #2')
+    await core.delete(id)
+    expect((await core.create(env.project, settings)).title).toBe('Chat #3')
+    await core.rename(second.id, 'named')
+    expect(titleOf(second.id)).toBe('named')
+    await core.rename(second.id, '  ')
+    expect(titleOf(second.id)).toBe('Chat #2')
   })
 
   it('of a removed project are hidden and stopped, and come back with it', async () => {
@@ -496,7 +504,6 @@ describe('images', () => {
     expect(sent[1]!.image_url!.url).toBe(`data:image/png;base64,${PNG}`)
     const live = (await first.since(id, 0)).find(({ event }) => event.type === 'User')!.event
     expect(live).toMatchObject({ type: 'User', images: [{ n: 2, name: 'dot.png' }] })
-    expect(first.list()[0]!.title).toBe('What is this? image')
     await first.close()
 
     const reopened = await open()

@@ -153,7 +153,7 @@ export class Core extends EventEmitter<CoreEvents> {
     for (const [id, meta] of await this.store.sessions()) {
       if (this.entries.has(id)) continue
       if (meta.project.host !== 'local') continue
-      if (!meta.title && (await this.moka.readFile(this.store.conversation(id))) === undefined) {
+      if (!meta.title && !meta.number && (await this.moka.readFile(this.store.conversation(id))) === undefined) {
         await this.store.removeSession(id)
         continue
       }
@@ -182,7 +182,7 @@ export class Core extends EventEmitter<CoreEvents> {
       try {
         for (const [id, meta] of await known.store.sessions()) {
           if (this.entries.has(id) || meta.project.host !== host) continue
-          if (!meta.title && (await known.moka.readFile(known.store.conversation(id))) === undefined) {
+          if (!meta.title && !meta.number && (await known.moka.readFile(known.store.conversation(id))) === undefined) {
             await known.store.removeSession(id)
             continue
           }
@@ -339,7 +339,8 @@ export class Core extends EventEmitter<CoreEvents> {
     if (!chosen.server) Object.assign(chosen, await this.defaultModel(project))
     const now = new Date().toISOString()
     const id = randomUUID()
-    const meta: SessionMeta = { project, settings: chosen, created: now, updated: now, seen: now, ...(setup && { setup }) }
+    const number = setup ? undefined : this.nextNumber(project)
+    const meta: SessionMeta = { project, settings: chosen, created: now, updated: now, seen: now, ...(number && { number }), ...(setup && { setup }) }
     const entry = this.add(id, meta)
     entry.empty = true
     entry.restored = Promise.resolve() // nothing to read yet
@@ -386,11 +387,11 @@ export class Core extends EventEmitter<CoreEvents> {
     return entry.session.since(after)
   }
 
-  /** Renames a session; an empty title goes back to the first message. */
+  /** Renames a session; an empty title goes back to "Chat #n" (one from before numbers: its first message). */
   async rename(id: string, title: string): Promise<void> {
     const entry = this.entry(id)
     entry.meta.title = text(title, 'title', true).replace(/\s+/g, ' ').trim().slice(0, 200) || undefined
-    if (!entry.meta.title) await this.titleFromConversation(entry)
+    if (!entry.meta.title && !entry.meta.number) await this.titleFromConversation(entry)
     await this.save(entry)
   }
 
@@ -426,7 +427,7 @@ export class Core extends EventEmitter<CoreEvents> {
     if (!(await this.running(entry))) return
     // A new turn (not steering): the sandboxes as they are, to compare at its end.
     if (meta.setup && session.status === 'idle') await this.beginSetupTurn(entry)
-    if (!meta.title) meta.title = titleOf(message.replace(IMAGE_MARKER, 'image'))
+    if (!meta.title && !meta.number) meta.title = titleOf(message.replace(IMAGE_MARKER, 'image'))
     meta.updated = new Date().toISOString()
     entry.empty = false
     await this.save(entry)
@@ -1000,6 +1001,13 @@ export class Core extends EventEmitter<CoreEvents> {
     return { rows, files }
   }
 
+  /** A new session's number in `project`: one more than the highest of its sessions (numbers never come back while a higher one is there). */
+  private nextNumber(project: Project): number {
+    let highest = 0
+    for (const { meta } of this.entries.values()) if (same(meta.project, project)) highest = Math.max(highest, meta.number ?? 0)
+    return highest + 1
+  }
+
   private async titleFromConversation(entry: Entry): Promise<void> {
     await this.restore(entry)
     const first = entry.session.since().find(({ event }) => event.type === 'User')
@@ -1030,7 +1038,7 @@ export class Core extends EventEmitter<CoreEvents> {
     return {
       id,
       project: meta.project,
-      title: meta.title ?? '',
+      title: meta.title ?? (meta.number ? `Chat #${meta.number}` : ''),
       status: session.status,
       lastOutcome: session.lastOutcome ?? meta.lastOutcome,
       settings: { ...meta.settings },

@@ -8,8 +8,9 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { createEffect, onCleanup, onMount } from 'solid-js'
+import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import type { TerminalColor } from '../../../core/events'
+import { ContextMenu } from './ContextMenu'
 
 const api = window.mokaccino
 
@@ -48,6 +49,8 @@ const appKey = (event: KeyboardEvent): boolean =>
   !event.altKey &&
   (event.key === '`' ||
     event.key === ',' ||
+    event.key === 'Tab' ||
+    event.code === 'Backslash' ||
     /^[0-9]$/.test(event.key) ||
     (event.shiftKey && ['o', 'c', 'v'].includes(event.key.toLowerCase())))
 
@@ -210,5 +213,45 @@ export function TerminalView(props: {
   createEffect(() => {
     if (props.focus) queueMicrotask(() => live.get(props.id)?.term.focus())
   })
-  return <div ref={pane} class="terminal-view min-h-0 flex-1 overflow-hidden bg-bg py-1 pl-3" />
+  // The right-click menu: copy, paste, select all, clear.
+  const [menu, setMenu] = createSignal<{ x: number; y: number; selected: boolean }>()
+  const act = (action: 'copy' | 'paste' | 'all' | 'clear') => {
+    setMenu(undefined)
+    const term = live.get(props.id)?.term
+    if (!term) return
+    term.focus()
+    if (action === 'copy' && term.hasSelection()) void api.copy(term.getSelection())
+    else if (action === 'paste') void api.paste()
+    else if (action === 'all') term.selectAll()
+    else if (action === 'clear') term.clear()
+  }
+  return (
+    <>
+      <div
+        ref={pane}
+        class="terminal-view min-h-0 flex-1 overflow-hidden bg-bg py-1 pl-3"
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setMenu({ x: event.clientX, y: event.clientY, selected: !!live.get(props.id)?.term.hasSelection() })
+        }}
+      />
+      <Show when={menu()}>
+        {(at) => (
+          <ContextMenu
+            x={at().x}
+            y={at().y}
+            items={[
+              { label: 'Copy', act: 'copy', hint: 'Ctrl+Shift+C', disabled: !at().selected, focus: at().selected },
+              { label: 'Paste', act: 'paste', hint: 'Ctrl+Shift+V', focus: !at().selected },
+              'line',
+              { label: 'Select all', act: 'all' },
+              { label: 'Clear', act: 'clear' },
+            ]}
+            onAct={act}
+            onClose={() => setMenu(undefined)}
+          />
+        )}
+      </Show>
+    </>
+  )
 }

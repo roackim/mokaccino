@@ -31,7 +31,7 @@ import { QuickOpen } from './components/QuickOpen'
 import { ServerBanner } from './components/ServerBanner'
 import type { MokaStatus } from '../../preload'
 import { baseName, fileShape, projectRelative } from './views'
-import { closeWhere, emptyLayout, focusGroup, movePaths, moveTab, nextTerminal, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, terminalIds, within, type Layout, type Tab } from './layout'
+import { closeWhere, emptyLayout, focusGroup, MAX_GROUPS, movePaths, moveTab, nextTerminal, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, terminalIds, within, type Layout, type Tab } from './layout'
 import { disposeTerminal, terminalHasFocus, TerminalView } from './components/TerminalView'
 import { Sidebar, sessionState } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
@@ -380,6 +380,27 @@ export function App() {
     if (event.ctrlKey && event.key === '`') {
       event.preventDefault()
       if (shown() && !settingsOpen()) void openTerminal()
+    }
+    // Ctrl+Tab / Ctrl+Shift+Tab: the next / previous tab of the focused group, round.
+    if (event.ctrlKey && event.key === 'Tab') {
+      event.preventDefault()
+      const now = layout()
+      const group = now?.groups[now.focused]
+      const shownKey = group && shownTab(group)
+      if (!settingsOpen() && group && shownKey && group.tabs.length > 1) {
+        const keys = group.tabs.map(tabKey)
+        const at = keys.indexOf(tabKey(shownKey))
+        showTabKey(keys[(at + (event.shiftKey ? -1 : 1) + keys.length) % keys.length]!)
+      }
+    }
+    // Ctrl+\: the shown tab into a new group on the right (when its group holds another). By the key's place, as
+    // VS Code: where \ is on a US keyboard (Ctrl+* on a French one, no AltGr).
+    if (event.ctrlKey && event.code === 'Backslash') {
+      event.preventDefault()
+      const now = layout()
+      const group = now?.groups[now.focused]
+      const tab = group && shownTab(group)
+      if (!settingsOpen() && now && tab && group.tabs.length > 1 && now.groups.length < MAX_GROUPS) dropTab(tabKey(tab), now.focused, 'right')
     }
     // Ctrl+0: home.
     if (event.ctrlKey && event.key === '0') {

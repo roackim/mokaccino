@@ -238,7 +238,7 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
     await ended
     expect(core.conversation(id)).toBe(`~/.mokaccino-server/sessions/${id}/conversation.json`)
     const kept = join(home, '.mokaccino-server', 'sessions', id)
-    expect(JSON.parse(readFileSync(join(kept, 'session.json'), 'utf8'))).toMatchObject({ title: 'hi', project })
+    expect(JSON.parse(readFileSync(join(kept, 'session.json'), 'utf8'))).toMatchObject({ number: 1, project })
     await core.close()
     expect(existsSync(join(kept, 'conversation.json'))).toBe(true)
     expect(existsSync(join(env.root, 'mokaccino', 'sessions', id))).toBe(false)
@@ -246,7 +246,7 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
     const again = await open()
     expect(again.projects()).toEqual([project])
     await again.reach('buddy')
-    expect(again.list()).toEqual([expect.objectContaining({ id, title: 'hi', project })])
+    expect(again.list()).toEqual([expect.objectContaining({ id, title: 'Chat #1', project })])
     const events = await again.since(id, 0)
     expect(events.map(({ event }) => event.type)).toContain('User')
 

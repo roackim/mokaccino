@@ -1917,3 +1917,46 @@ big.todo: "a PDF viewer".
   past it, "Too big to show".
 - Its toolbar names the blob's id, not the file, unless the PDF has a
   title of its own (the tab says which file).
+
+## "Chat #n", for good (2026-12-11)
+
+big.todo: "new sessions should be called 'chat X' instead of 'New
+Session'". The user: the name for good (no title from the first message
+any more), "Chat #3 or Chat N°3".
+
+- **A new session has a number** in its project (`number` in its
+  `session.json`): one more than the highest of the project's sessions,
+  so a number never comes back while a higher one is there (deleting
+  Chat #2 leaves Chat #3 as the latest; the next is #4). It shows as
+  "Chat #3" until renamed; a cleared title goes back to it.
+- The first message names nothing any more. A session from before
+  numbers keeps its title (and a cleared one still goes back to its
+  first message); a sandbox setup session is not numbered (it shows as
+  "Sandbox setup").
+- An untitled session with no conversation is dropped at startup (older
+  versions saved empty ones); a numbered one is not: it is only written
+  after its first message, and moka may not have saved its conversation
+  yet when the app reads them again.
+
+## A terminal's right-click, and the tab keys (2026-12-11)
+
+big.todo: "terminal allow for copy pasting and right click"; "tab
+behaviours: Ctrl+\ to split, Ctrl+Tab between tabs".
+
+- **A terminal's right-click menu:** Copy (Ctrl+Shift+C; off with nothing
+  selected), Paste (Ctrl+Shift+V), Select all, Clear (the scrollback, as
+  xterm's `clear`). The focus goes back to the terminal. No copy on
+  select: a selection stays a selection until copied.
+- **Ctrl+Tab / Ctrl+Shift+Tab:** the next / previous tab of the focused
+  group, round, in the row's order (not most recent first, as a
+  browser).
+- **Ctrl+\:** the shown tab goes into a new group on its right (as a
+  drag to a group's right edge). A tab is in one place only, so a group
+  with one tab does not split (VS Code would duplicate it), nor past four
+  groups.
+- **Ctrl+\ by the key's place, as VS Code** (its `keyboard.dispatch`
+  is `code`): `event.code === 'Backslash'`, the key where \ is on a US
+  keyboard, whatever it types: on a French one, Ctrl+* (\ there needs
+  AltGr).
+- In a terminal both are the app's: Ctrl+Tab means nothing to a shell;
+  Ctrl+\ is its quit signal (SIGQUIT), rarely typed on purpose.

@@ -4,7 +4,7 @@
  *     projects.json              the projects in the sidebar
  *     last-settings.json         the settings last picked: a new session's
  *     sessions/<id>/
- *       session.json             project, settings, title, dates, last outcome
+ *       session.json             project, settings, title, number, dates, last outcome
  *       conversation.json        moka's --save / --load file
  *
  * Every write goes to a temporary file first, then replaces the old one: a
@@ -19,8 +19,13 @@ import { checkHost, type RemoteMoka } from './remote'
 export interface SessionMeta {
   project: Project
   settings: Settings
-  /** Given by the user, else the first message; absent before any. */
+  /**
+   * Given by the user. Else "Chat #`number`"; a session from before numbers
+   * (or a sandbox setup) takes its first message.
+   */
   title?: string
+  /** Its number in its project, from 1 ("Chat #3"): one more than the highest there when it was made. */
+  number?: number
   /** ISO dates. */
   created: string
   updated: string

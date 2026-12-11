@@ -634,12 +634,15 @@ means: it is on screen and the window has the focus.
 | Ctrl+O | open a project: the folder picker (a folder of this machine) |
 | Ctrl+Shift+O | open a remote project (the SSH dialog) |
 | Ctrl+` | a new terminal in the project (a tab) |
-| Ctrl+Shift+C / V (terminal) | copy the selection / paste |
+| Ctrl+Tab / Ctrl+Shift+Tab | the next / previous tab of the focused group, round |
+| Ctrl+\\ | the shown tab into a new group on the right (its group holding another); by the key's place, as VS Code: Ctrl+\* on a French keyboard |
+| Ctrl+Shift+C / V (terminal) | copy the selection / paste (also its right-click menu: Copy, Paste, Select all, Clear) |
 | `@` (input) | file picker |
 
 In a terminal every other key is the shell's: Ctrl+W deletes a word,
 Ctrl+E, Ctrl+B, Ctrl+H, Ctrl+O, Esc are its own. The app keeps only
-Ctrl+`, Ctrl+,, Ctrl+0…9 and Ctrl+Shift+O there.
+Ctrl+`, Ctrl+,, Ctrl+0…9, Ctrl+Tab, Ctrl+\\ (not the shell's quit) and
+Ctrl+Shift+O there.
 
 An approval or question panel takes focus when it appears, unless the input
 holds a draft: then focus stays in the input and Tab moves it to the panel.
