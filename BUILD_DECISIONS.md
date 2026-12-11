@@ -2336,3 +2336,22 @@ dropped, never reproduced).
   0750 kept, nothing left beside it, a link written through, a hard link
   written in place; this machine: a write that fails leaves the old file
   and nothing beside it.
+
+## Audit batch 10: cheap performance (2026-12-11)
+
+- **`Ready`'s history is not kept** (F27): the conversation moka loaded
+  (images embedded) is emptied before the event goes in the session's
+  buffer, so it is not copied once more at each start and restart, nor
+  sent to the window again on a reload. Nothing read it. moka still loads
+  it (the next request carries it). The moka side (a `Ready` without it)
+  is not needed.
+- **One login shell per connection to a host** (F40): `hello` reads the
+  host's login environment once; `git`, `files` and `which` now get it
+  with the request (`env`), as `moka` does, rather than starting an
+  interactive login shell (up to 5 s) each call. API keys are not sent
+  with them (only moka gets them). `env: null` (the shell could not be
+  read at hello): ssh's environment, not tried again. `files` uses the
+  same PATH as `git` (it used ssh's bare one).
+- Tests: the session keeps `Ready` without its history, the request still
+  carries the conversation; remote: three git calls and a listing run no
+  login shell (4 before).

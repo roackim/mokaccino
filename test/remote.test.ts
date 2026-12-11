@@ -3,6 +3,7 @@
  * in a home folder of its own with a bare environment, as on another machine.
  * Needs mokaccino's own moka (`npm run moka`): that is what gets installed.
  */
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -169,6 +170,22 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote host', () => {
     expect(result).not.toContain('Welcome to buddy')
     // This machine's key wins over the host's own.
     expect(env.model.authorizations[0]).toBe(`Bearer ${KEY}`)
+  })
+
+  it('reads the login shell once a connection, not once a git call', async () => {
+    // A startup file that counts its runs, and puts git's PATH there.
+    writeFileSync(join(home, '.profile'), 'echo run >> "$HOME/logins"\n')
+    const project = join(home, 'repo')
+    mkdirSync(project)
+    execFileSync('git', ['init', '-q', project])
+    writeFileSync(join(project, 'a.txt'), 'a\n')
+    const moka = remote({ FAKE_SSH_SHELL: '/bin/sh' })
+    await moka.ready()
+    const logins = () => readFileSync(join(home, 'logins'), 'utf8').split('\n').filter(Boolean).length
+    const before = logins()
+    for (let n = 0; n < 3; n++) expect(await moka.projectGit(project, ['status', '--porcelain=v2', '-z'])).toContain('a.txt')
+    expect(await moka.projectFiles(project)).toContain('a.txt')
+    expect(logins()).toBe(before)
   })
 
   it('lists moka\'s choices there', async () => {

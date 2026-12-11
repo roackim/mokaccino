@@ -21,19 +21,22 @@ secret is ever on a command line.
     {"op": "sessions"}                    -> {id: session.json's text}, every session
     {"op": "config", "files"}             -> moka's config, replaced (see below)
     {"op": "texts", "path"}               -> {name: text}: a folder's text files
-    {"op": "which", "programs"}           -> {program: true/false}: on the PATH
-    {"op": "files", "root", "limit", "git"} -> [path]: a project's files (quick open); "git": false, a walk
+    {"op": "which", "programs", "env"?}   -> {program: true/false}: on the PATH
+    {"op": "files", "root", "limit", "git", "env"?}
+                                          -> [path]: a project's files (quick open); "git": false, a walk
     {"op": "entries", "root", "path"}     -> [{"name", "dir"}]: a project's folder
     {"op": "bytes", "root", "path", "limit"} -> {"size", "data"?}: a project's
                                              file, base64, unless over the limit
-    {"op": "git", "root", "args"}         -> {"out"}, or {"out": null}: not a
+    {"op": "git", "root", "args", "env"?} -> {"out"}, or {"out": null}: not a
                                              repository (status, diff, show only)
+                                             "env" (which, files, git): hello's,
+                                             so no login shell runs per call
     {"op": "change", "root", "change"}    -> {"path"}: a file operation from the
                                              file tree (FileChange in
                                              src/core/events.ts): create, move,
                                              copy, add, delete (for good: no trash
                                              here, whatever `trash` says); and
-                                             an editor's save (in place, refused
+                                             an editor's save (all or nothing, refused
                                              when "base" no longer matches)
     {"op": "receive", "root", "into", "name"}
                                           -> {"path"}: a file or folder from
@@ -427,11 +430,24 @@ def git_safety(base, env):
     return safety
 
 
-def git(root, args):
+def given_env(request):
+    """The environment a request carries (the login shell's, as `hello` said
+    it once per connection), over ssh's: no login shell per call. None
+    given: the login shell's now, else ssh's; null given: ssh's."""
+    if "env" not in request:
+        return login_env() or os.environ
+    env = request["env"]
+    # null: the login shell could not be read at hello; not tried again per call.
+    if not isinstance(env, dict):
+        return os.environ
+    return dict(os.environ, **{str(key): str(value) for key, value in env.items()})
+
+
+def git(root, args, env=None):
     if not args or args[0] not in GIT_COMMANDS or any(str(arg).startswith(GIT_REFUSED) for arg in args):
         fail("git: not allowed: " + " ".join(map(str, args)), 2)
     base = inside(root, "")
-    env = login_env() or os.environ
+    env = env or login_env() or os.environ
     safety = git_safety(base, env)
     if safety is None:
         return None
@@ -443,13 +459,15 @@ def git(root, args):
 WALK_SKIPPED = (".git", "node_modules", "__pycache__", ".venv", "venv", ".cache", ".mypy_cache", ".pytest_cache", ".tox")
 
 
-def files(root, limit, use_git=True):
+def files(root, limit, use_git=True, env=None):
     """A project's files, relative: git's (tracked, and new ones not ignored) in a
     repository, else (or not `use_git`) a walk; at most `limit`. As localFiles
     and localWalk in project-files.ts."""
     base = inside(root, "")
-    safety = use_git and git_safety(base, os.environ)
-    done = safety and run_git(base, safety + ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], os.environ)
+    # The same git as `git`'s (the login shell's PATH), when the request carries it.
+    env = env or os.environ
+    safety = use_git and git_safety(base, env)
+    done = safety and run_git(base, safety + ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], env)
     if done and done[1] == 0:
         return list(dict.fromkeys(name for name in done[0].split("\0") if name))[:limit]
     found = []
@@ -547,12 +565,13 @@ def main():
                 pass
         reply(found)
     elif op == "which":
-        # The PATH moka gets: the login shell's, else ssh's bare one.
-        env = login_env() or os.environ
+        # The PATH moka gets: the login shell's (given, else read now), else ssh's bare one.
+        env = given_env(request)
         path = env.get("PATH", os.defpath)
         reply({str(name): shutil.which(str(name), path=path) is not None for name in request["programs"]})
     elif op == "files":
-        reply(files(request["root"], int(request["limit"]), request.get("git", True) is not False))
+        reply(files(request["root"], int(request["limit"]), request.get("git", True) is not False,
+                    given_env(request) if "env" in request else None))
     elif op == "entries":
         folder = inside(request["root"], request.get("path", ""))
         try:
@@ -572,7 +591,7 @@ def main():
             with open(path, "rb") as source:
                 reply({"size": size, "data": base64.b64encode(source.read()).decode("ascii")})
     elif op == "git":
-        reply({"out": git(request["root"], request["args"])})
+        reply({"out": git(request["root"], request["args"], given_env(request))})
     elif op == "change":
         reply({"path": change(request["root"], request["change"])})
     elif op == "receive":

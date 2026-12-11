@@ -113,8 +113,11 @@ describe('a session', () => {
     expect(first.status).toBe('stopped')
 
     const second = env.session({ load: file, save: file })
-    const ready = await second.start()
-    expect(ready.history).toHaveLength(saved.history.length)
+    await second.start()
+    // moka loaded it (the request below carries it); the Ready kept and sent does not hold it again.
+    expect(saved.history.length).toBeGreaterThan(0)
+    const kept = second.since().find((numbered) => numbered.event.type === 'Ready')!.event as { history: unknown[] }
+    expect(kept.history).toEqual([])
     await second.prompt('and now?')
     await next(second, 'TurnEnded')
     const contents = env.model.requests.at(-1)!.messages.map((message) => message.content)

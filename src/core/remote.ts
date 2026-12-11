@@ -165,7 +165,7 @@ export class RemoteMoka extends Moka {
   }
 
   protected override async bareFiles(root: string): Promise<string[]> {
-    return JSON.parse(await this.must({ op: 'files', root, limit: FILES_LIMIT })) as string[]
+    return JSON.parse(await this.must({ op: 'files', root, limit: FILES_LIMIT, env: this.hello?.env })) as string[]
   }
 
   protected override async projectWalk(root: string): Promise<string[]> {
@@ -201,7 +201,7 @@ export class RemoteMoka extends Moka {
   }
 
   protected override async bareGit(root: string, args: string[]): Promise<string | null> {
-    return (JSON.parse(await this.must({ op: 'git', root, args })) as { out: string | null }).out
+    return (JSON.parse(await this.must({ op: 'git', root, args, env: this.hello?.env })) as { out: string | null }).out
   }
 
   /** The folders in a folder of the host (the folder explorer); `path` resolved, `~` by default. */
@@ -225,7 +225,7 @@ export class RemoteMoka extends Moka {
 
   /** Which sandbox backends are installed on the host (on its login shell's PATH). */
   override async backends(): Promise<Record<SandboxType, boolean>> {
-    const found = JSON.parse(await this.must({ op: 'which', programs: Object.values(BACKEND_PROGRAMS) })) as Record<string, boolean>
+    const found = JSON.parse(await this.must({ op: 'which', programs: Object.values(BACKEND_PROGRAMS), env: this.hello?.env })) as Record<string, boolean>
     return Object.fromEntries(
       Object.entries(BACKEND_PROGRAMS).map(([type, program]) => [type, found[program] === true]),
     ) as Record<SandboxType, boolean>

@@ -315,7 +315,10 @@ export class Session extends EventEmitter<SessionEvents> {
     this.emit('event', numbered)
   }
 
-  private receive(event: MokaEvent): void {
+  private receive(given: MokaEvent): void {
+    // Ready's history (the conversation loaded, images embedded) is read by nothing here: not kept,
+    // not sent, as it would be once more at each start and restart.
+    const event: MokaEvent = given.type === 'Ready' ? { ...given, history: [] } : given
     this.push(event)
     // The status changes after the event that caused it is out.
     switch (event.type) {
