@@ -356,11 +356,6 @@ body {
 }
 
 /*
- * The sidebar's tree: each session hangs from its project on a branch, 1px
- * `edge`: a line down and a tick to the row's middle (├), the last one a
- * rounded elbow (└), whatever the rows' height.
- */
-/*
  * The sidebar or the project panel at its own size (Settings ›
  * Appearance): its type scale and spacing redeclared from `--scale`, set
  * on it (its size over 16 px).
@@ -375,6 +370,11 @@ body {
   --text-read: calc(var(--size) * 16 / 15);
 }
 
+/*
+ * The sidebar's tree: each session hangs from its project on a branch, 1px
+ * `edge`: a line down and a tick to the row's middle (├), the last one a
+ * rounded elbow (└), whatever the rows' height.
+ */
 .branch {
   position: relative;
   padding-left: 10px;

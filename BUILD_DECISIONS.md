@@ -2626,3 +2626,35 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   server's problems by it (`aboutServer`) and show them without it
   (`withoutSection`): an MCP server's problem no longer repeats its table.
 - moka's docs (docs/headless.md) describe `replay`, `check`, `schema`.
+
+## Audit batch 18: the small ones (2026-12-11)
+
+- **Tooling** (F25, F26): `@types/markdown-it` gone (markdown-it 15 has
+  its own). knip is a dev dependency, with `knip.json` (the two scripts
+  run by hand as entries, `bwrap` a system program), and part of `npm run
+  check` (`npm run unused`): unused files, exports and dependencies fail the
+  check. jscpd is not added. QuestionsRecord.tsx in the repo's style
+  (single quotes, no semicolons), by hand; doubled blank lines squeezed.
+  No prettier config: the code is not formatted by a tool.
+- **Comments that lied** (F35): fixed or dropped (stacked old docs in the
+  preload and the core, the PDF frame, `app:reveal`'s place, the sidebar
+  tree's comment over its rules, the settings row's order).
+- **Settings saved as a message comes** (F37): worse than the audit read
+  it: the turn starts only when moka says so, so the relaunch after the
+  save could close moka with the message just sent. The core counts the
+  messages sent; one sent during the save: no relaunch, the session says it
+  needs a restart (`stale`; the note now says "moka's config or this
+  session's settings changed"). Tested.
+- **The window's size** (F46): not written on a close cancelled for
+  unsaved files; written on a first run too (the state folder made).
+- **A lost GPU context** (F62): the terminal takes a new WebGL renderer
+  (three times at most) instead of xterm's DOM one, which the CSP breaks.
+  Tried headless: a lost context twice, the terminal still on WebGL.
+- **Tests** (F64, F65, F66): the terminal tests wait for the shell's own
+  output, not a time; the core's two "nothing came" checks stay bounded
+  waits (no event says none came). Temporary folders go after each test
+  (`test/temp.ts`). The login shell test runs a stand-in shell, not the
+  machine's.
+  - Found by it: a core closed while a session's file was being written
+    (or a relaunch under way) wrote it after, or started moka again.
+    `Core.close` now waits for that work, and no moka starts once closed.

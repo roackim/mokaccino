@@ -13,7 +13,6 @@ import type { TerminalColor } from '../../../shared'
 import { ContextMenu } from './ContextMenu'
 import { api } from '../api'
 
-
 interface Live {
   term: Terminal
   fit: FitAddon
@@ -143,13 +142,22 @@ export function TerminalView(props: {
     pane.append(one.host)
     if (!existing) {
       // WebGL before opening: xterm's DOM renderer would add <style> elements, which the CSP refuses.
-      try {
-        const webgl = new WebglAddon()
-        webgl.onContextLoss(() => webgl.dispose())
-        one.term.loadAddon(webgl)
-      } catch {
-        // No WebGL: xterm's own renderer.
+      // Its context lost (a GPU reset): a new one, so the terminal never falls back to that renderer
+      // (xterm 6 has no canvas renderer); three times at most, then xterm's own.
+      const id = props.id
+      const webgl = (left: number) => {
+        try {
+          const addon = new WebglAddon()
+          addon.onContextLoss(() => {
+            addon.dispose()
+            if (left > 1 && live.get(id) === one) webgl(left - 1)
+          })
+          one.term.loadAddon(addon)
+        } catch {
+          // No WebGL: xterm's own renderer.
+        }
       }
+      webgl(3)
       const opened = fontsReady(props.fontFamily, props.fontSize).then(() => {
         if (live.get(props.id) !== one) return
         one.term.open(one.host)

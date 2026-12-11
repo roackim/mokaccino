@@ -56,7 +56,7 @@ Run it from the project folder: `$PWD` puts its path in the profile.
 
 ```sh
 npm run dev       # the app, reloaded as you edit
-npm run check     # typecheck, lint, tests
+npm run check     # typecheck, lint, unused code (knip), tests
 npm run dist      # dist/mokaccino_<version>_amd64.deb
 ```
 

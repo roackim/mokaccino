@@ -9,7 +9,7 @@
  * window is placed where it is asked to be; under Wayland the compositor
  * places it, and squeezes it onto the screen it picks.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export interface Rect {
@@ -91,6 +91,8 @@ export function readWindowState(folder: string): WindowState | undefined {
 
 export function writeWindowState(folder: string, state: WindowState): void {
   try {
+    // The state folder: made by the session store, unless no session was kept yet (a first run).
+    mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, 'window.json'), JSON.stringify({ version: STATE_VERSION, ...state }) + '\n')
   } catch {
     // Not kept this time: the next run opens as the first.

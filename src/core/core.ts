@@ -79,15 +79,16 @@ interface Entry {
   activity: Activity | null
   /** The config version its moka started with (`Core.config`). */
   config?: number
-  /** A turn ended (or moka died) while the user was not looking at the session. */
   /** The status last told, to see what changed. */
   status: SessionInfo['status']
   /** Past events are being read back from the file: they change nothing (no call, no date, no settings). */
   replaying?: boolean
   /** A setup session's sandboxes as its running turn found them, to see what the turn changed. */
   before?: Promise<SandboxState | undefined>
-  /** Its sandbox's files changed since its moka started: a restart applies them. */
-  sandboxChanged?: boolean
+  /** Its sandbox's files, or its settings, changed since its moka started: a restart applies them. */
+  outdated?: boolean
+  /** Messages sent to it, counted as they are asked (before moka says a turn started). */
+  sent?: number
 }
 
 export interface CoreOptions {
@@ -124,6 +125,10 @@ export class Core extends EventEmitter<CoreEvents> {
   private readonly browsedKept: number
   private readonly remotes = new Map<string, Host>()
   private readonly entries = new Map<string, Entry>()
+  /** Work events started, not awaited (`later`). */
+  private readonly pending = new Set<Promise<unknown>>()
+  /** `close` was called. */
+  private closed = false
   /** The settings last picked: a new session starts with them. */
   private last: Settings = {}
   private projectList: Project[] = []
@@ -342,11 +347,9 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   /**
-   * A new session in a project of the sidebar; moka starts on its first
-   * message. It is written to disk only then: an empty session is not kept.
-   */
-  /**
-   * A new session, with `settings` over the ones last picked. With no server
+   * A new session in a project of the sidebar, with `settings` over the
+   * ones last picked; moka starts on its first message. It is written to
+   * disk only then: an empty session is not kept. With no server
    * at all (nothing picked yet: moka serve keeps no last choice), moka's
    * default model, else the first it lists, as moka's TUI picks one.
    */
@@ -449,6 +452,7 @@ export class Core extends EventEmitter<CoreEvents> {
     const entry = this.entry(id)
     const attached = checkMessage(message, images)
     const { session, meta } = entry
+    entry.sent = (entry.sent ?? 0) + 1
     // The window puts the message back: it would be lost otherwise.
     if (!(await this.running(entry))) throw new Error(NOT_STARTED)
     // A new turn (not steering): the sandboxes as they are, to compare at its end.
@@ -645,13 +649,19 @@ export class Core extends EventEmitter<CoreEvents> {
       throw new Error("a setup session's role and sandbox are fixed")
     }
     Object.assign(entry.meta.settings, settings)
+    const sent = entry.sent
     await this.save(entry)
     // What the next session starts with (a setup session's role and sandbox are its own).
     const { server, model, effort } = entry.meta.settings
     this.last = entry.meta.setup ? { ...this.last, server, model, effort } : { ...entry.meta.settings }
     await this.store.saveLastSettings(this.last)
-    if (entry.session.status !== 'idle') return
-    await this.relaunch(entry)
+    if (entry.session.status === 'idle' && entry.sent === sent) return this.relaunch(entry)
+    // A message came while they were saved (its turn may not have started yet): its moka keeps the old
+    // ones, and says so until restarted.
+    if (!['stopped', 'crashed'].includes(entry.session.status)) {
+      entry.outdated = true
+      this.emit('session', this.info(entry))
+    }
   }
 
   /**
@@ -674,7 +684,7 @@ export class Core extends EventEmitter<CoreEvents> {
     for (const entry of this.entries.values()) {
       const sandbox = entry.meta.settings.sandbox
       if (!sandbox || !names.includes(sandbox) || ['stopped', 'crashed'].includes(entry.session.status)) continue
-      entry.sandboxChanged = true
+      entry.outdated = true
       this.emit('session', this.info(entry))
     }
   }
@@ -746,7 +756,7 @@ export class Core extends EventEmitter<CoreEvents> {
     const entry = this.viewing ? this.entries.get(this.viewing) : undefined
     if (entry && unseen(entry.meta)) {
       entry.meta.seen = new Date().toISOString()
-      this.save(entry).catch(logged('save session'))
+      this.later(this.save(entry), 'save session')
       this.emit('session', this.info(entry))
     }
   }
@@ -758,10 +768,13 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** Closes every moka: each stops, saves and exits. */
   async close(): Promise<void> {
+    this.closed = true
     this.terminals.closeAll()
     await Promise.all([
       ...[...this.entries.values()].map(({ session }) => session.close()),
     ])
+    // What the last events started (a session's file written, a setup turn's end) finishes first.
+    await Promise.all(this.pending)
     for (const { moka, idle } of this.remotes.values()) {
       clearTimeout(idle)
       moka.close()
@@ -802,14 +815,14 @@ export class Core extends EventEmitter<CoreEvents> {
           role: event.role,
           sandbox: event.sandbox,
         } satisfies Settings)
-        this.save(entry).catch(logged('save session'))
+        this.later(this.save(entry), 'save session')
       } else if (event.type === 'TurnEnded') {
         meta.lastOutcome = event.outcome
         meta.updated = new Date().toISOString()
         // Stopped by the user: nothing to call them for, nothing new.
         if (event.outcome !== 'stopped') this.ended(entry, event.outcome)
-        this.save(entry).catch(logged('save session'))
-        if (meta.setup) this.endSetupTurn(entry).catch(logged('end of a setup turn'))
+        this.later(this.save(entry), 'save session')
+        if (meta.setup) this.later(this.endSetupTurn(entry), 'end of a setup turn')
       }
     })
     session.on('status', () => {
@@ -822,7 +835,7 @@ export class Core extends EventEmitter<CoreEvents> {
           entry.meta.lastOutcome = 'failed'
           this.ended(entry, 'failed')
           // Its folder may be gone (moka died as the app closed): no harm, but traced.
-          this.save(entry).catch(logged('save session'))
+          this.later(this.save(entry), 'save session')
         }
       }
       this.emit('session', this.info(entry))
@@ -852,7 +865,15 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   /** Starts the session's moka, once however many ask at the same time (`entry.starting` meanwhile). */
+  /** Work started by an event, not awaited by it: traced when it fails, waited for by `close`. */
+  private later(work: Promise<unknown>, what: string): void {
+    const done = work.catch(logged(what)).finally(() => this.pending.delete(done))
+    this.pending.add(done)
+  }
+
   private launch(entry: Entry): Promise<unknown> {
+    // Closed (the app quits): no moka starts again (a relaunch under way).
+    if (this.closed) return Promise.reject(new Error('mokaccino is closing'))
     entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
     return entry.starting
   }
@@ -868,7 +889,7 @@ export class Core extends EventEmitter<CoreEvents> {
     // The setup role as this version of mokaccino writes it (it may be older, or gone).
     if (entry.meta.setup) await this.prepareSetup()
     entry.config = this.config
-    entry.sandboxChanged = false
+    entry.outdated = false
     await this.adoptSandbox(entry)
     const file = this.storeOf(entry.host).conversation(entry.id)
     const exists = (await this.mokaOf(entry.host).readFile(file)) !== undefined
@@ -1007,7 +1028,7 @@ export class Core extends EventEmitter<CoreEvents> {
       unseen: unseen(entry.meta),
       stale:
         !['stopped', 'crashed'].includes(session.status) &&
-        ((entry.config ?? this.config) < this.config || !!entry.sandboxChanged),
+        ((entry.config ?? this.config) < this.config || !!entry.outdated),
       created: meta.created,
       updated: meta.updated,
       ...(meta.setup && { setup: structuredClone(meta.setup) }),

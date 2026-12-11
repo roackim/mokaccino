@@ -248,7 +248,7 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
           />
         )}
       </Show>
-      {/* moka's config was saved: this session's moka still has the old one. Restarting is up to the user. */}
+      {/* moka's config (or the settings, as a message came) changed: this session's moka has the old. Restarting is up to the user. */}
       <Show when={session().stale}>
         <div class="px-4 pb-2">
           <div
@@ -256,7 +256,7 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
             class="mx-auto flex chat-column items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
           >
             <RefreshCw size={13} class="shrink-0" />
-            <span class="flex-1">moka's config changed: restart this session to apply it. The conversation goes on.</span>
+            <span class="flex-1">moka's config or this session's settings changed: restart it to apply them. The conversation goes on.</span>
             <button
               type="button"
               class="button h-7"

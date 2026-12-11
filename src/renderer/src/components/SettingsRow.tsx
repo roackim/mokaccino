@@ -46,8 +46,8 @@ export function modelOf(settings: Settings, models: ModelChoice[] | undefined): 
 }
 
 /**
- * The session's settings, in the composer under the text: model:effort, mode,
- * sandbox, then ctx on the right. Each opens its picker upward.
+ * The session's settings, in the composer under the text: the context
+ * first, then model:effort, mode, sandbox. Each opens its picker upward.
  */
 export function SettingsRow(props: SettingsRowProps) {
   const settings = () => props.session.settings

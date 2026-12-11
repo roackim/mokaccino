@@ -1,6 +1,5 @@
 /**
- * Tries a remote host by hand, before the app has remote projects (PLAN.md,
- * phase 11): mokaccino's own moka installed there, your moka config sent
+ * Tries a remote host by hand, outside the app: mokaccino's own moka installed there, your moka config sent
  * (mokaccino's folder, `~/.config/mokaccino/moka`), your keys from your
  * login shell, as the app does.
  *

@@ -62,7 +62,7 @@ export interface SidebarProps {
   scale: number
 }
 
-/** Projects, each with its sessions, newest first; "+ open project" at the bottom. */
+/** Projects, each with its sessions, newest first; opening a project is in the header. */
 export function Sidebar(props: SidebarProps) {
   return (
     <aside

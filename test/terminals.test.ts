@@ -69,8 +69,9 @@ describe('terminals', () => {
 
   it('Ctrl+C reaches the program; the shell carries on', async () => {
     const term = await open()
-    term.type('sleep 30; echo slept\r')
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // The marker is computed: the line's echo does not hold it, only the shell's run of it.
+    term.type('echo sl$((1+1))eeping; sleep 30; echo slept\r')
+    await term.until('sl2eeping')
     term.type('\x03')
     term.type('echo after\r')
     await term.until('after')
@@ -80,8 +81,9 @@ describe('terminals', () => {
   it('a big paste goes through whole while the program prints', async () => {
     const term = await open()
     const line = 'x'.repeat(200000)
-    term.type(`cat > big; wc -c big\r`)
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    // Once the line runs, what is typed is cat's (the shell read the whole line before).
+    term.type(`echo re$((1+1))ady; cat > big; wc -c big\r`)
+    await term.until('re2ady')
     // In raw lines of 4000, so the tty's line limit does not cut them.
     for (let at = 0; at < line.length; at += 4000) term.type(`${line.slice(at, at + 4000)}\n`)
     term.type('\x04')

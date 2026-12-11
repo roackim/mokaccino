@@ -520,7 +520,6 @@ function isStringTable(value: unknown): value is Record<string, string> {
   return isTable(value) && Object.values(value).every((entry) => typeof entry === 'string')
 }
 
-
 // -- sandboxes --------------------------------------------------------------
 
 const SANDBOXES_DIR = 'sandboxes'

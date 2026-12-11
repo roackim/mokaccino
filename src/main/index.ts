@@ -136,7 +136,7 @@ function createWindow(): BrowserWindow {
       spellcheck: false,
       // The notification sound plays without a click first.
       autoplayPolicy: 'no-user-gesture-required',
-      // Chromium's own PDF viewer, for a PDF tab (a frame on a blob: of its bytes).
+      // Chromium's own PDF viewer, for a PDF tab (a frame on a `mokaccino-pdf:` URL).
       plugins: true,
     },
   })
@@ -158,7 +158,9 @@ function createWindow(): BrowserWindow {
     else unsaved = 0
   })
   // Kept for the next run: the size and place it has when not maximized, and whether it is.
-  created.on('close', () => {
+  created.on('close', (event) => {
+    // Closing was cancelled (unsaved files): the window stays, its size is kept when it closes.
+    if (event.defaultPrevented) return
     const normal = created.getNormalBounds()
     writeWindowState(stateDir, { ...normal, maximized: created.isMaximized() })
   })
@@ -296,10 +298,10 @@ function serve(): void {
   // The file tree's paste (Ctrl+V, its menu): the browser's own, so the page gets a paste event with
   // the clipboard's files (a screenshot, files copied in a file manager) as a paste in a field does.
   handle('app:paste', () => window?.webContents.paste())
-  // A local project's folder, in the file manager: only a project's (nothing else opens from here).
   handle('app:unsaved', (count) => {
     unsaved = Math.max(0, Math.floor(Number(count) || 0))
   })
+  // A local project's folder, in the file manager: only a project's (nothing else opens from here).
   handle('app:reveal', async (path) => {
     if (!core.projects().some((project) => project.host === 'local' && project.path === path)) throw new Error('not a project')
     const failure = await shell.openPath(String(path))

@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { tempFolder } from './temp'
 import { MOKA_COMMAND } from './moka-env'
 import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
 import {
@@ -25,7 +25,7 @@ import {
 } from '../src/core/moka-files'
 import { Moka } from '../src/core/moka'
 
-const temp = () => mkdtempSync(join(tmpdir(), 'mokaccino-files-'))
+const temp = () => tempFolder('files')
 
 describe('servers.toml', () => {
   it('is read into the form, keeping what the form does not show', async () => {
@@ -259,7 +259,7 @@ describe('mcp.toml', () => {
 
 describe("moka's config, watched", () => {
   it('tells a change once things settle, not moka’s own state', async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'mokaccino-watch-'))
+    const folder = tempFolder('watch')
     mkdirSync(join(folder, 'sandboxes'))
     let told = 0
     const stop = watchConfig(folder, () => told++)

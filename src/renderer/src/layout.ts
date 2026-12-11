@@ -227,7 +227,6 @@ export function readLayout(value: unknown): Layout | undefined {
   return { groups: kept, focused: Math.min(Math.max(0, Number(focused) || 0), kept.length - 1) }
 }
 
-
 /** The terminals' ids in a layout. */
 export const terminalIds = (layout: Layout | undefined): string[] =>
   (layout?.groups ?? []).flatMap((group) => group.tabs.flatMap((tab) => (tab.kind === 'terminal' ? [tab.id] : [])))

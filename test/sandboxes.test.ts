@@ -1,15 +1,15 @@
 /** Sandboxes in the settings: their files read and written, and what they mean for the tools. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { tempFolder } from './temp'
 import { checkSandboxes, readSandboxes, writeSandboxes } from '../src/core/moka-files'
 import { Moka } from '../src/core/moka'
 import type { SandboxEntry } from '../src/shared'
 import { buildCommand, sandboxCommand, sandboxPicture, shellLine } from '../src/core/sandbox-view'
 import { MOKA_COMMAND } from './moka-env'
 
-const temp = () => mkdtempSync(join(tmpdir(), 'mokaccino-sandboxes-'))
+const temp = () => tempFolder('sandboxes')
 
 function sandbox(change: Partial<SandboxEntry> = {}): SandboxEntry {
   return {
@@ -172,7 +172,7 @@ describe('what a sandbox means', () => {
   })
 
   it("write a project's copy of a global one beside it, and remove only what is gone", async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'mokaccino-sandboxes-'))
+    const folder = tempFolder('sandboxes')
     mkdirSync(join(folder, 'projects', 'app_ab12'), { recursive: true })
     const global = sandbox({ description: 'everywhere' })
     const copy = sandbox({ scope: 'local', project: 'app_ab12', description: 'here', network: true })

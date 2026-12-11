@@ -31,7 +31,6 @@ import { codeTheme } from '../highlight'
 import { errorText, notify } from '../notices'
 import { api } from '../api'
 
-
 /** Past this, a file is edited without its language (parsing it would hold the window up). */
 const LANGUAGE_LIMIT = 2 * 1024 * 1024
 

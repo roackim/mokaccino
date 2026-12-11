@@ -50,7 +50,6 @@ function subscribe<C extends keyof Pushes>(channel: C, listener: (...args: Pushe
 const api = {
   sessions: (): Promise<SessionInfo[]> => invoke('core:list'),
   projects: (): Promise<Project[]> => invoke('core:projects'),
-  /** Asks for a folder and adds it to the sidebar; null when none was picked. */
   /** Adds a folder of this machine (`~/…` or absolute, resolved) as a project. */
   openProject: (path: string): Promise<Project> => invoke('core:openProject', path),
   removeProject: (project: Project): Promise<void> => invoke('core:removeProject', project),
@@ -70,12 +69,11 @@ const api = {
   /** Reaches an unreachable host again (its sessions come back). */
   reach: (host: string): Promise<void> => invoke('core:reach', host),
   onHosts: (listener: (hosts: Record<string, HostState>) => void): Unsubscribe => subscribe('core:hosts', listener),
-  /** A sandbox setup session, from session `from` (to change `sandbox`, else a new one). */
   /** A sandbox setup session from a session (its id), or from a project with none. */
   setup: (from: string | Project, sandbox?: string): Promise<SessionInfo> => invoke('core:setup', from, sandbox),
   /** Sets sandbox `name` in the session setup session `id` came from; returns that session's id. */
   useSandbox: (id: string, name: string): Promise<string> => invoke('core:useSandbox', id, name),
-  /** Renames a session; an empty title goes back to the first message. */
+  /** Renames a session; an empty title goes back to "Chat #n". */
   rename: (id: string, title: string): Promise<void> => invoke('core:rename', id, title),
   /** Sends `text` in place of the user's message `message`; what followed it goes (between turns). */
   edit: (id: string, message: string, text: string, images: PastedImage[] = []): Promise<void> =>
@@ -145,8 +143,10 @@ const api = {
   mokaChoose: (how: 'import' | 'fresh'): Promise<void> => invoke('moka:choose', how),
   /** The session's events numbered above `after`. */
   since: (id: string, after: number): Promise<Numbered[]> => invoke('core:since', id, after),
-  /** Sends a message: starts a turn, or steers the running one. */
-  /** `images`: pasted ones; each goes where its `[image #n]` marker is in the text. */
+  /**
+   * Sends a message: starts a turn, or steers the running one. `images`:
+   * pasted ones; each goes where its `[image #n]` marker is in the text.
+   */
   prompt: (id: string, text: string, images: PastedImage[] = []): Promise<void> =>
     invoke('core:prompt', id, text, images),
   stop: (id: string): Promise<void> => invoke('core:stop', id),
@@ -162,7 +162,6 @@ const api = {
   /** A session was created or changed. */
   onSession: (listener: (info: SessionInfo) => void): Unsubscribe => subscribe('core:session', listener),
   onProjects: (listener: (projects: Project[]) => void): Unsubscribe => subscribe('core:projects', listener),
-  /** A session was deleted. */
   /** A session left the list: deleted, or `away` (its host out of reach; back when it answers). */
   onRemoved: (listener: (id: string, why: RemovedWhy) => void): Unsubscribe => subscribe('core:removed', listener),
   /** Deletes a session for good (its moka stops; its files go). */

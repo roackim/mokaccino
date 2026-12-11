@@ -391,6 +391,7 @@ describe('a past session read back', () => {
     reopened.on('attention', (_, why) => calls.push(why))
     const past = await reopened.since(id, 0)
     expect(past.filter(({ event }) => event.type === 'TurnEnded')).toHaveLength(2)
+    // Nothing must come: a bounded wait (no event says "none came").
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(calls).toEqual([])
     expect(reopened.list()[0]!.updated).toBe(updated)
@@ -561,7 +562,6 @@ describe('new sessions', () => {
   })
 })
 
-
 describe("moka's config saved", () => {
   it('marks the running sessions until they restart; the conversation goes on', async () => {
     env.model.script([{ text: 'one' }], [{ text: 'two' }])
@@ -587,6 +587,30 @@ describe("moka's config saved", () => {
     await again
     const users = (await core.since(running.id, 0)).filter(({ event }) => event.type === 'User')
     expect(users).toHaveLength(2)
+  })
+})
+
+describe('settings changed', () => {
+  it('as a turn starts: the session says it needs a restart, not the new settings silently ignored', async () => {
+    env.model.script([{ text: 'one' }], [{ wait: 500 }, { text: 'two' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    const ended = turnEnded(core, id)
+    await core.prompt(id, 'first')
+    await ended
+    const info = () => core.list().find((item) => item.id === id)!
+    expect(info()).toMatchObject({ status: 'idle', stale: false })
+    // The settings are being saved (two writes) when the next message starts a turn.
+    const configured = core.configure(id, { effort: 'high' })
+    const again = turnEnded(core, id)
+    await core.prompt(id, 'second')
+    await configured
+    expect(info().settings.effort).toBe('high')
+    expect(info().stale).toBe(true)
+    await again
+    // The message was answered: no restart cut it.
+    expect(env.model.requests).toHaveLength(2)
   })
 })
 
@@ -700,6 +724,7 @@ describe('sandbox setup', () => {
     const quiet = turnEnded(core, setup.id)
     await core.prompt(setup.id, 'thanks')
     await quiet
+    // The turn's end is read after it (sandboxes compared): a bounded wait, as nothing says it found none.
     await new Promise((resolve) => setTimeout(resolve, 500))
     expect(core.list().find((one) => one.id === setup.id)?.setup?.changes).toHaveLength(1)
 

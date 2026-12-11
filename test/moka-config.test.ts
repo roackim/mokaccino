@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { tempFolder } from './temp'
 import { MOKA_COMMAND } from './moka-env'
 import { freshMokaConfig, importMokaConfig, Moka, mokaConfigDir, mokaSetup, userMokaConfigDir } from '../src/core'
 
-const temp = () => mkdtempSync(join(tmpdir(), 'mokaccino-config-'))
+const temp = () => tempFolder('config')
 
 describe("mokaccino's moka config folder", () => {
   it('lives under mokaccino, and the user’s own is MOKA_CONFIG_DIR or ~/.config/moka', () => {

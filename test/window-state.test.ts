@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tempFolder } from './temp'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { firstBounds, readWindowState, windowBounds, writeWindowState } from '../src/main/window-state'
 
@@ -28,10 +28,16 @@ describe('the window', () => {
   })
 
   it('forgets a size saved before this version (squeezed by Wayland)', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'mokaccino-window-'))
+    const folder = tempFolder('window')
     writeFileSync(join(folder, 'window.json'), '{"x":22,"y":19,"width":1672,"height":960}')
     expect(readWindowState(folder)).toBeUndefined()
     writeWindowState(folder, { width: 2000, height: 1200, x: 1200, y: 60 })
     expect(readWindowState(folder)).toMatchObject({ width: 2000, height: 1200, x: 1200, y: 60 })
+  })
+
+  it('is kept on a first run, before any session made the state folder', () => {
+    const folder = join(tempFolder('window'), 'state', 'mokaccino')
+    writeWindowState(folder, { width: 1500, height: 900, x: 10, y: 20 })
+    expect(readWindowState(folder)).toMatchObject({ width: 1500, height: 900, x: 10, y: 20 })
   })
 })

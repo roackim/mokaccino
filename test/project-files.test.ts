@@ -476,7 +476,6 @@ describe('the size of what comes in from outside', () => {
   })
 })
 
-
 describe('a save that fails midway', () => {
   it('leaves the old file whole, and nothing beside it', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'mokaccino-save-'))

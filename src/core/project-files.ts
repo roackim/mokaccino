@@ -251,7 +251,6 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
   }
 }
 
-
 /**
  * Writes `bytes` as the file `full` (links already resolved: the file they
  * lead to), all or nothing: a file beside it, with its mode and owner,

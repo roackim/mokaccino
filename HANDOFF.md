@@ -74,7 +74,7 @@ it points to.
 git submodule update --init   # vendor/moka: mokaccino's own moka, pinned
 npm run moka                  # builds it into build/moka (needs uv)
 npm run dev                   # runs with it
-npm run check                 # typecheck, lint, tests (against it)
+npm run check                 # typecheck, lint, unused code (knip), tests (against it)
 MOKA=~/Projects/moka-chat/.venv/bin/moka npm run dev   # against moka's repo instead
 ```
 
