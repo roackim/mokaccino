@@ -16,8 +16,11 @@ export interface InputProps {
   /** The draft's pasted images (those whose marker is in the text are sent). */
   images: readonly PastedImage[]
   onImage: (image: PastedImage) => void
-  /** `false`: not sent after all, the text stays. */
-  onSend: (text: string) => boolean | void
+  /**
+   * `text` as sent (mentions as plain paths), and as typed (to put back if
+   * it fails). `false`: not sent after all, the text stays.
+   */
+  onSend: (text: string, typed: string) => boolean | void
   onStop: () => void
   /** Tab: moves the focus to the pending panel, if there is one (true when it did). */
   onTab: () => boolean
@@ -26,6 +29,8 @@ export interface InputProps {
   ref?: (area: HTMLTextAreaElement) => void
   /** Why the draft cannot be sent (its images, to a model that takes none), under the box; it stays. */
   refused?: string
+  /** Why the last message did not go (it is back in the box), under it. */
+  failed?: string
   /** Under the box: the session's settings. */
   footer?: JSX.Element
   /** The box's outline while typing: the role's color (`#rrggbb`); none: the accent. */
@@ -78,7 +83,7 @@ export function Input(props: InputProps) {
     if (!message.trim() || props.refused) return
     // Cleared first: sending may put another text in (an edit gives the draft set aside back).
     setText('')
-    if (props.onSend(toSent(unmention(message))) === false) setText(message)
+    if (props.onSend(toSent(unmention(message)), message) === false) setText(message)
   }
 
   // The `@` picker: the mention at the cursor, the project's files (listed once per mention).
@@ -290,10 +295,12 @@ export function Input(props: InputProps) {
             </Show>
           </div>
         </Show>
-        <Show when={props.refused}>
-          <div role="status" class="px-1 pt-1.5 text-small text-attention">
-            {props.refused}
-          </div>
+        <Show when={props.refused ?? props.failed}>
+          {(why) => (
+            <div role={props.refused ? 'status' : 'alert'} class="px-1 pt-1.5 text-small text-attention">
+              {why()}
+            </div>
+          )}
         </Show>
         <div class="flex h-9 items-center pt-1">{props.footer}</div>
       </div>

@@ -20,7 +20,7 @@ import { Pending, type AnswerBinding } from './components/Pending'
 import { QueuedMessages } from './components/QueuedMessages'
 import { RightBar, type PanelKind } from './components/RightBar'
 import { SessionsPanel } from './components/SessionsPanel'
-import { FilesPanel } from './components/FilesPanel'
+import { FilesPanel, plain } from './components/FilesPanel'
 import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
 import { copyToProject, MokaRolesPage, type ConfigFocus } from './components/MokaSettings'
@@ -111,6 +111,8 @@ export function App() {
   const [drafts, setDrafts] = createStore<Record<string, string>>({})
   /** Each draft's pasted images, kept until sent (an undo may bring a marker back). */
   const [draftImages, setDraftImages] = createStore<Record<string, PastedImage[]>>({})
+  /** Per session: why its last message was not taken (it is back in the box). */
+  const [failures, setFailures] = createStore<Record<string, string>>({})
   /**
    * A message being edited, per session: in the message input, what follows hidden; `draft` and
    * `images`: the draft set aside meanwhile, back once sent or cancelled.
@@ -1104,7 +1106,7 @@ export function App() {
               >
                 <ActionsProvider
                   value={{
-                    busy: running,
+                    busy,
                     edit: (message) => startEdit(session().id, message),
                     redo: (call) => void api.redo(session().id, call),
                     openFile,
@@ -1235,19 +1237,29 @@ export function App() {
               : refusal(drafts[session().id] ?? '', modelOf(session().settings, lists[projectKey(session().project)]?.models))
           }
           onImage={(image) => setDraftImages(session().id, (list) => [...(list ?? []), image])}
-          onSend={(text) => {
+          failed={failures[session().id]}
+          onSend={(text, typed) => {
+            const id = session().id
             // Plain objects: a store's proxies cannot be sent to the main process.
-            const images = (draftImages[session().id] ?? []).map((image) => ({ ...image }))
-            const edit = editing[session().id]
+            const images = (draftImages[id] ?? []).map((image) => ({ ...image }))
+            setFailures(id, undefined!)
+            /** Not taken: the message back in the box (before what was typed since), and why. */
+            const putBack = (error: unknown) => {
+              const now = drafts[id] ?? ''
+              setDrafts(id, now.trim() ? `${typed}\n\n${now}` : typed)
+              setDraftImages(id, [...images, ...(draftImages[id] ?? []).filter((one) => !images.some((mine) => mine.n === one.n))])
+              setFailures(id, plain(error))
+            }
+            const edit = editing[id]
             if (edit) {
               if (edit.compacted && !confirm('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.')) return false
-              endEdit(session().id)
               pane.stick = true
-              void api.edit(session().id, edit.id, text, images)
+              // The draft set aside comes back once the core took the edit; refused, the edit stays open.
+              api.edit(id, edit.id, text, images).then(() => endEdit(id), putBack)
               return
             }
-            setDraftImages(session().id, undefined!)
-            void api.prompt(session().id, text, images)
+            setDraftImages(id, undefined!)
+            api.prompt(id, text, images).catch(putBack)
           }}
           onFiles={() => api.files(session().id)}
           onStop={() => busy() && void api.stop(p.id)}

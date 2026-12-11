@@ -112,4 +112,14 @@ describe('the app', () => {
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
+
+  it('puts back a message moka could not take, and says why', async () => {
+    const ui = await session()
+    // moka cannot start: its config no longer reads.
+    writeFileSync(join(run.root, 'xdg-config', 'mokaccino', 'moka', 'servers.toml'), '[servers.fake\n')
+    await ui.send('A long message, typed with care')
+    await ui.until(`document.querySelector('[role="alert"]')?.textContent.includes('not sent')`)
+    expect(await ui.evaluate(`document.querySelector('textarea').value`)).toBe('A long message, typed with care')
+    await ui.quit()
+  })
 })

@@ -423,11 +423,10 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   async prompt(id: string, message: string, images: unknown = []): Promise<void> {
     const entry = this.entry(id)
-    if (typeof message !== 'string' || !message.trim()) throw new Error('empty message')
-    if (message.length > MAX_PROMPT) throw new Error('message too long')
-    const attached = checkImages(images, message)
+    const attached = checkMessage(message, images)
     const { session, meta } = entry
-    if (!(await this.running(entry))) return
+    // The window puts the message back: it would be lost otherwise.
+    if (!(await this.running(entry))) throw new Error(NOT_STARTED)
     // A new turn (not steering): the sandboxes as they are, to compare at its end.
     if (meta.setup && session.status === 'idle') await this.beginSetupTurn(entry)
     if (!meta.title && !meta.number) meta.title = titleOf(message.replace(IMAGE_MARKER, 'image'))
@@ -552,10 +551,11 @@ export class Core extends EventEmitter<CoreEvents> {
   async edit(id: string, message: string, text: string, images: unknown = []): Promise<void> {
     const entry = this.entry(id)
     this.between(entry)
-    if (typeof text !== 'string' || !text.trim()) throw new Error('empty message')
-    checkImages(images, text)
-    if (!(await this.running(entry))) return
-    await entry.session.rewind({ id: checked(message, 'message id') })
+    // All of it checked before the rewind: a refusal after it would leave the history cut.
+    checkMessage(text, images)
+    const from = checked(message, 'message id')
+    if (!(await this.running(entry))) throw new Error(NOT_STARTED)
+    await entry.session.rewind({ id: from })
     await this.reread(entry)
     await this.prompt(id, text, images)
   }
@@ -1088,6 +1088,16 @@ function titleOf(message: string): string {
 /** The most images one message takes, and the largest (base64 characters, about 30 MB of image). */
 const MOST_IMAGES = 20
 const LARGEST_IMAGE = 40 * 1024 * 1024
+
+/** Why a message was not taken: its chat's moka could not start (the chat says why). */
+const NOT_STARTED = 'not sent: moka could not start'
+
+/** A message to send, checked (not empty, not too long, its images): the images that go with it. */
+function checkMessage(message: unknown, images: unknown): PastedImage[] {
+  if (typeof message !== 'string' || !message.trim()) throw new Error('empty message')
+  if (message.length > MAX_PROMPT) throw new Error('message too long')
+  return checkImages(images, message)
+}
 
 /** Pasted images, checked; only those whose marker is in `text` (moka would drop the others). */
 function checkImages(value: unknown, text: string): PastedImage[] {

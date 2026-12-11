@@ -2174,3 +2174,19 @@ dropped, never reproduced).
 - `scripts/_*` is out of the type check (a probe of the moment).
 - The terminal relay, hung up, gives the shell 2 s, then kills its group
   (one that ignored SIGHUP outlived everything).
+
+## Audit batch 3: nothing typed is lost (2026-12-11)
+
+- **A message the core does not take comes back** (F68): the box still
+  empties at once (moka may take seconds to start); refused (moka could
+  not start, too long, a bad image, a host out of reach), the text as
+  typed and its images go back in the box, before anything typed since,
+  and why shows under it (`role="alert"`) until the next send. The core
+  says so when moka cannot start (it returned quietly: "not sent: moka
+  could not start"; the chat says why).
+- **An edit** (F29, F48): the text and images are checked before moka's
+  history is cut. The draft set aside comes back once the core took the
+  edit; refused, the edit stays open with the text back. A chat's Edit
+  and Redo follow that chat's own turn, not the chat in focus.
+- Smoke: a message sent to a moka that cannot start is back in the box,
+  with why.

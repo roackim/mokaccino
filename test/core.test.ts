@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Core } from '../src/core/core'
+import { Core, MAX_PROMPT } from '../src/core/core'
 import type { Numbered, Status } from '../src/core/events'
 import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
 import { MODEL } from './fake-model'
@@ -211,9 +211,27 @@ describe('sessions', () => {
     const { id } = await core.create(env.project, { ...settings, model: 'missing' })
     const events: Numbered[] = []
     core.on('event', (_id, numbered) => events.push(numbered))
-    await core.prompt(id, 'hi')
+    // Refused, so the window puts the message back.
+    await expect(core.prompt(id, 'hi')).rejects.toThrow('not sent: moka could not start')
     expect(events.map(({ event }) => event.type)).toEqual(['Failure'])
     expect(core.list()[0]?.status).toBe('crashed')
+  })
+
+  it('check an edited message before cutting the history', async () => {
+    env.model.script([{ text: 'one' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    const ended = turnEnded(core, id)
+    await core.prompt(id, 'first')
+    await ended
+    const start = (await core.since(id, 0)).find(({ event }) => event.type === 'Start' && event.role === 'user')!
+    const first = (start.event as { message_id: string }).message_id
+    const before = (await core.since(id, 0)).length
+    await expect(core.edit(id, first, 'x'.repeat(MAX_PROMPT + 1))).rejects.toThrow('message too long')
+    await expect(core.edit(id, first, 'look [image #1]', [{ n: 1, name: 'a.png', mime: 'image/png', data: '!' }])).rejects.toThrow('bad image')
+    expect((await core.since(id, 0)).length).toBe(before)
+    expect(JSON.stringify(await core.since(id, 0))).toContain('one')
   })
 })
 
