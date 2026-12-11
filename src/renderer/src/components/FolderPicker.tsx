@@ -3,6 +3,8 @@ import { createMemo, createResource, createSignal, For, onMount, Show } from 'so
 import { matchFolders, splitTyped } from '../folders'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { folderName } from '../views'
+import { createPalette } from './ui/palette'
 
 /** An IPC error, without Electron's wrapping. */
 
@@ -14,7 +16,6 @@ import { api } from '../api'
 export function FolderPicker(props: { start: string; onOpen: (path: string) => Promise<void>; onClose: () => void }) {
   // eslint-disable-next-line solid/reactivity -- where it starts; typing moves it
   const [typed, setTyped] = createSignal(props.start)
-  const [chosen, setChosen] = createSignal(0)
   const [failure, setFailure] = createSignal('')
   const [opening, setOpening] = createSignal(false)
   const split = createMemo(() => splitTyped(typed()))
@@ -33,6 +34,7 @@ export function FolderPicker(props: { start: string; onOpen: (path: string) => P
   })
   let input!: HTMLInputElement
   let list!: HTMLDivElement
+  const { chosen, setChosen, keys } = createPalette(() => rows().length, () => list, () => props.onClose())
   onMount(() => {
     input.focus()
     input.setSelectionRange(typed().length, typed().length)
@@ -42,12 +44,6 @@ export function FolderPicker(props: { start: string; onOpen: (path: string) => P
     setTyped(text)
     setChosen(0)
     setFailure('')
-  }
-  const move = (by: number) => {
-    const count = rows().length
-    if (!count) return
-    setChosen((now) => (now + by + count) % count)
-    queueMicrotask(() => list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }))
   }
   /** Into a folder: its path typed, with a `/`, its folders listed. */
   const enter = (row: { name: string; path: string } | undefined) => {
@@ -67,7 +63,7 @@ export function FolderPicker(props: { start: string; onOpen: (path: string) => P
       setOpening(false)
     }
   }
-  const name = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path
+  const name = folderName
 
   return (
     <div class="fixed inset-0 z-40" onMouseDown={(event) => event.target === event.currentTarget && props.onClose()}>
@@ -85,17 +81,8 @@ export function FolderPicker(props: { start: string; onOpen: (path: string) => P
           value={typed()}
           onInput={(event) => type(event.currentTarget.value)}
           onKeyDown={(event) => {
-            // Esc closes this, not the turn (the window's own Esc stops it).
-            if (event.key === 'Escape') {
-              event.stopPropagation()
-              props.onClose()
-            } else if (event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'n')) {
-              event.preventDefault()
-              move(1)
-            } else if (event.key === 'ArrowUp' || (event.ctrlKey && event.key === 'p')) {
-              event.preventDefault()
-              move(-1)
-            } else if (event.key === 'Tab' && !event.shiftKey) {
+            if (keys(event)) return
+            if (event.key === 'Tab' && !event.shiftKey) {
               event.preventDefault()
               enter(rows()[chosen()] ?? rows().find((row) => row.name !== '.'))
             } else if (event.key === 'Enter') {

@@ -4,6 +4,8 @@
  */
 
 export const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+/** A folder's name, as the sidebar shows a project: its last part, a trailing `/` ignored (`/` itself kept). */
+export const folderName = (path: string): string => path.split('/').filter(Boolean).at(-1) ?? path
 
 /** What a file is shown as, from its name. */
 export type FileShape = 'image' | 'markdown' | 'pdf' | 'text'

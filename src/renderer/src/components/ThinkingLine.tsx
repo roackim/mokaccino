@@ -2,8 +2,8 @@ import { Brain } from 'lucide-solid'
 import { createSignal, Show } from 'solid-js'
 import { thoughtFor, type Thinking } from '../transcript'
 import { Markdown } from './Markdown'
-import { Fold } from './ToolLine'
 import { ActionBar, CopyAction } from './Actions'
+import { Fold } from './ui/Fold'
 
 /** "Thought for 12s" with a brain, which expands to the thinking. */
 export function ThinkingLine(props: { part: Thinking }) {

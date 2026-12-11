@@ -5,6 +5,7 @@ import { rank } from '../mentions'
 import { baseName } from '../views'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { createPalette } from './ui/palette'
 
 /**
  * Ctrl+E: a file of the project by a few letters of its path, opened as a
@@ -17,19 +18,13 @@ export function QuickOpen(props: { where: Project; onOpen: (path: string) => voi
     (where) => api.files(where),
   )
   const [query, setQuery] = createSignal('')
-  const [chosen, setChosen] = createSignal(0)
   // Its error read first (reading a failed resource throws): said in the list.
   const found = createMemo(() => (files.error ? [] : rank(files() ?? [], query().trim())))
   let input!: HTMLInputElement
   let list!: HTMLDivElement
+  const { chosen, setChosen, keys } = createPalette(() => found().length, () => list, () => props.onClose())
   onMount(() => input.focus())
 
-  const move = (by: number) => {
-    const count = found().length
-    if (!count) return
-    setChosen((now) => (now + by + count) % count)
-    list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
-  }
   const open = (path: string | undefined) => {
     if (!path) return
     props.onOpen(path)
@@ -55,17 +50,8 @@ export function QuickOpen(props: { where: Project; onOpen: (path: string) => voi
             setChosen(0)
           }}
           onKeyDown={(event) => {
-            // Esc closes this, not the turn (the window's own Esc stops it).
-            if (event.key === 'Escape') {
-              event.stopPropagation()
-              props.onClose()
-            } else if (event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'n')) {
-              event.preventDefault()
-              move(1)
-            } else if (event.key === 'ArrowUp' || (event.ctrlKey && event.key === 'p')) {
-              event.preventDefault()
-              move(-1)
-            } else if (event.key === 'Enter') {
+            if (keys(event)) return
+            if (event.key === 'Enter') {
               event.preventDefault()
               open(found()[chosen()])
             }

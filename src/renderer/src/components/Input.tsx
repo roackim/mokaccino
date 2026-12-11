@@ -4,8 +4,8 @@ import type { PastedImage } from '../../../shared'
 import { toSent } from '../images'
 import { dropMention, insertMention, mentionAt, PATH_DRAG, rank, unmention } from '../mentions'
 import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'
-import { paint } from './SettingsRow'
 import { failed } from '../notices'
+import { paint } from './ui/paint'
 
 export interface InputProps {
   running: boolean

@@ -541,61 +541,6 @@ body {
   }
 }
 
-/* -- diffs (diff2html), in the app's colors -- */
-
-.diff .d2h-wrapper {
-  font-family: var(--font-mono);
-  font-size: var(--text-label);
-}
-.diff .d2h-file-wrapper {
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-box);
-  overflow: hidden;
-  margin: 0;
-  background: var(--color-bg);
-}
-.diff .d2h-file-header {
-  background: var(--color-panel);
-  border-bottom: 1px solid var(--color-line);
-  font-family: var(--font-ui);
-  padding: 4px 8px;
-  height: auto;
-}
-.diff .d2h-tag {
-  display: none;
-}
-.diff :is(.d2h-code-linenumber, .d2h-code-side-linenumber) {
-  background: var(--color-panel);
-  border-color: var(--color-line);
-  color: var(--color-muted);
-}
-.diff .d2h-info {
-  background: var(--color-panel);
-  color: var(--color-muted);
-  border-color: var(--color-line);
-}
-.diff .d2h-code-line,
-.diff .d2h-code-line-ctn {
-  font-family: var(--font-mono);
-}
-.diff .d2h-diff-table td {
-  line-height: var(--code-line);
-}
-.diff .d2h-dark-color-scheme :is(.d2h-del, .d2h-code-linenumber.d2h-del) {
-  background: color-mix(in srgb, var(--color-failed) 13%, transparent);
-  border-color: transparent;
-}
-.diff .d2h-dark-color-scheme :is(.d2h-ins, .d2h-code-linenumber.d2h-ins) {
-  background: color-mix(in srgb, var(--color-done) 13%, transparent);
-  border-color: transparent;
-}
-.diff .d2h-dark-color-scheme del {
-  background: color-mix(in srgb, var(--color-failed) 35%, transparent);
-}
-.diff .d2h-dark-color-scheme ins {
-  background: color-mix(in srgb, var(--color-done) 35%, transparent);
-}
-
 /* An expanded thinking: markdown, all in the muted voice. */
 .thinking .markdown :is(strong, h1, h2, h3, h4, a) {
   color: inherit;
@@ -615,8 +560,13 @@ body {
 
 /* -- a file or a diff in a tab: flat on the window's black, larger than the chat's code -- */
 
+/* A tool's edit in the chat: code of the chat's size. */
+.code-view {
+  --text-code-view: var(--code-size);
+}
 /* A file read in a tab: its own size (the settings', 17 px by default: Ubuntu Mono runs small). */
-.tab-view {
+.tab-view,
+.tab-view .code-view {
   --text-code-view: var(--file-size);
 }
 .code-view .markdown pre {
@@ -660,18 +610,6 @@ body {
 }
 .code-view .diff-marks {
   color: var(--color-muted);
-}
-
-.tab-view .diff .d2h-file-wrapper {
-  border: 0;
-  border-radius: 0;
-}
-/* The tab says which file it is. */
-.tab-view .diff .d2h-file-header {
-  display: none;
-}
-.tab-view .diff :is(.d2h-code-linenumber, .d2h-code-side-linenumber, .d2h-info) {
-  background: var(--color-bg);
 }
 
 /* A row that scrolls sideways without showing a bar (tab rows). */

@@ -103,27 +103,34 @@ describe('what waits for the user', () => {
 
   it('is a tool call to approve, until it runs', () => {
     const transcript = transcriptOf(start, { type: 'ToolCall', id: 'c1', name: 'bash', args: '{}' }, ask)
-    expect(waiting(transcript)).toMatchObject({ kind: 'approval', tool: { id: 'c1', state: 'waiting' } })
+    expect(waiting(transcript, 'approval')).toMatchObject({ kind: 'approval', tool: { id: 'c1', state: 'waiting' } })
     fold(transcript, { seq: 4, at: 0, event: { v: 1, type: 'ToolStarted', id: 'c1', name: 'bash' } })
-    expect(waiting(transcript)).toBeUndefined()
+    expect(waiting(transcript, 'approval')).toBeUndefined()
   })
 
   it('is the questions, until every one has its answer', () => {
     const transcript = transcriptOf(start, questions)
-    expect(waiting(transcript)).toMatchObject({ kind: 'questions', form: { state: 'waiting' } })
+    expect(waiting(transcript, 'question')).toMatchObject({ kind: 'questions', form: { state: 'waiting' } })
     const result = (id: string, answer: { choices: string[]; text: string }) =>
       ({ v: 1, type: 'ToolResult', id, name: 'ask', outcome: 'completed', output: '', answer, rule: '', message: '' }) as const
     fold(transcript, { seq: 3, at: 0, event: result('q1', { choices: ['b'], text: '' }) })
-    expect(waiting(transcript)).toBeDefined()
+    expect(waiting(transcript, 'question')).toBeDefined()
     fold(transcript, { seq: 4, at: 0, event: result('q2', { choices: [], text: 'because' }) })
-    expect(waiting(transcript)).toBeUndefined()
+    expect(waiting(transcript, 'question')).toBeUndefined()
     const form = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts.find((part) => part.kind === 'questions') : undefined
     expect(form).toMatchObject({ state: 'answered', answers: { q1: { choices: ['b'] }, q2: { text: 'because' } } })
   })
 
+  it("follows the session's status: the transcript only says which call", () => {
+    const transcript = transcriptOf(start, { type: 'ToolCall', id: 'c1', name: 'bash', args: '{}' }, ask, questions)
+    expect(waiting(transcript, 'running')).toBeUndefined()
+    expect(waiting(transcript, 'approval')?.kind).toBe('approval')
+    expect(waiting(transcript, 'question')?.kind).toBe('questions')
+  })
+
   it('is nothing once the turn ended', () => {
     const transcript = transcriptOf(start, ask, questions, { type: 'TurnEnded', outcome: 'stopped' })
-    expect(waiting(transcript)).toBeUndefined()
+    expect(waiting(transcript, 'approval')).toBeUndefined()
     const parts = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts : []
     expect(parts).toMatchObject([{ kind: 'tool', outcome: 'stopped' }, { kind: 'questions', state: 'closed' }])
   })
@@ -142,7 +149,7 @@ describe('messages sent while a turn runs', () => {
     const transcript = transcriptOf(...approval, { type: 'User', text: 'status?', queued: true })
     expect(transcript.queued).toEqual([{ seq: 6, text: 'status?' }])
     expect(transcript.items.map((item) => item.kind)).toEqual(['user', 'assistant'])
-    expect(waiting(transcript)?.kind).toBe('approval')
+    expect(waiting(transcript, 'approval')?.kind).toBe('approval')
   })
 
   it('join the conversation when moka takes them, in order', () => {

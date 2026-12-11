@@ -1,10 +1,10 @@
 import { Bot, ChevronDown, ChevronRight, CopyPlus, Globe, Plus, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
-import type { Project, RoleEntry, SandboxEntry } from '../../../shared'
-import { loadMokaConfig, saved } from './MokaSettings'
+import { isHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
-import { paint } from './SettingsRow'
 import { api } from '../api'
+import { load as loadMokaConfig, saved } from '../moka-config'
+import { paint } from './ui/paint'
 
 export interface RolePanelProps {
   project: Project
@@ -107,34 +107,26 @@ export function RolePanel(props: RolePanelProps) {
             <Hint>{choosing() ?? 'New chats start in it; the changes, diffs and quick open run git in it.'}</Hint>
           </Show>
           <Show when={sandboxCount()} fallback={<Hint>No sandbox: tools run on the machine itself.</Hint>}>
-            <For each={mine(saved.sandboxes)}>
-              {(sandbox) => (
-                <Row
-                  icon={<Shield size={14} />}
-                  tone="text-done"
-                  name={sandbox.name}
-                  note={sandboxNote(sandbox)}
-                  network={sandbox.network}
-                  tag="project"
-                  onClick={() => props.onOpenSandbox({ name: sandbox.name, project: sandbox.project })}
-                  terminal={() => props.onTerminal(sandbox.name)}
-                />
-              )}
-            </For>
-            <For each={globals(saved.sandboxes)}>
-              {(sandbox) => (
-                <Row
-                  icon={<Shield size={14} />}
-                  tone="text-done"
-                  name={sandbox.name}
-                  note={sandboxNote(sandbox)}
-                  network={sandbox.network}
-                  dim={replaced(sandbox.name, mine(saved.sandboxes))}
-                  onClick={() => props.onOpenSandbox({ name: sandbox.name })}
-                  copy={key() ? () => props.onCopy('sandboxes', sandbox) : undefined}
-                  terminal={replaced(sandbox.name, mine(saved.sandboxes)) ? undefined : () => props.onTerminal(sandbox.name)}
-                />
-              )}
+            {/* The project's own first (tagged), then the global ones (dimmed where the project's replaces them). */}
+            <For each={[...mine(saved.sandboxes), ...globals(saved.sandboxes)]}>
+              {(sandbox) => {
+                const own = sandbox.scope === 'local'
+                const hidden = () => !own && replaced(sandbox.name, mine(saved.sandboxes))
+                return (
+                  <Row
+                    icon={<Shield size={14} />}
+                    tone="text-done"
+                    name={sandbox.name}
+                    note={sandboxNote(sandbox)}
+                    network={sandbox.network}
+                    tag={own ? 'project' : undefined}
+                    dim={hidden()}
+                    onClick={() => props.onOpenSandbox(own ? { name: sandbox.name, project: sandbox.project } : { name: sandbox.name })}
+                    copy={!own && key() ? () => props.onCopy('sandboxes', sandbox) : undefined}
+                    terminal={hidden() ? undefined : () => props.onTerminal(sandbox.name)}
+                  />
+                )
+              }}
             </For>
           </Show>
         </Show>
@@ -151,30 +143,22 @@ export function RolePanel(props: RolePanelProps) {
       >
         <Show when={saved.roles} fallback={<Hint>Reading…</Hint>}>
           <Show when={roleCount()} fallback={<Hint>No role.</Hint>}>
-            <For each={mine(roles())}>
-              {(role) => (
-                <Row
-                  icon={<UserCog size={14} />}
-                  color={roleColor(role)}
-                  name={role.name}
-                  note={role.description}
-                  tag="project"
-                  onClick={() => props.onOpenRole({ name: role.name, project: role.project })}
-                />
-              )}
-            </For>
-            <For each={globals(roles())}>
-              {(role) => (
-                <Row
-                  icon={<UserCog size={14} />}
-                  color={roleColor(role)}
-                  name={role.name}
-                  note={role.description}
-                  dim={replaced(role.name, mine(roles()))}
-                  onClick={() => props.onOpenRole({ name: role.name })}
-                  copy={key() ? () => props.onCopy('roles', role) : undefined}
-                />
-              )}
+            <For each={[...mine(roles()), ...globals(roles())]}>
+              {(role) => {
+                const own = role.scope === 'local'
+                return (
+                  <Row
+                    icon={<UserCog size={14} />}
+                    color={roleColor(role)}
+                    name={role.name}
+                    note={role.description}
+                    tag={own ? 'project' : undefined}
+                    dim={!own && replaced(role.name, mine(roles()))}
+                    onClick={() => props.onOpenRole(own ? { name: role.name, project: role.project } : { name: role.name })}
+                    copy={!own && key() ? () => props.onCopy('roles', role) : undefined}
+                  />
+                )
+              }}
             </For>
           </Show>
         </Show>
@@ -185,7 +169,7 @@ export function RolePanel(props: RolePanelProps) {
 
 /** A role's color as the chats show it: `#rrggbb` only (moka's palette names are the terminal's). */
 const roleColor = (role: RoleEntry): string | undefined =>
-  /^#[0-9a-fA-F]{6}/.test(role.color) ? role.color.slice(0, 7) : undefined
+  isHex(role.color) ? role.color.toLowerCase() : undefined
 
 /** A sandbox's type, unless its name says it already. */
 const sandboxNote = (sandbox: SandboxEntry) => (sandbox.name === sandbox.type ? '' : sandbox.type)

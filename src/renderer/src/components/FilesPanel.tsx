@@ -2,11 +2,15 @@ import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitBranch, Refresh
 import { errorText } from '../notices'
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import type { DirEntry, FileChange, GitFile, GitState, Project } from '../../../shared'
+import type { DirEntry, FileChange, GitState, Project } from '../../../shared'
 import { within } from '../layout'
 import { PATH_DRAG } from '../mentions'
 import { ContextMenu, type MenuItem as Item } from './ContextMenu'
 import { api } from '../api'
+import { gitLetter, GIT_MARKS } from '../git-marks'
+import { baseName, sizeText } from '../views'
+import { Modal } from './ui/Modal'
+import { NameInput } from './ui/NameInput'
 
 export interface FilesPanelProps {
   /** The project on screen (no session needed). */
@@ -28,22 +32,11 @@ export interface FilesPanelProps {
   onChanged: (change: { moved?: [string, string]; deleted?: string }) => void
 }
 
-/** git's letter, its color and what it means. */
-export const GIT_MARKS: Record<GitFile['status'], { color: string; title: string }> = {
-  M: { color: 'text-attention', title: 'Modified' },
-  A: { color: 'text-done', title: 'Added' },
-  '?': { color: 'text-done', title: 'Untracked' },
-  D: { color: 'text-failed', title: 'Deleted' },
-  R: { color: 'text-attention', title: 'Renamed' },
-  U: { color: 'text-failed', title: 'Conflicted' },
-}
-
 /** A drag from the tree itself (a move or a copy), beside the path a chat takes. */
 const TREE_DRAG = 'application/x-mokaccino-tree'
 
 const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name)
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 /** An IPC error, without Electron's wrapping. */
 
 /** A pasted image's name, as screenshots are named: "Pasted image 2026-12-10 16-30-05.png". */
@@ -188,7 +181,7 @@ export function FilesPanel(props: FilesPanelProps) {
     if (!taken.cut) return void (await run({ op: 'copy', from: taken.path, into }))
     setClip(undefined)
     if (parentOf(taken.path) === into) return
-    await run({ op: 'move', from: taken.path, to: join(into, nameOf(taken.path)) })
+    await run({ op: 'move', from: taken.path, to: join(into, baseName(taken.path)) })
   }
   /**
    * Files from outside (pasted, dropped), each new in `into`. Those on this
@@ -220,7 +213,7 @@ export function FilesPanel(props: FilesPanelProps) {
   /** Copied in from this machine, by path (folders whole). */
   const bring = async (into: string, paths: string[]) => {
     setFailure(undefined)
-    const names = paths.map((path) => path.split('/').pop() ?? path)
+    const names = paths.map(baseName)
     const what = names.length === 1 ? `“${names[0]}”` : `${names.length} items`
     setCopying({ what })
     // Its size, counted beside the copy (up to 1 TB: the count stops there).
@@ -249,7 +242,7 @@ export function FilesPanel(props: FilesPanelProps) {
     setDropTarget(undefined)
     if (!from || within(into, from)) return
     if (copy) await run({ op: 'copy', from, into })
-    else if (parentOf(from) !== into) await run({ op: 'move', from, to: join(into, nameOf(from)) })
+    else if (parentOf(from) !== into) await run({ op: 'move', from, to: join(into, baseName(from)) })
   }
   /** The name field's answer: a new entry made (a file opened), or a rename. */
   const named = async (name: string | undefined) => {
@@ -259,7 +252,7 @@ export function FilesPanel(props: FilesPanelProps) {
     if (!now || !name) return
     if (name.includes('/') || name === '.' || name === '..') return void setFailure(`Not a name: ${name}`)
     if (now.kind === 'rename') {
-      if (name === nameOf(now.path)) return
+      if (name === baseName(now.path)) return
       const made = await run({ op: 'move', from: now.path, to: join(parentOf(now.path), name) })
       if (made) setSelected({ path: made, dir: now.dir })
       return
@@ -449,8 +442,8 @@ export function FilesPanel(props: FilesPanelProps) {
       <Show when={asking()}>
         {(ask) => (
           <BigCopy
-            names={ask().paths.map(nameOf)}
-            into={ask().into || nameOf(props.root) || 'the project'}
+            names={ask().paths.map(baseName)}
+            into={ask().into || baseName(props.root) || 'the project'}
             over={props.warnOver ?? 0}
             onAnswer={(yes) => {
               const { into, paths } = ask()
@@ -587,7 +580,7 @@ export function FilesPanel(props: FilesPanelProps) {
             <Show when={status()}>
               {(letter) => (
                 <span class={`shrink-0 font-mono text-small ${GIT_MARKS[letter()].color}`} title={GIT_MARKS[letter()].title}>
-                  {letter() === '?' ? 'U' : letter() === 'U' ? '!' : letter()}
+                  {gitLetter(letter())}
                 </span>
               )}
             </Show>
@@ -601,34 +594,25 @@ export function FilesPanel(props: FilesPanelProps) {
   }
 }
 
-/** Megabytes as said: "100 MB", "1.5 GB". */
-const sizeText = (bytes: number) => (bytes >= 1024 ** 3 ? `${+(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`)
-
 /** Asks before a big copy in from outside: Enter copies, Escape or a click beside doesn't. */
 function BigCopy(props: { names: string[]; into: string; over: number; onAnswer: (yes: boolean) => void }) {
   const what = () => (props.names.length === 1 ? `“${props.names[0]}”` : `${props.names.length} items`)
   let yes!: HTMLButtonElement
   onMount(() => yes.focus())
   return (
-    <div
-      class="pop fixed inset-0 z-40 flex items-center justify-center bg-bg/85 p-8 backdrop-blur-sm"
-      onClick={(event) => event.target === event.currentTarget && props.onAnswer(false)}
-      onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), props.onAnswer(false))}
-    >
-      <div role="alertdialog" aria-labelledby="big-copy" class="flex w-[420px] max-w-full flex-col gap-4 rounded-box border border-edge bg-panel p-5 text-ui shadow-xl">
-        <p id="big-copy" class="text-text">
-          {what()} is over {sizeText(props.over)}. Copy into <span class="font-mono text-label text-bright">{props.into}</span>?
-        </p>
-        <div class="flex justify-end gap-2">
-          <button type="button" class="button" onClick={() => props.onAnswer(false)}>
-            Cancel
-          </button>
-          <button type="button" class="button-primary" ref={yes} onClick={() => props.onAnswer(true)}>
-            Copy
-          </button>
-        </div>
+    <Modal role="alertdialog" labelledby="big-copy" class="w-[420px] gap-4" onClose={() => props.onAnswer(false)}>
+      <p id="big-copy" class="text-text">
+        {what()} is over {sizeText(props.over)}. Copy into <span class="font-mono text-label text-bright">{props.into}</span>?
+      </p>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="button" onClick={() => props.onAnswer(false)}>
+          Cancel
+        </button>
+        <button type="button" class="button-primary" ref={yes} onClick={() => props.onAnswer(true)}>
+          Copy
+        </button>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -637,37 +621,17 @@ function BigCopy(props: { names: string[]; into: string; over: number; onAnswer:
  * it, Escape drops it. A rename selects the name without its extension.
  */
 function NameField(props: { depth: number; dir: boolean; value: string; onDone: (name: string | undefined) => void }) {
-  let done = false
-  const finish = (name: string | undefined) => {
-    if (done) return
-    done = true
-    props.onDone(name)
-  }
+  const dot = () => (props.dir ? -1 : props.value.lastIndexOf('.'))
   return (
     <div class="flex h-6 w-full items-center gap-1.5 pr-2" ref={(element) => element.style.setProperty('padding-left', `${8 + props.depth * 12}px`)}>
       <span class="w-3 shrink-0" />
       <span class="shrink-0 text-muted">{props.dir ? <Folder size={14} /> : <File size={14} />}</span>
-      <input
+      <NameInput
         class="field h-5 min-w-0 flex-1 py-0"
         value={props.value}
-        aria-label={props.value ? `New name for ${props.value}` : props.dir ? 'New folder name' : 'New file name'}
-        spellcheck={false}
-        ref={(element) =>
-          queueMicrotask(() => {
-            element.focus()
-            const dot = props.dir ? -1 : props.value.lastIndexOf('.')
-            element.setSelectionRange(0, dot > 0 ? dot : props.value.length)
-          })
-        }
-        onKeyDown={(event) => {
-          event.stopPropagation()
-          if (event.key === 'Enter') finish(event.currentTarget.value)
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            finish(undefined)
-          }
-        }}
-        onBlur={(event) => finish(event.currentTarget.value)}
+        label={props.value ? `New name for ${props.value}` : props.dir ? 'New folder name' : 'New file name'}
+        selectTo={dot() > 0 ? dot() : undefined}
+        onDone={(name) => props.onDone(name)}
       />
     </div>
   )

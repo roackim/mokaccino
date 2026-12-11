@@ -1,9 +1,10 @@
 import { RotateCcw } from "lucide-solid";
 import { createSignal, For, Show } from "solid-js";
 import type { Answer } from "../../../shared";
+import { answerWords } from "../format";
 import type { Questions } from "../transcript";
 import { ActionBar, ActionButton, useActions } from "./Actions";
-import { ToolIcon } from "./ToolLine";
+import { ToolIcon } from "./ui/ToolIcon";
 
 /**
  * The agent's questions at their place in the transcript, one line each on
@@ -79,8 +80,5 @@ function answerText(form: Questions, id: string): string {
 }
 
 function summary(answer: Answer | null): string {
-  const parts = [...(answer?.choices ?? []), answer?.text.trim() ?? ""].filter(
-    Boolean,
-  );
-  return parts.length ? parts.join(", ") : "no answer";
+  return answerWords(answer) || "no answer";
 }

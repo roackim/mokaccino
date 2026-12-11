@@ -1,6 +1,7 @@
 import { createSignal, onMount, Show } from 'solid-js'
 import { errorText, failed } from '../notices'
 import { api } from '../api'
+import { Modal } from './ui/Modal'
 
 /**
  * The first start: mokaccino keeps its own moka config, so it asks once
@@ -31,35 +32,29 @@ export function MokaSetup() {
   return (
     <Show when={source()}>
       {(from) => (
-        <div class="pop fixed inset-0 z-40 flex items-center justify-center bg-bg/85 p-8 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-labelledby="moka-setup-title"
-            class="flex w-[480px] max-w-full flex-col gap-3 rounded-box border border-edge bg-panel p-5 text-ui"
-          >
-            <h2 id="moka-setup-title" class="text-read text-bright">Your moka setup</h2>
-            <p class="text-text">
-              mokaccino keeps its own moka config, so the moka you run in a terminal stays as it is. Import yours?
+        <Modal labelledby="moka-setup-title" class="w-[480px] gap-3">
+          <h2 id="moka-setup-title" class="text-read text-bright">Your moka setup</h2>
+          <p class="text-text">
+            mokaccino keeps its own moka config, so the moka you run in a terminal stays as it is. Import yours?
+          </p>
+          <p class="text-muted">
+            Servers, roles, context, MCP and sandboxes are copied from{' '}
+            <span class="font-mono text-small text-text">{from()}</span>. That folder is not changed.
+          </p>
+          <Show when={error()}>
+            <p role="alert" class="text-failed">
+              {error()}
             </p>
-            <p class="text-muted">
-              Servers, roles, context, MCP and sandboxes are copied from{' '}
-              <span class="font-mono text-small text-text">{from()}</span>. That folder is not changed.
-            </p>
-            <Show when={error()}>
-              <p role="alert" class="text-failed">
-                {error()}
-              </p>
-            </Show>
-            <div class="mt-1 flex justify-end gap-2">
-              <button type="button" class="button" disabled={busy()} onClick={() => void choose('fresh')}>
-                Start from moka's defaults
-              </button>
-              <button type="button" class="button-primary" disabled={busy()} onClick={() => void choose('import')}>
-                Import
-              </button>
-            </div>
+          </Show>
+          <div class="mt-1 flex justify-end gap-2">
+            <button type="button" class="button" disabled={busy()} onClick={() => void choose('fresh')}>
+              Start from moka's defaults
+            </button>
+            <button type="button" class="button-primary" disabled={busy()} onClick={() => void choose('import')}>
+              Import
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
     </Show>
   )

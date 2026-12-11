@@ -172,4 +172,7 @@ correctly"). Add a profile for that checkout's
   - `transcript.ts`: folds events into what is drawn.
   - `components/`: `App` wires the parts; `Sidebar`, `Home`, `Transcript`,
     `ToolLine`, `ThinkingLine`, `Pending`, `Input`, `SettingsRow`.
+    `components/ui/`: the small shared pieces (modal, copy button, name
+    input, dropdown, palette, the settings' rows and fields).
+  - `moka-config.ts`: moka's config as the settings edit it (one store).
 - `scripts/headless.ts`: the headless driver.

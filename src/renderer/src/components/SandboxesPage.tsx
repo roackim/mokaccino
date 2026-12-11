@@ -26,30 +26,13 @@ import {
   type SeenPath,
 } from '../../../core/sandbox-view'
 import { CodeBlock } from './CodeBlock'
-import {
-  AddButton,
-  clone,
-  type ConfigFocus,
-  drafts,
-  Entry,
-  Field,
-  freeName,
-  Lines,
-  List,
-  loaded,
-  MokaPage,
-  mokaProblems,
-  Problem,
-  Remove,
-  saved,
-  setDrafts,
-  Sub,
-  Text,
-} from './MokaSettings'
-import { Segmented, Toggle } from './SettingsPage'
 import { errorText } from '../notices'
 import { api } from '../api'
-
+import { CopyButton } from './ui/CopyButton'
+import { clone, type ConfigFocus, drafts, entryFile, freeName, loaded, mokaProblems, saved, setDrafts } from '../moka-config'
+import { MokaPage } from './MokaPage'
+import { AddButton, Entry, Field, Lines, List, Problem, Segmented, Sub, Text, Toggle } from './ui/settings'
+import { folderName } from '../views'
 
 const TYPE_LABELS: Record<SandboxType, string> = { bubblewrap: 'bubblewrap', podman: 'podman', docker: 'docker' }
 const TYPE_NOTES: Record<SandboxType, string> = {
@@ -77,11 +60,6 @@ function ask(host: string): void {
 }
 
 const machineName = (host: string) => (host === 'local' ? 'This machine' : host)
-
-/** A sandbox's file, relative to moka's config folder. */
-function fileOf(sandbox: Pick<SandboxEntry, 'name' | 'scope' | 'project'>): string {
-  return sandbox.scope === 'global' ? `sandboxes/${sandbox.name}.toml` : `projects/${sandbox.project}/sandboxes/${sandbox.name}.toml`
-}
 
 export function MokaSandboxesPage(props: {
   onSaved: () => void
@@ -123,7 +101,7 @@ export function MokaSandboxesPage(props: {
     setOpen(sandboxes().length - 1)
   }
   const general = () => {
-    const known = new Set(sandboxes().map(fileOf))
+    const known = new Set(sandboxes().map((one) => entryFile('sandboxes', one)))
     return mokaProblems('sandboxes').filter((problem) => !known.has(problem.file!))
   }
   const agentHosts = () => hosts().filter((host) => props.canAgent(host))
@@ -258,9 +236,9 @@ function SandboxItem(props: {
 }) {
   const [tab, setTab] = createSignal<'overview' | 'edit' | 'file'>('overview')
   const set = (change: Partial<SandboxEntry>) => setDrafts('sandboxes', props.index, change)
-  const problems = () => mokaProblems('sandboxes').filter((problem) => problem.file === fileOf(props.sandbox))
+  const problems = () => mokaProblems('sandboxes').filter((problem) => problem.file === entryFile('sandboxes', props.sandbox))
   /** Saved under this name and scope: moka knows it (its image, its file). */
-  const savedAs = () => saved.sandboxes?.find((one) => one.name === props.sandbox.name && fileOf(one) === fileOf(props.sandbox))
+  const savedAs = () => saved.sandboxes?.find((one) => one.name === props.sandbox.name && entryFile('sandboxes', one) === entryFile('sandboxes', props.sandbox))
   const images = () =>
     props.hosts.flatMap((host) => {
       const machine = machines[host]
@@ -272,7 +250,23 @@ function SandboxItem(props: {
     <Entry
       open={props.open}
       onToggle={props.onToggle}
-      warn={problems().length > 0}
+      problems={problems().map((problem) => problem.message)}
+      onRemove={() => props.onRemove()}
+      extra={
+        <>
+          <button type="button" class="button" onClick={() => props.onDuplicate()}>
+            <Copy size={13} />
+            Duplicate
+          </button>
+          <Show when={props.sandbox.scope === 'global' && savedAs()}>
+            <AgentButtons
+              hosts={props.agentHosts}
+              label="Change with the agent"
+              onPick={(host) => props.onAgent(host, props.sandbox.name)}
+            />
+          </Show>
+        </>
+      }
       summary={
         <>
           <Shield size={14} class="shrink-0 text-done" />
@@ -313,8 +307,8 @@ function SandboxItem(props: {
         />
         <span class="flex-1" />
         <Show when={props.sandbox.scope === 'local'}>
-          <span class="truncate text-small text-muted" title={loaded()?.sandboxFiles[fileOf(props.sandbox)]?.projectPath}>
-            Only in {loaded()?.sandboxFiles[fileOf(props.sandbox)]?.projectPath ?? props.sandbox.project}
+          <span class="truncate text-small text-muted" title={loaded()?.sandboxFiles[entryFile('sandboxes', props.sandbox)]?.projectPath}>
+            Only in {loaded()?.sandboxFiles[entryFile('sandboxes', props.sandbox)]?.projectPath ?? props.sandbox.project}
           </span>
         </Show>
       </div>
@@ -334,26 +328,6 @@ function SandboxItem(props: {
       <Show when={tab() === 'file'}>
         <FileView sandbox={props.sandbox} known={!!savedAs()} />
       </Show>
-      <For each={problems()}>{(problem) => <Problem text={problem.message} />}</For>
-      <Remove
-        label="Remove"
-        onClick={() => props.onRemove()}
-        extra={
-          <>
-            <button type="button" class="button" onClick={() => props.onDuplicate()}>
-              <Copy size={13} />
-              Duplicate
-            </button>
-            <Show when={props.sandbox.scope === 'global' && savedAs()}>
-              <AgentButtons
-                hosts={props.agentHosts}
-                label="Change with the agent"
-                onPick={(host) => props.onAgent(host, props.sandbox.name)}
-              />
-            </Show>
-          </>
-        }
-      />
     </Entry>
   )
 }
@@ -447,7 +421,7 @@ function Overview(props: {
                 <span class="min-w-0 truncate">{session.title || 'New session'}</span>
                 <span class="shrink-0 font-mono text-meta text-muted">
                   {session.project.host === 'local' ? '' : `${session.project.host}:`}
-                  {session.project.path.split('/').filter(Boolean).at(-1)}
+                  {folderName(session.project.path)}
                 </span>
                 <Show when={session.stale}>
                   <span class="shrink-0 text-meta text-attention">restart to apply</span>
@@ -542,7 +516,7 @@ function ImagePart(props: {
                       <code class="min-w-0 flex-1 truncate rounded-ui bg-panel px-2 py-1 font-mono text-small text-text" title={line()}>
                         {line()}
                       </code>
-                      <CopyButton text={line()} label="Copy the build command" />
+                      <CopyButton text={line()} label="Copy the build command" class={SQUARE} />
                       <Show when={props.sandbox.scope === 'global' && props.agentHosts.includes(one.host)}>
                         <button
                           type="button"
@@ -674,9 +648,9 @@ function EditForm(props: { sandbox: SandboxEntry; set: (change: Partial<SandboxE
 
 /** The files as they are on disk (the saved ones: a draft is not written yet). */
 function FileView(props: { sandbox: SandboxEntry; known: boolean }) {
-  const file = () => (props.known ? loaded()?.sandboxFiles[fileOf(props.sandbox)] : undefined)
+  const file = () => (props.known ? loaded()?.sandboxFiles[entryFile('sandboxes', props.sandbox)] : undefined)
   // By its file: a project's own of a global one's name has its own build file.
-  const savedBuild = () => saved.sandboxes?.find((one) => fileOf(one) === fileOf(props.sandbox))?.build
+  const savedBuild = () => saved.sandboxes?.find((one) => entryFile('sandboxes', one) === entryFile('sandboxes', props.sandbox))?.build
   return (
     <Show when={file()} fallback={<p class="text-label text-muted">Not saved yet: Save writes its file.</p>}>
       {(shown) => (
@@ -708,29 +682,8 @@ function FileHead(props: { path: string; text: string }) {
       <span class="min-w-0 flex-1 truncate font-mono text-small text-muted" title={props.path}>
         {props.path}
       </span>
-      <CopyButton text={props.path} label="Copy the path" />
+      <CopyButton text={props.path} label="Copy the path" class={SQUARE} />
     </div>
-  )
-}
-
-function CopyButton(props: { text: string; label: string }) {
-  const [done, setDone] = createSignal(false)
-  return (
-    <button
-      type="button"
-      class="flex size-7 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
-      title={props.label}
-      aria-label={props.label}
-      onClick={() => {
-        void api.copy(props.text)
-        setDone(true)
-        setTimeout(() => setDone(false), 1200)
-      }}
-    >
-      <Show when={done()} fallback={<Copy size={13} />}>
-        <Check size={13} class="text-accent" />
-      </Show>
-    </button>
   )
 }
 
@@ -794,3 +747,5 @@ function duplicate(sandbox: SandboxEntry, taken: string[]): SandboxEntry {
   }
   return copy
 }
+
+const SQUARE = 'flex size-7 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright'

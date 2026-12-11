@@ -45,11 +45,12 @@ function Note(props: { children: JSX.Element }) {
 }
 
 /**
- * A diff drawn as the code viewer draws a file: highlighted, 18 px, the
- * old and the new line numbers at the left (sticky), added lines tinted
- * green, removed red, a gap line between hunks.
+ * A diff drawn as the code viewer draws a file: highlighted, the old and
+ * the new line numbers at the left (sticky), added lines tinted green,
+ * removed red, a gap line between hunks. In a tab (`.tab-view`) at the
+ * file viewer's size; in the chat (a tool's edit) at the code's.
  */
-function CodeDiff(props: { path: string; rows: DiffRow[] }) {
+export function CodeDiff(props: { path: string; rows: DiffRow[] }) {
   const column = (pick: (row: DiffRow) => number | undefined) =>
     props.rows.map((row) => (row.kind === 'gap' ? '⋯' : (pick(row) ?? ''))).join('\n')
   const marks = () => props.rows.map((row) => (row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' ')).join('\n')

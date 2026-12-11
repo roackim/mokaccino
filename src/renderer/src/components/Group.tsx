@@ -16,7 +16,7 @@ export interface TabLook {
   icon: Component<{ size?: number; class?: string }>
   /** A color class for the icon (a chat's state), over `color`. */
   tone?: string
-  /** The icon's own color, `#rrggbb` (a chat's role, a file's kind). */
+  /** The icon's own color, any CSS color (a chat's role, a file's kind: a token's `var(...)` too). */
   color?: string
   /** A file with unsaved changes: a dot where the close button is (the button on hover). */
   dirty?: boolean

@@ -6,7 +6,8 @@ import { callSummary, prettyArgs } from '../tools'
 import type { Questions, Tool, Waiting } from '../transcript'
 import { Diff } from './Diff'
 import type { Answering } from './Input'
-import { ToolIcon } from './ToolLine'
+import { ToolIcon } from './ui/ToolIcon'
+import { answerWords } from '../format'
 
 export interface PendingProps {
   waiting: Waiting
@@ -441,8 +442,7 @@ function Recap(props: {
   onSend: () => void
   onDismiss: () => void
 }) {
-  const answer = (item: Question) =>
-    [...(props.answers[item.id]?.choices ?? []), props.answers[item.id]?.text.trim() ?? ''].filter(Boolean).join(', ')
+  const answer = (item: Question) => answerWords(props.answers[item.id])
   const unanswered = () => props.items.filter((item) => !answer(item))
   return (
     <div class="flex flex-col gap-2">

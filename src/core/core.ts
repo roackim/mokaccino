@@ -16,7 +16,7 @@ import { isAbsolute } from 'node:path'
 import { checkAnswers, checked, checkMessage, checkSettings, text } from './checks'
 import { logged } from './log'
 import { pullSandboxes, recordChanges, sandboxState, turnChanges, type SandboxState } from './setup-turn'
-import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, projectKey, type RemovedWhy } from '../shared'
+import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, isHex, projectKey, type RemovedWhy } from '../shared'
 import type {
   Activity,
   HostState,
@@ -625,7 +625,7 @@ export class Core extends EventEmitter<CoreEvents> {
       // A row of moka's, read: only one with a name gets a color.
       const name = (item as { name?: unknown } | null)?.name
       const color = typeof name === 'string' ? colors.get(name) : undefined
-      return color && /^#[0-9a-fA-F]{6}$/.test(color) ? { ...(item as NamedChoice), color: color.toLowerCase() } : item
+      return color && isHex(color) ? { ...(item as NamedChoice), color: color.toLowerCase() } : item
     })
     return { ...choices, items }
   }

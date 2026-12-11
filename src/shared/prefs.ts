@@ -22,6 +22,20 @@ export const ACCENTS = {
 } as const
 export type Accent = keyof typeof ACCENTS
 
+/** A color as mokaccino takes it (a role's, the accent's): `#rrggbb`, nothing more. */
+export const isHex = (color: string): boolean => /^#[0-9a-f]{6}$/i.test(color)
+
+/** Each accent's name, as the settings show it. */
+export const ACCENT_NAMES: Record<Accent, string> = {
+  green: 'Green',
+  teal: 'Teal',
+  blue: 'Blue',
+  violet: 'Violet',
+  pink: 'Pink',
+  orange: 'Orange',
+  custom: 'Your own',
+}
+
 /** The code highlighting themes to choose from (Shiki's names), all dark, with their labels. */
 export const CODE_THEMES = {
   'vitesse-black': 'Vitesse Black',

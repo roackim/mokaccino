@@ -1,13 +1,17 @@
 import type { MokaStatus } from '../../../shared'
+import { ACCENT_NAMES, isHex } from '../../../shared'
 import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
-import { createRenderEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
+import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, terminalColors, TEXT_MAX, TEXT_MIN, TONES, type TerminalColor, type TextPart, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../shared'
 import { preview, TONE_NAMES } from '../chime'
 import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
 import { MokaSandboxesPage } from './SandboxesPage'
-import { MokaContextPage, MokaMcpPage, mokaDirty, mokaProblems, MokaRolesPage, MokaServersPage, type MokaPart } from './MokaSettings'
+import { MokaContextPage, MokaMcpPage, MokaRolesPage, MokaServersPage } from './MokaSettings'
+import { mokaDirty, type MokaPart, mokaProblems } from '../moka-config'
+import { Header, Row, Section, Segmented, Toggle } from './ui/settings'
+import { paint } from './ui/paint'
 
 const CALLS: { why: Attention; label: string; description: string }[] = [
   { why: 'approval', label: 'Waiting for your approval', description: 'A tool call needs a yes or no' },
@@ -214,9 +218,9 @@ export function SettingsPage(props: {
                   <ColorField
                     label="Divider color"
                     value={props.prefs.dividerColor}
-                    initial={DEFAULT_PREFS.dividerColor}
-                    variable="--color-divider"
+                    onTry={(color) => document.documentElement.style.setProperty('--color-divider', color)}
                     onSave={(dividerColor) => set({ dividerColor })}
+                    reset={{ disabled: props.prefs.dividerColor === DEFAULT_PREFS.dividerColor, onReset: () => set({ dividerColor: DEFAULT_PREFS.dividerColor }) }}
                   />
                 </div>
               </Row>
@@ -224,9 +228,9 @@ export function SettingsPage(props: {
                 <ColorField
                   label="Side panels color"
                   value={props.prefs.sideColor}
-                  initial={DEFAULT_PREFS.sideColor}
-                  variable="--color-side"
+                  onTry={(color) => document.documentElement.style.setProperty('--color-side', color)}
                   onSave={(sideColor) => set({ sideColor })}
+                  reset={{ disabled: props.prefs.sideColor === DEFAULT_PREFS.sideColor, onReset: () => set({ sideColor: DEFAULT_PREFS.sideColor }) }}
                 />
               </Row>
             </Section>
@@ -381,7 +385,7 @@ async function brew(beans: string[], strength = 2): Promise<Cup> {
   return serve(cup, \`\${beans.length} beans\`)
 }`
 
-type PageId = 'notifications' | 'appearance' | 'sidebar' | 'files' | MokaPart
+export type PageId = 'notifications' | 'appearance' | 'sidebar' | 'files' | MokaPart
 
 const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof Bell }[] }[] = [
   {
@@ -432,91 +436,6 @@ function PageMark(props: { page: PageId }) {
   )
 }
 
-export function Header(props: { title: string; note?: string }) {
-  return (
-    <div>
-      <h2 class="text-[20px] font-semibold text-bright">{props.title}</h2>
-      <Show when={props.note}>
-        <p class="mt-1 text-label text-muted">{props.note}</p>
-      </Show>
-    </div>
-  )
-}
-
-export function Section(props: { title?: string; note?: string; rule?: boolean; children: JSX.Element }) {
-  return (
-    <section class={props.rule ? 'border-t border-line pt-5' : ''}>
-      <Show when={props.title}>
-        <div class="mb-1 flex items-baseline gap-2">
-          <h3 class="text-label font-medium text-bright">{props.title}</h3>
-          <Show when={props.note}>
-            <span class="text-small text-muted">{props.note}</span>
-          </Show>
-        </div>
-      </Show>
-      {/* No box: the page is the box. The rows' own padding is pulled back, so they line up with the title. */}
-      <div class="-mx-4 flex flex-col">{props.children}</div>
-    </section>
-  )
-}
-
-export function Row(props: { label: string; description?: string; dim?: boolean; children: JSX.Element }) {
-  return (
-    <div class={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 transition-opacity ${props.dim ? 'opacity-50' : ''}`}>
-      {/* Narrow, the controls go under the label rather than squeezing it. */}
-      <div class="flex min-w-48 flex-1 flex-col">
-        <span class="text-label text-text">{props.label}</span>
-        <Show when={props.description}>
-          <span class="text-small text-muted">{props.description}</span>
-        </Show>
-      </div>
-      <div class="ml-auto flex shrink-0 items-center gap-2">{props.children}</div>
-    </div>
-  )
-}
-
-export function Toggle(props: { on: boolean; label: string; onChange: (on: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={props.on}
-      aria-label={props.label}
-      class={`relative h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${props.on ? 'bg-accent' : 'bg-hover hover:bg-edge'}`}
-      onClick={() => props.onChange(!props.on)}
-    >
-      <span
-        class={`absolute top-0.5 left-0.5 size-4 rounded-full transition-transform ${props.on ? 'translate-x-4 bg-bg' : 'bg-muted'}`}
-      />
-    </button>
-  )
-}
-
-export function Segmented(props: {
-  label: string
-  value: string
-  options: { value: string; label: string }[]
-  onChange: (value: string) => void
-}) {
-  return (
-    <div role="radiogroup" aria-label={props.label} class="flex rounded-ui border border-line bg-bg p-0.5">
-      <For each={props.options}>
-        {(option) => (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={option.value === props.value}
-            class="h-6 rounded-[4px] px-2.5 text-small text-muted hover:text-bright aria-checked:bg-hover aria-checked:text-bright"
-            onClick={() => props.onChange(option.value)}
-          >
-            {option.label}
-          </button>
-        )}
-      </For>
-    </div>
-  )
-}
-
 function Stepper(props: {
   value: number
   min: number
@@ -554,16 +473,6 @@ function Stepper(props: {
   )
 }
 
-export const ACCENT_NAMES: Record<Accent, string> = {
-  green: 'Green',
-  teal: 'Teal',
-  blue: 'Blue',
-  violet: 'Violet',
-  pink: 'Pink',
-  orange: 'Orange',
-  custom: 'Your own',
-}
-
 /** The text sizes' rows (Settings › Appearance). */
 const TEXT_ROWS: { part: TextPart; label: string; description: string }[] = [
   { part: 'chat', label: 'Chat', description: 'Replies, your messages, the message box' },
@@ -575,15 +484,19 @@ const TEXT_ROWS: { part: TextPart; label: string; description: string }[] = [
   { part: 'panel', label: 'Project panel', description: 'Sessions, files, changes, role & sandbox: text and rows' },
 ]
 
-const HEX = /^#[0-9a-f]{6}$/i
-
 /**
- * A color of the settings: a picker and its hex, shown live while they move
- * (`variable`, on the window), saved once let go; reset to as it came.
+ * A color of the settings: a picker and its hex, tried live while they move
+ * (`onTry`), saved once let go; reset to as it came (`onReset`, `resetText`
+ * beside the icon when given).
  */
-function ColorField(props: { label: string; value: string; initial: string; variable: string; onSave: (color: string) => void }) {
+function ColorField(props: {
+  label: string
+  value: string
+  onTry: (color: string) => void
+  onSave: (color: string) => void
+  reset: { disabled: boolean; onReset: () => void; text?: string }
+}) {
   const [hex, setHex] = createSignal<string>()
-  const show = (color: string) => document.documentElement.style.setProperty(props.variable, color)
   return (
     <div class="flex items-center gap-1.5">
       <input
@@ -591,7 +504,7 @@ function ColorField(props: { label: string; value: string; initial: string; vari
         aria-label={`Pick the ${props.label.toLowerCase()}`}
         class="h-7 w-9 cursor-pointer rounded-ui border border-line bg-bg p-0.5"
         value={props.value}
-        onInput={(event) => show(event.currentTarget.value)}
+        onInput={(event) => props.onTry(event.currentTarget.value)}
         onChange={(event) => props.onSave(event.currentTarget.value.toLowerCase())}
       />
       <input
@@ -599,29 +512,30 @@ function ColorField(props: { label: string; value: string; initial: string; vari
         aria-label={`${props.label} as hex`}
         spellcheck={false}
         maxLength={7}
-        class={`field h-7 w-22 py-0 font-mono text-small ${hex() !== undefined && !HEX.test(hex()!) ? 'border-failed!' : ''}`}
+        class={`field h-7 w-22 py-0 font-mono text-small ${hex() !== undefined && !isHex(hex()!) ? 'border-failed!' : ''}`}
         value={hex() ?? props.value}
         onInput={(event) => {
           const value = event.currentTarget.value.trim()
           setHex(value)
-          if (HEX.test(value)) show(value)
+          if (isHex(value)) props.onTry(value)
         }}
         onChange={(event) => {
           const value = event.currentTarget.value.trim()
-          if (HEX.test(value)) props.onSave(value.toLowerCase())
-          else show(props.value)
+          if (isHex(value)) props.onSave(value.toLowerCase())
+          else props.onTry(props.value)
           setHex(undefined)
         }}
       />
       <button
         type="button"
-        class="flex size-7 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright disabled:invisible"
+        class={`flex h-7 items-center justify-center gap-1 rounded-ui text-small text-muted hover:bg-hover hover:text-bright disabled:invisible ${props.reset.text ? 'px-2' : 'w-7'}`}
         title="Back to the color as it came"
         aria-label={`Reset the ${props.label.toLowerCase()}`}
-        disabled={props.value === props.initial}
-        onClick={() => props.onSave(props.initial)}
+        disabled={props.reset.disabled}
+        onClick={() => props.reset.onReset()}
       >
         <RotateCcw size={12} />
+        {props.reset.text}
       </button>
     </div>
   )
@@ -666,8 +580,6 @@ function TerminalColors(props: { prefs: Prefs; onChange: (change: Partial<Prefs>
     setDraft((now) => Object.fromEntries(Object.entries(now).filter(([key]) => key !== name)))
     props.onChange({ terminalColors: { [name]: value } as Prefs['terminalColors'] })
   }
-  const paint = (element: HTMLElement, property: string, value: () => string) =>
-    createRenderEffect(() => element.style.setProperty(property, value()))
 
   /** A word in its color; the picker is laid over it, unseen. Selection paints behind, background outlines. */
   const word = (text: string, name: TerminalColor) => (
@@ -766,7 +678,6 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
   const adjusted = () =>
     chosen() !== 'custom' && [undefined, ACCENTS[chosen()]].every((same) => same !== props.prefs.accentColors[chosen()])
   const save = (value: string) => props.onChange({ accentColors: { [chosen()]: value.toLowerCase() } })
-  const [hex, setHex] = createSignal<string>()
 
   return (
     <div class="flex flex-col gap-3 px-4 py-3">
@@ -785,10 +696,7 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
                 aria-label={ACCENT_NAMES[name]}
                 title={ACCENT_NAMES[name]}
                 class={`flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-bg ${chosen() === name ? 'ring-2 ring-bright' : 'hover:ring-1 hover:ring-edge'} ${name === 'custom' ? 'ml-1.5' : ''}`}
-                ref={(element) =>
-                  // The CSP allows no style attribute: the color goes in through the CSSOM.
-                  createRenderEffect(() => element.style.setProperty('background', accentColor(props.prefs, name)))
-                }
+                ref={(element) => paint(element, 'background', () => accentColor(props.prefs, name))}
                 onClick={() => props.onChange({ accent: name })}
               >
                 <Show
@@ -810,43 +718,17 @@ function Accents(props: { prefs: Prefs; onChange: (change: Partial<Prefs>) => vo
       <div class="flex items-center gap-2 pl-0.5">
         <span class="text-small text-muted">{chosen() === 'custom' ? 'Your color' : `Adjust ${ACCENT_NAMES[chosen()].toLowerCase()}`}</span>
         <span class="flex-1" />
-        <input
-          type="color"
-          aria-label="Pick the accent color"
-          class="h-7 w-9 cursor-pointer rounded-ui border border-line bg-bg p-0.5"
+        <ColorField
+          label="Accent color"
           value={color()}
-          onInput={(event) => tryAccent(event.currentTarget.value)}
-          onChange={(event) => save(event.currentTarget.value)}
-        />
-        <input
-          type="text"
-          aria-label="Accent color as hex"
-          spellcheck={false}
-          maxLength={7}
-          class={`field h-7 w-22 py-0 font-mono text-small ${hex() !== undefined && !/^#[0-9a-f]{6}$/i.test(hex()!) ? 'border-failed!' : ''}`}
-          value={hex() ?? color()}
-          onInput={(event) => {
-            const value = event.currentTarget.value.trim()
-            setHex(value)
-            if (/^#[0-9a-f]{6}$/i.test(value)) tryAccent(value)
-          }}
-          onChange={(event) => {
-            const value = event.currentTarget.value.trim()
-            if (/^#[0-9a-f]{6}$/i.test(value)) save(value)
-            else tryAccent(color())
-            setHex(undefined)
+          onTry={tryAccent}
+          onSave={save}
+          reset={{
+            disabled: !adjusted(),
+            text: 'Reset',
+            onReset: () => props.onChange({ accentColors: { [chosen()]: null } as unknown as Prefs['accentColors'] }),
           }}
         />
-        <button
-          type="button"
-          class="flex h-7 items-center gap-1 rounded-ui px-2 text-small text-muted hover:bg-hover hover:text-bright disabled:invisible"
-          title="Back to the color as it came"
-          disabled={!adjusted()}
-          onClick={() => props.onChange({ accentColors: { [chosen()]: null } as unknown as Prefs['accentColors'] })}
-        >
-          <RotateCcw size={12} />
-          Reset
-        </button>
       </div>
 
       <AccentPreview />

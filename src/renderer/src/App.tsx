@@ -12,7 +12,7 @@ import { modelOf, SettingsRow, type Change } from './components/SettingsRow'
 import { fromShown, refusal, toDraft } from './images'
 import { unmention } from './mentions'
 import { Home } from './components/Home'
-import { SettingsPage, setSettingsPage } from './components/SettingsPage'
+import { SettingsPage, setSettingsPage, type PageId as SettingsPageId } from './components/SettingsPage'
 import { SetupCard } from './components/SetupCard'
 import { ActionsProvider } from './components/Actions'
 import { Input } from './components/Input'
@@ -25,7 +25,7 @@ import { Guarded, Notices } from './components/Notices'
 import { ask, call, errorText, failed } from './notices'
 import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
-import { copyToProject, MokaRolesPage, type ConfigFocus } from './components/MokaSettings'
+import { MokaRolesPage } from './components/MokaSettings'
 import { MokaSandboxesPage } from './components/SandboxesPage'
 import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
@@ -35,15 +35,17 @@ import { MessageMap } from './components/MessageMap'
 import { QuickOpen } from './components/QuickOpen'
 import { ServerBanner } from './components/ServerBanner'
 import type { MokaStatus } from '../../shared'
-import { baseName, fileShape, projectRelative } from './views'
+import { baseName, fileShape, projectRelative, folderName } from './views'
 import { closeWhere, emptyLayout, focusGroup, MAX_GROUPS, movePaths, moveTab, nextTerminal, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, terminalIds, within, type Layout, type Tab } from './layout'
 import { disposeTerminal, terminalHasFocus, TerminalView } from './components/TerminalView'
-import { Sidebar, sessionState } from './components/Sidebar'
+import { Sidebar } from './components/Sidebar'
 import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
 import { chime } from './chime'
 import { setCodeTheme } from './highlight'
 import { api } from './api'
+import { type ConfigFocus, copyToProject } from './moka-config'
+import { sessionState } from './components/SessionRow'
 
 
 /** What moka offers in a project (`moka list`), for the bottom bar. */
@@ -101,7 +103,9 @@ export function App() {
   const home = () => (setSettingsOpen(false), setActive(undefined), setShown(undefined))
   /** The session the settings were opened from, to go back to. */
   let beforeSettings: string | undefined
-  const openSettings = () => {
+  /** Opens the settings (at `page`, else where they were left). */
+  const openSettings = (page?: SettingsPageId) => {
+    if (page) setSettingsPage(page)
     if (settingsOpen()) return
     beforeSettings = active()
     setActive(undefined)
@@ -404,7 +408,7 @@ export function App() {
   }
   /** Hides a project (nothing deleted); asks first only when one of its sessions has a turn running (it stops). */
   const hideProject = async (project: Project) => {
-    const name = project.path.split('/').filter(Boolean).at(-1)
+    const name = folderName(project.path)
     const running = Object.values(sessions).some(
       (session) => projectKey(session.project) === projectKey(project) && sessionState(session) === 'running',
     )
@@ -1087,7 +1091,7 @@ export function App() {
     const session = () => sessions[p.id]!
     const chat = () => viewOf(p.id)
     const busy = () => busyStatus(sessions[p.id]?.status)
-    const pend = () => waiting(chat().transcript)
+    const pend = () => waiting(chat().transcript, sessions[p.id]?.status)
     const answer = () => answerings()[p.id] ?? null
     // eslint-disable-next-line solid/reactivity -- a pane is made for one chat; another chat, another pane
     const pane = paneOf(p.id)
@@ -1332,10 +1336,7 @@ export function App() {
               onChange={(change) => configure(session().id, change)}
               onCompact={() => void call(api.compact(session().id), 'Not compacted')}
               onSetup={(sandbox) => void setup(session().id, sandbox)}
-              onManage={() => {
-                setSettingsPage('sandboxes')
-                openSettings()
-              }}
+              onManage={() => openSettings('sandboxes')}
             />
           }
         />
@@ -1351,10 +1352,7 @@ export function App() {
         status={modelStatus()}
         checking={checking()}
         onRetry={() => checkModels(true)}
-        onServers={() => {
-          setSettingsPage('servers')
-          openSettings()
-        }}
+        onServers={() => openSettings('servers')}
       />
       {/* The sidebar on the right (the setting): everything in the reverse order, the project panel on the left. */}
       <div class={`flex min-h-0 flex-1 overflow-hidden ${prefs().sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
@@ -1434,10 +1432,7 @@ export function App() {
                   onCreate={(project) => void create(project)}
                   onOpenProject={() => void openProject()}
                   onOpenRemote={() => setRemoteOpen(true)}
-                  onSettings={(page) => {
-                    if (page) setSettingsPage(page)
-                    openSettings()
-                  }}
+                  onSettings={(page) => openSettings(page)}
                   hosts={hosts()}
                   status={modelStatus()}
                   checking={checking()}
@@ -1519,7 +1514,7 @@ export function App() {
                 {(project) => (
                   <SessionsPanel
                     sessions={ordered().filter((session) => projectKey(session.project) === projectKey(project()))}
-                    name={project().path.split('/').filter(Boolean).at(-1) ?? project().path}
+                    name={folderName(project().path)}
                     ready={project().host === 'local' || hosts()[project().host]?.state === 'ready'}
                     active={active()}
                     onSelect={select}
@@ -1658,11 +1653,12 @@ const TAB_COLORS = {
   markdown: ACCENTS.blue,
   text: ACCENTS.teal,
   image: ACCENTS.violet,
-  pdf: '#ff6464',
-  diff: '#f5c84c',
+  // The window's tokens (styles.css): a PDF red as a failure, a diff yellow as what waits.
+  pdf: 'var(--color-failed)',
+  diff: 'var(--color-attention)',
   roles: ACCENTS.blue,
   sandboxes: ACCENTS.green,
-  terminal: '#d9d9d9',
+  terminal: 'var(--color-text)',
 } as const
 
 /** A small icon button in a tab row. */

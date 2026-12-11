@@ -4,7 +4,7 @@
  * same ones). `fold` mutates: the window runs it inside a Solid store's
  * `produce`, tests on a plain object.
  */
-import type { Answer, ImageShown, Numbered, Question, ToolOutcome } from '../../shared'
+import type { Answer, ImageShown, Numbered, Question, Status, ToolOutcome } from '../../shared'
 
 export interface Thinking {
   kind: 'thinking'
@@ -305,12 +305,18 @@ function closeWaiting(transcript: Transcript): void {
 /** What waits for the user: a tool call to approve, or questions to answer. */
 export type Waiting = { kind: 'approval'; tool: Tool } | { kind: 'questions'; form: Questions }
 
-export function waiting(transcript: Transcript): Waiting | undefined {
+/**
+ * What waits for the user, by the session's status (the core's, the one
+ * source: the sidebar's state reads it too): the transcript only says
+ * which call or which questions.
+ */
+export function waiting(transcript: Transcript, status: Status | undefined): Waiting | undefined {
+  if (status !== 'approval' && status !== 'question') return undefined
   const last = transcript.items.at(-1)
   if (last?.kind !== 'assistant') return undefined
   for (const part of last.parts) {
-    if (part.kind === 'questions' && part.state === 'waiting') return { kind: 'questions', form: part }
-    if (part.kind === 'tool' && part.state === 'waiting') return { kind: 'approval', tool: part }
+    if (status === 'question' && part.kind === 'questions' && part.state === 'waiting') return { kind: 'questions', form: part }
+    if (status === 'approval' && part.kind === 'tool' && part.state === 'waiting') return { kind: 'approval', tool: part }
   }
   return undefined
 }

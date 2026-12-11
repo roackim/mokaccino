@@ -1,6 +1,5 @@
-import { Check, Copy } from 'lucide-solid'
-import { createContext, createSignal, Show, useContext, type JSX } from 'solid-js'
-import { api } from '../api'
+import { createContext, useContext, type JSX } from 'solid-js'
+import { CopyButton } from './ui/CopyButton'
 
 /** What the transcript's messages can do; given by the app around the transcript. */
 export interface MessageActions {
@@ -53,21 +52,7 @@ export function ActionButton(props: { label: string; onClick: () => void; childr
   )
 }
 
-/** Copies `text()`; a check for a moment once done. */
+/** Copies `text()` from an action bar; a check for a moment once done. */
 export function CopyAction(props: { text: () => string; label?: string }) {
-  const [copied, setCopied] = createSignal(false)
-  return (
-    <ActionButton
-      label={props.label ?? 'Copy'}
-      onClick={() => {
-        void api.copy(props.text())
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1200)
-      }}
-    >
-      <Show when={copied()} fallback={<Copy size={14} />}>
-        <Check size={14} class="text-done" />
-      </Show>
-    </ActionButton>
-  )
+  return <CopyButton text={props.text} label={props.label ?? 'Copy'} size={14} />
 }

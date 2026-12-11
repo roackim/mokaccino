@@ -1,8 +1,10 @@
 import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, Shrink, SlidersHorizontal, UserRoundCog, Wrench } from 'lucide-solid'
-import { createRenderEffect, createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
+import { Index, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../shared'
 import { short } from '../format'
+import { paint } from './ui/paint'
+import { createDropdown } from './ui/dropdown'
 
 export type Change = Partial<Record<keyof Settings, string | null>>
 
@@ -209,15 +211,8 @@ function Context(props: {
   const share = () => (props.used !== null && props.window ? Math.min(1, props.used / props.window) : null)
   const RADIUS = 5.5
   const round = 2 * Math.PI * RADIUS
-  const [open, setOpen] = createSignal(false)
   let root!: HTMLDivElement
-  const close = (refocus = true) => {
-    setOpen(false)
-    if (refocus) root.querySelector<HTMLElement>('button')?.focus()
-  }
-  const outside = (event: MouseEvent) => open() && !root.contains(event.target as Node) && close(false)
-  document.addEventListener('mousedown', outside)
-  onCleanup(() => document.removeEventListener('mousedown', outside))
+  const { open, setOpen, close, escape, focusOut } = createDropdown(() => root)
   const nothing = () => !props.used
   const why = () => (props.busy ? 'Compacts between turns' : nothing() ? 'Nothing to compact yet' : undefined)
   const count = () =>
@@ -229,17 +224,8 @@ function Context(props: {
     <div
       ref={root}
       class="relative shrink-0"
-      onKeyDown={(event) => {
-        if (open() && event.key === 'Escape') {
-          event.preventDefault()
-          event.stopPropagation()
-          close()
-        }
-      }}
-      onFocusOut={(event) => {
-        const to = event.relatedTarget as Node | null
-        if (open() && to && !root.contains(to)) close(false)
-      }}
+      onKeyDown={escape}
+      onFocusOut={focusOut}
     >
       <button
         type="button"
@@ -340,9 +326,9 @@ function Picker(props: {
   onOpen?: () => void
   onPick: (key: string) => void
 }) {
-  const [open, setOpen] = createSignal(false)
   let root!: HTMLDivElement
   let list: HTMLDivElement | undefined
+  const { open, setOpen, close, escape, focusOut } = createDropdown(() => root)
 
   const show = () => {
     if (props.disabled) return
@@ -352,14 +338,6 @@ function Picker(props: {
       (list?.querySelector<HTMLElement>('[aria-selected="true"]') ?? list?.querySelector<HTMLElement>('button'))?.focus(),
     )
   }
-  const close = (refocus = true) => {
-    setOpen(false)
-    if (refocus) root.querySelector<HTMLElement>('button')?.focus()
-  }
-  const outside = (event: MouseEvent) => open() && !root.contains(event.target as Node) && close(false)
-  document.addEventListener('mousedown', outside)
-  onCleanup(() => document.removeEventListener('mousedown', outside))
-
   const move = (event: KeyboardEvent) => {
     const buttons = [...(list?.querySelectorAll<HTMLElement>('button') ?? [])]
     const at = buttons.indexOf(document.activeElement as HTMLElement)
@@ -367,11 +345,7 @@ function Picker(props: {
       event.preventDefault()
       const step = event.key === 'ArrowDown' ? 1 : -1
       buttons[(at + step + buttons.length) % buttons.length]?.focus()
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      close()
-    }
+    } else escape(event)
   }
 
   const groups = () => {
@@ -389,11 +363,7 @@ function Picker(props: {
       ref={root}
       class="relative min-w-0"
       onKeyDown={(event) => open() && move(event)}
-      // Focus gone elsewhere (Tab, a click on the input) closes; gone nowhere (a window switch) does not.
-      onFocusOut={(event) => {
-        const to = event.relatedTarget as Node | null
-        if (open() && to && !root.contains(to)) close(false)
-      }}
+      onFocusOut={focusOut}
     >
       <button
         type="button"
@@ -491,14 +461,5 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
       </Show>
     </button>
   )
-}
-
-/** Sets one style property from `value` while the element lives (the CSP allows no style attribute); none: unset. */
-export function paint(element: HTMLElement, property: string, value: () => string | undefined): void {
-  createRenderEffect(() => {
-    const color = value()
-    if (color) element.style.setProperty(property, color)
-    else element.style.removeProperty(property)
-  })
 }
 

@@ -1,9 +1,9 @@
 import { createResource, createEffect, createSignal, For, on, Show, type JSX } from 'solid-js'
 import type { GitFile, Project } from '../../../shared'
 import { baseName } from '../views'
-import { GIT_MARKS } from './FilesPanel'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { gitLetter, GIT_MARKS } from '../git-marks'
 
 export interface ChangesPanelProps {
   /** The project on screen (no session needed). */
@@ -86,7 +86,7 @@ function Row(props: { path: string; current: boolean; color?: string; onClick: (
 function Letter(props: { status: GitFile['status'] }) {
   return (
     <span class={`shrink-0 font-mono text-small ${GIT_MARKS[props.status].color}`} title={GIT_MARKS[props.status].title}>
-      {props.status === '?' ? 'U' : props.status === 'U' ? '!' : props.status}
+      {gitLetter(props.status)}
     </span>
   )
 }

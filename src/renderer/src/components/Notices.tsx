@@ -7,6 +7,7 @@ import { X } from 'lucide-solid'
 import { ErrorBoundary, For, onMount, Show, type JSX } from 'solid-js'
 import { dismiss, errorText, notices, question, type Question } from '../notices'
 import { api } from '../api'
+import { Modal } from './ui/Modal'
 
 export function Notices() {
   return (
@@ -32,30 +33,19 @@ function Ask(props: { question: Question }) {
   let yes!: HTMLButtonElement
   onMount(() => yes.focus())
   return (
-    <div
-      class="pop fixed inset-0 z-40 flex items-center justify-center bg-bg/85 p-8 backdrop-blur-sm"
-      onClick={(event) => event.target === event.currentTarget && props.question.answer(false)}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.preventDefault()
-        event.stopPropagation()
-        props.question.answer(false)
-      }}
-    >
-      <div role="alertdialog" aria-labelledby="ask-question" class="flex w-[420px] max-w-full flex-col gap-4 rounded-box border border-edge bg-panel p-5 text-ui shadow-xl">
-        <p id="ask-question" class="text-text">
-          {props.question.text}
-        </p>
-        <div class="flex justify-end gap-2">
-          <button type="button" class="button" onClick={() => props.question.answer(false)}>
-            Cancel
-          </button>
-          <button type="button" class="button-primary" ref={yes} onClick={() => props.question.answer(true)}>
-            {props.question.yes}
-          </button>
-        </div>
+    <Modal role="alertdialog" labelledby="ask-question" class="w-[420px] gap-4" onClose={() => props.question.answer(false)}>
+      <p id="ask-question" class="text-text">
+        {props.question.text}
+      </p>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="button" onClick={() => props.question.answer(false)}>
+          Cancel
+        </button>
+        <button type="button" class="button-primary" ref={yes} onClick={() => props.question.answer(true)}>
+          {props.question.yes}
+        </button>
       </div>
-    </div>
+    </Modal>
   )
 }
 

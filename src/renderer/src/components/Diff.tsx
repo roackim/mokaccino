@@ -1,17 +1,16 @@
-import DOMPurify from 'dompurify'
-import { html } from 'diff2html'
-import { ColorSchemeType } from 'diff2html/lib/types'
-import 'diff2html/bundles/css/diff2html.min.css'
-import { createEffect } from 'solid-js'
+/**
+ * A tool's edit in the chat: its unified diff, drawn as a diff tab draws
+ * git's (`CodeDiff`), in a box of its own. The file's name, for the
+ * highlighting, from the diff's header.
+ */
+import { diffRows } from '../views'
+import { CodeDiff } from './DiffViews'
 
-/** A unified diff, drawn by diff2html (which escapes it), sanitized again. */
 export function Diff(props: { diff: string }) {
-  let element!: HTMLDivElement
-  createEffect(() => {
-    element.innerHTML = DOMPurify.sanitize(
-      html(props.diff, { drawFileList: false, outputFormat: 'line-by-line', matching: 'lines', colorScheme: ColorSchemeType.DARK }),
-      { FORBID_ATTR: ['style'] },
-    )
-  })
-  return <div ref={element} class="diff" />
+  const path = () => /^\+\+\+ (?:b\/)?(.+)$/m.exec(props.diff)?.[1]?.trim() ?? ''
+  return (
+    <div class="overflow-auto rounded-ui border border-line bg-bg">
+      <CodeDiff path={path()} rows={diffRows(props.diff)} />
+    </div>
+  )
 }

@@ -1,36 +1,17 @@
 import {
   Check,
-  Copy,
-  FilePen,
-  FilePlus,
-  FileText,
   LoaderCircle,
-  MessageCircleQuestion,
-  SquareTerminal,
-  Wrench,
   X,
 } from 'lucide-solid'
-import { createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
-import { Dynamic } from 'solid-js/web'
+import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { callSummary, prettyArgs, resultStatus, streams } from '../tools'
 import type { Tool } from '../transcript'
 import { useActions } from './Actions'
 import { Diff } from './Diff'
 import { showImage } from './Lightbox'
-import { api } from '../api'
-
-const ICONS: Record<string, (props: { size: number; class: string }) => JSX.Element> = {
-  bash: SquareTerminal,
-  read: FileText,
-  write: FilePlus,
-  edit: FilePen,
-  ask: MessageCircleQuestion,
-}
-
-/** The tool's icon (a wrench for any other, MCP tools included). */
-export function ToolIcon(props: { name: string; class?: string }) {
-  return <Dynamic component={ICONS[props.name] ?? Wrench} size={14} class={`shrink-0 ${props.class ?? ''}`} />
-}
+import { CopyButton } from './ui/CopyButton'
+import { ToolIcon } from './ui/ToolIcon'
+import { Fold } from './ui/Fold'
 
 /**
  * `▣ bash pytest -x ✗ exit 1`: the tool colored by its state, what it does
@@ -182,7 +163,7 @@ function ToolDetails(props: { tool: Tool; output: string }) {
           <CopyButton
             text={command() || prettyArgs(props.tool.args)}
             label="Copy the call"
-            group="group-hover/ask:opacity-100"
+            class={`${FLOATING} group-hover/ask:opacity-100`}
           />
         </div>
       </Show>
@@ -212,37 +193,10 @@ function ToolDetails(props: { tool: Tool; output: string }) {
               )}
             </For>
           </div>
-          <CopyButton text={props.output} label="Copy the output" group="group-hover/out:opacity-100" />
+          <CopyButton text={props.output} label="Copy the output" class={`${FLOATING} group-hover/out:opacity-100`} />
         </div>
       </Show>
     </div>
-  )
-}
-
-/** The trail beside expanded details: a click folds them. */
-export function Fold(props: { onFold: () => void }) {
-  return <button type="button" class="trail-fold" title="Collapse" aria-label="Collapse" onClick={() => props.onFold()} />
-}
-
-/** Copies `text`; a check for a moment once done. Shown on hover of its group. */
-function CopyButton(props: { text: string; label: string; group: string }) {
-  const [copied, setCopied] = createSignal(false)
-  return (
-    <button
-      type="button"
-      title={props.label}
-      aria-label={props.label}
-      class={`absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-ui bg-panel text-muted opacity-0 transition-opacity hover:bg-hover hover:text-bright focus-visible:opacity-100 ${props.group}`}
-      onClick={() => {
-        void api.copy(props.text)
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1200)
-      }}
-    >
-      <Show when={copied()} fallback={<Copy size={13} />}>
-        <Check size={13} class="text-done" />
-      </Show>
-    </button>
   )
 }
 
@@ -261,3 +215,7 @@ function argumentsOf(args: string): [string, string][] {
   }
   return args.trim() ? [['', args]] : []
 }
+
+/** A copy button over a block's top right corner, shown on hover of its group. */
+const FLOATING =
+  'absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-ui bg-panel text-muted opacity-0 transition-opacity hover:bg-hover hover:text-bright focus-visible:opacity-100'

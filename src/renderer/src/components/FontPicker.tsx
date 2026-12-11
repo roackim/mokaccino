@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-solid'
-import { createMemo, createResource, createSignal, For, onCleanup, Show } from 'solid-js'
-import { paint } from './SettingsRow'
+import { createMemo, createResource, createSignal, For, Show } from 'solid-js'
+import { paint } from './ui/paint'
+import { createDropdown } from './ui/dropdown'
 
 interface Installed {
   all: string[]
@@ -51,10 +52,10 @@ export function FontPicker(props: {
   mono?: boolean
   onPick: (family: string) => void
 }) {
-  const [open, setOpen] = createSignal(false)
   const [query, setQuery] = createSignal('')
-  const [list] = createResource(open, () => fonts())
   let root!: HTMLDivElement
+  const { open, setOpen, close, escape, focusOut } = createDropdown(() => root)
+  const [list] = createResource(open, () => fonts())
   let search: HTMLInputElement | undefined
 
   const matches = createMemo(() => {
@@ -77,26 +78,14 @@ export function FontPicker(props: {
     setOpen(true)
     queueMicrotask(() => search?.focus())
   }
-  const close = (refocus = true) => {
-    setOpen(false)
-    if (refocus) root.querySelector<HTMLElement>('button')?.focus()
-  }
   const pick = (family: string) => {
     close()
     if (family !== props.value) props.onPick(family)
   }
-  const outside = (event: MouseEvent) => open() && !root.contains(event.target as Node) && close(false)
-  document.addEventListener('mousedown', outside)
-  onCleanup(() => document.removeEventListener('mousedown', outside))
 
   // ↑ ↓ through the search and the rows; Esc closes.
   const move = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      close()
-      return
-    }
+    if (escape(event)) return
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
     const stops = [search!, ...root.querySelectorAll<HTMLElement>('[role=option]')]
@@ -109,10 +98,7 @@ export function FontPicker(props: {
       ref={root}
       class="relative"
       onKeyDown={(event) => open() && move(event)}
-      onFocusOut={(event) => {
-        const to = event.relatedTarget as Node | null
-        if (open() && to && !root.contains(to)) close(false)
-      }}
+      onFocusOut={focusOut}
     >
       <button
         type="button"

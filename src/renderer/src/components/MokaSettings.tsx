@@ -3,9 +3,9 @@
  * Context, MCP servers. Each part is edited as a draft, kept while the
  * pages change, saved with its Save button, then checked by moka.
  */
-import { Ban, Check, ChevronRight, Copy, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-solid'
-import { createEffect, createSignal, For, Index, on, onMount, Show, untrack, type JSX } from 'solid-js'
-import { createStore, reconcile, unwrap } from 'solid-js/store'
+import { Ban, Check, Copy, Plus, RefreshCw } from 'lucide-solid'
+import { createEffect, createSignal, For, Index, on, onMount, Show, untrack } from 'solid-js'
+import { unwrap } from 'solid-js/store'
 import {
   ACCENTS,
   accentColor,
@@ -14,336 +14,23 @@ import {
   ROLE_TOOLS,
   SERVER_TYPES,
   type Accent,
-  CHANGED_ON_DISK,
-  type ConfigProblem,
   type ContextValues,
   type McpEntry,
   type Prefs,
   type RoleEntry,
-  type SandboxEntry,
   type ServerEntry,
   type ServerType,
   type ToolLevel,
 } from '../../../shared'
-import type { MokaConfig, MokaParts, MokaStatus } from '../../../shared'
+import { ACCENT_NAMES, isHex } from '../../../shared'
+import type { MokaStatus } from '../../../shared'
 import { ago } from '../format'
-import { ACCENT_NAMES, Header, Row, Section, Segmented, Toggle } from './SettingsPage'
-import { errorText } from '../notices'
-import { paint } from './SettingsRow'
-import { api } from '../api'
-
-export type MokaPart = keyof MokaParts
-
-// -- state ------------------------------------------------------------------
-
-const [loaded, setLoaded] = createSignal<MokaConfig>()
-const [saved, setSaved] = createStore<Partial<MokaParts>>({})
-const [drafts, setDrafts] = createStore<Partial<MokaParts>>({})
-/** For the other moka pages (Sandboxes): the config as read, and the drafts. */
-export { drafts, loaded, saved, setDrafts }
-const [problems, setProblems] = createSignal<ConfigProblem[]>([])
-const [status, setStatus] = createStore<Partial<Record<MokaPart, { busy?: boolean; error?: string; done?: boolean }>>>({})
-let loading: Promise<void> | undefined
-/** Per part: the files changed on disk under unsaved changes (the agent, a hand edit). */
-const [stale, setStale] = createStore<Partial<Record<MokaPart, boolean>>>({})
-/** Why moka's config could not be read (a page says so, rather than "Reading…" for ever). */
-const [unreadable, setUnreadable] = createSignal<string>()
-
-export const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
-
-const PARTS: MokaPart[] = ['servers', 'roles', 'context', 'mcp', 'sandboxes']
-
-/**
- * Reads moka's config (once; again with `force`, as when it changes on
- * disk). A part with no unsaved change takes what is read; one with
- * changes keeps them, and what it was read as (its save is refused over
- * other changes), and is marked `stale` when the files differ.
- */
-function load(force = false): Promise<void> {
-  if (loading && !force) return loading
-  loading = api.mokaConfig().then(
-    (config) => {
-      setUnreadable(undefined)
-      setLoaded(config)
-      const parts: MokaParts = {
-        servers: config.servers,
-        roles: config.roles,
-        context: config.context.values,
-        mcp: config.mcp,
-        sandboxes: config.sandboxes,
-      }
-      for (const part of PARTS) {
-        if (mokaDirty(part)) {
-          if (JSON.stringify(parts[part]) !== JSON.stringify(saved[part])) setStale(part, true)
-          continue
-        }
-        setSaved(part, reconcile(clone(parts[part])) as never)
-        setDrafts(part, reconcile(clone(parts[part])) as never)
-        setStale(part, false)
-      }
-      setProblems(config.problems)
-    },
-    (error: unknown) => {
-      // Not kept: the next page or change reads again.
-      loading = undefined
-      setUnreadable(errorText(error))
-    },
-  )
-  return loading
-}
-
-// Changed on disk (a save, the agent of a setup session, a hand edit): read again, once read at all.
-api.onMokaChanged(() => {
-  if (loading) void load(true)
-})
-
-export function mokaDirty(part: MokaPart): boolean {
-  return drafts[part] !== undefined && JSON.stringify(drafts[part]) !== JSON.stringify(saved[part])
-}
-
-/** Which file each part is: moka's problems are found by it. */
-const FILES: Record<MokaPart, (file: string) => boolean> = {
-  servers: (file) => file === 'servers.toml',
-  roles: (file) => /^(projects\/[^/]+\/)?roles\//.test(file),
-  context: (file) => file === 'context.toml',
-  mcp: (file) => file === 'mcp.toml',
-  sandboxes: (file) => /^(projects\/[^/]+\/)?sandboxes\//.test(file),
-}
-
-export function mokaProblems(part: MokaPart): ConfigProblem[] {
-  return problems().filter((problem) => problem.file !== null && FILES[part](problem.file))
-}
-
-/** moka's problems that belong to no form (sandboxes, other files, none). */
-function otherProblems(): ConfigProblem[] {
-  return problems().filter((problem) => problem.file === null || !Object.values(FILES).some((is) => is(problem.file!)))
-}
-
-/** Saves a part; refused when its files changed since read, unless `over` (the user's choice). */
-async function save(part: MokaPart, onSaved: () => void, over = false): Promise<void> {
-  setStatus(part, reconcile({ busy: true }))
-  try {
-    const value = clone(unwrap(drafts[part]))
-    const base = over || saved[part] === undefined ? undefined : JSON.stringify(saved[part])
-    const { problems: found, part: now } = await api.saveMoka(part, value as never, base)
-    // What is on disk now: the base of the next save; the form too, unless typed into meanwhile.
-    if (JSON.stringify(drafts[part]) === JSON.stringify(value)) setDrafts(part, reconcile(clone(now)) as never)
-    setSaved(part, reconcile(clone(now)) as never)
-    setStale(part, false)
-    setProblems(found)
-    // The sandbox files as now written (the File view), without touching the other parts' drafts.
-    if (part === 'sandboxes') {
-      const read = await api.mokaConfig().catch(() => undefined)
-      if (read) setLoaded((config) => config && { ...config, sandboxFiles: read.sandboxFiles, unread: read.unread })
-    }
-    setStatus(part, reconcile({ done: true }))
-    onSaved()
-  } catch (failure) {
-    const why = errorText(failure)
-    if (why === CHANGED_ON_DISK) setStale(part, true)
-    setStatus(part, reconcile(why === CHANGED_ON_DISK ? {} : { error: why }))
-  }
-}
-
-/**
- * Copies a role or a sandbox into a project (`projects/<key>/`): same name,
- * so it replaces the global one there, until renamed. Saved at once when
- * the part has no unsaved change; else added to the drafts, for the user's
- * save. A copy already there is left as it is. Its name and project, to open it.
- */
-export async function copyToProject(
-  part: 'roles' | 'sandboxes',
-  entry: RoleEntry | SandboxEntry,
-  project: { path: string; host: string },
-  onSaved: () => void,
-): Promise<ConfigFocus> {
-  const key = await api.mokaProject(project.path, project.host, true)
-  const focus = { name: entry.name, project: key }
-  const list = (drafts[part] ?? []) as (RoleEntry | SandboxEntry)[]
-  if (list.some((one) => one.name === entry.name && one.project === key)) return focus
-  const copy = { ...clone(unwrap(entry)), scope: 'local' as const, project: key }
-  const dirty = mokaDirty(part)
-  setDrafts(part, list.length, copy as never)
-  if (!dirty) await save(part, onSaved)
-  return focus
-}
-
-/** The unsaved changes dropped; stale, what is on disk now is read. */
-function revert(part: MokaPart): void {
-  setDrafts(part, reconcile(clone(saved[part])) as never)
-  setStatus(part, reconcile({}))
-  if (stale[part]) void load(true)
-}
+import { clone, type ConfigFocus, drafts, entryFile, freeName, mokaProblems, saved, setDrafts } from '../moka-config'
+import { MokaPage } from './MokaPage'
+import { AddButton, Entry, Field, Lines, List, Problem, Row, Section, Segmented, Sub, Text, Toggle } from './ui/settings'
+import { paint } from './ui/paint'
 
 // -- shared pieces ----------------------------------------------------------
-
-/** A moka page: its header, moka's other problems, its body once loaded, then the save bar. */
-export function MokaPage(props: { part: MokaPart; title: string; note: string; file: string; onSaved: () => void; children: JSX.Element }) {
-  onMount(() => void load())
-  const unread = () => loaded()?.unread.filter((error) => FILES[props.part](error.split(':')[0]!)) ?? []
-  return (
-    <>
-      <Header title={props.title} note={props.note} />
-      <For each={unread()}>
-        {(error) => <Problem text={`${error}. Saving replaces the file (the old one is kept as .bak).`} />}
-      </For>
-      <Show
-        when={loaded()}
-        fallback={<p class="text-label text-muted">{unreadable() ? `moka's config could not be read: ${unreadable()}` : "Reading moka's config…"}</p>}
-      >
-        {props.children}
-      </Show>
-      <Show when={otherProblems().length}>
-        <details class="rounded-box border border-line px-4 py-2.5 text-small">
-          <summary class="cursor-pointer text-muted">moka also reports {otherProblems().length} problem(s) elsewhere</summary>
-          <ul class="mt-2 flex flex-col gap-1">
-            <For each={otherProblems()}>
-              {(problem) => (
-                <li class="text-failed">
-                  <Show when={problem.file}>
-                    <span class="font-mono text-meta text-muted">{problem.file}: </span>
-                  </Show>
-                  {problem.message}
-                </li>
-              )}
-            </For>
-          </ul>
-        </details>
-      </Show>
-      <p class="font-mono text-meta text-muted/80">
-        {loaded()?.folder}/{props.file}
-      </p>
-      <SaveBar part={props.part} onSaved={props.onSaved} />
-    </>
-  )
-}
-
-/** At the bottom of the page while it has changes; then what saving gave. */
-function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
-  const state = () => status[props.part] ?? {}
-  return (
-    <div class="sticky bottom-4 z-10 flex flex-col gap-2">
-      <Show when={state().error}>
-        <p role="alert" class="rounded-box border border-failed/40 bg-bg px-4 py-2 text-small text-failed">
-          {state().error}
-        </p>
-      </Show>
-      <Show
-        when={mokaDirty(props.part)}
-        fallback={
-          <Show when={state().done}>
-            <p role="status" class="rounded-box border border-line bg-bg px-4 py-2.5 text-small text-muted">
-              Saved. New sessions use it; an open session keeps its moka until it restarts.{' '}
-              {mokaProblems(props.part).length ? 'moka found problems, shown above.' : 'moka found no problem.'}
-            </p>
-          </Show>
-        }
-      >
-        <div class="pop flex items-center gap-3 rounded-box border border-edge bg-bg px-4 py-2.5">
-          <span class={`size-1.5 rounded-full ${stale[props.part] ? 'bg-attention' : 'bg-accent'}`} />
-          <span role={stale[props.part] ? 'alert' : undefined} class="flex-1 text-label text-text">
-            {stale[props.part] ? 'The files changed on disk since: Revert takes them, Save writes yours over them' : 'Unsaved changes'}
-          </span>
-          <button type="button" class="button" disabled={state().busy} onClick={() => revert(props.part)}>
-            Revert
-          </button>
-          <button
-            type="button"
-            class="button-primary"
-            disabled={state().busy}
-            onClick={() => void save(props.part, props.onSaved, !!stale[props.part])}
-          >
-            {stale[props.part] ? 'Save over' : 'Save'}
-          </button>
-        </div>
-      </Show>
-    </div>
-  )
-}
-
-/**
- * One entry of a list, as a line (its summary); a click opens it below
- * for editing. `warn`: moka found problems with it.
- */
-export function Entry(props: {
-  open: boolean
-  onToggle: () => void
-  warn: boolean
-  summary: JSX.Element
-  children: JSX.Element
-}) {
-  return (
-    <div class="border-line not-first:border-t">
-      <button
-        type="button"
-        aria-expanded={props.open}
-        class="flex h-11 w-full min-w-0 items-center gap-3 px-4 text-left hover:bg-hover"
-        onClick={() => props.onToggle()}
-      >
-        <ChevronRight size={14} class={`shrink-0 text-muted transition-transform ${props.open ? 'rotate-90' : ''}`} />
-        {props.summary}
-        <Show when={props.warn}>
-          <TriangleAlert size={14} class="shrink-0 text-failed" aria-label="moka found problems" />
-        </Show>
-      </button>
-      <Show when={props.open}>
-        <div class="flex flex-col gap-3 px-4 pt-1 pb-4 pl-11">{props.children}</div>
-      </Show>
-    </div>
-  )
-}
-
-export function List(props: { empty: string; count: number; children: JSX.Element }) {
-  return (
-    <div class="overflow-hidden rounded-box border border-line">
-      <Show when={props.count} fallback={<p class="px-4 py-3 text-label text-muted">{props.empty}</p>}>
-        {props.children}
-      </Show>
-    </div>
-  )
-}
-
-export function Field(props: { label: string; note?: string; wide?: boolean; children: JSX.Element }) {
-  return (
-    <label class={`flex min-w-0 flex-col gap-1 ${props.wide ? 'col-span-2' : ''}`}>
-      <span class="text-small text-muted">{props.label}</span>
-      {props.children}
-      <Show when={props.note}>
-        <span class="text-meta text-muted">{props.note}</span>
-      </Show>
-    </label>
-  )
-}
-
-export function Text(props: { value: string | undefined; onInput: (value: string) => void; placeholder?: string; mono?: boolean; secret?: boolean; label: string }) {
-  return (
-    <input
-      type={props.secret ? 'password' : 'text'}
-      aria-label={props.label}
-      spellcheck={false}
-      autocomplete="off"
-      class={`field h-8 w-full min-w-0 ${props.mono ? 'font-mono text-small' : ''}`}
-      placeholder={props.placeholder}
-      value={props.value ?? ''}
-      onInput={(event) => props.onInput(event.currentTarget.value)}
-    />
-  )
-}
-
-/** A list edited as lines of text. */
-export function Lines(props: { value: string[] | undefined; onChange: (value: string[]) => void; placeholder: string; label: string; rows?: number }) {
-  return (
-    <textarea
-      aria-label={props.label}
-      spellcheck={false}
-      rows={props.rows ?? 3}
-      class="field w-full resize-y py-1.5 font-mono text-small"
-      placeholder={props.placeholder}
-      value={(props.value ?? []).join('\n')}
-      onInput={(event) => props.onChange(event.currentTarget.value.split('\n'))}
-    />
-  )
-}
 
 /** `NAME = value` lines (an environment, headers). */
 function Pairs(props: { value: Record<string, string> | undefined; onChange: (value: Record<string, string>) => void; placeholder: string; label: string }) {
@@ -368,39 +55,6 @@ function Pairs(props: { value: Record<string, string> | undefined; onChange: (va
         props.onChange(pairs)
       }}
     />
-  )
-}
-
-export function Problem(props: { text: string }) {
-  return (
-    <p class="flex items-start gap-1.5 text-small text-failed">
-      <TriangleAlert size={13} class="mt-0.5 shrink-0" />
-      <span>{props.text}</span>
-    </p>
-  )
-}
-
-export function Remove(props: { label: string; onClick: () => void; extra?: JSX.Element }) {
-  return (
-    <div class="flex items-center gap-2 pt-1">
-      {props.extra}
-      <span class="flex-1" />
-      <button type="button" class="button text-muted hover:text-failed" onClick={() => props.onClick()}>
-        <Trash2 size={13} />
-        {props.label}
-      </button>
-    </div>
-  )
-}
-
-export function AddButton(props: { label: string; onClick: () => void }) {
-  return (
-    <div>
-      <button type="button" class="button" onClick={() => props.onClick()}>
-        <Plus size={14} />
-        {props.label}
-      </button>
-    </div>
   )
 }
 
@@ -457,13 +111,6 @@ function ModelList(props: { status: MokaStatus | undefined }) {
   )
 }
 
-/** A free name: `base`, else `base-2`… */
-export function freeName(base: string, taken: string[]): string {
-  let name = base
-  for (let n = 2; taken.includes(name); n++) name = `${base}-${n}`
-  return name
-}
-
 const LEVEL_OPTIONS = [
   { value: 'no', label: 'Off' },
   { value: 'ask', label: 'Ask' },
@@ -516,7 +163,11 @@ export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus
               <Entry
                 open={open() === index}
                 onToggle={() => setOpen(open() === index ? undefined : index)}
-                warn={about(server().name).length > 0}
+                problems={about(server().name)}
+                onRemove={() => {
+                  setOpen(undefined)
+                  setDrafts('servers', servers().filter((_, at) => at !== index))
+                }}
                 summary={
                   <>
                     <span class="w-36 shrink-0 truncate font-mono text-label text-bright">{server().name || '…'}</span>
@@ -576,14 +227,6 @@ export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus
                     </Field>
                   </Show>
                 </div>
-                <For each={about(server().name)}>{(text) => <Problem text={text} />}</For>
-                <Remove
-                  label="Remove"
-                  onClick={() => {
-                    setOpen(undefined)
-                    setDrafts('servers', servers().filter((_, at) => at !== index))
-                  }}
-                />
               </Entry>
             )
           }}
@@ -611,19 +254,8 @@ export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus
 
 // -- roles ------------------------------------------------------------------
 
-/** A role's file, relative to moka's config folder. */
-function roleFileOf(role: Pick<RoleEntry, 'name' | 'scope' | 'project'>): string {
-  return role.scope === 'local' ? `projects/${role.project}/roles/${role.name}.toml` : `roles/${role.name}.toml`
-}
-
 /** A project folder of moka's config, readable: `mokaccino_fe58` → `mokaccino`. */
 const projectLabel = (key: string | undefined): string => (key ?? '').replace(/_[0-9a-f]{4}$/, '')
-
-/** Which role or sandbox to unfold: its name, and its project when it is a project's own. */
-export interface ConfigFocus {
-  name: string
-  project?: string
-}
 
 export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?: ConfigFocus }) {
   const [open, setOpen] = createSignal<number>()
@@ -635,7 +267,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
   }))
   /** The MCP servers a role can allow: those of mcp.toml, and any the role names. */
   const mcpNames = (role: RoleEntry) => [...new Set([...(drafts.mcp ?? []).map((server) => server.name), ...Object.keys(role.mcps)])]
-  const about = (role: RoleEntry) => mokaProblems('roles').filter((problem) => problem.file === roleFileOf(role))
+  const about = (role: RoleEntry) => mokaProblems('roles').filter((problem) => problem.file === entryFile('roles', role))
   const add = (from?: RoleEntry) => {
     const name = freeName(from ? `${from.name}-copy` : 'role', roles().map((role) => role.name))
     const role: RoleEntry = from
@@ -663,12 +295,22 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
         <Index each={roles()}>
           {(role, index) => {
             const set = (change: Partial<RoleEntry>) => setDrafts('roles', index, change)
-            const swatch = () => (/^#[0-9a-fA-F]{6}/.test(role().color) ? role().color.slice(0, 7) : undefined)
+            const swatch = () => (isHex(role().color) ? role().color.toLowerCase() : undefined)
             return (
               <Entry
                 open={open() === index}
                 onToggle={() => setOpen(open() === index ? undefined : index)}
-                warn={about(role()).length > 0}
+                problems={about(role()).map((problem) => problem.message)}
+                onRemove={() => {
+                  setOpen(undefined)
+                  setDrafts('roles', roles().filter((_, at) => at !== index))
+                }}
+                extra={
+                  <button type="button" class="button" onClick={() => add(role())}>
+                    <Copy size={13} />
+                    Duplicate
+                  </button>
+                }
                 summary={
                   <>
                     <span
@@ -678,7 +320,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                     <span class="w-32 shrink-0 truncate font-mono text-label text-bright">{role().name || '…'}</span>
                     <span class="min-w-0 flex-1 truncate text-small text-muted">{role().description}</span>
                     <Show when={role().scope === 'local'}>
-                      <span class="shrink-0 truncate text-small text-accent" title={roleFileOf(role())}>
+                      <span class="shrink-0 truncate text-small text-accent" title={entryFile('roles', role())}>
                         only in {projectLabel(role().project)}
                       </span>
                     </Show>
@@ -689,7 +331,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                 }
               >
                 <div class="grid grid-cols-2 gap-3">
-                  <Field label="Name" note={`Its file: ${roleFileOf({ ...role(), name: '<name>' })}.`}>
+                  <Field label="Name" note={`Its file: ${entryFile('roles', { ...role(), name: '<name>' })}.`}>
                     <Text label="Role name" mono value={role().name} onInput={(name) => set({ name })} />
                   </Field>
                   <Field label="Description">
@@ -761,21 +403,6 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                     <span class="text-small text-muted">s</span>
                   </Row>
                 </div>
-
-                <For each={about(role())}>{(problem) => <Problem text={problem.message} />}</For>
-                <Remove
-                  label="Remove"
-                  extra={
-                    <button type="button" class="button" onClick={() => add(role())}>
-                      <Copy size={13} />
-                      Duplicate
-                    </button>
-                  }
-                  onClick={() => {
-                    setOpen(undefined)
-                    setDrafts('roles', roles().filter((_, at) => at !== index))
-                  }}
-                />
               </Entry>
             )
           }}
@@ -794,7 +421,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
 function RoleColor(props: { prefs: Prefs; value: string; onChange: (color: string) => void }) {
   const swatches = (Object.keys(ACCENTS) as Accent[]).filter((name) => name !== 'custom')
   const current = () => props.value.toLowerCase()
-  const hex = () => (/^#[0-9a-f]{6}$/.test(current()) ? current() : undefined)
+  const hex = () => (isHex(current()) ? current() : undefined)
   /** Not `#rrggbb` (empty, or a moka palette name such as WARNING): no color in mokaccino. */
   const none = () => !hex()
   const color = (name: Accent) => accentColor(props.prefs, name).toLowerCase()
@@ -937,17 +564,6 @@ function LevelRow(props: {
   )
 }
 
-export function Sub(props: { title: string; note?: string }) {
-  return (
-    <div class="flex items-baseline gap-2 pt-2">
-      <span class="text-small font-medium text-bright">{props.title}</span>
-      <Show when={props.note}>
-        <span class="text-meta text-muted">{props.note}</span>
-      </Show>
-    </div>
-  )
-}
-
 function NumberInput(props: { value: number; onChange: (value: number) => void; label: string; step?: number; width?: string }) {
   return (
     <input
@@ -1042,7 +658,11 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
               <Entry
                 open={open() === index}
                 onToggle={() => setOpen(open() === index ? undefined : index)}
-                warn={about(server().name).length > 0}
+                problems={about(server().name)}
+                onRemove={() => {
+                  setOpen(undefined)
+                  setDrafts('mcp', servers().filter((_, at) => at !== index))
+                }}
                 summary={
                   <>
                     <span class="w-36 shrink-0 truncate font-mono text-label text-bright">{server().name || '…'}</span>
@@ -1104,14 +724,6 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
                     />
                   </Field>
                 </div>
-                <For each={about(server().name)}>{(text) => <Problem text={text} />}</For>
-                <Remove
-                  label="Remove"
-                  onClick={() => {
-                    setOpen(undefined)
-                    setDrafts('mcp', servers().filter((_, at) => at !== index))
-                  }}
-                />
               </Entry>
             )
           }}
@@ -1123,4 +735,3 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
   )
 }
 
-export { load as loadMokaConfig }

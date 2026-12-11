@@ -149,8 +149,8 @@ network endpoint between the UI and the core.
 
 - TypeScript everywhere.
 - UI: Solid, with eslint-plugin-solid from day one; Tailwind 4.
-- Rendering: markdown-it + DOMPurify for markdown, Shiki for code,
-  diff2html for diffs. No editor (Monaco, CodeMirror), no component library,
+- Rendering: markdown-it + DOMPurify for markdown, Shiki for code;
+  diffs drawn as code (Shiki), by mokaccino. No editor (Monaco, CodeMirror), no component library,
   no state library.
 - Build: electron-vite. Packaging: electron-builder.
 

@@ -2495,3 +2495,58 @@ Measured first (headless app, fake model and host), fixed what showed:
     picker's listing; with the existing ones, every file op of the
     helper (entries, bytes, files, change, save, git, list) now runs on
     both.
+
+## Audit batch 15: the window's shared pieces (2026-12-11)
+
+- **Shared pieces get homes of their own** (F18, F59, F5): no component
+  is a library for others any more, and the settings pages no longer
+  import each other (no import cycle left in `src`, madge).
+  - `components/ui/`: `settings.tsx` (a settings page's header, sections,
+    rows, toggle, segmented; the moka forms' list, entry, fields),
+    `CopyButton`, `Modal`, `NameInput`, `paint`, `ToolIcon`, `Fold`,
+    `dropdown.ts`, `palette.ts`.
+  - `moka-config.ts`: moka's config as the settings edit it (the store,
+    load, save, revert, problems, `copyToProject`, `freeName`,
+    `entryFile`, `clone`: now unwrapping a store's proxy first).
+  - `components/MokaPage.tsx`: a moka page's frame and its save bar.
+  - `components/SessionRow.tsx`: a session's row, icon, state, and the
+    row actions the project rows share.
+  - `git-marks.ts`: git's letters and colors. `ACCENT_NAMES` beside
+    `ACCENTS` (shared/prefs.ts).
+  - The settings page signal stays in `SettingsPage.tsx`: only App uses
+    it, no cycle; `openSettings(page)` now takes the page.
+- **Written once** (F58, F3, F19, F20, F21):
+  - one copy button (the check shown `text-done` everywhere);
+  - one modal (backdrop, a click beside, Escape kept from what is under)
+    for the three questions, the remote project dialog, the moka setup
+    import; the image lightbox stays its own (an image, no box);
+  - `folderName` (views.ts) for the six "last part of a path";
+    `gitLetter`; `answerWords`; `entryFile` for a role's or a sandbox's
+    file; `sizeText` from views.ts only (FilesPanel's wrote "0 MB");
+  - `isHex` (shared): `#rrggbb` only, everywhere. A role color with more
+    (`#ff0000aa`) no longer colors the panel's row while the chat ignores
+    it: both ignore it, as the core did;
+  - one `ColorField` for the divider, side panels and accent colors; the
+    settings' local `paint` gone;
+  - one dropdown helper (outside press, focus out, Escape) for the font
+    picker, the model/role pickers and the context popover;
+  - one palette helper (↑ ↓, Ctrl+N/P, Escape) for quick open and the
+    folder picker; quick open's row kept in view is now the new one (it
+    scrolled to the old);
+  - `Entry` owns moka's problems with it and its Remove row (servers,
+    roles, MCP, sandboxes); RolePanel's rows, one template per list;
+  - `NameInput` for a session's title and a file's name; `ConfirmDelete`
+    for a session's and a project's second click.
+- **Tab colors from the tokens** (F51): a PDF tab `var(--color-failed)`,
+  a diff `var(--color-attention)`, a terminal `var(--color-text)`.
+- **One diff renderer** (F61): a tool's edit in the chat (the approval
+  panel, the tool line) is drawn by `CodeDiff`, as a diff tab: Shiki's
+  highlighting, both line numbers, the bands. At the chat's code size
+  (`--code-size`), a tab's at the file viewer's. diff2html, its CSS and
+  its overrides are gone (a dependency less); design_base.md says so.
+- **What waits for the user, from the status** (F50): `waiting(transcript,
+  status)`: the session's status (the core's) says whether it waits, as
+  the sidebar's state reads it; the transcript only says which call or
+  which questions. Tested.
+- Looked at headless: each settings page, an open role, the approval
+  panel's diff and the chat's.

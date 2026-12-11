@@ -3,7 +3,8 @@ import { For, Match, Show, Switch, type JSX } from 'solid-js'
 import type { HostState, Project, SessionInfo } from '../../../shared'
 import type { MokaStatus } from '../../../shared'
 import { ago } from '../format'
-import { SessionIcon } from './Sidebar'
+import { SessionIcon } from './SessionRow'
+import { folderName } from '../views'
 
 export interface HomeProps {
   /** Recent sessions shown (0: none). */
@@ -38,7 +39,7 @@ export interface HomeProps {
  * - the ways in, with their keys.
  */
 export function Home(props: HomeProps) {
-  const name = (project: Project) => project.path.split('/').filter(Boolean).at(-1) ?? project.path
+  const name = (project: Project) => folderName(project.path)
   const status = () => props.status
   const down = () => status()?.servers.filter((server) => !server.reachable) ?? []
   const steps = (): Step[] => [
