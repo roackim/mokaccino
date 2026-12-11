@@ -77,7 +77,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
     <div
       class="pop fixed inset-0 z-40 flex items-center justify-center bg-bg/85 p-8 backdrop-blur-sm"
       onClick={(event) => event.target === event.currentTarget && props.onClose()}
-      onKeyDown={(event) => event.key === 'Escape' && props.onClose()}
+      onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), props.onClose())}
     >
       <div
         role="dialog"

@@ -35,7 +35,12 @@ export function ContextMenu<Action extends string>(props: {
       if (!box.contains(event.target as Node)) props.onClose()
     }
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') props.onClose()
+      if (event.key === 'Escape') {
+        // This, not the turn: the window's Escape leaves one taken.
+        event.preventDefault()
+        props.onClose()
+        return
+      }
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
       event.preventDefault()
       const buttons = [...box.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]

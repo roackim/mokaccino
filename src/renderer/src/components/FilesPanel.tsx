@@ -612,7 +612,7 @@ function BigCopy(props: { names: string[]; into: string; over: number; onAnswer:
     <div
       class="pop fixed inset-0 z-40 flex items-center justify-center bg-bg/85 p-8 backdrop-blur-sm"
       onClick={(event) => event.target === event.currentTarget && props.onAnswer(false)}
-      onKeyDown={(event) => event.key === 'Escape' && props.onAnswer(false)}
+      onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), props.onAnswer(false))}
     >
       <div role="alertdialog" aria-labelledby="big-copy" class="flex w-[420px] max-w-full flex-col gap-4 rounded-box border border-edge bg-panel p-5 text-ui shadow-xl">
         <p id="big-copy" class="text-text">
@@ -661,7 +661,10 @@ function NameField(props: { depth: number; dir: boolean; value: string; onDone: 
         onKeyDown={(event) => {
           event.stopPropagation()
           if (event.key === 'Enter') finish(event.currentTarget.value)
-          if (event.key === 'Escape') finish(undefined)
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            finish(undefined)
+          }
         }}
         onBlur={(event) => finish(event.currentTarget.value)}
       />

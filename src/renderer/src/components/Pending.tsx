@@ -10,7 +10,7 @@ import { ToolIcon } from './ToolLine'
 
 export interface PendingProps {
   waiting: Waiting
-  /** Whether the input holds a draft: the panel then leaves the focus there. */
+  /** Whether the input holds a draft: typed into as the panel comes, the panel leaves the focus there. */
   draft: boolean
   onApprove: (call: string) => void
   onDeny: (call: string, reason: string) => void
@@ -31,20 +31,51 @@ export interface AnswerBinding extends Answering {
 
 /**
  * What waits for the user, pinned above the input: a tool call to approve,
- * or the agent's questions. It takes the focus when it appears, unless the
- * input holds a draft (then Tab in the input moves the focus here).
+ * or the agent's questions. It takes the focus when it appears, and the
+ * input becomes its own (a draft is set aside, back after); unless a draft
+ * is being typed: then the keys stay the draft's (a `y` must not approve,
+ * Enter must not answer), until Tab or a click moves the focus here, or the
+ * draft is sent or cleared.
  */
 export function Pending(props: PendingProps) {
-  let panel!: HTMLDivElement
+  let panel: HTMLDivElement | undefined
   const key = () => (props.waiting.kind === 'approval' ? props.waiting.tool.id : props.waiting.form.items[0]?.id)
   /** The Review step: its buttons end the frame, the input is hidden. */
   const [review, setReview] = createSignal(false)
+  /** A draft is being typed in the message input (focused, not empty). */
+  const typing = () =>
+    untrack(() => props.draft) && document.activeElement instanceof HTMLTextAreaElement && !panel?.contains(document.activeElement)
+  /** The panel has the keys and the input; not while a draft is typed. */
+  const [engaged, setEngaged] = createSignal(!typing())
+  /** The input's binding the panel asked for last, given once engaged. */
+  let held: AnswerBinding | null = null
+  const answering = (binding: AnswerBinding | null) => {
+    held = binding
+    if (engaged()) props.onAnswering(binding)
+  }
+  const engage = () => {
+    if (engaged()) return
+    setEngaged(true)
+    props.onAnswering(held)
+  }
   createEffect(
     on(key, () => {
-      // The panel takes the focus: the input is its own now (a draft is set aside, back after).
-      queueMicrotask(() => focusFirst(panel, props.focusInput))
+      if (typing()) {
+        setEngaged(false)
+        props.onAnswering(null)
+      } else {
+        engage()
+        queueMicrotask(() => panel && focusFirst(panel, props.focusInput))
+      }
     }),
   )
+  // The draft sent or cleared: the panel takes over.
+  createEffect(() => {
+    if (!engaged() && !props.draft) {
+      engage()
+      queueMicrotask(() => panel && focusFirst(panel, props.focusInput))
+    }
+  })
   /** The panel and the input below are one frame (but on the questions' Review step). */
   const joined = () => !review()
 
@@ -54,6 +85,7 @@ export function Pending(props: PendingProps) {
         ref={panel}
         id="pending"
         tabIndex={-1}
+        onFocusIn={engage}
         class={`mx-auto chat-column border border-attention/70 bg-bg px-3.5 py-3 ${
           // The panel and the input below are one frame.
           joined() ? 'rounded-t-box border-b-0' : 'rounded-box'
@@ -61,7 +93,7 @@ export function Pending(props: PendingProps) {
       >
         <Switch>
           <Match when={props.waiting.kind === 'approval' && props.waiting.tool}>
-            {(tool) => <Approval tool={tool()} {...props} />}
+            {(tool) => <Approval tool={tool()} {...props} onAnswering={answering} />}
           </Match>
           <Match when={props.waiting.kind === 'questions' && props.waiting.form}>
             {(form) => (
@@ -70,7 +102,7 @@ export function Pending(props: PendingProps) {
                 {...props}
                 onAnswering={(binding) => {
                   setReview(!!binding?.readOnly)
-                  props.onAnswering(binding)
+                  answering(binding)
                 }}
               />
             )}

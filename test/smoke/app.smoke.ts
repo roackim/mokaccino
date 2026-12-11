@@ -122,4 +122,67 @@ describe('the app', () => {
     expect(await ui.evaluate(`document.querySelector('textarea').value`)).toBe('A long message, typed with care')
     await ui.quit()
   })
+
+  it('closes a menu with Escape during a turn, and the turn goes on', async () => {
+    run.model.script([...words('one two three four five six seven eight nine ten. ', 300)])
+    const ui = await session()
+    await ui.send('Count')
+    await ui.until(`document.body.innerText.includes('two')`)
+    const stop = `document.querySelector('[aria-label="Stop the running turn"]')`
+    await ui.until(stop)
+    // The project's right-click menu, then Escape.
+    await ui.evaluate(`(() => {
+      const row = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'alpha').parentElement
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 1000, clientY: 60 }))
+    })()`)
+    await ui.until(`document.querySelector('[role="menu"]')`)
+    await ui.key('Escape', 'Escape', 27)
+    await ui.until(`!document.querySelector('[role="menu"]')`)
+    expect(await ui.evaluate(`!!${stop}`)).toBe(true)
+    await ui.until(`document.body.innerText.includes('ten.')`)
+    expect(await ui.shows('stopped')).toBe(false)
+    await ui.quit()
+  })
+
+  it('leaves the keys to a draft being typed as an approval comes', async () => {
+    run.model.script([{ wait: 1500 }, { tool: 'bash', args: { command: 'echo hi' }, id: 'b1' }], [{ text: 'done' }])
+    const ui = await session()
+    await ui.send('Run it')
+    await ui.evaluate(`document.querySelector('textarea').focus()`)
+    await ui.call('Input.insertText', { text: 'still typin' })
+    await ui.until(`document.querySelector('#pending')`, 15_000)
+    // The keys that would approve or deny it go to the draft.
+    for (const [key, code] of [['g', 'KeyG'], [' ', 'Space'], ['y', 'KeyY'], ['n', 'KeyN']] as const) {
+      await ui.call('Input.dispatchKeyEvent', { type: 'keyDown', key, code, text: key })
+      await ui.call('Input.dispatchKeyEvent', { type: 'keyUp', key, code })
+    }
+    expect(await ui.evaluate(`document.querySelector('textarea').value`)).toBe('still typing yn')
+    expect(await ui.evaluate(`!!document.querySelector('#pending')`)).toBe(true)
+    // Tab: the panel has the keys; y approves.
+    await ui.key('Tab', 'Tab', 9)
+    await ui.until(`document.querySelector('#pending')?.contains(document.activeElement)`)
+    await ui.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'y', code: 'KeyY', text: 'y' })
+    await ui.until(`!document.querySelector('#pending')`)
+    await ui.until(`document.body.innerText.includes('done')`)
+    // The draft is still there.
+    await ui.until(`document.querySelector('textarea').value === 'still typing yn'`)
+    await ui.quit()
+  })
+
+  it('cancels a rename with Escape', async () => {
+    run.model.script([{ text: 'hi' }])
+    const ui = await session()
+    await ui.send('Hello')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('hi')`)
+    await ui.click('button', 'Rename')
+    const field = `document.querySelector('[aria-label="Session title"]')`
+    await ui.until(field)
+    await ui.call('Input.insertText', { text: 'Another name' })
+    await ui.key('Escape', 'Escape', 27)
+    await ui.until(`!${field}`)
+    await ui.sleep(300)
+    expect(await ui.shows('Another name')).toBe(false)
+    expect(await ui.shows('Chat #1')).toBe(true)
+    await ui.quit()
+  })
 })

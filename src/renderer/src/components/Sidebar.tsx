@@ -298,7 +298,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
               props.onDeleteProject(props.project)
             }}
             onBlur={() => setConfirming(false)}
-            onKeyDown={(event) => event.key === 'Escape' && setConfirming(false)}
+            onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), setConfirming(false))}
           >
             {props.sessions.length === 0
               ? 'Delete?'
@@ -349,6 +349,8 @@ export function SessionRow(props: SessionRowProps) {
     return live || active() ? 'text-bright' : 'text-muted'
   }
   const finish = (title: string | undefined) => {
+    // Once: Enter or Escape ends the field, whose blur then comes too.
+    if (!editing()) return
     setEditing(false)
     if (title !== undefined && title !== props.session.title) props.onRename(props.session.id, title)
   }
@@ -392,7 +394,7 @@ export function SessionRow(props: SessionRowProps) {
                 ref={(element) => queueMicrotask(() => element.focus())}
                 onClick={() => props.onDelete(props.session.id)}
                 onBlur={() => setConfirming(false)}
-                onKeyDown={(event) => event.key === 'Escape' && setConfirming(false)}
+                onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), setConfirming(false))}
               >
                 Delete?
               </button>
@@ -407,7 +409,10 @@ export function SessionRow(props: SessionRowProps) {
           ref={(element) => queueMicrotask(() => element.select())}
           onKeyDown={(event) => {
             if (event.key === 'Enter') finish(event.currentTarget.value)
-            if (event.key === 'Escape') finish(undefined)
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              finish(undefined)
+            }
           }}
           onBlur={(event) => finish(event.currentTarget.value)}
         />

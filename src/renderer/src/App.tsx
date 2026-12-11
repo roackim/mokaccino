@@ -386,6 +386,8 @@ export function App() {
   const onKey = (event: KeyboardEvent) => {
     // An editor's own Escape (its search, a selection), not the chat's stop.
     if (event.key === 'Escape' && (event.target as Element | null)?.closest?.('.editor-host')) return
+    // Taken already: by a menu, a dialog or a field that closes with it (each says so with preventDefault).
+    if (event.key === 'Escape' && event.defaultPrevented) return
     if (event.key === 'Escape') {
       if (picked().length) unpick()
       else if (settingsOpen()) closeSettings()

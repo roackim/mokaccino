@@ -2190,3 +2190,23 @@ dropped, never reproduced).
   and Redo follow that chat's own turn, not the chat in focus.
 - Smoke: a message sent to a moka that cannot start is back in the box,
   with why.
+
+## Audit batch 4: keys (2026-12-11)
+
+- **Escape has one rule** (F52): whatever closes with it (a menu, a
+  dialog, a field, a picker) calls `preventDefault`; the window's own
+  Escape (unpick, close the settings, end an edit, stop the turn) acts
+  only on one nobody took. The right-click menus, the remote-project and
+  big-copy dialogs, the sidebar's delete confirmations, its rename and the
+  tree's name field did not say so: Escape there stopped the turn.
+- **A pending call or question leaves the keys to a draft being typed**
+  (F53): appearing while the message input has the focus and a draft, it
+  neither takes the focus nor the input (a `y` approved, an `n` denied,
+  Enter answered). Tab or a click moves the focus to it, and the input
+  becomes its own (the draft set aside, back after); the draft sent or
+  cleared, it takes over. With no draft, as before: it takes the focus.
+- **A rename ends once** (F55, confirmed by the smoke test): Escape
+  cancelled, then the field's blur renamed.
+- Smoke: Escape in a menu during a turn, the turn goes on; `g y n` typed
+  as an approval comes stay in the draft, Tab then `y` approves; a rename
+  cancelled. Each failed on the code before.
