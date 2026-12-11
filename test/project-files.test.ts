@@ -4,13 +4,13 @@
  * project's folder.
  */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
 import { MOKA_COMMAND } from './moka-env'
-import { ADD_LIMIT, CHANGED_ON_DISK, freeName, GIT_STATUS, gitDiffArgs, gitSafety, parseGitStatus, READ_LIMIT, readChange, relativeInside, sandboxGitArgs, sha256, sizeUpTo } from '../src/core/project-files'
+import { ADD_LIMIT, CHANGED_ON_DISK, freeName, saveFile, GIT_STATUS, gitDiffArgs, gitSafety, parseGitStatus, READ_LIMIT, readChange, relativeInside, sandboxGitArgs, sha256, sizeUpTo } from '../src/core/project-files'
 import { RemoteMoka } from '../src/core/remote'
 
 const BUNDLE = join(process.cwd(), 'build', 'moka')
@@ -225,6 +225,32 @@ describe.each(machines)('on %s', (where, make) => {
     expect(readFileSync(join(root, 'secret'), 'utf8')).not.toBe('x')
   })
 
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('saves all or nothing, the mode, the links kept', async () => {
+    const moka = make()
+    const data = (text: string) => Buffer.from(text).toString('base64')
+    const file = join(project, 'run.sh')
+    writeFileSync(file, 'old\n')
+    chmodSync(file, 0o750)
+    const before = statSync(file).ino
+    await moka.projectChange(project, { op: 'save', path: 'run.sh', data: data('new\n') })
+    // A new file renamed over it: its mode as it was, nothing left beside it.
+    expect(statSync(file).ino).not.toBe(before)
+    expect(statSync(file).mode & 0o7777).toBe(0o750)
+    expect(readFileSync(file, 'utf8')).toBe('new\n')
+    expect(readdirSync(project).filter((name) => name.endsWith('.saving'))).toEqual([])
+    // Through a link: the file it leads to is written, the link stays a link.
+    symlinkSync('run.sh', join(project, 'alias.sh'))
+    await moka.projectChange(project, { op: 'save', path: 'alias.sh', data: data('linked\n') })
+    expect(lstatSync(join(project, 'alias.sh')).isSymbolicLink()).toBe(true)
+    expect(readFileSync(file, 'utf8')).toBe('linked\n')
+    // Two names for one file (a hard link): written in place, both see it.
+    linkSync(file, join(project, 'twin.sh'))
+    const shared = statSync(file).ino
+    await moka.projectChange(project, { op: 'save', path: 'run.sh', data: data('both\n') })
+    expect(statSync(file).ino).toBe(shared)
+    expect(readFileSync(join(project, 'twin.sh'), 'utf8')).toBe('both\n')
+  })
+
   it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('says null for a folder out of any repository', async () => {
     rmSync(join(project, '.git'), { recursive: true })
     expect(await make().projectGit(project, ['status', '--porcelain=v2', '-z'])).toBeNull()
@@ -418,3 +444,19 @@ describe('the size of what comes in from outside', () => {
   })
 })
 
+
+describe('a save that fails midway', () => {
+  it('leaves the old file whole, and nothing beside it', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'mokaccino-save-'))
+    try {
+      const file = join(folder, 'kept.txt')
+      writeFileSync(file, 'old\n')
+      // Bytes that cannot be written: the write fails after the file beside it is made.
+      await expect(saveFile(file, 42 as unknown as Uint8Array, statSync(file))).rejects.toThrow()
+      expect(readFileSync(file, 'utf8')).toBe('old\n')
+      expect(readdirSync(folder)).toEqual(['kept.txt'])
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+})

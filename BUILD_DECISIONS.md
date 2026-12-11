@@ -2314,3 +2314,25 @@ dropped, never reproduced).
 - Tests: the log (order, lines, rotation, no failure without a place);
   smoke: the page crashed (CDP `Page.crash`) comes back, the chat there,
   the crash in the log.
+
+## Audit batch 9: a save that cannot cut a file (2026-12-11)
+
+- **A save is all or nothing** (F70), on this machine (`saveFile`,
+  project-files.ts) and on a remote host (`save_file`, remote-start.py),
+  the same: the bytes go to a file beside it (`.<name>.<random>.saving`),
+  given its mode and owner, synced, then renamed over it. A write that
+  fails midway (disk full, the ssh link dropped, the app killed) leaves
+  the old file whole, and the file beside it is removed.
+- What "in place" kept is still kept: the mode (setuid bits too), the
+  owner and group (given, or else in place), a link (resolved first: the
+  file it leads to is written, the link stays).
+- **In place, as before, where renaming would change the file**: more
+  than one name (a hard link: both names must see the save), an owner
+  this user cannot give, a folder it cannot write in. Lost by the rename,
+  accepted: extended attributes and ACLs of the old file.
+- FOUNDATIONAL_DECISIONS.md's "written in place (its mode, owner and
+  links kept)" is now true of what is kept, not of how: rewording asked.
+- Tests, both machines: a new file renamed over it (its inode), mode
+  0750 kept, nothing left beside it, a link written through, a hard link
+  written in place; this machine: a write that fails leaves the old file
+  and nothing beside it.

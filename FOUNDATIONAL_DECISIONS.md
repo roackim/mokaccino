@@ -375,7 +375,8 @@ content postponed. The user, on big.todo's "file edition".
    (the next save writes over). Read again with nothing unsaved, the
    editor takes the new text by itself.
 5. Like the file tree's operations: through the core, local and remote
-   the same, never outside the project's folder; written in place (its
+   the same, never outside the project's folder; written all or nothing
+   (a file beside it renamed over it; in place for a hard link; its
    mode, owner and links kept), UTF-8 with its line ends and byte order
    mark as they were.
 

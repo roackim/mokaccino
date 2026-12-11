@@ -192,6 +192,54 @@ def inside(root, path, writing=False):
     return full
 
 
+def save_file(full, data):
+    """Writes `data` as the file `full` (links resolved), all or nothing: a
+    file beside it, with its mode and owner, synced, renamed over it. In
+    place where that would change the file (hard links, an owner this user
+    cannot give, a folder it cannot write in). As saveFile in
+    project-files.ts."""
+    was = os.stat(full)
+
+    def in_place():
+        with open(full, "r+b") as out:
+            out.write(data)
+            out.truncate()
+
+    if was.st_nlink > 1:
+        return in_place()
+    folder, name = os.path.split(full)
+    temporary = os.path.join(folder, ".%s.%s.saving" % (name, os.urandom(4).hex()))
+    mode = was.st_mode & 0o7777
+    try:
+        made = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    except OSError:
+        return in_place()
+    try:
+        now = os.fstat(made)
+        if (now.st_uid, now.st_gid) != (was.st_uid, was.st_gid):
+            try:
+                os.fchown(made, was.st_uid, was.st_gid)
+            except OSError:
+                os.close(made)
+                made = None
+                os.remove(temporary)
+                return in_place()
+        view = memoryview(data)
+        while view:
+            view = view[os.write(made, view):]
+        os.fchmod(made, mode)
+        os.fsync(made)
+        os.close(made)
+        made = None
+        os.replace(temporary, full)
+    except BaseException:
+        if made is not None:
+            os.close(made)
+        if os.path.lexists(temporary):
+            os.remove(temporary)
+        raise
+
+
 def left_alone(relative):
     """Exit 3 when a relative path is or goes through git's folder (any: a
     nested repository's too). As leftAlone in project-files.ts."""
@@ -319,10 +367,7 @@ def change(root, change):
                     if hashlib.sha256(now.read()).hexdigest() != change["base"]:
                         # The words are the code: CHANGED_ON_DISK in src/core/events.ts.
                         fail("changed on disk", 3)
-            # In place: the file keeps its mode, owner and links.
-            with open(full, "r+b") as out:
-                out.write(base64.b64decode(change["data"]))
-                out.truncate()
+            save_file(full, base64.b64decode(change["data"]))
             return os.path.normpath(change["path"]).replace(os.sep, "/")
     except OSError as error:
         fail("%s: %s" % (op, error.strerror or error), 3)

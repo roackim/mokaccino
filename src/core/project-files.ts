@@ -10,8 +10,9 @@
  * `change`).
  */
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { cp, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { cp, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
 import { CHANGED_ON_DISK, type DirEntry, type FileBytes, type FileChange, type GitFile, type GitState } from './events'
 
@@ -244,13 +245,55 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
       const now = await stat(full)
       if (!now.isFile()) throw new Error(`not a file: ${change.path}`)
       if (change.base !== undefined && sha256(await readFile(full)) !== change.base) throw new Error(CHANGED_ON_DISK)
-      // In place: the file keeps its mode, owner and links.
-      await writeFile(full, Buffer.from(change.data, 'base64'))
+      await saveFile(full, Buffer.from(change.data, 'base64'), now)
       return relativeInside(change.path)
     }
   }
 }
 
+
+/**
+ * Writes `bytes` as the file `full` (links already resolved: the file they
+ * lead to), all or nothing: a file beside it, with its mode and owner,
+ * synced, then renamed over it, so a write that fails midway (disk full,
+ * the app killed) leaves the old file whole. Where that would change the
+ * file (more than one name: hard links; an owner this user cannot give;
+ * a folder it cannot write in), in place, as before. As remote-start.py's
+ * `save_file`.
+ */
+export async function saveFile(full: string, bytes: Uint8Array, was: Stats): Promise<void> {
+  const inPlace = () => writeFile(full, bytes)
+  if (was.nlink > 1) return inPlace()
+  const temporary = join(dirname(full), `.${basename(full)}.${randomUUID().slice(0, 8)}.saving`)
+  const mode = was.mode & 0o7777
+  let handle: FileHandle
+  try {
+    handle = await open(temporary, 'wx', mode)
+  } catch {
+    return inPlace()
+  }
+  try {
+    const made = await handle.stat()
+    if (made.uid !== was.uid || made.gid !== was.gid) {
+      const owned = await handle.chown(was.uid, was.gid).then(() => true, () => false)
+      if (!owned) {
+        await handle.close()
+        await rm(temporary, { force: true })
+        return inPlace()
+      }
+    }
+    await handle.writeFile(bytes)
+    // Its mode as the file's (the umask cut the one given at open).
+    await handle.chmod(mode)
+    await handle.sync()
+    await handle.close()
+    await rename(temporary, full)
+  } catch (error) {
+    await handle.close().catch(() => undefined)
+    await rm(temporary, { force: true })
+    throw error
+  }
+}
 
 /** Bytes' SHA-256, in hex. */
 export const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')

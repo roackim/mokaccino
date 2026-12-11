@@ -1,7 +1,7 @@
 /**
  * A file's editor (CodeMirror), in its tab. Each file's editor lives until
  * its tab closes (`disposeEditor`), so switching tabs keeps the text, the
- * undo history, the cursor and the scroll. Ctrl+S saves it in place,
+ * undo history, the cursor and the scroll. Ctrl+S saves it (all or nothing),
  * refused when the file changed on disk since (the agent wrote it): then
  * the tab asks which to keep. FOUNDATIONAL_DECISIONS.md, "Editing files".
  */
