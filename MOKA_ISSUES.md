@@ -62,6 +62,15 @@ making the folder), so the two never drift. For a remote project, the
 path is resolved on that host by moka; mokaccino takes it as given. Met
 2026-12-09.
 
+## A reply cut by the end of `moka serve`'s input is not saved
+
+The app quit while a reply was streaming (the smoke test quit as the
+last word showed, before `TurnEnded`): on restart the conversation has
+the user's message, not the reply. `serve` cancels the turn when stdin
+ends, then saves; the text streamed so far seems never to reach the
+history. The user saw it, then it is gone. To check whether a `stop`
+keeps it (the same path, cancelled). Met 2026-12-11.
+
 ## Done on moka's `dev` (2026-12-09)
 
 - A project role's errors name its own file (899b329).
@@ -69,3 +78,5 @@ path is resolved on that host by moka; mokaccino takes it as given. Met
   mokaccino can call it instead of `mokaProjectKey` once `vendor/moka` has
   it.
 - A `write` call carries its diff, as an `edit` does (f1c47dd).
+- `moka shell -- CMD` and `--keep`, `moka project --sandbox / --no-sandbox`
+  (1777490, 2026-12-11): mokaccino's git runs in the project's sandbox.

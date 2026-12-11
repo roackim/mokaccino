@@ -2,8 +2,8 @@
  * A real moka against the fake model, in temporary folders: its config
  * (`MOKA_CONFIG_DIR`), state and cache, and a project folder to work in.
  *
- * Which moka: `$MOKA` (a path), else `moka` on the PATH. It must match this
- * build of mokaccino (lockstep).
+ * Which moka: `$MOKA` (a path), else mokaccino's own bundle (`npm run
+ * moka`); never the PATH's, which may not match this build (lockstep).
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,7 +13,7 @@ import { Session, type Numbered, type SessionOptions } from '../src/core/session
 import type { EventOf, EventType } from '../src/core/events'
 import { FakeModel, MODEL } from './fake-model'
 
-/** The moka the tests run: `MOKA`, else mokaccino's own (`npm run moka`), else the PATH's. */
+/** The moka the tests run: `MOKA`, else mokaccino's own (`npm run moka`); undefined: none. */
 export const MOKA_COMMAND = mokaCommand(join(process.cwd(), 'build', 'moka', 'moka'))
 
 export interface MokaEnv {
@@ -28,6 +28,8 @@ export interface MokaEnv {
 }
 
 export async function mokaEnv(): Promise<MokaEnv> {
+  // Never the PATH's moka: it may not be this build's (lockstep).
+  if (!MOKA_COMMAND) throw new Error('no moka to test: npm run moka (or MOKA=<path to moka>)')
   const model = new FakeModel()
   const url = await model.start()
   const root = mkdtempSync(join(tmpdir(), 'mokaccino-test-'))

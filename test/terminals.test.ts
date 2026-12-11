@@ -1,5 +1,6 @@
 /** Terminals: a login shell in a pty through the relay (scripts/terminal.py), driven as the window does. */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -95,6 +96,20 @@ describe('terminals', () => {
     terminals.close(term.id)
     expect(() => terminals.replay(term.id)).toThrow('no such terminal')
     expect(() => terminals.write('nope', 'x')).toThrow('no such terminal')
+  })
+
+  it('a shell that ignores the hangup is killed soon after', async () => {
+    folder = mkdtempSync(join(tmpdir(), 'mokaccino-terminal-'))
+    const pidFile = join(folder, 'pid')
+    const child = spawn('python3', ['-I', relay, '80', '24', 'sh', '-c', `trap "" HUP; echo $$ > ${pidFile}; while :; do sleep 1; done`], { stdio: 'pipe' })
+    await vi.waitFor(() => expect(existsSync(pidFile) && readFileSync(pidFile, 'utf8').trim()).toBeTruthy(), { timeout: 5000 })
+    const pid = Number(readFileSync(pidFile, 'utf8'))
+    const exited = new Promise((resolve) => child.once('exit', resolve))
+    const started = Date.now()
+    child.stdin.end()
+    await exited
+    expect(Date.now() - started).toBeLessThan(3000)
+    expect(() => process.kill(pid, 0)).toThrow()
   })
 
   it('refuse a bad size', async () => {

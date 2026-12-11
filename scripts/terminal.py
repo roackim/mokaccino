@@ -23,6 +23,11 @@ import signal
 import struct
 import sys
 import termios
+import time
+
+#: After a hangup, how long the shell has to go before it is killed (s); under
+#: the 3 s terminals.ts gives the relay itself.
+HANGUP_WAIT = 2
 
 
 def size(fd, cols, rows):
@@ -105,7 +110,21 @@ def main():
                     typed = typed[os.write(master, typed):]
                 except BlockingIOError:
                     pass
-    _, status = os.waitpid(pid, 0)
+    # Hung up: the shell has HANGUP_WAIT seconds to go, then is killed (one
+    # that ignores SIGHUP would outlive the relay, in its own session).
+    deadline = time.monotonic() + HANGUP_WAIT if hung_up else None
+    while True:
+        done, status = os.waitpid(pid, os.WNOHANG if deadline else 0)
+        if done:
+            break
+        if time.monotonic() >= deadline:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            deadline = None
+            continue
+        time.sleep(0.05)
     sys.exit(os.waitstatus_to_exitcode(status) & 0xFF)
 
 

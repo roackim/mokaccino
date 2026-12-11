@@ -6,6 +6,10 @@
  *     npx electron-vite build
  *     MOKA=~/Projects/moka-chat/.venv/bin/moka node scripts/my-check.mts
  *
+ * (`scripts/_*` is out of the type check: a check of the moment goes
+ * there, and is removed after.) The smoke tests kept (`npm run smoke`,
+ * test/smoke/) use it the same way.
+ *
  * where `my-check.mts` does, for example:
  *
  *     import { headless, words } from './headless.ts'
@@ -26,7 +30,9 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
+import { createServer, type AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { FakeModel, type Step } from '../test/fake-model.ts'
 
@@ -95,7 +101,7 @@ export async function headless(options: HeadlessOptions = {}) {
 
   const hostHome = join(root, 'host-home')
   if (options.remote) mkdirSync(join(hostHome, 'code', 'webshop'), { recursive: true })
-  let port = 9400
+  const apps: ChildProcess[] = []
   return {
     model,
     root,
@@ -103,8 +109,8 @@ export async function headless(options: HeadlessOptions = {}) {
     hostHome,
     projects: projects.map((project) => project.path),
     /** Starts the app (again: the same state, as after quitting). */
-    launch: () =>
-      launch(++port, options.packaged, {
+    launch: async () =>
+      launch(await freePort(), options.packaged, apps, {
         ...process.env,
         // The user's own moka config: what mokaccino may import (its own folder is under XDG_CONFIG_HOME).
         MOKA_CONFIG_DIR: join(root, 'user-moka'),
@@ -117,7 +123,9 @@ export async function headless(options: HeadlessOptions = {}) {
         DBUS_SESSION_BUS_ADDRESS: 'disabled:',
         ...(options.remote && { MOKACCINO_SSH: join(ROOT, 'test', 'fake-ssh'), FAKE_SSH_HOME: hostHome }),
       }),
+    /** Stops what it started: an app still running (a run that failed) is killed. */
     async dispose() {
+      await Promise.all(apps.map(stop))
       await model.close()
       rmSync(root, { recursive: true, force: true })
     },
@@ -126,11 +134,38 @@ export async function headless(options: HeadlessOptions = {}) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function launch(port: number, packaged: string | undefined, env: NodeJS.ProcessEnv) {
+/** An app still running asked to quit (SIGTERM: its mokas save and exit), killed if it has not after 5 s. */
+async function stop(app: ChildProcess): Promise<void> {
+  if (app.exitCode !== null || app.signalCode !== null) return
+  const gone = new Promise((resolve) => app.once('exit', resolve))
+  app.kill('SIGTERM')
+  const timer = setTimeout(() => app.kill('SIGKILL'), 5000)
+  await gone
+  clearTimeout(timer)
+}
+
+/** The longest a CDP command may take (ms): a page that hangs fails the run, with the command's name. */
+const CALL_TIME = 15_000
+
+/** A port free on this machine now (the OS's pick), for DevTools. */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as AddressInfo
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+async function launch(port: number, packaged: string | undefined, apps: ChildProcess[], env: NodeJS.ProcessEnv) {
   const flags = ['--ozone-platform=headless', `--remote-debugging-port=${port}`]
   const app: ChildProcess = packaged
     ? spawn(packaged, [...flags, '--no-sandbox'], { cwd: ROOT, env, stdio: 'ignore' })
-    : spawn(join(ROOT, 'node_modules/.bin/electron'), [...flags, '.'], { cwd: ROOT, env, stdio: 'ignore' })
+    : // Electron itself, not its node wrapper: a signal reaches the app.
+      spawn(createRequire(import.meta.url)('electron') as string, [...flags, '.'], { cwd: ROOT, env, stdio: 'ignore' })
+  apps.push(app)
   let targets: { type: string; webSocketDebuggerUrl: string }[] = []
   for (let tries = 0; tries < 60 && !targets.some((target) => target.type === 'page'); tries++) {
     await sleep(250)
@@ -154,15 +189,23 @@ async function launch(port: number, packaged: string | undefined, env: NodeJS.Pr
       errors.push(JSON.stringify(data.params).slice(0, 300))
     }
   })
+  /** A CDP command; rejects when it fails, or has no answer within `CALL_TIME`. */
   const call = (method: string, params: object = {}) =>
-    new Promise<Record<string, unknown>>((resolve) => {
+    new Promise<Record<string, unknown>>((resolve, reject) => {
       const sent = ++id
-      socket.addEventListener('message', function reply(message) {
-        const data = JSON.parse(String(message.data)) as { id?: number; result: Record<string, unknown> }
+      const timer = setTimeout(() => {
+        socket.removeEventListener('message', reply)
+        reject(new Error(`${method}: no answer in ${CALL_TIME / 1000} s`))
+      }, CALL_TIME)
+      function reply(message: MessageEvent) {
+        const data = JSON.parse(String(message.data)) as { id?: number; result: Record<string, unknown>; error?: { message: string } }
         if (data.id !== sent) return
         socket.removeEventListener('message', reply)
-        resolve(data.result)
-      })
+        clearTimeout(timer)
+        if (data.error) reject(new Error(`${method}: ${data.error.message}`))
+        else resolve(data.result)
+      }
+      socket.addEventListener('message', reply)
       socket.send(JSON.stringify({ id: sent, method, params }))
     })
   await call('Runtime.enable')
@@ -197,6 +240,19 @@ async function launch(port: number, packaged: string | undefined, env: NodeJS.Pr
         found?.click()
         return !!found
       })()`),
+    /** Waits until `expression` (run in the window) is truthy; throws after `timeout` ms, saying which. */
+    async until(expression: string, timeout = 10_000): Promise<void> {
+      const end = Date.now() + timeout
+      while (!(await evaluate<boolean>(`!!(${expression})`))) {
+        if (Date.now() > end) {
+          const text = await evaluate<string>('document.body.innerText.replace(/\\s+/g, " ").slice(0, 400)').catch(() => '?')
+          throw new Error(`not seen in ${timeout / 1000} s: ${expression}\n  the window shows: ${text}`)
+        }
+        await sleep(100)
+      }
+    },
+    /** Whether the window's text shows `text`. */
+    shows: (text: string) => evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify(text)})`),
     /** Types a message in the composer and sends it. */
     async send(text: string) {
       await evaluate('document.querySelector("textarea").focus()')

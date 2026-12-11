@@ -2145,3 +2145,29 @@ dropped, never reproduced).
   plus `exec` for a container.
 - Not done: choosing the project's sandbox in mokaccino's window (needs
   the smoke tests of batch 2 first).
+
+## Audit batch 2: smoke tests kept (2026-12-11)
+
+- **`npm run smoke`**: builds the app, then runs `test/smoke/*.smoke.ts`
+  (vitest, `vitest.smoke.config.ts`, one Electron at a time) through
+  `scripts/headless.ts`: no window on screen, the real moka, the fake
+  model. Not in `npm run check` (a build and an Electron per test, ~10 s);
+  run before a commit that touches the window. Three to start: a message
+  and its reply kept over a restart; quick open, then Ctrl+S saving in
+  place; the changes panel listing a repository's changes. The batches
+  that fix the window's bugs add theirs (Escape during a turn, keys as an
+  approval appears, a tab dragged).
+- `headless.ts`: each CDP command fails after 15 s with its name; ports
+  are the OS's pick; Electron is started itself (not its node wrapper, so
+  a signal reaches it); `dispose` stops an app a failed run left (SIGTERM,
+  then SIGKILL after 5 s); `until(expression)` waits and, failing, says
+  what the window shows.
+- **The tests never run the PATH's moka**: `mokaEnv` throws with no
+  bundle and no `$MOKA` (it ran whatever `moka` was installed, lockstep or
+  not). With no bundle, one loud line says the remote tests are skipped.
+- **The bundle's helpers are the scripts'**: before the tests, a
+  `build/moka/start` or `terminal` that differs from `scripts/` is copied
+  over (a change was tested only after `npm run moka`).
+- `scripts/_*` is out of the type check (a probe of the moment).
+- The terminal relay, hung up, gives the shell 2 s, then kills its group
+  (one that ignored SIGHUP outlived everything).

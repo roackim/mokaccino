@@ -7,5 +7,6 @@
     "tsBuildInfoFile": "./node_modules/.tsbuildinfo/node"
   },
   "include": ["src/core", "src/main", "src/preload", "src/renderer/src/transcript.ts", "src/renderer/src/tools.ts",
-    "src/renderer/src/format.ts", "src/renderer/src/mentions.ts", "src/renderer/src/calls.ts", "src/renderer/src/images.ts", "src/renderer/src/views.ts", "src/renderer/src/layout.ts", "src/renderer/src/folders.ts", "test", "scripts", "*.config.ts"]
+    "src/renderer/src/format.ts", "src/renderer/src/mentions.ts", "src/renderer/src/calls.ts", "src/renderer/src/images.ts", "src/renderer/src/views.ts", "src/renderer/src/layout.ts", "src/renderer/src/folders.ts", "test", "scripts", "*.config.ts"],
+  "exclude": ["scripts/_*"]
 }

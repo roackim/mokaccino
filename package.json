@@ -14,7 +14,8 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "smoke": "electron-vite build && vitest run --config vitest.smoke.config.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
