@@ -1,5 +1,5 @@
 /** The core: projects, sessions on disk, moka started on the first message, quit and resume. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Core } from '../src/core/core'
@@ -64,16 +64,13 @@ describe('projects', () => {
     await expect(core.folder({ host: 'elsewhere', path: env.project }, '')).rejects.toThrow('no such project')
   })
 
-  it('list their files with no session: a moka with no conversation, which writes nothing', async () => {
+  it('list their files with no session, and no moka', async () => {
     const core = await open()
     await core.addProject(env.project)
     writeFileSync(join(env.project, 'notes.md'), '# notes\n')
     const project = { host: 'local', path: env.project }
     expect(await core.files(project)).toContain('notes.md')
-    expect(await core.files(project)).toContain('notes.md')
     expect(core.list()).toEqual([])
-    await core.close()
-    expect(readdirSync(join(env.root, 'mokaccino')).filter((name) => name !== 'projects.json')).toEqual([])
     await expect(core.files({ host: 'local', path: env.root })).rejects.toThrow('no such project')
   })
 })
@@ -614,6 +611,14 @@ describe('sandbox setup', () => {
     const system = JSON.stringify(env.model.requests.at(-1)?.messages[0])
     expect(system).toContain('setting up sandboxes')
     expect(system).toContain(env.moka.env['MOKA_CONFIG_DIR'])
+  })
+
+  it('starts from a project with no session: the last model, no session to use it in', async () => {
+    const core = await setupCore()
+    const setup = await core.createSetup({ host: 'local', path: env.project })
+    expect(setup.settings).toMatchObject({ server: 'fake', model: MODEL, role: SETUP_ROLE, sandbox: null })
+    expect(setup.setup).toEqual({ changes: [] })
+    await expect(core.createSetup({ host: 'local', path: '/elsewhere' })).rejects.toThrow('no such project')
   })
 
   it('shows what a turn made, and uses it in the session it came from', async () => {

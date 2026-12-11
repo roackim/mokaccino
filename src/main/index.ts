@@ -5,7 +5,7 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, protocol, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 import { nextZoom } from './zoom'
 import { MIN, readWindowState, windowBounds, writeWindowState } from './window-state'
 import {
@@ -250,7 +250,7 @@ function serve(): void {
   handle('core:folders', (host, path) => core.folders(String(host), path ?? '~'))
   handle('core:addRemote', (host, path) => core.addProject(String(path), String(host)))
   handle('core:reach', (host) => core.reach(String(host)))
-  handle('core:setup', (from, sandbox) => core.createSetup(String(from), typeof sandbox === 'string' ? sandbox : undefined))
+  handle('core:setup', (from, sandbox) => core.createSetup(from, typeof sandbox === 'string' ? sandbox : undefined))
   handle('core:useSandbox', (id, name) => core.useSandbox(String(id), String(name)))
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
   handle('core:delete', (id) => core.delete(String(id)))
@@ -452,9 +452,30 @@ function notify(info: SessionInfo, why: Attention): void {
   notification.show()
 }
 
+/**
+ * A project's PDF, for the viewer in its tab (a frame): `mokaccino-pdf://pdf/<project key>/<path>`.
+ * A URL, not a blob: the viewer's title is the file's name, and the read limit is the PDF's own.
+ */
+protocol.registerSchemesAsPrivileged([{ scheme: 'mokaccino-pdf', privileges: { standard: true, secure: true, stream: true } }])
+
+function servePdfs(): void {
+  protocol.handle('mokaccino-pdf', async (request) => {
+    const [key = '', ...parts] = new URL(request.url).pathname.slice(1).split('/').map(decodeURIComponent)
+    try {
+      const read = await core.pdf(key, parts.join('/'))
+      if (!read) return new Response('Not found', { status: 404 })
+      if (!('data' in read)) return new Response(`Too big to show (${Math.round(read.size / 1024 / 1024)} MB).`, { status: 413 })
+      return new Response(new Uint8Array(read.data), { headers: { 'content-type': 'application/pdf' } })
+    } catch (error) {
+      return new Response(`Cannot read it: ${(error as Error).message}`, { status: 500 })
+    }
+  })
+}
+
 void app.whenReady().then(async () => {
   lockDown()
   serve()
+  servePdfs()
   await Promise.all([core.load(), prefs.load()])
   window = createWindow()
   app.on('activate', () => {

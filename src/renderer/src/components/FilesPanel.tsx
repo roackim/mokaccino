@@ -214,9 +214,19 @@ export function FilesPanel(props: FilesPanelProps) {
       if (screenshot) setEditing({ kind: 'rename', path: made, dir: false })
     }
   }
+  /** A copy in from outside under way: what, and how big (once counted), shown above the tree. */
+  const [copying, setCopying] = createSignal<{ what: string; size?: number }>()
   /** Copied in from this machine, by path (folders whole). */
   const bring = async (into: string, paths: string[]) => {
     setFailure(undefined)
+    const names = paths.map((path) => path.split('/').pop() ?? path)
+    const what = names.length === 1 ? `“${names[0]}”` : `${names.length} items`
+    setCopying({ what })
+    // Its size, counted beside the copy (up to 1 TB: the count stops there).
+    void window.mokaccino.sizeUpTo(paths, 1024 ** 4).then(
+      (size) => copying()?.what === what && setCopying({ what, size }),
+      () => {},
+    )
     try {
       const made = await window.mokaccino.bring(props.project, into, paths)
       props.onChanged({})
@@ -225,6 +235,8 @@ export function FilesPanel(props: FilesPanelProps) {
       if (last) setSelected(last)
     } catch (error) {
       setFailure(plain(error))
+    } finally {
+      setCopying(undefined)
     }
   }
   /** A copy in from outside over the setting's size, waiting for a yes. */
@@ -378,6 +390,17 @@ export function FilesPanel(props: FilesPanelProps) {
   return (
     <div class="flex min-h-0 flex-1 flex-col" ref={panel}>
       <Show when={git()}>{(state) => <RepoLine state={state()} onRefresh={again} />}</Show>
+      <Show when={copying()}>
+        {(now) => (
+          <div class="flex shrink-0 items-center gap-2 px-3 py-1 text-small text-muted" role="status">
+            <span class="size-1.5 shrink-0 animate-pulse rounded-full bg-running" />
+            <span class="min-w-0 truncate">
+              Copying {now().what}
+              {now().size !== undefined && now().size! >= 1024 ** 2 ? ` (${sizeText(now().size!)})` : ''}…
+            </span>
+          </div>
+        )}
+      </Show>
       <Show when={failure()}>
         {(text) => (
           <div class="flex shrink-0 items-start gap-1.5 px-3 py-1 text-small text-failed" role="alert">

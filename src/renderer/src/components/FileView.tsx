@@ -1,5 +1,5 @@
-import { createEffect, createMemo, createResource, Match, onCleanup, Switch, type JSX } from 'solid-js'
-import type { FileBytes, Project } from '../../../core/events'
+import { createResource, Match, Switch, type JSX } from 'solid-js'
+import { projectKey, type FileBytes, type Project } from '../../../core/events'
 import { decodeText, fileShape, imageType, sizeText } from '../views'
 import { Editor, editorKey, editorText } from './Editor'
 import { Markdown } from './Markdown'
@@ -10,11 +10,12 @@ import { Markdown } from './Markdown'
  * tab row holds its buttons (`source`, read again: `refresh` goes up).
  */
 export function FileView(props: { project: Project; path: string; refresh: number; source: boolean; focus: boolean; onSaved: () => void }) {
+  const shape = () => fileShape(props.path)
+  // A PDF is not read here: its viewer asks for it (`Pdf`).
   const [file] = createResource(
-    () => ({ project: props.project, path: props.path, refresh: props.refresh }),
+    () => shape() !== 'pdf' && { project: props.project, path: props.path, refresh: props.refresh },
     ({ project, path }) => window.mokaccino.bytes(project, path) as Promise<FileBytes>,
   )
-  const shape = () => fileShape(props.path)
   const text = () => {
     const data = file()?.data
     return data === undefined ? undefined : decodeText(data)
@@ -23,6 +24,9 @@ export function FileView(props: { project: Project; path: string; refresh: numbe
     <div class="tab-view chat-pane flex min-h-0 flex-1 flex-col">
       <div class="min-h-0 flex-1 overflow-auto">
         <Switch>
+          <Match when={shape() === 'pdf'}>
+            <Pdf project={props.project} path={props.path} refresh={props.refresh} />
+          </Match>
           <Match when={file.error as Error | undefined}>
             {(error) => <Note>Cannot read it: {error().message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}</Note>}
           </Match>
@@ -39,7 +43,6 @@ export function FileView(props: { project: Project; path: string; refresh: numbe
               </div>
             )}
           </Match>
-          <Match when={shape() === 'pdf' && file()?.data}>{(data) => <Pdf data={data()} />}</Match>
           <Match when={text() === null}>
             <Note>Not a text file ({sizeText(file()!.size)}).</Note>
           </Match>
@@ -58,17 +61,15 @@ export function FileView(props: { project: Project; path: string; refresh: numbe
   )
 }
 
-/** A PDF, in Chromium's own viewer (pages, zoom, find, print): its bytes as a blob: URL, let go with the tab. */
-function Pdf(props: { data: string }) {
-  const url = createMemo(() => {
-    const bytes = Uint8Array.from(atob(props.data), (char) => char.charCodeAt(0))
-    return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-  })
-  createEffect(() => {
-    const now = url()
-    onCleanup(() => URL.revokeObjectURL(now))
-  })
-  return <iframe class="block h-full w-full border-0" src={url()} title="PDF" />
+/**
+ * A PDF, in Chromium's own viewer (pages, zoom, find, print), read through
+ * mokaccino's own scheme (src/main/index.ts): the viewer names it by its
+ * file, and it may be larger than a text file. Read again: a new URL.
+ */
+function Pdf(props: { project: Project; path: string; refresh: number }) {
+  const url = () =>
+    `mokaccino-pdf://pdf/${encodeURIComponent(projectKey(props.project))}/${props.path.split('/').map(encodeURIComponent).join('/')}${props.refresh ? `?again=${props.refresh}` : ''}`
+  return <iframe class="block h-full w-full border-0" src={url()} title={props.path} />
 }
 
 function Note(props: { children: JSX.Element }) {

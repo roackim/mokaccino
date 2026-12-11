@@ -178,6 +178,20 @@ describe.each(machines)('on %s', (where, make) => {
     expect(existsSync(join(project, '.git'))).toBe(true)
   })
 
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))("lists the project's files: git's, else a walk", async () => {
+    const moka = make()
+    // git's: tracked, and new files not ignored (build/ is).
+    expect((await moka.projectFiles(project)).sort()).toEqual(['.gitignore', 'a.md', 'escape', 'new.txt', 'src/b.ts'].sort())
+    // Out of a repository: a walk, the usual heavy folders left out.
+    rmSync(join(project, '.git'), { recursive: true })
+    mkdirSync(join(project, 'node_modules', 'x'), { recursive: true })
+    writeFileSync(join(project, 'node_modules', 'x', 'i.js'), '')
+    const walked = await moka.projectFiles(project)
+    expect(walked).toContain('src/b.ts')
+    expect(walked).toContain('build/out.js')
+    expect(walked.some((path) => path.startsWith('node_modules/') || path.startsWith('.git/'))).toBe(false)
+  })
+
   it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('saves in place, only over what was edited', async () => {
     const moka = make()
     const base = sha256(readFileSync(join(project, 'a.md')))

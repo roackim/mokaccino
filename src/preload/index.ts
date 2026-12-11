@@ -80,7 +80,8 @@ const api = {
   reach: (host: string): Promise<void> => ipcRenderer.invoke('core:reach', host),
   onHosts: (listener: (hosts: Record<string, HostState>) => void): Unsubscribe => subscribe('core:hosts', listener),
   /** A sandbox setup session, from session `from` (to change `sandbox`, else a new one). */
-  setup: (from: string, sandbox?: string): Promise<SessionInfo> => ipcRenderer.invoke('core:setup', from, sandbox),
+  /** A sandbox setup session from a session (its id), or from a project with none. */
+  setup: (from: string | Project, sandbox?: string): Promise<SessionInfo> => ipcRenderer.invoke('core:setup', from, sandbox),
   /** Sets sandbox `name` in the session setup session `id` came from; returns that session's id. */
   useSandbox: (id: string, name: string): Promise<string> => ipcRenderer.invoke('core:useSandbox', id, name),
   /** Renames a session; an empty title goes back to the first message. */

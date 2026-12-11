@@ -305,13 +305,15 @@ export function App() {
     select(info.id)
   }
   /**
-   * A sandbox setup session from session `from` (to change `sandbox`, else a
-   * new one): opened, its input ready (`text`, else a start for a change).
+   * A sandbox setup session from session `from`, or a project with none (to
+   * change `sandbox`, else a new one): opened, its input ready (`text`, else
+   * a start for a change).
    */
-  const setup = async (from: string, sandbox?: string, text?: string) => {
+  const setup = async (from: string | Project, sandbox?: string, text?: string) => {
     let info: SessionInfo
     try {
-      info = await api.setup(from, sandbox)
+      // A plain copy: a project from the store is a proxy, which IPC cannot copy.
+      info = await api.setup(typeof from === 'string' ? from : { host: from.host, path: from.path }, sandbox)
     } catch (error) {
       // A remote host that does not answer, most likely: say so, never nothing.
       alert(`Could not start the sandbox setup: ${String((error as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`)
@@ -331,11 +333,14 @@ export function App() {
    * the one the settings were opened from if it is there, else the latest
    * there. None: no session on that machine yet.
    */
-  const setupFrom = (host: string): string | undefined => {
-    const shown = (session?: SessionInfo) =>
+  const setupFrom = (host: string): string | Project | undefined => {
+    const usable = (session?: SessionInfo) =>
       !!session && !session.setup && session.project.host === host && projects().some((one) => projectKey(one) === projectKey(session.project))
     const before = beforeSettings ? sessions[beforeSettings] : undefined
-    return shown(before) ? before!.id : ordered().find((session) => shown(session))?.id
+    if (usable(before)) return before!.id
+    // No session there: the project on screen if it is that machine's, else its first.
+    const there = projects().filter((one) => one.host === host)
+    return ordered().find((session) => usable(session))?.id ?? there.find((one) => projectKey(one) === shown()) ?? there[0]
   }
   /** "Use it": the sandbox goes to the session the setup came from, which is shown. */
   const useSandbox = async (id: string, name: string) => {
@@ -877,18 +882,17 @@ export function App() {
     const relative = project && projectRelative(path, project.path)
     if (relative) openView({ kind: 'file', path: relative })
   }
-  // The project's files (moka's `@` list), asked once per project and turn: is a path one of them?
+  // The project's files (git's list, else a walk), asked once per project and turn: is a path one of them?
   const known = new Map<string, Promise<Set<string>>>()
   createEffect(on(refresh, () => known.clear(), { defer: true }))
   const isFile = async (path: string) => {
     const project = shownProject()
-    const session = projectSession()
     const relative = project && projectRelative(path, project.path)
-    if (!project || !session || !relative) return false
+    if (!project || !relative) return false
     const key = projectKey(project)
     let files = known.get(key)
     if (!files) {
-      files = api.files(session).then((list) => new Set(list), () => new Set<string>())
+      files = api.files({ host: project.host, path: project.path }).then((list) => new Set(list), () => new Set<string>())
       known.set(key, files)
     }
     return (await files).has(relative)
@@ -1493,7 +1497,7 @@ export function App() {
                     onCopy={(part, entry) => {
                       void copyToProject(part, entry, project, mokaSaved).then((focus) => openConfig(part, focus))
                     }}
-                    onNewSandbox={projectSession() ? () => void setup(projectSession()!) : undefined}
+                    onNewSandbox={() => void setup(projectSession() ?? project)}
                     onTerminal={(name) => void openTerminal(name)}
                   />
                 )}
@@ -1515,7 +1519,7 @@ export function App() {
           {zoom()}%
         </div>
       </Show>
-      <Show when={quickOpen() && (projectSession() ?? shownProject())} keyed>
+      <Show when={quickOpen() && shownProject()} keyed>
         {(where) => <QuickOpen where={where} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} />}
       </Show>
       <Lightbox />

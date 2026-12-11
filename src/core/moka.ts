@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import type { SandboxType } from './events'
-import { localBring, localBytes, localChange, localEntries, localGit, type DirEntry, type FileBytes, type FileChange } from './project-files'
+import { localBring, localBytes, localChange, localEntries, localFiles, localGit, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
 /** Each sandbox backend's program. */
 export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwrap', podman: 'podman', docker: 'docker' }
@@ -162,9 +162,15 @@ export class Moka {
     return localEntries(root, path)
   }
 
+  /** A project's files where moka runs, relative (quick open; at most `FILES_LIMIT`). */
+  async projectFiles(root: string): Promise<string[]> {
+    await this.ready()
+    return localFiles(root)
+  }
+
   /** A file of a project where moka runs: its bytes, unless too big (never outside `root`). */
-  async projectBytes(root: string, path: string): Promise<FileBytes> {
-    return localBytes(root, path)
+  async projectBytes(root: string, path: string, limit?: number): Promise<FileBytes> {
+    return localBytes(root, path, limit)
   }
 
   /** A file operation in a project where moka runs (never outside `root`, nothing overwritten): the path it made. */

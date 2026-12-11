@@ -13,7 +13,7 @@ import { homedir } from 'node:os'
 import { EventEmitter } from 'node:events'
 import { rename, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { IMAGE_MARKER, IMAGE_TYPES, type PastedImage } from './events'
+import { IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage } from './events'
 import type {
   Activity,
   HostState,
@@ -31,7 +31,7 @@ import type {
   SetupInfo,
 } from './events'
 import { mokaProjectKey, readRoles, writeConfigFile } from './moka-files'
-import { GIT_STATUS, gitDiffArgs, localFolders, parseGitStatus, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
+import { GIT_STATUS, gitDiffArgs, localFolders, parseGitStatus, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
 import type { Moka } from './moka'
 import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
@@ -116,8 +116,6 @@ interface Host {
   loading?: Promise<void>
 }
 
-/** How long a project's file lister (a moka with no conversation) stays when unused. */
-const LISTER_IDLE_MS = 5 * 60_000
 
 export class Core extends EventEmitter<CoreEvents> {
   private readonly moka: Moka
@@ -135,8 +133,6 @@ export class Core extends EventEmitter<CoreEvents> {
   private config = 0
   /** The terminals, of every project (`openTerminal`; the rest is theirs). */
   readonly terminals = new Terminals()
-  /** Per project ("host:path"), the moka that lists its files when no session of it runs (`listFiles`). */
-  private readonly listers = new Map<string, { session: Session; started: Promise<unknown>; idle?: ReturnType<typeof setTimeout> }>()
 
   constructor(options: CoreOptions) {
     super()
@@ -295,7 +291,6 @@ export class Core extends EventEmitter<CoreEvents> {
         .map(({ session }) => session.close()),
     )
     for (const terminal of this.terminals.list()) if (same(terminal.project, project)) this.terminals.close(terminal.id)
-    void this.closeLister(`${project.host}:${project.path}`)
     this.projectList = this.projectList.filter((known) => !same(known, project))
     await this.store.saveProjects(this.projectList)
     this.emit('projects', this.projects())
@@ -350,21 +345,23 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   /**
-   * A sandbox setup session, from session `from` (its project and model):
+   * A sandbox setup session, from session `from` (its project and model), or
+   * from a project of the sidebar with no session (the last model chosen):
    * mokaccino's setup role, no sandbox (it writes moka's config). `sandbox`:
    * started to change that one.
    */
-  async createSetup(from: string, sandbox?: string): Promise<SessionInfo> {
-    const origin = this.entry(from)
+  async createSetup(from: unknown, sandbox?: string): Promise<SessionInfo> {
+    const origin = typeof from === 'string' ? this.entry(from) : undefined
+    const project = origin?.meta.project ?? this.knownProject(from)
     if (sandbox !== undefined) checked(sandbox, 'sandbox')
     // On a remote host the role comes with the config mokaccino sends there.
-    if (origin.host !== 'local') await this.reach(origin.host)
+    if (project.host !== 'local') await this.reach(project.host)
     await this.prepareSetup()
-    const { server, model, effort } = origin.meta.settings
+    const { server, model, effort } = origin?.meta.settings ?? (this.last.server ? this.last : await this.defaultModel(project))
     return this.create(
-      origin.meta.project,
+      project,
       { server, model, effort, role: SETUP_ROLE, sandbox: null },
-      { origin: origin.id, ...(sandbox && { sandbox }), changes: [] },
+      { ...(origin && { origin: origin.id }), ...(sandbox && { sandbox }), changes: [] },
     )
   }
 
@@ -447,6 +444,18 @@ export class Core extends EventEmitter<CoreEvents> {
     return this.mokaOf(host).projectBytes(root, String(path))
   }
 
+  /**
+   * A PDF of a project of the sidebar (its key, `projectKey`), for its
+   * viewer: up to `PDF_LIMIT`, not the read limit. Undefined: no such
+   * project, not a PDF, or too big.
+   */
+  async pdf(key: string, path: string): Promise<{ data: Buffer } | { size: number } | undefined> {
+    const project = this.projectList.find((one) => projectKey(one) === key)
+    if (!project || !/\.pdf$/i.test(path)) return undefined
+    const read = await this.mokaOf(project.host).projectBytes(project.path, path, PDF_LIMIT)
+    return read.data === undefined ? { size: read.size } : { data: Buffer.from(read.data, 'base64') }
+  }
+
   /** A file operation from the file tree, in the session's project: the path it made (FileChange). */
   async change(where: unknown, change: unknown): Promise<string> {
     const { host, path: root } = this.placeOf(where)
@@ -487,42 +496,20 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   /**
-   * The project's files and folders for the `@` picker (folders end with
-   * `/`), as moka lists them: it follows moka's context settings. Starts
-   * the session's moka if needed; empty if it cannot start.
+   * A session's (its id): the project's files and folders for the `@`
+   * picker (folders end with `/`), as moka lists them: it follows moka's
+   * context settings. Starts the session's moka if needed; empty if it
+   * cannot start. A project of the sidebar: all its files, as git lists
+   * them (else a walk), for quick open; no moka needed.
    */
   async files(where: unknown): Promise<string[]> {
-    if (typeof where !== 'string') return this.listFiles(this.knownProject(where))
+    if (typeof where !== 'string') {
+      const project = this.knownProject(where)
+      return this.mokaOf(project.host).projectFiles(project.path)
+    }
     const entry = this.entry(where)
     if (!(await this.running(entry))) return []
     return entry.session.files()
-  }
-
-  /**
-   * A project's files with no session of it running: a moka of its own,
-   * with no conversation (no `--save`: nothing written), started on the
-   * first ask and kept a while for the next; closed when unused for
-   * `LISTER_IDLE_MS`. Empty if it cannot start.
-   */
-  private async listFiles(project: Project): Promise<string[]> {
-    const key = `${project.host}:${project.path}`
-    let lister = this.listers.get(key)
-    if (!lister) {
-      const session = new Session({ moka: this.mokaOf(project.host), cwd: project.path, settings: await this.listerSettings(project) })
-      lister = { session, started: session.start() }
-      this.listers.set(key, lister)
-    }
-    clearTimeout(lister.idle)
-    const one = lister
-    one.idle = setTimeout(() => void this.closeLister(key), LISTER_IDLE_MS)
-    one.idle.unref?.()
-    try {
-      await one.started
-      return await one.session.files()
-    } catch {
-      void this.closeLister(key)
-      return []
-    }
   }
 
   /** moka's default model in a project (else its first), as `{server, model}`; none: `{}`. */
@@ -536,32 +523,6 @@ export class Core extends EventEmitter<CoreEvents> {
     )
     const model = models.find((item) => item.default) ?? models[0]
     return model ? { server: model.server, model: model.name } : {}
-  }
-
-  /**
-   * How a lister starts: the last chosen server, model and role (a role
-   * must exist: moka's default may not), else moka's default role here, or
-   * its first; never in a sandbox (only files are asked).
-   */
-  private async listerSettings(project: Project): Promise<Settings> {
-    const { server, model } = this.last.server ? this.last : await this.defaultModel(project)
-    let role = this.last.role
-    if (!role) {
-      const { items } = await this.mokaOf(project.host)
-        .list(['roles'], project.path)
-        .catch(() => ({ items: [] as unknown[] }))
-      const roles = (items as Partial<NamedChoice & { default: boolean }>[]).filter((item) => typeof item?.name === 'string')
-      role = (roles.find((item) => item.default) ?? roles[0])?.name
-    }
-    return { ...(server && { server }), ...(model && { model }), ...(role && { role }), sandbox: null }
-  }
-
-  private async closeLister(key: string): Promise<void> {
-    const lister = this.listers.get(key)
-    if (!lister) return
-    this.listers.delete(key)
-    clearTimeout(lister.idle)
-    await lister.started.then(() => lister.session.close(), () => {}).catch(() => {})
   }
 
   /**
@@ -757,7 +718,6 @@ export class Core extends EventEmitter<CoreEvents> {
   async close(): Promise<void> {
     this.terminals.closeAll()
     await Promise.all([
-      ...[...this.listers.keys()].map((key) => this.closeLister(key)),
       ...[...this.entries.values()].map(({ session }) => session.close()),
     ])
     for (const { moka } of this.remotes.values()) moka.close()

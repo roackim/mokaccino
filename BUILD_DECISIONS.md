@@ -2055,3 +2055,31 @@ big.todo: "file edition". FOUNDATIONAL_DECISIONS.md, "Editing files".
 - Autocompletion only on Ctrl+Space (words of the file): no popup while
   typing.
 
+## The smaller gaps (2026-12-11)
+
+The user: "lets fix the smaller gaps" (the terminal at 80 columns:
+dropped, never reproduced).
+
+- **Quick open lists the files itself**, no moka: git's list (`ls-files
+  --cached --others --exclude-standard`: tracked and new, not ignored),
+  else a walk that skips the usual heavy folders (`WALK_SKIPPED`), at
+  most 20 000; locally, and on a host by `start`'s `files` op. It
+  replaces the hidden moka of "A project with no session" (its lister,
+  started per project and closed when idle), and moka's own list there
+  (500 files, 4 folders deep: too few for quick open). Links in the
+  transcript are checked against the same list. The `@` picker keeps
+  moka's list (moka's context settings, its skills).
+- **A PDF through mokaccino's own scheme** (`mokaccino-pdf://pdf/<project
+  key>/<path>`, served by the main process from the core), not a blob:
+  the viewer shows the file's name (a blob showed its id), and a PDF has
+  its own limit (200 MB, `PDF_LIMIT`), not a text file's 10 MB. Only a
+  `.pdf` of a project of the sidebar is served. The CSP's `frame-src` is
+  that scheme instead of `blob:`.
+- **A copy in from outside shows itself**: "Copying “name” (size)…" over
+  the file tree while it runs, the size counted beside it. Not a
+  percentage: `cp` and `tar` over ssh say nothing on the way.
+- **"New sandbox with the agent" with no session:** a setup session can
+  start from a project (the last model chosen, else moka's default); it
+  has no session to "Use it" in, so its card offers none. The Settings'
+  sandboxes page finds a project on that machine the same way.
+

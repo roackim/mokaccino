@@ -22,6 +22,7 @@ secret is ever on a command line.
     {"op": "config", "files"}             -> moka's config, replaced (see below)
     {"op": "texts", "path"}               -> {name: text}: a folder's text files
     {"op": "which", "programs"}           -> {program: true/false}: on the PATH
+    {"op": "files", "root", "limit"}      -> [path]: a project's files (quick open)
     {"op": "entries", "root", "path"}     -> [{"name", "dir"}]: a project's folder
     {"op": "bytes", "root", "path", "limit"} -> {"size", "data"?}: a project's
                                              file, base64, unless over the limit
@@ -336,6 +337,35 @@ def git(root, args):
     return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
 
 
+#: Folders a walk skips (out of a repository); as WALK_SKIPPED in src/core/project-files.ts.
+WALK_SKIPPED = (".git", "node_modules", "__pycache__", ".venv", "venv", ".cache", ".mypy_cache", ".pytest_cache", ".tox")
+
+
+def files(root, limit):
+    """A project's files, relative: git's (tracked, and new ones not ignored) in a
+    repository, else a walk; at most `limit`. As localFiles in project-files.ts."""
+    base = inside(root, "")
+    env = dict(os.environ)
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    try:
+        done = subprocess.run(["git", "-C", base, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+        if done.returncode == 0:
+            names = done.stdout.decode("utf-8", "replace").split("\0")
+            return list(dict.fromkeys(name for name in names if name))[:limit]
+    except OSError:
+        pass
+    found = []
+    for folder, folders, names in os.walk(base):
+        folders[:] = sorted(name for name in folders if name not in WALK_SKIPPED)
+        prefix = os.path.relpath(folder, base)
+        for name in sorted(names):
+            found.append(name if prefix == "." else os.path.join(prefix, name).replace(os.sep, "/"))
+            if len(found) >= limit:
+                return found
+    return found
+
+
 def main():
     os.umask(0o077)
     try:
@@ -424,6 +454,8 @@ def main():
         env = login_env() or os.environ
         path = env.get("PATH", os.defpath)
         reply({str(name): shutil.which(str(name), path=path) is not None for name in request["programs"]})
+    elif op == "files":
+        reply(files(request["root"], int(request["limit"])))
     elif op == "entries":
         folder = inside(request["root"], request.get("path", ""))
         try:

@@ -18,7 +18,7 @@ import { basename, dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import type { SandboxType } from './events'
 import { BACKEND_PROGRAMS, Moka, type MokaOptions } from './moka'
-import { READ_LIMIT, relativeInside, sortEntries, type DirEntry, type FileBytes, type FileChange } from './project-files'
+import { FILES_LIMIT, READ_LIMIT, relativeInside, sortEntries, type DirEntry, type FileBytes, type FileChange } from './project-files'
 import { SETUP_ROLE, setupRoleToml } from './setup-role'
 
 /** What mokaccino owns in moka's config folder, sent to the host (`OWNED` in remote-start.py). */
@@ -164,12 +164,16 @@ export class RemoteMoka extends Moka {
     await this.must({ op: 'write', path, text })
   }
 
+  override async projectFiles(root: string): Promise<string[]> {
+    return JSON.parse(await this.must({ op: 'files', root, limit: FILES_LIMIT })) as string[]
+  }
+
   override async projectEntries(root: string, path: string): Promise<DirEntry[]> {
     return sortEntries(JSON.parse(await this.must({ op: 'entries', root, path: relativeInside(path) })) as DirEntry[])
   }
 
-  override async projectBytes(root: string, path: string): Promise<FileBytes> {
-    return JSON.parse(await this.must({ op: 'bytes', root, path: relativeInside(path), limit: READ_LIMIT })) as FileBytes
+  override async projectBytes(root: string, path: string, limit = READ_LIMIT): Promise<FileBytes> {
+    return JSON.parse(await this.must({ op: 'bytes', root, path: relativeInside(path), limit })) as FileBytes
   }
 
   override async projectChange(root: string, change: FileChange): Promise<string> {

@@ -70,6 +70,9 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | ✓ `bringWarn`: ask before copying in from outside (paste, drop) more than `bringWarnMb` | on | `src/renderer/src/components/FilesPanel.tsx` (`BigCopy`) |
 | ✓ `bringWarnMb`: the size that asks first, in MB | 100 | `src/renderer/src/components/FilesPanel.tsx`, `src/core/project-files.ts` (`sizeUpTo`) |
 | Largest file taken in by its bytes (a pasted screenshot; files with a path have no limit) | 32 MB | `src/core/project-files.ts` (`ADD_LIMIT`) |
+| Largest file read (a tab, an editor) | 10 MB | `src/core/project-files.ts` (`READ_LIMIT`) |
+| Largest PDF shown (its own viewer, `mokaccino-pdf:`) | 200 MB | `src/core/project-files.ts` (`PDF_LIMIT`) |
+| Most files in quick open's list (git's, else a walk) | 20 000 | `src/core/project-files.ts` (`FILES_LIMIT`, `WALK_SKIPPED`) |
 
 ## Transcript
 

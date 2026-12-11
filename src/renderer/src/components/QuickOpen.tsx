@@ -6,13 +6,13 @@ import { baseName } from '../views'
 
 /**
  * Ctrl+E: a file of the project by a few letters of its path, opened as a
- * view. The list is the `@` picker's (moka's: the session's, or with none
- * a moka of the project's own), ranked the same way.
+ * view. The list is the project's (git's, else a walk: no moka needed),
+ * ranked as the `@` picker ranks.
  */
-export function QuickOpen(props: { where: string | Project; onOpen: (path: string) => void; onClose: () => void }) {
+export function QuickOpen(props: { where: Project; onOpen: (path: string) => void; onClose: () => void }) {
   const [files] = createResource(
     () => props.where,
-    async (where) => (await window.mokaccino.files(where)).filter((path) => !path.endsWith('/')),
+    (where) => window.mokaccino.files(where),
   )
   const [query, setQuery] = createSignal('')
   const [chosen, setChosen] = createSignal(0)

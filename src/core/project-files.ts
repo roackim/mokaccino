@@ -240,18 +240,52 @@ export function sortEntries(entries: DirEntry[]): DirEntry[] {
   return entries.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1))
 }
 
-/** A file's bytes, unless it is over `READ_LIMIT`. */
-export async function localBytes(root: string, path: string): Promise<FileBytes> {
+/** A file's bytes, unless it is over `limit` (`READ_LIMIT`). */
+export async function localBytes(root: string, path: string, limit = READ_LIMIT): Promise<FileBytes> {
   const full = await resolveInside(root, path)
   const file = await open(full, 'r')
   try {
     const { size, isFile } = await file.stat().then((info) => ({ size: info.size, isFile: info.isFile() }))
     if (!isFile) throw new Error(`not a file: ${path}`)
-    if (size > READ_LIMIT) return { size }
+    if (size > limit) return { size }
     return { size, data: (await file.readFile()).toString('base64') }
   } finally {
     await file.close()
   }
+}
+
+/** The largest PDF shown (in its own viewer, not read as text): past it, not shown. */
+export const PDF_LIMIT = 200 * 1024 * 1024
+
+/** The most files a project's list holds (quick open): a huge tree is cut there. */
+export const FILES_LIMIT = 20000
+/** Folders a walk skips (out of a repository: no .gitignore to say so). As remote-start.py's. */
+export const WALK_SKIPPED = ['.git', 'node_modules', '__pycache__', '.venv', 'venv', '.cache', '.mypy_cache', '.pytest_cache', '.tox']
+
+/**
+ * A project's files, relative, for quick open: git's (tracked, and new ones
+ * it does not ignore) in a repository; else a walk, `WALK_SKIPPED` left
+ * out, links not followed. At most `FILES_LIMIT`. As remote-start.py's
+ * `files`.
+ */
+export async function localFiles(root: string): Promise<string[]> {
+  // No --deduplicate (git 2.31+): a conflicted file's stages are told apart here.
+  const listed = await localGit(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
+  if (listed !== null) return [...new Set(listed.split('\0').filter(Boolean))].slice(0, FILES_LIMIT)
+  const base = await realpath(root)
+  const found: string[] = []
+  const walk = async (folder: string, prefix: string): Promise<void> => {
+    const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      if (found.length >= FILES_LIMIT) return
+      if (entry.isDirectory()) {
+        if (!WALK_SKIPPED.includes(entry.name)) await walk(join(folder, entry.name), `${prefix}${entry.name}/`)
+      } else found.push(`${prefix}${entry.name}`)
+    }
+  }
+  await walk(base, '')
+  return found
 }
 
 /** Runs git in `root`: its output, or null when git is missing or fails (not a repository). */
