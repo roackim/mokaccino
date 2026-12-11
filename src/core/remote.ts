@@ -18,7 +18,7 @@ import { basename, dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import type { SandboxType } from '../shared'
 import { BACKEND_PROGRAMS, lastLine, Moka, type MokaOptions } from './moka'
-import { FILES_LIMIT, READ_LIMIT, relativeInside, sortEntries, type DirEntry, type FileBytes, type FileChange } from './project-files'
+import { FILES_LIMIT, READ_LIMIT, WALK_SKIPPED, relativeInside, sortEntries, type DirEntry, type FileBytes, type FileChange } from './project-files'
 import { SETUP_ROLE, setupRoleToml } from './setup-role'
 
 /** What mokaccino owns in moka's config folder, sent to the host (`OWNED` in remote-start.py). */
@@ -165,15 +165,15 @@ export class RemoteMoka extends Moka {
   }
 
   protected override async bareFiles(root: string): Promise<string[]> {
-    return JSON.parse(await this.must({ op: 'files', root, limit: FILES_LIMIT, env: this.hello?.env })) as string[]
+    return this.read(await this.must({ op: 'files', root, limit: FILES_LIMIT, skipped: WALK_SKIPPED, env: this.hello?.env }), isTexts, 'files')
   }
 
   protected override async projectWalk(root: string): Promise<string[]> {
-    return JSON.parse(await this.must({ op: 'files', root, limit: FILES_LIMIT, git: false })) as string[]
+    return this.read(await this.must({ op: 'files', root, limit: FILES_LIMIT, skipped: WALK_SKIPPED, git: false }), isTexts, 'files')
   }
 
   override async projectEntries(root: string, path: string): Promise<DirEntry[]> {
-    return sortEntries(JSON.parse(await this.must({ op: 'entries', root, path: relativeInside(path) })) as DirEntry[])
+    return sortEntries(this.read(await this.must({ op: 'entries', root, path: relativeInside(path) }), isEntries, 'entries'))
   }
 
   override async projectBytes(root: string, path: string, limit = READ_LIMIT): Promise<FileBytes> {
@@ -187,12 +187,12 @@ export class RemoteMoka extends Moka {
     const all = Buffer.concat(pieces)
     pieces.length = 0
     const line = all.indexOf(10)
-    const head = JSON.parse(all.subarray(0, line).toString('utf8')) as { size: number; follows?: boolean }
+    const head = this.read(all.subarray(0, line).toString('utf8'), isBytesHead, 'bytes')
     return head.follows ? { size: head.size, data: all.subarray(line + 1).toString('base64') } : { size: head.size }
   }
 
   override async projectChange(root: string, change: FileChange): Promise<string> {
-    return (JSON.parse(await this.must({ op: 'change', root, change })) as { path: string }).path
+    return this.read(await this.must({ op: 'change', root, change }), isMade, 'change').path
   }
 
   /** Sent as a tar down the connection (`tar` here and there), unpacked there under a free name. */
@@ -208,16 +208,16 @@ export class RemoteMoka extends Moka {
     const [result, packed] = await Promise.all([this.run(child), this.run(tar, undefined, true)])
     if (packed.code !== 0 && result.code === 0) throw new Error(`could not read ${name}: ${packed.stderr.trim()}`)
     if (result.code !== 0) throw this.failure(result.stderr, result.code)
-    return (JSON.parse(result.stdout) as { path: string }).path
+    return this.read(result.stdout, isMade, 'receive').path
   }
 
   protected override async bareGit(root: string, args: string[]): Promise<string | null> {
-    return (JSON.parse(await this.must({ op: 'git', root, args, env: this.hello?.env })) as { out: string | null }).out
+    return this.read(await this.must({ op: 'git', root, args, env: this.hello?.env }), isGitOut, 'git').out
   }
 
   /** The folders in a folder of the host (the folder explorer); `path` resolved, `~` by default. */
-  async folders(path = '~'): Promise<{ path: string; folders: string[] }> {
-    return JSON.parse(await this.must({ op: 'list', path })) as { path: string; folders: string[] }
+  override async folders(path = '~'): Promise<{ path: string; folders: string[] }> {
+    return this.read(await this.must({ op: 'list', path }), isFolders, 'list')
   }
 
   /** moka's config folder on the host (mokaccino's, sent from here), once reached. */
@@ -231,12 +231,12 @@ export class RemoteMoka extends Moka {
     await this.reached()
     const { code, stdout, stderr } = await this.run(this.start(), JSON.stringify({ op: 'texts', path: 'config/sandboxes' }) + '\n')
     if (code !== 0) throw this.failure(stderr, code)
-    return JSON.parse(stdout) as Record<string, string>
+    return this.read(stdout, isTextsByName, 'texts')
   }
 
   /** Which sandbox backends are installed on the host (on its login shell's PATH). */
   override async backends(): Promise<Record<SandboxType, boolean>> {
-    const found = JSON.parse(await this.must({ op: 'which', programs: Object.values(BACKEND_PROGRAMS), env: this.hello?.env })) as Record<string, boolean>
+    const found = this.read(await this.must({ op: 'which', programs: Object.values(BACKEND_PROGRAMS), env: this.hello?.env }), isFound, 'which')
     return Object.fromEntries(
       Object.entries(BACKEND_PROGRAMS).map(([type, program]) => [type, found[program] === true]),
     ) as Record<SandboxType, boolean>
@@ -244,7 +244,7 @@ export class RemoteMoka extends Moka {
 
   /** Every session kept on the host: `session.json`'s text, by id. */
   async sessions(): Promise<Record<string, string>> {
-    return JSON.parse(await this.must({ op: 'sessions' })) as Record<string, string>
+    return this.read(await this.must({ op: 'sessions' }), isTextsByName, 'sessions')
   }
 
   /** Ends the shared connection. */
@@ -304,7 +304,7 @@ export class RemoteMoka extends Moka {
       hello = await this.run(this.start(), '{"op":"hello"}\n')
     }
     if (hello.code !== 0) throw this.failure(hello.stderr, hello.code)
-    const said = JSON.parse(hello.stdout) as Hello
+    const said = this.read(hello.stdout, isHello, 'hello')
     if (!said.ok) throw new Error(`${this.host}: python3 is ${said.python.join('.')}, moka needs 3.11 or later`)
     this.hello = said
   }
@@ -384,6 +384,18 @@ export class RemoteMoka extends Moka {
       child.once('error', (error) => resolve({ code: -1, stdout, stderr: error.message }))
       child.once('close', (code) => resolve({ code, stdout, stderr }))
     })
+  }
+
+  /** The helper's answer, read: one not of the shape asked (a traceback, another version's) says so. */
+  private read<T>(text: string, is: (value: unknown) => value is T, op: string): T {
+    let value: unknown
+    try {
+      value = JSON.parse(text)
+    } catch {
+      value = undefined
+    }
+    if (!is(value)) throw new Error(`${this.host}: ${op}: an answer mokaccino cannot read`)
+    return value
   }
 
   private failure(stderr: string, code: number | null, what?: string): Error {
@@ -498,3 +510,17 @@ export async function sshHosts(home: string): Promise<string[]> {
     }
   })
 }
+
+// The shapes of the helper's answers (remote-start.py), checked lightly: what feeds the window.
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((one) => typeof one === 'string')
+const isTextsByName = (value: unknown): value is Record<string, string> => isObject(value) && Object.values(value).every((one) => typeof one === 'string')
+const isFound = (value: unknown): value is Record<string, boolean> => isObject(value) && Object.values(value).every((one) => typeof one === 'boolean')
+const isEntries = (value: unknown): value is DirEntry[] =>
+  Array.isArray(value) && value.every((one) => isObject(one) && typeof one['name'] === 'string' && typeof one['dir'] === 'boolean')
+const isBytesHead = (value: unknown): value is { size: number; follows?: boolean } => isObject(value) && typeof value['size'] === 'number'
+const isMade = (value: unknown): value is { path: string } => isObject(value) && typeof value['path'] === 'string'
+const isGitOut = (value: unknown): value is { out: string | null } => isObject(value) && (typeof value['out'] === 'string' || value['out'] === null)
+const isFolders = (value: unknown): value is { path: string; folders: string[] } => isObject(value) && typeof value['path'] === 'string' && isTexts(value['folders'])
+const isHello = (value: unknown): value is Hello =>
+  isObject(value) && typeof value['home'] === 'string' && Array.isArray(value['python']) && typeof value['ok'] === 'boolean' && (value['env'] === null || isTextsByName(value['env']))

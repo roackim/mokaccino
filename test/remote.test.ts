@@ -230,13 +230,14 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
   })
 
   /** A core whose remote hosts go through the fake ssh (a new one = the app reopened). */
-  async function open(): Promise<Core> {
+  async function open(browsedKept?: number): Promise<Core> {
     const local = new Moka({ command: env.moka.command as string[], env: { ...env.moka.env, FAKE_SSH_HOME: home } })
     const core = new Core({
       moka: local,
       stateDir: join(env.root, 'mokaccino'),
       prepareSetup: () => writeSetupRole(env.moka.env['MOKA_CONFIG_DIR']!),
       remote: (host) => new RemoteMoka({ host, bundle: BUNDLE, ssh: SSH, base: local }),
+      browsedKept,
     })
     cores.push(core)
     await core.load()
@@ -339,6 +340,19 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote project', () => {
     const core = await open()
     expect(await core.folders('buddy')).toEqual({ path: home, folders: ['.mokaccino-server', 'work'] })
     await expect(core.folders('buddy', 'relative')).rejects.toThrow('absolute')
+  })
+
+  it('lets go of a host only browsed, keeps one with a project', async () => {
+    mkdirSync(join(home, 'work'))
+    const core = await open(300)
+    await core.folders('buddy')
+    expect(Object.keys(core.hosts())).toEqual(['buddy'])
+    await vi.waitFor(() => expect(core.hosts()).toEqual({}), { timeout: 3000 })
+    // Browsed, then a project added there: kept past the time.
+    await core.folders('buddy')
+    await core.addProject(join(home, 'work'), 'buddy')
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(core.hosts()['buddy']).toMatchObject({ state: 'ready' })
   })
 
   it('stays in the sidebar when its host cannot be reached, and says why', async () => {

@@ -11,28 +11,28 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { EventEmitter } from 'node:events'
-import { rename, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
+import { checkAnswers, checked, checkMessage, checkSettings, text } from './checks'
 import { logged } from './log'
-import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage, type RemovedWhy } from '../shared'
+import { pullSandboxes, recordChanges, sandboxState, turnChanges, type SandboxState } from './setup-turn'
+import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, projectKey, type RemovedWhy } from '../shared'
 import type {
   Activity,
   HostState,
-  Answers,
   Attention,
   SessionEvent,
   ChoiceKind,
   Choices,
   NamedChoice,
   Project,
-  SandboxChange,
   SandboxMachine,
   SessionInfo,
   Settings,
   SetupInfo,
 } from '../shared'
-import { mokaProjectKey, readRoles, writeConfigFile } from './moka-files'
-import { GIT_STATUS, gitDiffArgs, localFolders, parseGitStatus, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
+import { mokaProjectKey, readRoles } from './moka-files'
+import { GIT_STATUS, gitDiffArgs, parseGitStatus, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
 import { listedModels, type Moka } from './moka'
 import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
@@ -43,8 +43,7 @@ import { Terminals } from './terminals'
 
 export type { SessionInfo }
 
-/** The longest message accepted from the window. */
-export const MAX_PROMPT = 1024 * 1024
+export { MAX_PROMPT } from './checks'
 /** The longest title kept from a first message. */
 const TITLE = 80
 
@@ -92,12 +91,6 @@ interface Entry {
   sandboxChanged?: boolean
 }
 
-/** Each sandbox as moka lists it, by name, and the global sandboxes folder's files (name: text). */
-interface SandboxState {
-  rows: Map<string, Record<string, unknown>>
-  files: Record<string, string>
-}
-
 export interface CoreOptions {
   moka: Moka
   /** `XDG_STATE_HOME/mokaccino`. */
@@ -106,6 +99,8 @@ export interface CoreOptions {
   prepareSetup?: () => Promise<void>
   /** moka on a remote host (`RemoteMoka`, with `moka` as its base); none: remote projects cannot run. */
   remote?: (host: string) => RemoteMoka
+  /** How long a host only browsed stays connected (ms); `BROWSED_KEPT` by default. */
+  browsedKept?: number
 }
 
 /** A remote host: its moka, its sessions' store, how it is reached. */
@@ -115,14 +110,19 @@ interface Host {
   state: HostState
   /** Its sessions being listed. */
   loading?: Promise<void>
+  /** Browsed only (no project there yet): the connection ends when this fires. */
+  idle?: ReturnType<typeof setTimeout>
 }
 
+/** How long a host browsed in the folder picker, with no project there, stays connected (ms). */
+const BROWSED_KEPT = 2 * 60 * 1000
 
 export class Core extends EventEmitter<CoreEvents> {
   private readonly moka: Moka
   private readonly store: Store
   private readonly prepareSetup: () => Promise<void>
   private readonly remote?: (host: string) => RemoteMoka
+  private readonly browsedKept: number
   private readonly remotes = new Map<string, Host>()
   private readonly entries = new Map<string, Entry>()
   /** The settings last picked: a new session starts with them. */
@@ -141,6 +141,7 @@ export class Core extends EventEmitter<CoreEvents> {
     this.store = new Store(options.stateDir)
     this.prepareSetup = options.prepareSetup ?? (async () => {})
     this.remote = options.remote
+    this.browsedKept = options.browsedKept ?? BROWSED_KEPT
   }
 
   /** A session saved with nothing in it (older versions did): removed, and true. */
@@ -201,8 +202,30 @@ export class Core extends EventEmitter<CoreEvents> {
   async folders(host: string, path: unknown = '~'): Promise<{ path: string; folders: string[] }> {
     const where = text(path, 'path')
     if (where !== '~' && !where.startsWith('/') && !where.startsWith('~/')) throw new Error('a folder is an absolute path')
-    if (host === 'local') return localFolders(where, homedir())
-    return this.hostOf(checkHost(host)).moka.folders(where)
+    if (host === 'local') return this.moka.folders(where)
+    const known = this.hostOf(checkHost(host))
+    try {
+      return await known.moka.folders(where)
+    } finally {
+      this.letGo(host, known)
+    }
+  }
+
+  /**
+   * A host with no project, browsed in the folder picker: its connection
+   * (and the core's record of it) ends `BROWSED_KEPT` after the last look,
+   * rather than staying until the app quits. A project there keeps it.
+   */
+  private letGo(host: string, known: Host): void {
+    clearTimeout(known.idle)
+    if (this.projectList.some((project) => project.host === host)) return
+    known.idle = setTimeout(() => {
+      if (this.projectList.some((project) => project.host === host) || this.remotes.get(host) !== known) return
+      known.moka.close()
+      this.remotes.delete(host)
+      this.emit('hosts', this.hosts())
+    }, this.browsedKept)
+    known.idle.unref?.()
   }
 
   private hostOf(host: string): Host {
@@ -740,7 +763,10 @@ export class Core extends EventEmitter<CoreEvents> {
     await Promise.all([
       ...[...this.entries.values()].map(({ session }) => session.close()),
     ])
-    for (const { moka } of this.remotes.values()) moka.close()
+    for (const { moka, idle } of this.remotes.values()) {
+      clearTimeout(idle)
+      moka.close()
+    }
   }
 
   /** Where session `id`'s conversation is (moka writes it), on its host. */
@@ -906,7 +932,7 @@ export class Core extends EventEmitter<CoreEvents> {
   private async beginSetupTurn(entry: Entry): Promise<void> {
     // Unknown (moka or the host did not answer): the turn's end compares nothing. An empty state
     // would make every file new, and copy a host's whole, maybe older, folder over this machine's.
-    entry.before = this.sandboxState(entry).catch(() => undefined)
+    entry.before = sandboxState(this.mokaOf(entry.host), entry.meta.project.path).catch(() => undefined)
     await entry.before
   }
 
@@ -922,84 +948,18 @@ export class Core extends EventEmitter<CoreEvents> {
     const setup = entry.meta.setup
     if (!before || !setup) return
     const moka = this.mokaOf(entry.host)
-    const after = await this.sandboxState(entry).catch(() => undefined)
+    const after = await sandboxState(moka, entry.meta.project.path).catch(() => undefined)
     if (!after) return
-    const touched = Object.keys({ ...before.files, ...after.files }).filter((file) => before.files[file] !== after.files[file])
-    const owner = (file: string) => file.split('.')[0]!
-    const changed = [
-      ...new Set([
-        ...touched.map(owner),
-        ...[...new Set([...before.rows.keys(), ...after.rows.keys()])].filter(
-          (name) => JSON.stringify(before.rows.get(name)) !== JSON.stringify(after.rows.get(name)),
-        ),
-      ]),
-    ].filter(Boolean)
+    const { touched, changed } = turnChanges(before, after)
     if (!changed.length) return
-    if (entry.host !== 'local') await this.pullSandboxes(touched, after.files)
-    const { problems } = await moka.check(entry.meta.project.path).catch((error: unknown) => (logged('moka check')(error), { problems: [] }))
-    const found = (name: string) =>
-      problems.filter((problem) => problem.file === `sandboxes/${name}.toml`).map((problem) => problem.message)
-    for (const name of changed) {
-      const row = after.rows.get(name)
-      const file = after.files[`${name}.toml`] !== undefined
-      let change: SandboxChange | undefined
-      if (row) {
-        const image = typeof row['image'] === 'string' && row['image']
-        change = {
-          name,
-          type: typeof row['type'] === 'string' ? row['type'] : undefined,
-          description: typeof row['description'] === 'string' ? row['description'] : null,
-          built: image ? row['image_present'] === true : null,
-          host: entry.host,
-          problems: found(name),
-        }
-      } else if (file) {
-        // A file moka does not load.
-        const why = found(name)
-        change = { name, host: entry.host, problems: why.length ? why : ['moka does not load this sandbox'] }
-      } else if (before.rows.has(name) || before.files[`${name}.toml`] !== undefined || setup.changes.some((known) => known.name === name)) {
-        change = { name, removed: true, host: entry.host, problems: [] }
-      }
-      if (!change) continue
-      const at = setup.changes.findIndex((known) => known.name === name)
-      if (at >= 0) setup.changes[at] = change
-      else setup.changes.push(change)
+    if (entry.host !== 'local') {
+      const folder = this.moka.configFolder()
+      if (folder) await pullSandboxes(folder, touched, after.files)
     }
+    const { problems } = await moka.check(entry.meta.project.path).catch((error: unknown) => (logged('moka check')(error), { problems: [] }))
+    recordChanges(setup, changed, before, after, entry.host, problems)
     await this.save(entry)
     this.sandboxesChanged(changed)
-  }
-
-  /**
-   * The sandbox files a remote setup turn changed on its host, written in
-   * this machine's config (the one mokaccino sends everywhere); one gone
-   * there is set aside here (`.removed`). Only what the turn touched: the
-   * rest of this machine's config may be newer than the host's copy.
-   */
-  private async pullSandboxes(touched: string[], files: Record<string, string>): Promise<void> {
-    const folder = this.moka.configFolder()
-    if (!folder) return
-    for (const name of touched) {
-      if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) continue
-      const text = files[name]
-      if (text !== undefined) await writeConfigFile(folder, `sandboxes/${name}`, text)
-      else await rename(join(folder, 'sandboxes', name), join(folder, 'sandboxes', `${name}.removed`)).catch(logged('set a sandbox aside'))
-    }
-  }
-
-  /** The sandboxes moka lists for the session's project, and the global sandboxes folder's files, where it runs. */
-  private async sandboxState(entry: Entry): Promise<SandboxState> {
-    const moka = this.mokaOf(entry.host)
-    // The files first: listing may send a host the config again (a save meanwhile), over what the turn wrote there.
-    const files = await moka.sandboxFiles()
-    const { items } = await moka.list(['sandboxes'], entry.meta.project.path)
-    const rows = new Map<string, Record<string, unknown>>()
-    for (const item of items) {
-      const row = item as Record<string, unknown>
-      if (typeof row['name'] === 'string') rows.set(row['name'], row)
-    }
-    // A backup is not a change of its own.
-    for (const name of Object.keys(files)) if (/\.(bak|removed)$/.test(name)) delete files[name]
-    return { rows, files }
   }
 
   /** A new session's number in `project`: one more than the highest of its sessions (numbers never come back while a higher one is there). */
@@ -1089,91 +1049,8 @@ function titleOf(message: string): string {
   return `${space > 40 ? cut.slice(0, space) : cut}…`
 }
 
-/** The most images one message takes, and the largest (base64 characters, about 30 MB of image). */
-const MOST_IMAGES = 20
-const LARGEST_IMAGE = 40 * 1024 * 1024
-
 /** Why a message was not taken: its chat's moka could not start (the chat says why). */
 const NOT_STARTED = 'not sent: moka could not start'
-
-/** A message to send, checked (not empty, not too long, its images): the images that go with it. */
-function checkMessage(message: unknown, images: unknown): PastedImage[] {
-  if (typeof message !== 'string' || !message.trim()) throw new Error('empty message')
-  if (message.length > MAX_PROMPT) throw new Error('message too long')
-  return checkImages(images, message)
-}
-
-/** Pasted images, checked; only those whose marker is in `text` (moka would drop the others). */
-function checkImages(value: unknown, text: string): PastedImage[] {
-  if (!Array.isArray(value) || value.length > MOST_IMAGES) throw new Error('bad images')
-  const marked = new Set([...text.matchAll(IMAGE_MARKER)].map((match) => Number(match[1])))
-  return value
-    .map((image: unknown): PastedImage => {
-      const { n, name, mime, data } = (image ?? {}) as Record<string, unknown>
-      if (
-        typeof n !== 'number' ||
-        !Number.isInteger(n) ||
-        n < 1 ||
-        typeof name !== 'string' ||
-        name.length > 200 ||
-        !IMAGE_TYPES.includes(mime as PastedImage['mime']) ||
-        typeof data !== 'string' ||
-        !data ||
-        data.length > LARGEST_IMAGE ||
-        !/^[A-Za-z0-9+/]+={0,2}$/.test(data)
-      ) {
-        throw new Error('bad image')
-      }
-      return { n, name, mime: mime as PastedImage['mime'], data }
-    })
-    .filter((image) => marked.has(image.n))
-}
-
-function checked(value: unknown, what: string): string {
-  if (typeof value !== 'string' || !value || value.length > 200) throw new Error(`bad ${what}`)
-  return value
-}
-
-function text(value: unknown, what: string, empty = false): string {
-  if (typeof value !== 'string' || (!empty && !value) || value.length > MAX_PROMPT) {
-    throw new Error(`bad ${what}`)
-  }
-  return value
-}
-
-/**
- * A settings change: any of server, model, effort, role (a name, or null for
- * moka's choice) and sandbox (a name, or null for none: tools on the host).
- */
-function checkSettings(value: unknown): Settings {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('bad settings')
-  const change: Settings = {}
-  for (const [key, setting] of Object.entries(value as Record<string, unknown>)) {
-    if (!['server', 'model', 'effort', 'role', 'sandbox'].includes(key)) throw new Error(`unknown setting ${key}`)
-    if (setting !== null && (typeof setting !== 'string' || !setting.trim() || setting.length > 200)) {
-      throw new Error(`bad ${key}`)
-    }
-    if (key === 'sandbox') change.sandbox = setting as string | null
-    else change[key as 'server'] = (setting as string | null) ?? undefined
-  }
-  if (change.model !== undefined && change.server === undefined) throw new Error('a model belongs to a server')
-  return change
-}
-
-/** Answers as moka takes them: `{ id: { choices: string[], text: string } }`, or null. */
-function checkAnswers(value: unknown): Answers | null {
-  if (value === null) return null
-  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('bad answers')
-  const answers: Answers = {}
-  for (const [id, answer] of Object.entries(value as Record<string, unknown>)) {
-    const { choices, text: written } = (answer ?? {}) as { choices?: unknown; text?: unknown }
-    if (!Array.isArray(choices) || !choices.every((choice) => typeof choice === 'string')) {
-      throw new Error('bad answers')
-    }
-    answers[id] = { choices: choices as string[], text: text(written ?? '', 'answer', true) }
-  }
-  return answers
-}
 
 /** Its last turn ended after the user last looked at it. */
 function unseen(meta: SessionMeta): boolean {

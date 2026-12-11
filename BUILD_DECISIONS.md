@@ -2454,3 +2454,44 @@ Measured first (headless app, fake model and host), fixed what showed:
   name. Events and RPC results stay trusted (lockstep, by design).
 - The streaming smoke test streams longer (it once ended within its
   800 ms window under a full run).
+
+## Audit batch 14: hosts (2026-12-11)
+
+- **No `Host` rename** (F44): `Moka` already is the host abstraction
+  (this machine), `RemoteMoka` the ssh one, picked in one place
+  (`Core.mokaOf`/`storeOf`). Renaming them, or a new interface over them,
+  would touch ~60 call sites and change no behaviour. Instead: moka.ts
+  says what `Moka` is (its v1 doc said a prefix would be added "and
+  nothing else will change"), and the last local branch for a host
+  operation (the folder picker's `localFolders`) became `Moka.folders`,
+  which `RemoteMoka` overrides like the rest.
+- **core.ts split where it was least tied** (F11): the window's input
+  checks in `checks.ts`; the setup turn's sandbox tracking (state, what
+  changed, the card's rows, the files brought back from a host) in
+  `setup-turn.ts`, plain functions. core.ts: 1181 → 1058 lines. The
+  workspace pass-throughs stayed: each is 2 lines (find the place, call
+  its host); a module for them would only forward again.
+- **A host only browsed is let go** (F45): after the folder picker's
+  last look there, 2 minutes with no project on it, its ssh master ends
+  and it leaves the hosts list. A project there keeps it. The time is a
+  `Core` option (tests use 300 ms).
+- **The helper's answers read by shape** (F14): each `JSON.parse(...) as
+  T` in remote.ts is now `read(text, isX, op)`: a light check of what
+  feeds the window (lists of strings, entries with name and dir, paths,
+  hello's fields). A traceback or another version's answer says "<host>:
+  <op>: an answer mokaccino cannot read" instead of breaking later.
+- **The Python mirror aligned** (F16):
+  - `WALK_SKIPPED` is sent with the `files` request; the Python copy is
+    gone.
+  - The walk (no git) is the same on both: a folder's files then its
+    folders, by code point; a link to a folder neither listed nor
+    followed (TS listed it as a file).
+  - A FIFO in the project: `localBytes` checks it is a file before
+    opening it (opening one waited for a writer for good).
+  - The login shell past its time: its whole process group is killed
+    (`detached`), as Python does; what its startup files started no
+    longer lives on.
+  - Tests that run on both machines: the walk and the FIFO, the folder
+    picker's listing; with the existing ones, every file op of the
+    helper (entries, bytes, files, change, save, git, list) now runs on
+    both.

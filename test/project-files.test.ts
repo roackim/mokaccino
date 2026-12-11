@@ -225,6 +225,38 @@ describe.each(machines)('on %s', (where, make) => {
     expect(readFileSync(join(root, 'secret'), 'utf8')).not.toBe('x')
   })
 
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('walks the same on both machines, and never opens a FIFO', async () => {
+    const moka = make()
+    rmSync(join(project, '.git'), { recursive: true })
+    mkdirSync(join(project, 'z'))
+    writeFileSync(join(project, 'z', 'in.txt'), '')
+    writeFileSync(join(project, 'Zeta.txt'), '')
+    symlinkSync(join(project, 'src'), join(project, 'folder-link'))
+    symlinkSync(join(project, 'a.md'), join(project, 'file-link'))
+    execFileSync('mkfifo', [join(project, 'pipe')])
+    const walked = await moka.projectFiles(project)
+    // A folder's files first (by code point: capitals first), then its folders; a link to a folder left out.
+    expect(walked.indexOf('Zeta.txt')).toBeLessThan(walked.indexOf('a.md'))
+    expect(walked.indexOf('pipe')).toBeLessThan(walked.indexOf('src/b.ts'))
+    expect(walked.indexOf('src/b.ts')).toBeLessThan(walked.indexOf('z/in.txt'))
+    expect(walked).toContain('file-link')
+    expect(walked.some((path) => path.startsWith('folder-link'))).toBe(false)
+    // A FIFO is not a file to read: refused at once, not waited on.
+    await expect(moka.projectBytes(project, 'pipe')).rejects.toThrow('not a file')
+  })
+
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('lists the folders of a folder, for the picker', async () => {
+    const moka = make()
+    for (const folder of ['b', 'A', '.hidden']) mkdirSync(join(project, 'pick', folder), { recursive: true })
+    writeFileSync(join(project, 'pick', 'file.txt'), '')
+    symlinkSync(join(project, 'pick', 'b'), join(project, 'pick', 'link'))
+    const listed = await moka.folders(join(project, 'pick'))
+    expect(listed.path).toBe(join(realpathSync(project), 'pick'))
+    // Hidden ones too, a link to a folder as one; files left out.
+    expect(listed.folders).toEqual(['.hidden', 'A', 'b', 'link'])
+    await expect(moka.folders(join(project, 'nowhere'))).rejects.toThrow()
+  })
+
   it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('saves all or nothing, the mode, the links kept', async () => {
     const moka = make()
     const data = (text: string) => Buffer.from(text).toString('base64')

@@ -27,13 +27,19 @@ export function loginShellEnv(
       child = spawn(shell, ['-l', '-i', '-c', `printf '%s' ${mark}; env -0; printf '%s' ${mark}`], {
         stdio: ['ignore', 'pipe', 'ignore'],
         env: process.env,
+        // Its own process group: past the time, what its startup files started goes with it (as login_env).
+        detached: true,
       })
     } catch {
       resolve(undefined)
       return
     }
     const timer = setTimeout(() => {
-      child.kill('SIGKILL')
+      try {
+        process.kill(-child.pid!, 'SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
       resolve(undefined)
     }, timeout)
     child.stdout!.setEncoding('utf8').on('data', (text: string) => (output += text))

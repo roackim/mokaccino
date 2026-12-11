@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 import { loginShellEnv, parseEnv, withShellEnv } from '../src/core/shell-env'
 
 describe("the login shell's environment", () => {
@@ -20,5 +23,20 @@ describe("the login shell's environment", () => {
     const env = await loginShellEnv('/bin/bash', 10000)
     expect(env?.['HOME']).toBeTruthy()
     expect(await loginShellEnv('/no/such/shell', 2000)).toBeUndefined()
+  })
+
+  it('gives up on a shell that waits, and stops what its startup files started', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'mokaccino-shell-'))
+    try {
+      // A "shell" whose startup starts a long job, then waits for input.
+      const mark = join(folder, 'job.pid')
+      const shell = join(folder, 'slow-shell')
+      writeFileSync(shell, `#!/bin/sh\nsleep 300 &\necho $! > ${mark}\nsleep 300\n`, { mode: 0o755 })
+      expect(await loginShellEnv(shell, 500)).toBeUndefined()
+      const pid = Number(readFileSync(mark, 'utf8'))
+      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 3000 })
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })

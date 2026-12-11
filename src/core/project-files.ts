@@ -355,6 +355,8 @@ export function sortEntries(entries: DirEntry[]): DirEntry[] {
 /** A file's bytes, unless it is over `limit` (`READ_LIMIT`). */
 export async function localBytes(root: string, path: string, limit = READ_LIMIT): Promise<FileBytes> {
   const full = await resolveInside(root, path)
+  // A plain file first: opening a FIFO waits for a writer, for good (remote-start.py checks the same).
+  if (!(await stat(full)).isFile()) throw new Error(`not a file: ${path}`)
   const file = await open(full, 'r')
   try {
     const { size, isFile } = await file.stat().then((info) => ({ size: info.size, isFile: info.isFile() }))
@@ -371,8 +373,8 @@ export const PDF_LIMIT = 200 * 1024 * 1024
 
 /** The most files a project's list holds (quick open): a huge tree is cut there. */
 export const FILES_LIMIT = 20000
-/** Folders a walk skips (out of a repository: no .gitignore to say so). As remote-start.py's. */
-const WALK_SKIPPED = ['.git', 'node_modules', '__pycache__', '.venv', 'venv', '.cache', '.mypy_cache', '.pytest_cache', '.tox']
+/** Folders a walk skips (out of a repository: no .gitignore to say so); sent to remote-start.py with the request. */
+export const WALK_SKIPPED = ['.git', 'node_modules', '__pycache__', '.venv', 'venv', '.cache', '.mypy_cache', '.pytest_cache', '.tox']
 
 /**
  * A project's files, relative, for quick open: git's (tracked, and new ones
@@ -398,14 +400,24 @@ export function gitFiles(listed: string): string[] {
 export async function localWalk(root: string): Promise<string[]> {
   const base = await realpath(root)
   const found: string[] = []
+  // As Python's `os.walk` (remote-start.py): a folder's files first, then its folders, each sorted by
+  // code point; a link to a folder is neither listed nor followed.
   const walk = async (folder: string, prefix: string): Promise<void> => {
     const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
-    entries.sort((a, b) => a.name.localeCompare(b.name))
+    const byPoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+    const folders: string[] = []
+    const names: string[] = []
     for (const entry of entries) {
+      if (entry.isDirectory()) folders.push(entry.name)
+      else if (!entry.isSymbolicLink() || !(await stat(join(folder, entry.name)).catch(() => undefined))?.isDirectory()) names.push(entry.name)
+    }
+    for (const name of names.sort(byPoint)) {
       if (found.length >= FILES_LIMIT) return
-      if (entry.isDirectory()) {
-        if (!WALK_SKIPPED.includes(entry.name)) await walk(join(folder, entry.name), `${prefix}${entry.name}/`)
-      } else found.push(`${prefix}${entry.name}`)
+      found.push(`${prefix}${name}`)
+    }
+    for (const name of folders.filter((one) => !WALK_SKIPPED.includes(one)).sort(byPoint)) {
+      if (found.length >= FILES_LIMIT) return
+      await walk(join(folder, name), `${prefix}${name}/`)
     }
   }
   await walk(base, '')

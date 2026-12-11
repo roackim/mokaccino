@@ -146,9 +146,11 @@ correctly"). Add a profile for that checkout's
 ## Map of the code
 
 - `src/core/`: plain Node, no Electron.
-  - `core.ts`: projects, sessions, intents.
+  - `core.ts`: projects, sessions, intents; `checks.ts` checks what the
+    window sends; `setup-turn.ts` follows a sandbox setup turn.
   - `session.ts`: one moka process.
-  - `moka.ts`: the one place moka is run or its files are read.
+  - `moka.ts`: a machine where projects live (moka run there, its files,
+    git); `remote.ts`: the same over ssh.
   - `reader.ts`: conversation files read back into events.
   - `store.ts`: mokaccino's own files.
   - `moka-files.ts`: the config files the settings' forms read and write.

@@ -1,14 +1,18 @@
 /**
- * The one place moka commands are started (design_base.md: remote hosts).
- * In v1 moka runs on this machine; a remote host will add a prefix here
- * (`ssh host`, `wsl.exe -d <distro> --`) and nothing else will change.
+ * A machine where projects live, as the core uses it: moka run there, and
+ * the projects' files, git, terminals and moka's config folder there.
+ * `Moka` is this machine; `RemoteMoka` (remote.ts) an ssh host, the same
+ * methods over ssh and the helper script. The core picks one by the
+ * project's host (`Core.mokaOf`) and has no other local/remote branch for
+ * them (design_base.md: remote hosts).
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import type { SandboxType } from '../shared'
-import { GIT_FILES, gitFiles, localBring, localBytes, localChange, localEntries, localFiles, localGit, localWalk, sandboxGitArgs, type DirEntry, type FileBytes, type FileChange } from './project-files'
+import { GIT_FILES, gitFiles, localBring, localFolders, localBytes, localChange, localEntries, localFiles, localGit, localWalk, sandboxGitArgs, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
 /** Each sandbox backend's program. */
 export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwrap', podman: 'podman', docker: 'docker' }
@@ -119,16 +123,17 @@ export class Moka {
     )
   }
 
+  /** The folders in a folder of this machine (the folder pickers); `path` resolved, `~` by default. */
+  folders(path = '~'): Promise<{ path: string; folders: string[] }> {
+    return localFolders(path, homedir())
+  }
+
   /** Settles once moka may start (see `hold`). */
   ready(): Promise<void> {
     return this.gate
   }
 
-  /**
-   * Reads a file where moka runs (its conversation files); undefined when
-   * there is none. In v1 that is this machine; a remote host will read it
-   * through the same prefix as the commands.
-   */
+  /** Reads a file where moka runs (its conversation files); undefined when there is none. */
   async readFile(path: string): Promise<string | undefined> {
     try {
       return await readFile(path, 'utf8')
