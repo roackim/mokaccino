@@ -32,6 +32,8 @@ export interface RightBarProps {
   onTerminal: () => void
   /** The terminal icon's right-click: a menu (a terminal in a sandbox), at the pointer. */
   onTerminalMenu: (x: number, y: number) => void
+  /** Its terminal button, for a menu opened beside it from the keyboard. */
+  terminalRef?: (button: HTMLButtonElement) => void
   /** What a panel holds; nothing yet: what it will hold, in one line. */
   content: (kind: PanelKind) => JSX.Element | undefined
 }
@@ -96,6 +98,7 @@ export function RightBar(props: RightBarProps) {
         {/* A new terminal: opens a tab, not a panel. */}
         <Show when={props.project}>
           <button
+            ref={(button) => props.terminalRef?.(button)}
             type="button"
             class="flex h-8 w-8 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text"
             title="New terminal (Ctrl+`)"

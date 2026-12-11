@@ -150,19 +150,19 @@ describe('the app', () => {
     await ui.send('Run it')
     await ui.evaluate(`document.querySelector('textarea').focus()`)
     await ui.call('Input.insertText', { text: 'still typin' })
-    await ui.until(`document.querySelector('#pending')`, 15_000)
+    await ui.until(`document.querySelector('[data-pending]')`, 15_000)
     // The keys that would approve or deny it go to the draft.
     for (const [key, code] of [['g', 'KeyG'], [' ', 'Space'], ['y', 'KeyY'], ['n', 'KeyN']] as const) {
       await ui.call('Input.dispatchKeyEvent', { type: 'keyDown', key, code, text: key })
       await ui.call('Input.dispatchKeyEvent', { type: 'keyUp', key, code })
     }
     expect(await ui.evaluate(`document.querySelector('textarea').value`)).toBe('still typing yn')
-    expect(await ui.evaluate(`!!document.querySelector('#pending')`)).toBe(true)
+    expect(await ui.evaluate(`!!document.querySelector('[data-pending]')`)).toBe(true)
     // Tab: the panel has the keys; y approves.
     await ui.key('Tab', 'Tab', 9)
-    await ui.until(`document.querySelector('#pending')?.contains(document.activeElement)`)
+    await ui.until(`document.querySelector('[data-pending]')?.contains(document.activeElement)`)
     await ui.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'y', code: 'KeyY', text: 'y' })
-    await ui.until(`!document.querySelector('#pending')`)
+    await ui.until(`!document.querySelector('[data-pending]')`)
     await ui.until(`document.body.innerText.includes('done')`)
     // The draft is still there.
     await ui.until(`document.querySelector('textarea').value === 'still typing yn'`)

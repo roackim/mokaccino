@@ -508,7 +508,7 @@ body {
     opacity: 0.5;
   }
   /* Inside what waits for the user, the focus ring is theirs too. */
-  #pending :focus-visible {
+  [data-pending] :focus-visible {
     outline-color: var(--color-attention);
   }
   .button kbd,

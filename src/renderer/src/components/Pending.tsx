@@ -84,7 +84,7 @@ export function Pending(props: PendingProps) {
     <div class={joined() ? 'px-4' : 'px-4 pb-2'}>
       <div
         ref={panel}
-        id="pending"
+        data-pending
         tabIndex={-1}
         onFocusIn={engage}
         class={`mx-auto chat-column border border-attention/70 bg-bg px-3.5 py-3 ${

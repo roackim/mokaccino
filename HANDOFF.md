@@ -170,8 +170,14 @@ correctly"). Add a profile for that checkout's
   unwrapped first).
 - `src/renderer/src/`: the window (Solid, Tailwind).
   - `transcript.ts`: folds events into what is drawn.
-  - `components/`: `App` wires the parts; `Sidebar`, `Home`, `Transcript`,
-    `ToolLine`, `ThinkingLine`, `Pending`, `Input`, `SettingsRow`.
+  - `components/`: `App` wires the parts (state, tabs, panels);
+    `ChatPane` (a chat's tab), `tab-look` (a tab's label, color, buttons),
+    `Sidebar`, `Home`, `Transcript`, `ToolLine`, `ThinkingLine`,
+    `Pending`, `Input`, `SettingsRow`.
+  - `shortcuts.ts`: the window's keys as a table (App's `SHORTCUTS`).
+  - `persisted.ts`: the window's own state kept in `localStorage`
+    (widths, open panel, layouts); `drag.ts`: a resize edge's drag.
+  - `terminal-tabs.ts`: terminals as tabs (open, end, hangup).
     `components/ui/`: the small shared pieces (modal, copy button, name
     input, dropdown, palette, the settings' rows and fields).
   - `moka-config.ts`: moka's config as the settings edit it (one store).

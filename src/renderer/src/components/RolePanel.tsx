@@ -3,6 +3,7 @@ import { createResource, createSignal, For, onMount, Show, type JSX } from 'soli
 import { isHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { persisted } from '../persisted'
 import { load as loadMokaConfig, saved } from '../moka-config'
 import { paint } from './ui/paint'
 
@@ -174,23 +175,17 @@ const roleColor = (role: RoleEntry): string | undefined =>
 /** A sandbox's type, unless its name says it already. */
 const sandboxNote = (sandbox: SandboxEntry) => (sandbox.name === sandbox.type ? '' : sandbox.type)
 
-/** Which sections are folded, kept. */
-const FOLDED = 'rolePanelFolded'
-const [folded, setFolded] = createSignal<string[]>(
-  (() => {
-    try {
-      const value = JSON.parse(localStorage.getItem(FOLDED) ?? '[]') as unknown
-      return Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
-    } catch {
-      return []
-    }
-  })(),
+/** Which sections are folded, kept (once `rolePanelFolded`). */
+const folded = persisted<string[]>(
+  'role-panel-folded',
+  [],
+  (text) => {
+    const value = JSON.parse(text) as unknown
+    return Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : undefined
+  },
+  { was: 'rolePanelFolded' },
 )
-const toggleFolded = (id: string) => {
-  const now = folded().includes(id) ? folded().filter((one) => one !== id) : [...folded(), id]
-  setFolded(now)
-  localStorage.setItem(FOLDED, JSON.stringify(now))
-}
+const toggleFolded = (id: string) => folded.set(folded().includes(id) ? folded().filter((one) => one !== id) : [...folded(), id])
 
 function Section(props: { id: string; title: string; count?: number; actions?: JSX.Element; children: JSX.Element }) {
   const open = () => !folded().includes(props.id)

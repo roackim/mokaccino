@@ -1,28 +1,23 @@
-import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
+import { Plus } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { busyStatus, accentColor, ACCENTS, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
+import { busyStatus, accentColor, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
 import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
 import { dirtyKeys, disposeEditor, editorKey, isDirty, moveEditor, saveEditor } from './components/Editor'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { RemoteProject } from './components/RemoteProject'
-import { modelOf, SettingsRow, type Change } from './components/SettingsRow'
-import { fromShown, refusal, toDraft } from './images'
-import { unmention } from './mentions'
+import { type Change } from './components/SettingsRow'
+import { fromShown, toDraft } from './images'
 import { Home } from './components/Home'
 import { SettingsPage, setSettingsPage, type PageId as SettingsPageId } from './components/SettingsPage'
-import { SetupCard } from './components/SetupCard'
-import { ActionsProvider } from './components/Actions'
-import { Input } from './components/Input'
-import { Pending, type AnswerBinding } from './components/Pending'
-import { QueuedMessages } from './components/QueuedMessages'
+import { type AnswerBinding } from './components/Pending'
 import { RightBar, type PanelKind } from './components/RightBar'
 import { SessionsPanel } from './components/SessionsPanel'
 import { FilesPanel } from './components/FilesPanel'
 import { Guarded, Notices } from './components/Notices'
-import { ask, call, errorText, failed } from './notices'
+import { ask, call, failed } from './notices'
 import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
 import { MokaRolesPage } from './components/MokaSettings'
@@ -31,38 +26,25 @@ import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
 import { GitDiffView } from './components/DiffViews'
 import { FolderPicker } from './components/FolderPicker'
-import { MessageMap } from './components/MessageMap'
 import { QuickOpen } from './components/QuickOpen'
 import { ServerBanner } from './components/ServerBanner'
 import type { MokaStatus } from '../../shared'
-import { baseName, fileShape, projectRelative, folderName } from './views'
-import { closeWhere, emptyLayout, focusGroup, MAX_GROUPS, movePaths, moveTab, nextTerminal, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, terminalIds, within, type Layout, type Tab } from './layout'
-import { disposeTerminal, terminalHasFocus, TerminalView } from './components/TerminalView'
+import { baseName, projectRelative, folderName } from './views'
+import { closeWhere, emptyLayout, focusGroup, MAX_GROUPS, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
+import { terminalHasFocus, TerminalView } from './components/TerminalView'
 import { Sidebar } from './components/Sidebar'
-import { Transcript } from './components/Transcript'
-import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
+import { emptyTranscript, fold } from './transcript'
 import { chime } from './chime'
 import { setCodeTheme } from './highlight'
 import { api } from './api'
+import { TabActions, tabLookOf } from './components/tab-look'
+import { createTerminalTabs } from './terminal-tabs'
+import { ChatPane, type ChatApp, type Edit, type Lists, type Pane, type View } from './components/ChatPane'
+import { dragFrom } from './drag'
+import { persisted, persistedNumber } from './persisted'
+import { runShortcuts, type Shortcut } from './shortcuts'
 import { type ConfigFocus, copyToProject } from './moka-config'
 import { sessionState } from './components/SessionRow'
-
-
-/** What moka offers in a project (`moka list`), for the bottom bar. */
-interface Lists {
-  models?: ModelChoice[]
-  roles?: NamedChoice[]
-  sandboxes?: NamedChoice[]
-  error?: string
-}
-
-/** A session's transcript, built from its events once it is first opened, then kept live. */
-interface View {
-  transcript: Model
-  apply: (numbered: Numbered) => void
-  /** Live events held while the past ones load (fold skips what it has). */
-  held: Numbered[] | undefined
-}
 
 export function App() {
   const [projects, setProjects] = createSignal<Project[]>([])
@@ -125,9 +107,7 @@ export function App() {
    * A message being edited, per session: in the message input, what follows hidden; `draft` and
    * `images`: the draft set aside meanwhile, back once sent or cancelled.
    */
-  const [editing, setEditing] = createStore<
-    Record<string, { id: string; after: number; compacted: boolean; draft: string; images: PastedImage[] }>
-  >({})
+  const [editing, setEditing] = createStore<Record<string, Edit>>({})
   const startEdit = (session: string, id: string) => {
     const items = views.get(session)?.transcript.items ?? []
     const at = items.findIndex((item) => item.kind === 'user' && item.id === id)
@@ -192,7 +172,7 @@ export function App() {
   }
 
   /** Each open chat's own: its scroller, whether it keeps to the bottom, its message input. */
-  const panes = new Map<string, { scroller?: HTMLDivElement; stick: boolean; input?: HTMLTextAreaElement }>()
+  const panes = new Map<string, Pane>()
   const paneOf = (id: string) => {
     let pane = panes.get(id)
     if (!pane) panes.set(id, (pane = { stick: true }))
@@ -292,15 +272,8 @@ export function App() {
       const tab = focusedTab()
       if (tab && !settingsOpen()) closeTabKey(picked()[0] ?? tabKey(tab))
     })
-    const offTerminalExit = api.onTerminalExit(terminalEnded)
-    // Terminals end with the app: tabs kept from an earlier run go.
-    void api.terminals().then((running) => {
-      const known = new Set(running.map((one) => one.id))
-      setLayouts((all) =>
-        Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tab.kind === 'terminal' && !known.has(tab.id))])),
-      )
-      for (const one of running) if (one.exit !== undefined) terminalEnded(one.id, one.exit)
-    })
+    const offTerminalExit = api.onTerminalExit(terminals.ended)
+    void terminals.adopt()
     const offChime = api.onChime(chime)
     const offPrefs = api.onPrefs(setPrefs)
     void api.prefs().then(setPrefs)
@@ -426,106 +399,115 @@ export function App() {
     if (id && running()) void call(api.stop(id), 'Could not stop')
   }
 
+  /** Only with a project on screen and the settings closed. */
+  const inProject = () => !!shown() && !settingsOpen()
+  const inEditor = (event: { target?: unknown }) => !!(event.target as Element | null)?.closest?.('.editor-host')
+  /** Ctrl+\ moves the shown tab to a new group; Ctrl+Tab goes round the group's tabs. */
+  const focusedGroup = () => {
+    const now = layout()
+    const group = now?.groups[now.focused]
+    const tab = group && shownTab(group)
+    return now && group && tab && !settingsOpen() ? { now, group, tab } : undefined
+  }
+  const SHORTCUTS: Shortcut[] = [
+    {
+      // Ctrl+S: the file shown in the focused group (its editor saves itself when it has the focus).
+      keys: 'Ctrl+S',
+      run: (event) => {
+        if (inEditor(event)) return false
+        const tab = focusedTab()
+        const project = shown()
+        if (tab?.kind === 'file' && project && !settingsOpen())
+          void saveEditor(editorKey(project, tab.path)).then((saved) => saved && setRefresh((count) => count + 1))
+      },
+    },
+    {
+      // Ctrl+`: a new terminal in the project on screen; Ctrl+Shift+`: in one of its sandboxes (a menu).
+      keys: ['Ctrl+Any+`', 'Ctrl+Any+[Backquote]'],
+      run: (event) => {
+        if (!inProject()) return
+        if (event.shiftKey) askTerminal()
+        else void openTerminal()
+      },
+    },
+    {
+      // Ctrl+Tab / Ctrl+Shift+Tab: the next / previous tab of the focused group, round.
+      keys: 'Ctrl+Any+Tab',
+      run: (event) => {
+        const at = focusedGroup()
+        if (!at || at.group.tabs.length < 2) return
+        const keys = at.group.tabs.map(tabKey)
+        const index = keys.indexOf(tabKey(at.tab))
+        showTabKey(keys[(index + (event.shiftKey ? -1 : 1) + keys.length) % keys.length]!)
+      },
+    },
+    {
+      // Ctrl+\: the shown tab into a new group on the right (when its group holds another), by the key's place
+      // (Ctrl+* on a French keyboard, no AltGr).
+      keys: 'Ctrl+Any+[Backslash]',
+      run: () => {
+        const at = focusedGroup()
+        if (at && at.group.tabs.length > 1 && at.now.groups.length < MAX_GROUPS) dropTab(tabKey(at.tab), at.now.focused, 'right')
+      },
+    },
+    { keys: 'Ctrl+Any+0', run: () => home() },
+    { keys: 'Ctrl+Any+,', run: () => (settingsOpen() ? closeSettings() : openSettings()) },
+    {
+      // Ctrl+B: the right panel, the last one shown.
+      keys: 'Ctrl+B',
+      run: () => void (inProject() && openPanel(panel() ? null : lastPanel())),
+    },
+    {
+      // Ctrl+O: open a project (a folder of this machine); Ctrl+Shift+O: a remote one.
+      keys: 'Ctrl+O',
+      run: () => {
+        setRemoteOpen(false)
+        setPickingFolder((open) => !open)
+      },
+    },
+    {
+      keys: 'Ctrl+Shift+O',
+      run: () => {
+        setPickingFolder(false)
+        setRemoteOpen((open) => !open)
+      },
+    },
+    // Ctrl+E: open a file of the project.
+    { keys: 'Ctrl+E', run: () => void (inProject() && setQuickOpen((open) => !open)) },
+    // Ctrl+H: the sidebar.
+    { keys: 'Ctrl+H', run: () => sidebarHidden.set(!sidebarHidden()) },
+    {
+      // Ctrl+W: the main process takes it first (the window must not close); this is in case it did not.
+      keys: 'Ctrl+W',
+      run: () => {
+        const tab = focusedTab()
+        if (tab && !settingsOpen()) void closeTabKey(picked()[0] ?? tabKey(tab))
+      },
+    },
+    // Ctrl+1 … 9: the sidebar's sessions, in order (taken only when there is one).
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(
+      (n): Shortcut => ({
+        keys: `Ctrl+Any+${n}`,
+        run: () => {
+          const target = ordered()[n - 1]
+          if (!target) return false
+          select(target.id)
+        },
+      }),
+    ),
+  ]
   const onKey = (event: KeyboardEvent) => {
-    // An editor's own Escape (its search, a selection), not the chat's stop.
-    if (event.key === 'Escape' && (event.target as Element | null)?.closest?.('.editor-host')) return
-    // Taken already: by a menu, a dialog or a field that closes with it (each says so with preventDefault).
-    if (event.key === 'Escape' && event.defaultPrevented) return
     if (event.key === 'Escape') {
+      // An editor's own Escape (its search, a selection), not the chat's stop; or taken already by a menu,
+      // a dialog or a field that closes with it (each says so with preventDefault).
+      if (inEditor(event) || event.defaultPrevented) return
       if (picked().length) unpick()
       else if (settingsOpen()) closeSettings()
       else if (active() && editing[active()!] && !running()) endEdit(active()!)
       else stop()
+      return
     }
-    // Ctrl+S: saves the file shown in the focused group (its editor saves itself when it has the focus).
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 's' && !(event.target as Element | null)?.closest?.('.editor-host')) {
-      event.preventDefault()
-      const tab = focusedTab()
-      const project = shown()
-      if (tab?.kind === 'file' && project && !settingsOpen())
-        void saveEditor(editorKey(project, tab.path)).then((saved) => saved && setRefresh((count) => count + 1))
-    }
-    // Ctrl+`: a new terminal in the project on screen; Ctrl+Shift+`: in one of its sandboxes (a menu).
-    if (event.ctrlKey && (event.key === '`' || event.code === 'Backquote')) {
-      event.preventDefault()
-      if (shown() && !settingsOpen()) {
-        if (event.shiftKey) askTerminal()
-        else void openTerminal()
-      }
-    }
-    // Ctrl+Tab / Ctrl+Shift+Tab: the next / previous tab of the focused group, round.
-    if (event.ctrlKey && event.key === 'Tab') {
-      event.preventDefault()
-      const now = layout()
-      const group = now?.groups[now.focused]
-      const shownKey = group && shownTab(group)
-      if (!settingsOpen() && group && shownKey && group.tabs.length > 1) {
-        const keys = group.tabs.map(tabKey)
-        const at = keys.indexOf(tabKey(shownKey))
-        showTabKey(keys[(at + (event.shiftKey ? -1 : 1) + keys.length) % keys.length]!)
-      }
-    }
-    // Ctrl+\: the shown tab into a new group on the right (when its group holds another). By the key's place, as
-    // VS Code: where \ is on a US keyboard (Ctrl+* on a French one, no AltGr).
-    if (event.ctrlKey && event.code === 'Backslash') {
-      event.preventDefault()
-      const now = layout()
-      const group = now?.groups[now.focused]
-      const tab = group && shownTab(group)
-      if (!settingsOpen() && now && tab && group.tabs.length > 1 && now.groups.length < MAX_GROUPS) dropTab(tabKey(tab), now.focused, 'right')
-    }
-    // Ctrl+0: home.
-    if (event.ctrlKey && event.key === '0') {
-      event.preventDefault()
-      home()
-    }
-    // Ctrl+,: settings.
-    if (event.ctrlKey && event.key === ',') {
-      event.preventDefault()
-      if (settingsOpen()) closeSettings()
-      else openSettings()
-    }
-    // Ctrl+B: the right panel, the last one shown (with a session on screen).
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
-      event.preventDefault()
-      if (shown() && !settingsOpen()) openPanel(panel() ? null : (localStorage.getItem('panel-last') as PanelKind | null) ?? 'files')
-    }
-    // Ctrl+O: open a project (a folder of this machine); Ctrl+Shift+O: a remote one.
-    if (event.ctrlKey && event.key.toLowerCase() === 'o') {
-      event.preventDefault()
-      if (event.shiftKey) {
-        setPickingFolder(false)
-        setRemoteOpen((open) => !open)
-      } else {
-        setRemoteOpen(false)
-        setPickingFolder((open) => !open)
-      }
-    }
-    // Ctrl+E: open a file of the project (with a session on screen).
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'e') {
-      event.preventDefault()
-      if (shown() && !settingsOpen()) setQuickOpen((open) => !open)
-    }
-    // Ctrl+H: the sidebar.
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'h') {
-      event.preventDefault()
-      setSidebarShown((shown) => !shown)
-      localStorage.setItem('sidebar-hidden', sidebarShown() ? '' : '1')
-    }
-    // Ctrl+W: the main process takes it first (the window must not close); this is in case it did not.
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'w') {
-      event.preventDefault()
-      const tab = focusedTab()
-      if (tab && !settingsOpen()) closeTabKey(picked()[0] ?? tabKey(tab))
-    }
-    // Ctrl+1 … 9: the sidebar's sessions, in order.
-    if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
-      const target = ordered()[Number(event.key) - 1]
-      if (target) {
-        event.preventDefault()
-        select(target.id)
-      }
-    }
+    runShortcuts(event, SHORTCUTS)
   }
   window.addEventListener('keydown', onKey)
   onCleanup(() => window.removeEventListener('keydown', onKey))
@@ -601,66 +583,42 @@ export function App() {
     clearTimeout(zoomHide)
   })
 
+  /** A side's width as dragged: whole pixels, 180 to 480. */
+  const widthAt = (pixels: number) => Math.round(Math.min(480, Math.max(180, pixels)))
   // The sidebar's width, dragged by its edge, kept between runs.
-  const [width, setWidth] = createSignal(Number(localStorage.getItem('sidebar-width')) || 256)
-  const resize = (event: PointerEvent) => {
-    event.preventDefault()
-    const handle = event.currentTarget as HTMLElement
-    handle.setPointerCapture(event.pointerId)
-    const move = (moved: PointerEvent) =>
-      setWidth(Math.round(Math.min(480, Math.max(180, prefs().sidebarSide === 'right' ? window.innerWidth - moved.clientX : moved.clientX))))
-    const done = () => {
-      handle.removeEventListener('pointermove', move)
-      localStorage.setItem('sidebar-width', String(width()))
-    }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', done, { once: true })
-  }
+  const width = persistedNumber('sidebar-width', 256)
+  const resize = (event: PointerEvent) =>
+    // eslint-disable-next-line solid/reactivity -- a pointer move handler
+    dragFrom(event, (moved) => width.set(widthAt(prefs().sidebarSide === 'right' ? window.innerWidth - moved.clientX : moved.clientX)))
 
   // Ctrl+H hides the sidebar, kept between runs.
-  const [sidebarShown, setSidebarShown] = createSignal(localStorage.getItem('sidebar-hidden') !== '1')
+  const sidebarHidden = persisted('sidebar-hidden', false, (text) => text === '1', { write: (hidden) => (hidden ? '1' : '') })
+  const sidebarShown = () => !sidebarHidden()
 
-  // The right panel: which one is open (kept between runs) and its width, dragged by its left edge.
+  // The right panel: which one is open, the last one opened (Ctrl+B opens it again), its width dragged by its edge.
   const PANEL_WIDTH = 260
   const STRIP_WIDTH = 40
-  const [panel, setPanel] = createSignal((localStorage.getItem('panel') as PanelKind | null) || null)
+  const asPanel = (text: string) => (text ? (text as PanelKind) : undefined)
+  const panel = persisted<PanelKind | null>('panel', null, asPanel, { write: (kind) => kind ?? '' })
+  const lastPanel = persisted<PanelKind>('panel-last', 'files', asPanel, { write: String })
   const openPanel = (kind: PanelKind | null) => {
-    setPanel(kind)
-    localStorage.setItem('panel', kind ?? '')
-    if (kind) localStorage.setItem('panel-last', kind)
+    panel.set(kind)
+    if (kind) lastPanel.set(kind)
   }
-  const [panelWidth, setPanelWidth] = createSignal(Number(localStorage.getItem('panel-width')) || PANEL_WIDTH)
-  const resizePanel = (event: PointerEvent) => {
-    event.preventDefault()
-    const handle = event.currentTarget as HTMLElement
-    handle.setPointerCapture(event.pointerId)
-    const move = (moved: PointerEvent) =>
-      setPanelWidth(
-        Math.round(
-          Math.min(480, Math.max(180, prefs().sidebarSide === 'right' ? moved.clientX - STRIP_WIDTH : window.innerWidth - STRIP_WIDTH - moved.clientX)),
-        ),
-      )
-    const done = () => {
-      handle.removeEventListener('pointermove', move)
-      localStorage.setItem('panel-width', String(panelWidth()))
-    }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', done, { once: true })
-  }
+  const panelWidth = persistedNumber('panel-width', PANEL_WIDTH)
+  const resizePanel = (event: PointerEvent) =>
+    // eslint-disable-next-line solid/reactivity -- a pointer move handler
+    dragFrom(event, (moved) =>
+      panelWidth.set(widthAt(prefs().sidebarSide === 'right' ? moved.clientX - STRIP_WIDTH : window.innerWidth - STRIP_WIDTH - moved.clientX)),
+    )
 
   // The project on screen, and each project's tabs (layout.ts), kept between runs.
   const [shown, setShown] = createSignal<string>()
-  const [layouts, setLayouts] = createSignal<Record<string, Layout>>(
-    (() => {
-      try {
-        const stored = JSON.parse(localStorage.getItem('layouts') ?? '{}') as Record<string, unknown>
-        return Object.fromEntries(Object.entries(stored).flatMap(([key, value]) => (readLayout(value) ? [[key, readLayout(value)!]] : [])))
-      } catch {
-        return {}
-      }
-    })(),
-  )
-  createEffect(() => localStorage.setItem('layouts', JSON.stringify(layouts())))
+  const layouts = persisted<Record<string, Layout>>('layouts', {}, (text) => {
+    const stored = JSON.parse(text) as Record<string, unknown>
+    return Object.fromEntries(Object.entries(stored).flatMap(([key, value]) => (readLayout(value) ? [[key, readLayout(value)!]] : [])))
+  })
+  const setLayouts = (change: (all: Record<string, Layout>) => Record<string, Layout>) => layouts.set(change(layouts()))
   const updateLayout = (key: string, change: (layout: Layout) => Layout) =>
     setLayouts((all) => ({ ...all, [key]: change(all[key] ?? emptyLayout()) }))
   const layout = () => (shown() ? layouts()[shown()!] : undefined)
@@ -698,11 +656,16 @@ export function App() {
     if (focus) setConfigFocus((now) => ({ ...now, [page]: { ...focus } }))
     openView({ kind: 'config', page })
   }
-  /** moka's config was saved: its lists are dropped, the project's asked again. */
+  /**
+   * moka's config was saved (the settings, a config tab, a copy into a
+   * project): its lists are dropped, asked again now for the project on
+   * screen and the open chat's, and the servers are checked again.
+   */
   const mokaSaved = () => {
     setLists(reconcile({}))
-    const project = shownProject()
-    if (project) loadLists(project)
+    const open = [shownProject(), active() ? sessions[active()!]?.project : undefined].filter((one): one is Project => !!one)
+    for (const project of new Map(open.map((one) => [projectKey(one), one])).values()) loadLists(project)
+    checkModels(true)
   }
   // The project on screen: its lists (roles, sandboxes) asked for once.
   createEffect(() => {
@@ -721,27 +684,12 @@ export function App() {
   }
   /** The terminal icon's menu (its right-click, Ctrl+Shift+`): a terminal on the host or in a sandbox. */
   const [terminalMenu, setTerminalMenu] = createSignal<{ x: number; y: number }>()
-  /** Opens that menu beside the strip's terminal icon. */
+  /** The strip's terminal button (RightBar's), to open that menu beside it. */
+  let terminalButton: HTMLButtonElement | undefined
   const askTerminal = () => {
-    const button = document.querySelector('[aria-label="New terminal"]')
-    if (!button) return
-    const at = button.getBoundingClientRect()
+    if (!terminalButton?.isConnected) return
+    const at = terminalButton.getBoundingClientRect()
     setTerminalMenu({ x: prefs().sidebarSide === 'right' ? at.right + 4 : at.left - 212, y: at.top })
-  }
-  /** When each terminal of this window opened: one that ends right away stays, to show why. */
-  const terminalOpened = new Map<string, number>()
-  /** Opens a terminal in the project on screen, in its focused group; in `sandbox` when given. */
-  const openTerminal = async (sandbox?: string) => {
-    const project = shownProject()
-    const key = shown()
-    if (!project || !key) return
-    try {
-      const id = await api.openTerminal(project, 80, 24, sandbox)
-      terminalOpened.set(id, Date.now())
-      updateLayout(key, (now) => openTab(now, { kind: 'terminal', id, n: nextTerminal(now), ...(sandbox && { sandbox }) }))
-    } catch (error) {
-      failed('No terminal', error)
-    }
   }
   // A file's editor whose tab is gone lets its text go.
   let editorsOpen = new Set<string>()
@@ -756,30 +704,17 @@ export function App() {
   })
   // The window closing (or reloading) with unsaved files: the main process asks first.
   createEffect(() => void api.setUnsaved(dirtyKeys().length))
-  // A terminal whose tab is gone (closed, its project hidden) ends: its shell gets a hangup.
-  let terminalsOpen = new Set<string>()
-  createEffect(() => {
-    const now = new Set(Object.values(layouts()).flatMap((one) => terminalIds(one)))
-    for (const id of terminalsOpen) {
-      if (now.has(id)) continue
-      void api.closeTerminal(id).catch(() => {})
-      disposeTerminal(id)
-    }
-    terminalsOpen = now
-  })
-  /**
-   * A shell that exited: its tab closes, as VS Code's, whatever its code (bash's `exit` often
-   * ends with the last command's). One that could not start (125 to 127, none, or ended within
-   * 3 s: a sandbox not built…) stays to show why.
-   */
-  const terminalEnded = (id: string, code: number | null) => {
-    const opened = terminalOpened.get(id)
-    terminalOpened.delete(id)
-    if (code === null || (code >= 125 && code <= 127) || (opened !== undefined && Date.now() - opened < 3000)) return
-    const key = `terminal:${id}`
-    setLayouts((all) => Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tabKey(tab) === key)])))
+
+  /** Tabs closed: the chat in focus settles; no tab left in the project on screen, home. */
+  const afterClose = () => {
     if (shown() && !layout()?.groups.some((group) => group.tabs.length)) return home()
     settleActive()
+  }
+  const terminals = createTerminalTabs({ layouts, setLayouts, closed: afterClose })
+  /** Opens a terminal in the project on screen; in `sandbox` when given. */
+  const openTerminal = async (sandbox?: string) => {
+    const project = shownProject()
+    if (project) await terminals.open(project, sandbox)
   }
 
   /** The file tree changed the project: open files follow a move, close with a delete; all is read again. */
@@ -867,8 +802,7 @@ export function App() {
     if (!(await settleUnsaved(files))) return
     unpick()
     updateLayout(project, (now) => closeWhere(now, (tab) => keys.includes(tabKey(tab))))
-    if (!layout()?.groups.some((group) => group.tabs.length)) return home()
-    settleActive()
+    afterClose()
   }
   /**
    * Tabs picked to close together, in one group: Shift+click picks from the
@@ -946,50 +880,49 @@ export function App() {
   }
   const [quickOpen, setQuickOpen] = createSignal(false)
 
-  /** How a tab shows: a chat by its title and state, a file or a diff by its name. */
+  /** How a tab shows (tab-look.tsx), from what the app knows of it. */
   const tabLook = (tab: Tab): TabLook => {
-    if (tab.kind === 'chat') {
-      const session = sessions[tab.id]
-      const state = session ? sessionState(session) : 'none'
-      const label = session?.setup ? 'Sandbox setup' : session?.title || outOfReach[tab.id]?.title || 'New session'
-      return {
-        label,
-        title: label,
-        icon: MessageSquare,
-        tone: state === 'running' ? 'text-doing' : state === 'attention' ? 'text-attention' : undefined,
-        // Its role's color, as its input's outline; else mokaccino's.
-        color: (session && roleColor(session)) || TAB_COLORS.chat,
-      }
-    }
-    if (tab.kind === 'config') {
-      const roles = tab.page === 'roles'
-      return {
-        label: roles ? 'Roles' : 'Sandboxes',
-        title: roles ? "moka's roles" : "moka's sandboxes",
-        icon: roles ? UserCog : Shield,
-        color: roles ? TAB_COLORS.roles : TAB_COLORS.sandboxes,
-      }
-    }
-    if (tab.kind === 'terminal') {
-      const label = tab.n > 1 ? `Terminal ${tab.n}` : 'Terminal'
-      const where = tab.sandbox ? `the sandbox ${tab.sandbox}` : (shownProject()?.path ?? 'the project')
-      return { label, title: `${label}, in ${where}`, icon: tab.sandbox ? Shield : SquareTerminal, color: tab.sandbox ? TAB_COLORS.sandboxes : TAB_COLORS.terminal }
-    }
-    if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows, color: TAB_COLORS.diff }
-    const shape = fileShape(tab.path)
+    const session = tab.kind === 'chat' ? sessions[tab.id] : undefined
     const project = shown()
-    return {
-      label: baseName(tab.path),
-      title: tab.path,
-      icon: shape === 'image' ? FileImage : FileText,
-      color: TAB_COLORS[shape],
-      dirty: !!project && isDirty(editorKey(project, tab.path)),
-    }
+    return tabLookOf(tab, {
+      session,
+      awayTitle: tab.kind === 'chat' ? outOfReach[tab.id]?.title : undefined,
+      roleColor: session && roleColor(session),
+      where: shownProject()?.path,
+      dirty: tab.kind === 'file' && !!project && isDirty(editorKey(project, tab.path)),
+    })
+  }
+  /** What each chat pane takes from the app. */
+  const chatApp: ChatApp = {
+    sessions,
+    outOfReach,
+    viewOf,
+    answerings,
+    setAnswerings,
+    paneOf,
+    editing,
+    startEdit,
+    endEdit,
+    drafts,
+    setDrafts,
+    draftImages,
+    setDraftImages,
+    failures,
+    setFailures,
+    lists,
+    loadLists,
+    roleColor,
+    configure,
+    setup,
+    useSandbox,
+    openSettings,
+    openFile,
+    isFile,
   }
   /** A tab's body; one that throws (a host gone under a reading) shows why, the rest of the window goes on. */
   const tabContent = (tab: Tab): JSX.Element => <Guarded what={untrack(() => tabLook(tab).label)}>{tabBody(tab)}</Guarded>
   const tabBody = (tab: Tab): JSX.Element => {
-    if (tab.kind === 'chat') return <ChatPane id={tab.id} />
+    if (tab.kind === 'chat') return <ChatPane id={tab.id} app={chatApp} />
     if (tab.kind === 'terminal')
       return (
         <TerminalView
@@ -1045,304 +978,24 @@ export function App() {
     )
   }
   /** The shown tab's buttons, at the end of its row. */
-  const tabActions = (tab: Tab): JSX.Element => {
-    if (tab.kind === 'chat' || tab.kind === 'config' || tab.kind === 'terminal') return undefined
-    const key = tabKey(tab)
-    const markdown = tab.kind === 'file' && fileShape(tab.path) === 'markdown'
-    return (
-      <>
-        <Show when={markdown}>
-          <RowButton
-            title={tabState[key]?.source ? 'Show it rendered' : 'Show its source'}
-            onClick={() => setTabState(key, (now) => ({ again: now?.again ?? 0, source: !now?.source }))}
-          >
-            {tabState[key]?.source ? <BookOpen size={14} /> : <Code size={14} />}
-          </RowButton>
-        </Show>
-        <Show when={tab.kind === 'diff'}>
-          <RowButton title="Open the file" onClick={() => openView({ kind: 'file', path: tab.kind === 'diff' ? tab.path : '' })}>
-            <FileText size={14} />
-          </RowButton>
-        </Show>
-        <RowButton title="Read it again" onClick={() => setTabState(key, (now) => ({ ...now, again: (now?.again ?? 0) + 1 }))}>
-          <RefreshCw size={13} />
-        </RowButton>
-      </>
-    )
-  }
+  const tabActions = (tab: Tab): JSX.Element => (
+    <TabActions
+      tab={tab}
+      source={!!tabState[tabKey(tab)]?.source}
+      onSource={() => setTabState(tabKey(tab), (now) => ({ again: now?.again ?? 0, source: !now?.source }))}
+      onAgain={() => setTabState(tabKey(tab), (now) => ({ ...now, again: (now?.again ?? 0) + 1 }))}
+      onOpenFile={(path) => openView({ kind: 'file', path })}
+    />
+  )
   /** Drags the edge between groups `left` and `left + 1`. */
   const resizeGroupsAt = (event: PointerEvent, left: number) => {
-    event.preventDefault()
-    const handle = event.currentTarget as HTMLElement
-    handle.setPointerCapture(event.pointerId)
-    const right = handle.parentElement!
+    const right = (event.currentTarget as HTMLElement).parentElement!
     const both = right.getBoundingClientRect().width + (right.previousElementSibling?.getBoundingClientRect().width ?? 0)
     const start = event.clientX
     const before = layout()
     const project = shown()
     if (!before || !project) return
-    const move = (moved: PointerEvent) => updateLayout(project, () => resizeGroups(before, left, (moved.clientX - start) / both))
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', () => handle.removeEventListener('pointermove', move), { once: true })
-  }
-
-  /** A chat in its tab: its transcript, what waits for the user, its message input. One per open tab. */
-  function ChatPane(p: { id: string }) {
-    const session = () => sessions[p.id]!
-    const chat = () => viewOf(p.id)
-    const busy = () => busyStatus(sessions[p.id]?.status)
-    const pend = () => waiting(chat().transcript, sessions[p.id]?.status)
-    const answer = () => answerings()[p.id] ?? null
-    // eslint-disable-next-line solid/reactivity -- a pane is made for one chat; another chat, another pane
-    const pane = paneOf(p.id)
-    let root!: HTMLDivElement
-    /** The transcript is scrolled to its end (else "Jump to the latest"). */
-    const [atEnd, setAtEnd] = createSignal(true)
-    const [scroller, setScroller] = createSignal<HTMLDivElement>()
-    /** The messages you sent, as shown (an edit hides those after the one edited). */
-    const sent = createMemo(() => {
-      const items = chat()?.transcript.items ?? []
-      const cut = editing[p.id]?.id
-      const at = cut ? items.findIndex((item) => item.kind === 'user' && item.id === cut) : -1
-      return (at < 0 ? items : items.slice(0, at)).flatMap((item) => (item.kind === 'user' ? [item.text] : []))
-    })
-    const toEnd = () => {
-      const element = pane.scroller
-      if (!element) return
-      pane.stick = true
-      element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' })
-    }
-    return (
-      <div ref={root} class="chat-pane flex min-h-0 flex-1 flex-col">
-        <Show when={!sessions[p.id] && outOfReach[p.id]}>
-          {(gone) => (
-            <p role="status" class="m-auto max-w-md p-8 text-center text-label text-muted">
-              {gone().host} is out of reach: this chat comes back when it answers.
-            </p>
-          )}
-        </Show>
-        <Show when={sessions[p.id]}>
-        {/* The transcript fades into the black above the composer as it scrolls. */}
-        <div class="relative flex min-h-0 flex-1 flex-col">
-          <div
-            ref={(element) => {
-              pane.scroller = element
-              setScroller(element)
-              const observer = new ResizeObserver(() => {
-                if (pane.stick) element.scrollTop = element.scrollHeight
-              })
-              queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
-              onCleanup(() => observer.disconnect())
-            }}
-            class="mr-1.5 flex-1 overflow-y-auto"
-            onScroll={() => {
-              if (!pane.scroller) return
-              pane.stick = pane.scroller.scrollHeight - pane.scroller.scrollTop - pane.scroller.clientHeight < 40
-              setAtEnd(pane.stick)
-            }}
-          >
-            <div>
-              <Show
-                when={chat()?.transcript.items.length}
-                fallback={
-                  <div class="pt-[30vh] text-center text-muted">
-                    <div class="text-text">{session().setup ? 'Sandbox setup' : session().title || 'New session'}</div>
-                    <div class="font-mono text-small">{projectKey(session().project)}</div>
-                    <Show when={session().setup}>
-                      <div class="mx-auto mt-3 max-w-md text-label">
-                        Describe the sandbox you need: the agent asks what it must, writes the files and builds the
-                        image, asking before each command. Then use it in “
-                        {(session().setup?.origin && sessions[session().setup!.origin!]?.title) || 'New session'}” in one click.
-                      </div>
-                    </Show>
-                  </div>
-                }
-              >
-                <ActionsProvider
-                  value={{
-                    busy,
-                    edit: (message) => startEdit(session().id, message),
-                    redo: (tool) => void call(api.redo(session().id, tool), 'Could not run it again'),
-                    openFile,
-                    isFile,
-                  }}
-                >
-                  <Transcript transcript={chat()!.transcript} running={busy()} cut={editing[session().id]?.id} />
-                </ActionsProvider>
-              </Show>
-              {/* A setup session: the sandboxes its turns made, to use or to fix. */}
-              <Show when={!busy() && !editing[session().id] && session().setup?.changes.length}>
-                <SetupCard
-                  changes={session().setup!.changes}
-                  origin={session().setup!.origin ? sessions[session().setup!.origin!] : undefined}
-                  onUse={(name) => void useSandbox(session().id, name)}
-                  onSend={(text) => {
-                    setDrafts(session().id, text)
-                    queueMicrotask(() => pane.input?.focus())
-                  }}
-                />
-              </Show>
-            </div>
-          </div>
-          <div class="pointer-events-none absolute right-3 bottom-0 left-0 h-10 bg-linear-to-t from-bg to-transparent" />
-          <MessageMap scroller={scroller} messages={sent()} />
-          {/* Scrolled up: a way back down, over the fade, above the composer. */}
-          <Show when={!atEnd()}>
-            <button
-              type="button"
-              class="pop absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full border border-edge bg-panel px-3 text-small text-text shadow-lg shadow-black hover:bg-raised hover:text-bright"
-              onClick={toEnd}
-            >
-              <ArrowDown size={13} />
-              Jump to the latest
-              {/* The turn still writes below. */}
-              <Show when={busy()}>
-                <span class="size-1.5 animate-pulse rounded-full bg-running" />
-              </Show>
-            </button>
-          </Show>
-        </div>
-        {/* Sent while the turn runs, not read yet: apart, with a way to send at once. */}
-        <Show when={chat()?.transcript.queued.length}>
-          <QueuedMessages
-            queued={chat()!.transcript.queued}
-            waiting={!!pend()}
-            onSendNow={() => void call(api.stop(session().id), 'Could not stop')}
-          />
-        </Show>
-        <Show when={pend()}>
-          {(now) => (
-            <Pending
-              waiting={now()}
-              draft={!!drafts[session().id]?.trim()}
-              onApprove={(tool) => void call(api.approve(session().id, tool), 'Not approved')}
-              onDeny={(tool, reason) => void call(api.deny(session().id, tool, reason), 'Not denied')}
-              onAnswer={(answers) => void call(api.answer(session().id, answers && cleanAnswers(answers)), 'Not answered')}
-              onDone={() => pane.input?.focus()}
-              focusInput={() => pane.input?.focus()}
-              onAnswering={(binding) => setAnswerings((all) => ({ ...all, [p.id]: binding }))}
-            />
-          )}
-        </Show>
-        {/* moka's config was saved: this session's moka still has the old one. Restarting is up to the user. */}
-        <Show when={session().stale}>
-          <div class="px-4 pb-2">
-            <div
-              role="status"
-              class="mx-auto flex chat-column items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
-            >
-              <RefreshCw size={13} class="shrink-0" />
-              <span class="flex-1">moka's config changed: restart this session to apply it. The conversation goes on.</span>
-              <button
-                type="button"
-                class="button h-7"
-                disabled={busy()}
-                title={busy() ? 'After this turn' : "Restart this session's moka"}
-                onClick={() => void call(api.restart(session().id), 'Not restarted')}
-              >
-                Restart
-              </button>
-            </div>
-          </div>
-        </Show>
-        {/* A message being edited: what sending drops, and the way back. */}
-        <Show when={editing[session().id]}>
-          {(edit) => (
-            <div class="px-4 pb-2">
-              <div
-                role="status"
-                class="mx-auto flex chat-column items-center gap-2.5 rounded-box border border-line px-3 py-1.5 text-small text-muted"
-              >
-                <Pencil size={13} class="shrink-0" />
-                <span class="flex-1">
-                  {edit().after
-                    ? `Editing a message: the ${edit().after === 1 ? 'message' : `${edit().after} messages`} after it will be discarded when you send.`
-                    : 'Editing your last message.'}
-                </span>
-                <button type="button" class="button h-7" title="Cancel (Esc)" onClick={() => endEdit(session().id)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-        </Show>
-        <Input
-          ref={(area) => (pane.input = area)}
-          outline={roleColor(session())}
-          answering={answer() ?? undefined}
-          text={answer()?.text ?? drafts[session().id] ?? ''}
-          onText={(text) => (answer() ? answer()!.setText(text) : setDrafts(session().id, text))}
-          onTab={() => {
-            const panel = root.querySelector<HTMLElement>('#pending')
-            if (!panel) return false
-            ;(panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus()
-            return true
-          }}
-          running={busy()}
-          placeholder={
-            session().setup && !chat()?.transcript.items.length
-              ? 'e.g. podman, Python 3.12 and uv, network on'
-              : undefined
-          }
-          images={draftImages[session().id] ?? []}
-          refused={
-            answer()
-              ? undefined
-              : refusal(drafts[session().id] ?? '', modelOf(session().settings, lists[projectKey(session().project)]?.models))
-          }
-          onImage={(image) => setDraftImages(session().id, (list) => [...(list ?? []), image])}
-          failed={failures[session().id]}
-          onSend={(text, typed) => {
-            const id = session().id
-            // Plain objects: a store's proxies cannot be sent to the main process.
-            const images = (draftImages[id] ?? []).map((image) => ({ ...image }))
-            setFailures(id, undefined!)
-            /** Not taken: the message back in the box (before what was typed since), and why. */
-            const putBack = (error: unknown) => {
-              const now = drafts[id] ?? ''
-              setDrafts(id, now.trim() ? `${typed}\n\n${now}` : typed)
-              setDraftImages(id, [...images, ...(draftImages[id] ?? []).filter((one) => !images.some((mine) => mine.n === one.n))])
-              setFailures(id, errorText(error))
-            }
-            const edit = editing[id]
-            if (edit) {
-              const send = () => {
-                pane.stick = true
-                // The draft set aside comes back once the core took the edit; refused, the edit stays open.
-                api.edit(id, edit.id, text, images).then(() => endEdit(id), putBack)
-              }
-              if (!edit.compacted) return void send()
-              // Asked first, the text kept in the box meanwhile; yes: sent from there.
-              void ask('This message was compacted: editing it drops the summary, and the messages it summed up are sent again.', 'Edit').then((yes) => {
-                if (!yes) return
-                if (drafts[id] === typed) setDrafts(id, '')
-                send()
-              })
-              return false
-            }
-            setDraftImages(id, undefined!)
-            api.prompt(id, text, images).catch(putBack)
-          }}
-          onFiles={() => api.files(session().id)}
-          onStop={() => busy() && void call(api.stop(p.id), 'Could not stop')}
-          footer={
-            <SettingsRow
-              session={session()}
-              {...lists[projectKey(session().project)]}
-              context={chat()?.transcript.context ?? null}
-              estimated={chat()?.transcript.estimated ?? false}
-              busy={busy()}
-              onOpen={() => loadLists(session().project)}
-              onChange={(change) => configure(session().id, change)}
-              onCompact={() => void call(api.compact(session().id), 'Not compacted')}
-              onSetup={(sandbox) => void setup(session().id, sandbox)}
-              onManage={() => openSettings('sandboxes')}
-            />
-          }
-        />
-        </Show>
-      </div>
-    )
+    dragFrom(event, (moved) => updateLayout(project, () => resizeGroups(before, left, (moved.clientX - start) / both)))
   }
 
   return (
@@ -1362,7 +1015,7 @@ export function App() {
           side={prefs().sidebarSide}
           width={width()}
           onResize={resize}
-          onResetWidth={() => (setWidth(256), localStorage.removeItem('sidebar-width'))}
+          onResetWidth={width.reset}
           projects={projects()}
           sessions={ordered()}
           active={active()}
@@ -1399,12 +1052,7 @@ export function App() {
                 <SettingsPage
                   prefs={prefs()}
                   onChange={(change) => void call(api.setPrefs(change), 'Not saved')}
-                  onMokaSaved={() => {
-                    // moka's lists changed: dropped, and the open session's asked again now.
-                    setLists(reconcile({}))
-                    if (active() && sessions[active()!]) loadLists(sessions[active()!]!.project)
-                    checkModels(true)
-                  }}
+                  onMokaSaved={mokaSaved}
                   status={modelStatus()}
                   checking={checking()}
                   onCheck={() => checkModels(true)}
@@ -1508,6 +1156,7 @@ export function App() {
           onSettings={openSettings}
           onTerminal={() => void openTerminal()}
           onTerminalMenu={(x, y) => setTerminalMenu({ x, y })}
+          terminalRef={(button) => (terminalButton = button)}
           content={(kind) =>
             kind === 'sessions' ? (
               <Show when={shownProject()}>
@@ -1579,7 +1228,7 @@ export function App() {
           onOpen={openPanel}
           width={panelWidth()}
           onResize={resizePanel}
-          onResetWidth={() => (setPanelWidth(PANEL_WIDTH), localStorage.removeItem('panel-width'))}
+          onResetWidth={panelWidth.reset}
         />
       </Show>
       <Show when={zoom()}>
@@ -1636,42 +1285,3 @@ export function App() {
   )
 }
 
-/** Answers as sent: a mention in your own answer becomes its plain path, as in a message. */
-function cleanAnswers(answers: Answers): Answers {
-  return Object.fromEntries(
-    Object.entries(answers).map(([id, answer]) => [id, { ...answer, text: unmention(answer.text) }]),
-  )
-}
-
-/**
- * The tabs' icons, by kind (a chat in its role's color first): the
- * accents' hues, so each kind reads at a glance. A diff in `attention`, as a
- * changed file in the tree.
- */
-const TAB_COLORS = {
-  chat: ACCENTS.orange,
-  markdown: ACCENTS.blue,
-  text: ACCENTS.teal,
-  image: ACCENTS.violet,
-  // The window's tokens (styles.css): a PDF red as a failure, a diff yellow as what waits.
-  pdf: 'var(--color-failed)',
-  diff: 'var(--color-attention)',
-  roles: ACCENTS.blue,
-  sandboxes: ACCENTS.green,
-  terminal: 'var(--color-text)',
-} as const
-
-/** A small icon button in a tab row. */
-function RowButton(props: { title: string; onClick: () => void; children: JSX.Element }) {
-  return (
-    <button
-      type="button"
-      class="flex h-7 w-7 items-center justify-center rounded-ui hover:bg-hover hover:text-text"
-      title={props.title}
-      aria-label={props.title}
-      onClick={() => props.onClick()}
-    >
-      {props.children}
-    </button>
-  )
-}

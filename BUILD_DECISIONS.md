@@ -2550,3 +2550,45 @@ Measured first (headless app, fake model and host), fixed what showed:
   which questions. Tested.
 - Looked at headless: each settings page, an open role, the approval
   panel's diff and the chat's.
+
+## Audit batch 16: App split (2026-12-11)
+
+- **Keys as a table** (F7): `shortcuts.ts` reads a shortcut written
+  `Ctrl+B`, `Ctrl+Shift+O`, `Ctrl+Any+Tab` (Shift either way),
+  `Ctrl+Any+[Backslash]` (by the key's place); App's `SHORTCUTS` lists
+  each with what it does, the first that matches runs. A shortcut can say
+  it did not take the key (Ctrl+S in an editor, Ctrl+1 with no session):
+  the key goes on. Escape stays apart (its order: unpick, settings, edit,
+  stop). Same keys as before; tested (shortcuts.test.ts) and tried
+  headless (Ctrl+B, Ctrl+H, Ctrl+Shift+`, Ctrl+0, Ctrl+1).
+- **What the window keeps between runs: `persisted(key, default)`** (F8):
+  one signal type for the sidebar's width and hiding, the open panel, the
+  last one, the panel's width, the layouts, the role panel's folded
+  sections. Read once, written on set, `reset()` forgets it.
+  - Keys kebab-case: `rolePanelFolded` became `role-panel-folded`, the old
+    key read once then dropped (tried headless across a restart).
+  - **What belongs in prefs**: settings the user picks (settings.json,
+    shared with the core). Widths, open panels, tabs follow what the user
+    does in this window: they stay in `localStorage`. The settings' page
+    stays a module signal (not kept: the settings open on their first
+    page next run, as before).
+- **One drag** (F7): `drag.ts`'s `dragFrom` for the sidebar's edge, the
+  panel's and the split between groups.
+- **Out of App** (F7):
+  - `ChatPane` is a component of its own (`components/ChatPane.tsx`); it
+    takes the app's state and actions in one `app` object (`ChatApp`).
+  - `terminal-tabs.ts`: opening a terminal as a tab, its hangup when its
+    tab goes, its tab closed when its shell exits (unless it could not
+    start), the tabs of an earlier run dropped.
+  - `components/tab-look.tsx`: a tab's label, icon and color, and the
+    shown tab's buttons (`TabActions`).
+  - App: 1677 lines to about 1290.
+- **Small ones** (F7):
+  - `mokaSaved` is one: lists dropped, asked again for the project on
+    screen and the open chat's, the servers checked again (the settings
+    did the last two, a copy into a project only the first).
+  - The terminal menu (Ctrl+Shift+`) finds the strip's button by a ref,
+    not by its label.
+  - The approval panel is `[data-pending]`, not `#pending`: two chats
+    side by side no longer repeat an id (Tab from the input goes to its
+    own pane's panel, as before).
