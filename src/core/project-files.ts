@@ -1,8 +1,8 @@
 /**
  * A project's own files, read for the workspace (FOUNDATIONAL_DECISIONS.md,
  * "The workspace"): a folder's entries, a file's bytes, the repository's
- * state; and the file tree's operations (create, move, copy, delete; never
- * a file's content). Never outside the project's folder: a path that
+ * state; the file tree's operations (create, move, copy, delete) and an
+ * editor's save. Never outside the project's folder: a path that
  * leaves it, by `..` or by a link, is refused.
  *
  * This file holds the local way and what both ways share; a remote host
@@ -10,7 +10,8 @@
  * `change`).
  */
 import { spawn } from 'node:child_process'
-import { cp, lstat, mkdir, open, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { cp, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
 import type { DirEntry, FileBytes, FileChange, GitFile, GitState } from './events'
 
@@ -99,6 +100,13 @@ export function readChange(value: unknown): FileChange {
     }
     case 'delete':
       return { op: 'delete', path: text('path'), trash: change['trash'] === true }
+    case 'save': {
+      const data = text('data')
+      if (data.length > Math.ceil(READ_LIMIT / 3) * 4) throw new Error(`too big: over ${READ_LIMIT / 1024 / 1024} MB`)
+      const base = change['base']
+      if (base !== undefined && (typeof base !== 'string' || !/^[0-9a-f]{64}$/.test(base))) throw new Error('a save needs base as a SHA-256')
+      return { op: 'save', path: text('path'), data, ...(base !== undefined && { base }) }
+    }
     default:
       throw new Error(`not a file operation: ${String(change['op'])}`)
   }
@@ -160,8 +168,23 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
       } else await rm(full, { recursive: true })
       return relative(full)
     }
+    case 'save': {
+      const full = await resolveInside(root, change.path)
+      const now = await stat(full)
+      if (!now.isFile()) throw new Error(`not a file: ${change.path}`)
+      if (change.base !== undefined && sha256(await readFile(full)) !== change.base) throw new Error(CHANGED_ON_DISK)
+      // In place: the file keeps its mode, owner and links.
+      await writeFile(full, Buffer.from(change.data, 'base64'))
+      return relativeInside(change.path)
+    }
   }
 }
+
+/** A save refused: the file is no longer what was edited. As remote-start.py's. */
+export const CHANGED_ON_DISK = 'changed on disk'
+
+/** Bytes' SHA-256, in hex. */
+export const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
 /**
  * A file or folder of this machine, outside any project (pasted or dropped

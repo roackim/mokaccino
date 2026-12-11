@@ -635,6 +635,8 @@ means: it is on screen and the window has the focus.
 | Ctrl+B | show or hide the right panel (the last one opened) |
 | Ctrl+H | show or hide the sidebar |
 | Ctrl+E | open a file of the project (as a view) |
+| Ctrl+S | save the file shown (its tab's dot goes) |
+| in an editor | CodeMirror's: Ctrl+F find (Ctrl+H stays the sidebar's: replace is in the find panel), Ctrl+D the next match, Ctrl+/ comment, Tab indent, Alt+click more cursors |
 | Ctrl+O | open a project: the folder picker (a folder of this machine) |
 | Ctrl+Shift+O | open a remote project (the SSH dialog) |
 | Ctrl+` | a new terminal in the project (a tab) |

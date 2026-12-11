@@ -31,7 +31,9 @@ secret is ever on a command line.
                                              file tree (FileChange in
                                              src/core/events.ts): create, move,
                                              copy, add, delete (for good: no trash
-                                             here, whatever `trash` says)
+                                             here, whatever `trash` says); and
+                                             an editor's save (in place, refused
+                                             when "base" no longer matches)
     {"op": "receive", "root", "into", "name"}
                                           -> {"path"}: a file or folder from
                                              mokaccino's machine, the rest of
@@ -55,6 +57,7 @@ its own machine (src/core/shell-env.ts); mokaccino sends it back with each
 moka, under the keys.
 """
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -238,7 +241,7 @@ def receive(root, into, name):
 
 
 def change(root, change):
-    """A file operation in the project, nothing overwritten: the relative path it made."""
+    """A file operation in the project, nothing overwritten (but by a save): the relative path it made."""
     # The project's files as the user's own (not this script's private umask).
     os.umask(0o022)
     base = os.path.realpath(where(root))
@@ -297,6 +300,19 @@ def change(root, change):
             else:
                 os.remove(full)
             return relative(full)
+        if op == "save":
+            full = inside(root, change["path"])
+            if not os.path.isfile(full):
+                fail("not a file: " + change["path"], 3)
+            if change.get("base") is not None:
+                with open(full, "rb") as now:
+                    if hashlib.sha256(now.read()).hexdigest() != change["base"]:
+                        fail("changed on disk", 3)
+            # In place: the file keeps its mode, owner and links.
+            with open(full, "r+b") as out:
+                out.write(base64.b64decode(change["data"]))
+                out.truncate()
+            return os.path.normpath(change["path"]).replace(os.sep, "/")
     except OSError as error:
         fail("%s: %s" % (op, error.strerror or error), 3)
     fail("not a file operation: " + str(op), 2)

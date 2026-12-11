@@ -18,6 +18,8 @@ export interface TabLook {
   tone?: string
   /** The icon's own color, `#rrggbb` (a chat's role, a file's kind). */
   color?: string
+  /** A file with unsaved changes: a dot where the close button is (the button on hover). */
+  dirty?: boolean
 }
 
 export interface GroupProps {
@@ -123,7 +125,7 @@ export function Group(props: GroupProps) {
                   <button
                     type="button"
                     class={`flex h-5 w-5 items-center justify-center rounded-ui hover:bg-edge/60 ${
-                      isShown() || isPicked() ? '' : 'invisible group-hover/tab:visible'
+                      isShown() || isPicked() || look().dirty ? '' : 'invisible group-hover/tab:visible'
                     }`}
                     title={isPicked() && props.picked.length > 1 ? `Close the ${props.picked.length} tabs picked (Ctrl+W)` : 'Close (Ctrl+W)'}
                     aria-label={`Close ${look().label}`}
@@ -132,7 +134,12 @@ export function Group(props: GroupProps) {
                       props.onClose(key)
                     }}
                   >
-                    <X size={12} />
+                    <Show when={look().dirty} fallback={<X size={12} />}>
+                      <span class="size-2 rounded-full bg-text group-hover/tab:hidden" aria-label="Unsaved" />
+                      <span class="hidden group-hover/tab:flex">
+                        <X size={12} />
+                      </span>
+                    </Show>
                   </button>
                   {/* The shown tab: a line under it, the accent in the focused group when split. */}
                   <Show when={isShown()}>

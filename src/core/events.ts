@@ -668,6 +668,13 @@ export type FileChange =
   | { op: 'add'; into: string; name: string; data: string }
   /** To the trash with `trash` (this machine only), else for good. */
   | { op: 'delete'; path: string; trash?: boolean }
+  /**
+   * A file's new content (an editor's save), its bytes (base64), written in
+   * place. `base`: the SHA-256 (hex) of the bytes it was edited from; when
+   * the file no longer has them (the agent changed it), nothing is written
+   * and it fails with "changed on disk". None: written whatever it holds.
+   */
+  | { op: 'save'; path: string; data: string; base?: string }
 
 /** A file's size and, unless it is over the limit, its bytes (base64). */
 export interface FileBytes {

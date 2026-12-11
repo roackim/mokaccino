@@ -5,7 +5,7 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
-import { app, BrowserWindow, clipboard, ipcMain, Notification, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 import { nextZoom } from './zoom'
 import { MIN, readWindowState, windowBounds, writeWindowState } from './window-state'
 import {
@@ -110,6 +110,8 @@ moka.hold(
   })(),
 )
 let window: BrowserWindow | undefined
+/** How many files of the window have unsaved changes (`app:unsaved`). */
+let unsaved = 0
 
 function createWindow(): BrowserWindow {
   // The size and place it had last time (window-state.ts), else most of the screen.
@@ -142,6 +144,19 @@ function createWindow(): BrowserWindow {
   created.once('ready-to-show', () => {
     if (bounds.maximized) created.maximize()
     created.show()
+  })
+  // Files with unsaved changes: asked first (the window's editors say how many, `app:unsaved`).
+  created.on('close', (event) => {
+    if (!unsaved) return
+    const answer = dialog.showMessageBoxSync(created, {
+      type: 'question',
+      buttons: ['Cancel', 'Close without saving'],
+      defaultId: 0,
+      cancelId: 0,
+      message: unsaved === 1 ? 'A file has unsaved changes.' : `${unsaved} files have unsaved changes.`,
+    })
+    if (answer === 0) event.preventDefault()
+    else unsaved = 0
   })
   // Kept for the next run: the size and place it has when not maximized, and whether it is.
   created.on('close', () => {
@@ -246,6 +261,9 @@ function serve(): void {
   // the clipboard's files (a screenshot, files copied in a file manager) as a paste in a field does.
   handle('app:paste', () => window?.webContents.paste())
   // A local project's folder, in the file manager: only a project's (nothing else opens from here).
+  handle('app:unsaved', (count) => {
+    unsaved = Math.max(0, Math.floor(Number(count) || 0))
+  })
   handle('app:reveal', async (path) => {
     if (!core.projects().some((project) => project.host === 'local' && project.path === path)) throw new Error('not a project')
     const failure = await shell.openPath(String(path))

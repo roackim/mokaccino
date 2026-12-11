@@ -2012,3 +2012,46 @@ viewer right now)"; "terminal emulator: inside sandbox to test them".
   inverse video. A `selection` of one's own still sets what is behind;
   the preview's "selection" word shows both.
 
+## Editing files (2026-12-11)
+
+big.todo: "file edition". FOUNDATIONAL_DECISIONS.md, "Editing files".
+
+- **The core's `save`** is one more file operation (`FileChange`), local
+  (`localChange`) and remote (`start`'s change op): `data` (base64) and
+  `base`, the SHA-256 of the bytes edited; refused with "changed on
+  disk" when the file's differ, written in place otherwise (`r+b` and
+  truncate there, `writeFile` here: the mode, the owner, hard links
+  kept). A path through a link out of the project is refused as for
+  reading. Up to the read limit (10 MB).
+- **One editor per open file** (`Editor.tsx`, a map as the terminals'),
+  kept while its tab is open: switching tabs keeps the text, the undo
+  history, the cursor. A tab closed lets it go (an effect on the
+  layouts); a file moved in the tree takes its editor along.
+- **Its look** (`editor-look.ts`): the frame from the window's CSS
+  variables (the file view's black, font, size, `codeLineHeight`), the
+  syntax colors from the code theme of the settings: each Lezer tag gets
+  the color the Shiki theme gives the TextMate scope that means the same
+  (a descendant selector, "markup.heading entity.name", is left out: it
+  only applies in its context). Close to what code blocks show, not
+  identical (two parsers).
+- **A shadow root** for each editor: in the document, CodeMirror's styles
+  are a `<style>` tag, which the CSP refuses (`style-src 'self'`); in a
+  shadow root they are a constructed style sheet, which it allows. The
+  CSS variables still reach in. The window's own keys look for
+  `.editor-host` (the shadow's host: events are retargeted to it).
+- **Keys:** CodeMirror's defaults, search at the top, Tab indents (Ctrl+Tab
+  stays the tabs'). Escape in an editor is the editor's (its search, its
+  selection), never the chat's stop. Ctrl+S in the editor saves it;
+  elsewhere, it saves the file shown in the focused group.
+- **Line ends and BOM** as the file had them: a CRLF file's editor joins
+  lines with CRLF (`EditorState.lineSeparator`), a byte order mark is
+  put back.
+- **Read again** (a turn's end, the button): the same bytes do nothing;
+  new ones replace the text when it is saved, else the tab asks
+  ("Changed on disk while you edit it": Take theirs, Keep mine).
+- **Closing:** a tab with unsaved text asks (`AskSave`: Save, Don't save,
+  Cancel; picked tabs together). The window asks too (a native dialog in
+  the main process, told the count by `app:unsaved`).
+- Autocompletion only on Ctrl+Space (words of the file): no popup while
+  typing.
+

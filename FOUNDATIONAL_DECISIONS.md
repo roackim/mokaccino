@@ -353,6 +353,36 @@ folders from outside.
 
 ---
 
+## 2026-12-11 — Editing files: CodeMirror, in the file's tab
+
+Changes "The workspace" (above), whose 2026-12-10 note kept a file's
+content postponed. The user, on big.todo's "file edition".
+
+1. **A text file's tab is its editor**, always (as VS Code): no separate
+   view and edit modes. Markdown keeps its rendered view; its source is
+   the editor (and the rendered view shows the editor's text, unsaved or
+   not).
+2. **CodeMirror 6**, bundled (npm, no network): light, the basics of an
+   editor (undo, multi-cursor, find and replace, brackets, folding), its
+   languages loaded on demand. Not Monaco (heavy, workers, a looser CSP),
+   not a text area (no editor). It runs in a shadow root, so its styles
+   are a constructed style sheet the CSP allows: the CSP stays as strict.
+3. **Ctrl+S saves; an unsaved tab shows a dot**; closing one asks (Save,
+   Don't save, Cancel), and so does closing the window.
+4. **Never over the agent's writes:** a save sends the hash of what was
+   edited, and the core writes nothing when the file no longer has it.
+   The tab then says the file changed on disk: take theirs, or keep mine
+   (the next save writes over). Read again with nothing unsaved, the
+   editor takes the new text by itself.
+5. Like the file tree's operations: through the core, local and remote
+   the same, never outside the project's folder; written in place (its
+   mode, owner and links kept), UTF-8 with its line ends and byte order
+   mark as they were.
+
+**Rules out (for now):** saving a new file from an editor (the tree makes
+files), non-UTF-8 text, an editor for files over the read limit (10 MB),
+language servers.
+
 ## 2026-12-10 — Terminals: a Python pty relay, no native module
 
 **Decided**

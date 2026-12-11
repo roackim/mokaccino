@@ -4,12 +4,12 @@
  * project's folder.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
-import { ADD_LIMIT, freeName, sizeUpTo, gitDiffArgs, parseGitStatus, READ_LIMIT, readChange, relativeInside } from '../src/core/project-files'
+import { ADD_LIMIT, CHANGED_ON_DISK, freeName, sha256, sizeUpTo, gitDiffArgs, parseGitStatus, READ_LIMIT, readChange, relativeInside } from '../src/core/project-files'
 import { RemoteMoka } from '../src/core/remote'
 
 const BUNDLE = join(process.cwd(), 'build', 'moka')
@@ -176,6 +176,26 @@ describe.each(machines)('on %s', (where, make) => {
     await expect(moka.projectChange(project, { op: 'delete', path: '.git' })).rejects.toThrow('.git is left alone')
     expect(existsSync(join(root, 'secret'))).toBe(true)
     expect(existsSync(join(project, '.git'))).toBe(true)
+  })
+
+  it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('saves in place, only over what was edited', async () => {
+    const moka = make()
+    const base = sha256(readFileSync(join(project, 'a.md')))
+    const data = (text: string) => Buffer.from(text).toString('base64')
+    chmodSync(join(project, 'a.md'), 0o640)
+    expect(await moka.projectChange(project, { op: 'save', path: './a.md', data: data('# Mine\n'), base })).toBe('a.md')
+    expect(readFileSync(join(project, 'a.md'), 'utf8')).toBe('# Mine\n')
+    expect(statSync(join(project, 'a.md')).mode & 0o777).toBe(0o640)
+    // The agent wrote it meanwhile: refused, then forced (no base).
+    await expect(moka.projectChange(project, { op: 'save', path: 'a.md', data: data('late'), base })).rejects.toThrow(CHANGED_ON_DISK)
+    expect(readFileSync(join(project, 'a.md'), 'utf8')).toBe('# Mine\n')
+    await moka.projectChange(project, { op: 'save', path: 'a.md', data: data('x') })
+    expect(readFileSync(join(project, 'a.md'), 'utf8')).toBe('x')
+    // Never outside, never a folder, never a file that is gone.
+    await expect(moka.projectChange(project, { op: 'save', path: 'escape', data: data('x') })).rejects.toThrow('outside the project')
+    await expect(moka.projectChange(project, { op: 'save', path: 'src', data: data('x') })).rejects.toThrow('not a file')
+    await expect(moka.projectChange(project, { op: 'save', path: 'gone.txt', data: data('x') })).rejects.toThrow()
+    expect(readFileSync(join(root, 'secret'), 'utf8')).not.toBe('x')
   })
 
   it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('says null for a folder out of any repository', async () => {

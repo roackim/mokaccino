@@ -2,7 +2,9 @@ import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, Messa
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { accentColor, ACCENTS, DEFAULT_PREFS, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
+import { dirtyKeys, disposeEditor, isDirty, moveEditor, saveEditor } from './components/Editor'
 import { Lightbox } from './components/Lightbox'
 import { MokaSetup } from './components/MokaSetup'
 import { RemoteProject } from './components/RemoteProject'
@@ -375,11 +377,21 @@ export function App() {
   }
 
   const onKey = (event: KeyboardEvent) => {
+    // An editor's own Escape (its search, a selection), not the chat's stop.
+    if (event.key === 'Escape' && (event.target as Element | null)?.closest?.('.editor-host')) return
     if (event.key === 'Escape') {
       if (picked().length) unpick()
       else if (settingsOpen()) closeSettings()
       else if (active() && editing[active()!] && !running()) endEdit(active()!)
       else stop()
+    }
+    // Ctrl+S: saves the file shown in the focused group (its editor saves itself when it has the focus).
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 's' && !(event.target as Element | null)?.closest?.('.editor-host')) {
+      event.preventDefault()
+      const tab = focusedTab()
+      const project = shown()
+      if (tab?.kind === 'file' && project && !settingsOpen())
+        void saveEditor(`${project}\n${tab.path}`).then((saved) => saved && setRefresh((count) => count + 1))
     }
     // Ctrl+`: a new terminal in the project on screen; Ctrl+Shift+`: in one of its sandboxes (a menu).
     if (event.ctrlKey && (event.key === '`' || event.code === 'Backquote')) {
@@ -679,6 +691,19 @@ export function App() {
       alert(`No terminal: ${(error as Error).message}`)
     }
   }
+  // A file's editor whose tab is gone lets its text go.
+  let editorsOpen = new Set<string>()
+  createEffect(() => {
+    const now = new Set(
+      Object.entries(layouts()).flatMap(([key, one]) =>
+        one.groups.flatMap((group) => group.tabs.flatMap((tab) => (tab.kind === 'file' ? [`${key}\n${tab.path}`] : []))),
+      ),
+    )
+    for (const key of editorsOpen) if (!now.has(key)) disposeEditor(key)
+    editorsOpen = now
+  })
+  // The window closing (or reloading) with unsaved files: the main process asks first.
+  createEffect(() => void api.setUnsaved(dirtyKeys().length))
   // A terminal whose tab is gone (closed, its project hidden) ends: its shell gets a hangup.
   let terminalsOpen = new Set<string>()
   createEffect(() => {
@@ -708,7 +733,16 @@ export function App() {
   /** The file tree changed the project: open files follow a move, close with a delete; all is read again. */
   const filesChanged = (change: { moved?: [string, string]; deleted?: string }) => {
     const key = shown()
-    if (key && change.moved) updateLayout(key, (now) => movePaths(now, ...change.moved!))
+    if (key && change.moved) {
+      const [from, to] = change.moved
+      // Open editors follow, their unsaved text with them.
+      for (const tab of layout()?.groups.flatMap((group) => group.tabs) ?? [])
+        if (tab.kind === 'file' && within(tab.path, from)) {
+          const path = to + tab.path.slice(from.length)
+          moveEditor(`${key}\n${tab.path}`, `${key}\n${path}`, path)
+        }
+      updateLayout(key, (now) => movePaths(now, from, to))
+    }
     if (key && change.deleted) {
       const gone = change.deleted
       updateLayout(key, (now) => closeWhere(now, (tab) => (tab.kind === 'file' || tab.kind === 'diff') && within(tab.path, gone)))
@@ -752,12 +786,33 @@ export function App() {
       queueMicrotask(() => paneOf(tab.id).input?.focus())
     }
   }
-  /** Closes a tab (a chat goes on; only its tab closes). No tab left: home. */
-  const closeTabKey = (key: string) => {
+  /** Asking what to do with unsaved files whose tabs close. */
+  const [askingSave, setAskingSave] = createSignal<{ names: string[]; answer: (answer: SaveAnswer) => void }>()
+  /**
+   * The editors of `keys` with unsaved text: asked first (save them, let them
+   * go, or keep the tabs). True: the tabs may close.
+   */
+  const settleUnsaved = async (keys: string[]): Promise<boolean> => {
+    const unsaved = keys.filter(isDirty)
+    if (!unsaved.length) return true
+    const answer = await new Promise<SaveAnswer>((resolve) =>
+      setAskingSave({ names: unsaved.map((key) => baseName(key.split('\n')[1] ?? key)), answer: resolve }),
+    )
+    setAskingSave(undefined)
+    if (answer === 'cancel') return false
+    if (answer === 'discard') return true
+    for (const key of unsaved) if (!(await saveEditor(key))) return false
+    setRefresh((count) => count + 1)
+    return true
+  }
+  /** Closes a tab (a chat goes on; only its tab closes); an unsaved file's asks first. No tab left: home. */
+  const closeTabKey = async (key: string) => {
     const project = shown()
     if (!project) return
     // A picked tab closes with the others picked (Shift+click, Ctrl+click).
     const keys = picked().includes(key) ? picked() : [key]
+    const files = keys.filter((one) => one.startsWith('file:')).map((one) => `${project}\n${one.slice('file:'.length)}`)
+    if (!(await settleUnsaved(files))) return
     unpick()
     updateLayout(project, (now) => closeWhere(now, (tab) => keys.includes(tabKey(tab))))
     if (!layout()?.groups.some((group) => group.tabs.length)) return home()
@@ -871,7 +926,14 @@ export function App() {
     }
     if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows, color: TAB_COLORS.diff }
     const shape = fileShape(tab.path)
-    return { label: baseName(tab.path), title: tab.path, icon: shape === 'image' ? FileImage : FileText, color: TAB_COLORS[shape] }
+    const project = shown()
+    return {
+      label: baseName(tab.path),
+      title: tab.path,
+      icon: shape === 'image' ? FileImage : FileText,
+      color: TAB_COLORS[shape],
+      dirty: !!project && isDirty(`${project}\n${tab.path}`),
+    }
   }
   const tabContent = (tab: Tab): JSX.Element => {
     if (tab.kind === 'chat') return <ChatPane id={tab.id} />
@@ -918,7 +980,16 @@ export function App() {
     if (!project) return undefined
     const again = () => refresh() + (tabState[key]?.again ?? 0)
     if (tab.kind === 'diff') return <GitDiffView project={project} path={tab.path} refresh={again()} />
-    return <FileView project={project} path={tab.path} refresh={again()} source={!!tabState[key]?.source} />
+    return (
+      <FileView
+        project={project}
+        path={tab.path}
+        refresh={again()}
+        source={!!tabState[key]?.source}
+        focus={!settingsOpen() && !!focusedTab() && tabKey(focusedTab()!) === key}
+        onSaved={() => setRefresh((count) => count + 1)}
+      />
+    )
   }
   /** The shown tab's buttons, at the end of its row. */
   const tabActions = (tab: Tab): JSX.Element => {
@@ -1448,6 +1519,7 @@ export function App() {
         {(where) => <QuickOpen where={where} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} />}
       </Show>
       <Lightbox />
+      <Show when={askingSave()}>{(ask) => <AskSave names={ask().names} onAnswer={(answer) => ask().answer(answer)} />}</Show>
       <Show when={terminalMenu()}>
         {(at) => (
           <ContextMenu

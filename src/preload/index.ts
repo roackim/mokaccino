@@ -185,6 +185,8 @@ const api = {
   paste: (): Promise<void> => ipcRenderer.invoke('app:paste'),
   /** Opens a local project's folder in the file manager. */
   reveal: (path: string): Promise<void> => ipcRenderer.invoke('app:reveal', path),
+  /** How many files have unsaved changes: the window asks before closing over them. */
+  setUnsaved: (count: number): Promise<void> => ipcRenderer.invoke('app:unsaved', count),
   /** Opens a terminal (a login shell) in `project`'s folder, `cols` x `rows`, in `sandbox` if given; resolves with its id. */
   openTerminal: (project: Project, cols: number, rows: number, sandbox?: string): Promise<string> =>
     ipcRenderer.invoke('terminal:open', project, cols, rows, sandbox),

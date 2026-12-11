@@ -1,18 +1,15 @@
 import { createEffect, createMemo, createResource, Match, onCleanup, Switch, type JSX } from 'solid-js'
 import type { FileBytes, Project } from '../../../core/events'
-import { decodeText, fileShape, imageType, languageOf, sizeText } from '../views'
-import { CodeBlock } from './CodeBlock'
+import { decodeText, fileShape, imageType, sizeText } from '../views'
+import { Editor, editorKey, editorText } from './Editor'
 import { Markdown } from './Markdown'
 
-/** Past this, a text file is shown plain: highlighting it would hold the window up. */
-const HIGHLIGHT_LIMIT = 300 * 1024
-
 /**
- * One file of the project, read only: code highlighted, markdown rendered
- * (or its source), an image. Its tab says which file; the tab row holds its
- * buttons (`source`, read again: `refresh` goes up).
+ * One file of the project: a text file in its editor, markdown rendered
+ * (its source: the editor), an image, a PDF. Its tab says which file; the
+ * tab row holds its buttons (`source`, read again: `refresh` goes up).
  */
-export function FileView(props: { project: Project; path: string; refresh: number; source: boolean }) {
+export function FileView(props: { project: Project; path: string; refresh: number; source: boolean; focus: boolean; onSaved: () => void }) {
   const [file] = createResource(
     () => ({ project: props.project, path: props.path, refresh: props.refresh }),
     ({ project, path }) => window.mokaccino.bytes(project, path) as Promise<FileBytes>,
@@ -46,25 +43,14 @@ export function FileView(props: { project: Project; path: string; refresh: numbe
           <Match when={text() === null}>
             <Note>Not a text file ({sizeText(file()!.size)}).</Note>
           </Match>
-          <Match when={shape() === 'markdown' && !props.source && text()}>
-            {(markdown) => (
-              <div class="mx-auto chat-column px-6 py-4 text-chat">
-                <Markdown text={markdown()} />
-              </div>
-            )}
-          </Match>
-          <Match when={text() !== undefined}>
-            {/* The line numbers stay at the left when the code scrolls sideways. */}
-            <div class="code-view flex min-h-full w-max min-w-full">
-              <div class="code-gutter sticky left-0 z-10 bg-bg pr-4 pl-4 text-right text-muted select-none" aria-hidden="true">
-                {lineNumbers(text()!)}
-              </div>
-              <CodeBlock
-                class="min-w-0 flex-1"
-                lang={text()!.length > HIGHLIGHT_LIMIT ? 'text' : languageOf(props.path)}
-                text={text()!}
-              />
+          <Match when={shape() === 'markdown' && !props.source && text() !== undefined}>
+            {/* What the editor holds, unsaved or not, when the source was edited. */}
+            <div class="mx-auto chat-column px-6 py-4 text-chat">
+              <Markdown text={editorText(editorKey(props.project, props.path)) ?? text()!} />
             </div>
+          </Match>
+          <Match when={text() !== undefined && file()?.data}>
+            {(data) => <Editor project={props.project} path={props.path} data={data()} focus={props.focus} onSaved={props.onSaved} />}
           </Match>
         </Switch>
       </div>
@@ -87,10 +73,4 @@ function Pdf(props: { data: string }) {
 
 function Note(props: { children: JSX.Element }) {
   return <div class="p-4 text-label text-muted">{props.children}</div>
-}
-
-/** 1 to the text's last line, one a line (a final newline ends a line, it does not start one). */
-function lineNumbers(text: string): string {
-  const count = text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
-  return Array.from({ length: Math.max(1, count) }, (_, index) => index + 1).join('\n')
 }
