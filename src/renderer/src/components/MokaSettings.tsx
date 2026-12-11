@@ -611,12 +611,12 @@ export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus
 // -- roles ------------------------------------------------------------------
 
 /** A role's file, relative to moka's config folder. */
-export function roleFileOf(role: Pick<RoleEntry, 'name' | 'scope' | 'project'>): string {
+function roleFileOf(role: Pick<RoleEntry, 'name' | 'scope' | 'project'>): string {
   return role.scope === 'local' ? `projects/${role.project}/roles/${role.name}.toml` : `roles/${role.name}.toml`
 }
 
 /** A project folder of moka's config, readable: `mokaccino_fe58` → `mokaccino`. */
-export const projectLabel = (key: string | undefined): string => (key ?? '').replace(/_[0-9a-f]{4}$/, '')
+const projectLabel = (key: string | undefined): string => (key ?? '').replace(/_[0-9a-f]{4}$/, '')
 
 /** Which role or sandbox to unfold: its name, and its project when it is a project's own. */
 export interface ConfigFocus {

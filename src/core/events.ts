@@ -100,7 +100,7 @@ export type EventOf<T extends EventType> = Extract<SessionEvent, { type: T }>
  * mokaccino's own events, numbered in the same stream as moka's. The
  * conversation reader (phase 5) sends the same ones for a past session.
  */
-export type CoreEvent =
+type CoreEvent =
   /**
    * A message the user sent: a new turn, or a steer into the running one.
    * Its images sit where their `[image #n]` markers are in the text.
@@ -152,6 +152,13 @@ export interface Settings {
  */
 export type Status = 'stopped' | 'starting' | 'idle' | 'running' | 'approval' | 'question' | 'crashed'
 
+/** A turn is going on (running, or waiting for the user's approval or answer). */
+export const inTurn = (status: string | undefined): boolean => status === 'running' || status === 'approval' || status === 'question'
+/** Between turns: no turn going on, and none starting (moka may be gone: `stopped`, `crashed`). */
+export const betweenTurns = (status: string | undefined): boolean => status === 'stopped' || status === 'idle' || status === 'crashed'
+/** Busy, to the window: a turn going on, or moka starting for one. */
+export const busyStatus = (status: string | undefined): boolean => status === 'starting' || inTurn(status)
+
 export interface Numbered {
   seq: number
   /** When the core received it (ms since the epoch). */
@@ -163,7 +170,8 @@ export interface Numbered {
 export type Activity = { doing: 'thinking' | 'writing' | 'compacting' } | { doing: 'tool'; tool: string }
 
 /** What can be chosen for a session (`moka list <what> --json`). */
-export type ChoiceKind = 'servers' | 'models' | 'roles' | 'sandboxes'
+export const CHOICE_KINDS = ['servers', 'models', 'roles', 'sandboxes'] as const
+export type ChoiceKind = (typeof CHOICE_KINDS)[number]
 
 /** A list of choices; `error` when moka could not list everything (a server down). */
 export interface Choices {
@@ -180,7 +188,7 @@ export interface PastedImage {
 }
 
 /** An image a tool call returned (moka's image reference, plus its bytes in base64). */
-export interface CallImage {
+interface CallImage {
   name: string
   mime: string
   data?: string | null
@@ -408,7 +416,7 @@ export interface Prefs {
 /** The parts of the window whose text has its own size. */
 export const TEXT_PARTS = ['chat', 'trail', 'code', 'file', 'terminal', 'sidebar', 'panel'] as const
 export type TextPart = (typeof TEXT_PARTS)[number]
-export type TextSizes = Record<TextPart, number>
+type TextSizes = Record<TextPart, number>
 /** The text sizes' bounds, in px. */
 export const TEXT_MIN = 10
 export const TEXT_MAX = 28

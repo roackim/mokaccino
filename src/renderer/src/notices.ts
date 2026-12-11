@@ -10,7 +10,7 @@ import { createSignal } from 'solid-js'
 export const errorText = (error: unknown): string =>
   String((error as Error | undefined)?.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-export interface Notice {
+interface Notice {
   id: number
   text: string
 }

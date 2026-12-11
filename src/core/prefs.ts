@@ -5,9 +5,9 @@
  * never breaks the app. Written whole, atomically, on each change.
  */
 import { EventEmitter } from 'node:events'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, TEXT_MAX, TEXT_MIN, TERMINAL_COLORS, TEXT_PARTS, TONES, type TerminalColor, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from './events'
+import { writeAtomic } from './atomic'
 
 const REASONS: Attention[] = ['approval', 'question', 'done', 'failed']
 
@@ -118,11 +118,7 @@ export class PrefsStore extends EventEmitter<{ change: [Prefs] }> {
     )
     const text = `${JSON.stringify(this.prefs, null, 2)}\n`
     // One write at a time, each of the latest settings.
-    const write = this.writing.then(async () => {
-      await mkdir(dirname(this.file), { recursive: true })
-      await writeFile(`${this.file}.tmp`, text)
-      await rename(`${this.file}.tmp`, this.file)
-    })
+    const write = this.writing.then(() => writeAtomic(this.file, text))
     this.writing = write.catch(() => {})
     await write
     this.emit('change', this.get())

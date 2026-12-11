@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import type { SandboxType } from './events'
-import { BACKEND_PROGRAMS, Moka, type MokaOptions } from './moka'
+import { BACKEND_PROGRAMS, lastLine, Moka, type MokaOptions } from './moka'
 import { FILES_LIMIT, READ_LIMIT, relativeInside, sortEntries, type DirEntry, type FileBytes, type FileChange } from './project-files'
 import { SETUP_ROLE, setupRoleToml } from './setup-role'
 
@@ -387,7 +387,7 @@ export class RemoteMoka extends Moka {
   }
 
   private failure(stderr: string, code: number | null, what?: string): Error {
-    const last = stderr.trim().split('\n').at(-1)?.replace(/^(start|moka): /, '')
+    const last = lastLine(stderr)
     return new Error(`${this.host}: ${what ? `${what}: ` : ''}${last || `exited (${code})`}`)
   }
 }

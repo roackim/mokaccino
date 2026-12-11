@@ -30,6 +30,7 @@ import {
   freshMokaConfig,
   importMokaConfig,
   loginShellEnv,
+  listedModels,
   Moka,
   mokaCommand,
   RemoteMoka,
@@ -576,14 +577,9 @@ async function readStatus() {
   // `moka list servers --json`: each server, whether it answers, and why not (`cannot connect`,
   // `HTTP 401 (check the API key)`); `moka list models --json`: what each offers. A server is
   // usable when it answers with at least one model. Only model lists are asked for: no prompt is sent.
-  const listedModels = models.items.flatMap((item) => {
-    const one = item as { server?: unknown; name?: unknown; default?: unknown } | null
-    return typeof one?.server === 'string' && typeof one.name === 'string'
-      ? [{ server: one.server, name: one.name, ...(one.default === true ? { default: true } : {}) }]
-      : []
-  })
+  const modelRows = listedModels(models.items)
   const offered = new Map<string, number>()
-  for (const model of listedModels) offered.set(model.server, (offered.get(model.server) ?? 0) + 1)
+  for (const model of modelRows) offered.set(model.server, (offered.get(model.server) ?? 0) + 1)
   const reached = listed.items.flatMap((item) => {
     const one = item as { name?: unknown; reachable?: unknown; error?: unknown }
     if (typeof one.name !== 'string') return []
@@ -593,7 +589,7 @@ async function readStatus() {
   })
   return {
     servers: reached,
-    models: listedModels,
+    models: modelRows,
     checked: new Date().toISOString(),
     problems: problems.length,
     unread: !!servers.error,

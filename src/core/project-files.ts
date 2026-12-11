@@ -18,10 +18,10 @@ import { CHANGED_ON_DISK, type DirEntry, type FileBytes, type FileChange, type G
 
 export { CHANGED_ON_DISK }
 
-export type { DirEntry, FileBytes, FileChange, GitFile, GitState }
+export type { DirEntry, FileBytes, FileChange, GitState }
 
 /** Never listed: git's own folder. */
-export const HIDDEN = ['.git']
+const HIDDEN = ['.git']
 
 /** The largest file read whole (bigger ones say only their size). */
 export const READ_LIMIT = 10 * 1024 * 1024
@@ -45,7 +45,7 @@ export function gitDiffArgs(path: string): string[] {
  * switch off the repository's own: `git config` runs nothing. With
  * `--show-scope` (git 2.26+), each name after where it is set.
  */
-export function gitFilters(scoped: boolean): string[] {
+function gitFilters(scoped: boolean): string[] {
   return ['config', '-z', '--name-only', ...(scoped ? ['--show-scope'] : []), '--get-regexp', '^filter\\..*\\.(clean|smudge|process)$']
 }
 
@@ -77,7 +77,7 @@ export function gitSafety(listed: string, scoped: boolean): string[] | null {
 }
 
 /** `gitSafety`'s options that need no reading first. */
-export const GIT_SETTINGS = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never', '-c', 'log.showSignature=false']
+const GIT_SETTINGS = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never', '-c', 'log.showSignature=false']
 
 /**
  * `moka shell`'s arguments for git in the project's sandbox, in a container
@@ -93,7 +93,7 @@ export function sandboxGitArgs(sandbox: string, args: string[]): string[] {
 }
 
 /** git's environment: no lock taken, nothing fetched (a partial clone), no prompt. */
-export const GIT_ENV = { GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
+const GIT_ENV = { GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
 
 /**
  * A path relative to the project, cleaned: no leading `/`, no `.` or
@@ -372,7 +372,7 @@ export const PDF_LIMIT = 200 * 1024 * 1024
 /** The most files a project's list holds (quick open): a huge tree is cut there. */
 export const FILES_LIMIT = 20000
 /** Folders a walk skips (out of a repository: no .gitignore to say so). As remote-start.py's. */
-export const WALK_SKIPPED = ['.git', 'node_modules', '__pycache__', '.venv', 'venv', '.cache', '.mypy_cache', '.pytest_cache', '.tox']
+const WALK_SKIPPED = ['.git', 'node_modules', '__pycache__', '.venv', 'venv', '.cache', '.mypy_cache', '.pytest_cache', '.tox']
 
 /**
  * A project's files, relative, for quick open: git's (tracked, and new ones

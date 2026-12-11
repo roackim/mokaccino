@@ -16,12 +16,12 @@ export interface Thinking {
   endedAt: number | null
 }
 
-export interface Text {
+interface Text {
   kind: 'text'
   text: string
 }
 
-export type ToolState = 'draft' | 'called' | 'waiting' | 'running' | 'done'
+type ToolState = 'draft' | 'called' | 'waiting' | 'running' | 'done'
 
 export interface Tool {
   kind: 'tool'

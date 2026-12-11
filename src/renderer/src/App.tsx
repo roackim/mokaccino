@@ -1,7 +1,7 @@
 import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { accentColor, ACCENTS, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { busyStatus, accentColor, ACCENTS, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
 import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
 import { dirtyKeys, disposeEditor, editorKey, isDirty, moveEditor, saveEditor } from './components/Editor'
@@ -164,7 +164,7 @@ export function App() {
   /** Newest first. */
   const ordered = createMemo(() => Object.values(sessions).sort((a, b) => b.updated.localeCompare(a.updated)))
   const current = () => (active() ? sessions[active()!] : undefined)
-  const running = () => ['starting', 'running', 'approval', 'question'].includes(current()?.status ?? '')
+  const running = () => busyStatus(current()?.status)
 
   const viewOf = (id: string): View => {
     let view = views.get(id)
@@ -906,7 +906,7 @@ export function App() {
   const [refresh, setRefresh] = createSignal(0)
   const runningHere = createMemo(() =>
     ordered()
-      .filter((session) => projectKey(session.project) === shown() && ['starting', 'running', 'approval', 'question'].includes(session.status))
+      .filter((session) => projectKey(session.project) === shown() && busyStatus(session.status))
       .map((session) => session.id)
       .join(' '),
   )
@@ -1089,7 +1089,7 @@ export function App() {
   function ChatPane(p: { id: string }) {
     const session = () => sessions[p.id]!
     const chat = () => viewOf(p.id)
-    const busy = () => ['starting', 'running', 'approval', 'question'].includes(sessions[p.id]?.status ?? '')
+    const busy = () => busyStatus(sessions[p.id]?.status)
     const pend = () => waiting(chat().transcript)
     const answer = () => answerings()[p.id] ?? null
     // eslint-disable-next-line solid/reactivity -- a pane is made for one chat; another chat, another pane

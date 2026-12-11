@@ -517,7 +517,7 @@ export function Segmented(props: {
   )
 }
 
-export function Stepper(props: {
+function Stepper(props: {
   value: number
   min: number
   max: number

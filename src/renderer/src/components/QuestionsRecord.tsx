@@ -78,7 +78,7 @@ function answerText(form: Questions, id: string): string {
   return summary(form.answers[id] ?? null);
 }
 
-export function summary(answer: Answer | null): string {
+function summary(answer: Answer | null): string {
   const parts = [...(answer?.choices ?? []), answer?.text.trim() ?? ""].filter(
     Boolean,
   );

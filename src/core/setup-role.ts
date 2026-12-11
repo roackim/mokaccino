@@ -5,9 +5,10 @@
  * moka loads it by name but lists it nowhere (no picker, no `moka check`, and
  * it does not count as a role when moka seeds its built-ins).
  */
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stringify } from 'smol-toml'
+import { writeAtomic } from './atomic'
 
 /** The role's name, as `--role` takes it. */
 export const SETUP_ROLE = '_mokaconfig'
@@ -17,7 +18,7 @@ export const SETUP_ROLE = '_mokaconfig'
  * commands, the real folder, global sandboxes). `host`: the setup runs on
  * that ssh host, in the copy of the config mokaccino keeps there.
  */
-export function setupPrompt(folder: string, host?: string): string {
+function setupPrompt(folder: string, host?: string): string {
   return `You are setting up sandboxes for moka, the agent harness that runs this conversation, inside mokaccino, its desktop app. The user describes what they need; you write the files, build the image if there is one, and say when it is ready. Ask before you guess: which backend (bubblewrap, podman or docker), what tools and languages, network or not, extra folders.
 ${
   host
@@ -106,7 +107,5 @@ export async function writeSetupRole(folder: string): Promise<void> {
   const text = setupRoleToml(folder)
   const current = await readFile(path, 'utf8').catch(() => undefined)
   if (current === text) return
-  await mkdir(join(folder, 'roles'), { recursive: true })
-  await writeFile(`${path}.tmp`, text)
-  await rename(`${path}.tmp`, path)
+  await writeAtomic(path, text)
 }

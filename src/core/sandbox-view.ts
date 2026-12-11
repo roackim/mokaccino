@@ -10,11 +10,11 @@
 import type { SandboxEntry, SandboxType } from './events'
 
 /** moka's image when a container sandbox names none (`sandbox.DEFAULT_IMAGE`). */
-export const DEFAULT_IMAGE = 'python:3.12-slim'
+const DEFAULT_IMAGE = 'python:3.12-slim'
 /** The host folders bubblewrap shows, read-only, when they exist (`_bubblewrap_argv`). */
-export const BUBBLEWRAP_SYSTEM = ['/usr', '/lib', '/lib64', '/bin', '/etc'] as const
+const BUBBLEWRAP_SYSTEM = ['/usr', '/lib', '/lib64', '/bin', '/etc'] as const
 /** The host variables bubblewrap keeps; every other one is cleared. */
-export const BUBBLEWRAP_KEPT = ['TERM', 'LANG', 'LC_ALL'] as const
+const BUBBLEWRAP_KEPT = ['TERM', 'LANG', 'LC_ALL'] as const
 /** The build file's name per container runtime (`CONTAINERFILE_NAMES`). */
 export const BUILD_FILE_NAMES: Record<'podman' | 'docker', string> = { podman: 'Containerfile', docker: 'Dockerfile' }
 

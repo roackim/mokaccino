@@ -9,7 +9,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /** What is imported from the user's moka config: the forms' files, and the sandboxes as they are. */
-export const IMPORTED = ['servers.toml', 'context.toml', 'mcp.toml', 'roles', 'sandboxes', 'projects'] as const
+const IMPORTED = ['servers.toml', 'context.toml', 'mcp.toml', 'roles', 'sandboxes', 'projects'] as const
 
 /** `<config home>/mokaccino/moka`. */
 export function mokaConfigDir(configHome: string): string {

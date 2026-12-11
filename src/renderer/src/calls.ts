@@ -8,7 +8,7 @@
 import type { Attention, Tone } from '../../core/events'
 
 /** Waiting for the user first, then a failure, then a turn done. */
-export const URGENCY: Record<Attention, number> = { approval: 3, question: 3, failed: 2, done: 1 }
+const URGENCY: Record<Attention, number> = { approval: 3, question: 3, failed: 2, done: 1 }
 
 /** How long a burst gathers before its sound plays, in ms. */
 export const BURST = 150

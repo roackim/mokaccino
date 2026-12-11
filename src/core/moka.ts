@@ -29,7 +29,7 @@ export function mokaCommand(launcher: string, env: NodeJS.ProcessEnv = process.e
 const python = (): string => (existsSync('/usr/bin/python3') ? '/usr/bin/python3' : 'python3')
 
 /** A terminal's environment: the user's, without what mokaccino sets for itself or for moka. */
-export function terminalEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function terminalEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(
     Object.entries(env).filter(([name]) => !/^(ELECTRON_|MOKACCINO_|CHROME_)/.test(name) && name !== 'MOKA_CONFIG_DIR'),
   )
@@ -59,7 +59,18 @@ const SANDBOX_KEPT = 10_000
 const GIT_TIME = 60_000
 
 /** The last line of what moka said on stderr, its `moka: ` left out. */
-const lastLine = (stderr: string): string => stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '') ?? ''
+/** `moka list models --json`'s rows, read: each model and its server (`default`: moka's default one). */
+export function listedModels(items: unknown[]): { server: string; name: string; default?: true }[] {
+  return items.flatMap((item) => {
+    const one = item as { server?: unknown; name?: unknown; default?: unknown } | null
+    return typeof one?.server === 'string' && typeof one.name === 'string'
+      ? [{ server: one.server, name: one.name, ...(one.default === true ? { default: true as const } : {}) }]
+      : []
+  })
+}
+
+/** A program's last line on stderr, its name (`moka: `, the bundle's `start: `) dropped: why it failed. */
+export const lastLine = (stderr: string): string => stderr.trim().split('\n').at(-1)?.replace(/^(moka|start): /, '') ?? ''
 
 export class Moka {
   readonly command: readonly string[]
@@ -262,14 +273,15 @@ export class Moka {
   }
 
   /** Runs `moka <args>` in `cwd`, nothing on its input: what it said, and how it ended (null: killed after `time` ms). */
-  private async runMoka(args: string[], cwd: string, time: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  /** Runs `moka <args>` in `cwd` to its end (killed after `time` ms, if given): what it wrote, its code. */
+  private async runMoka(args: string[], cwd: string, time?: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
     const child = this.spawn(args, cwd)
     child.stdin.end()
     let stdout = ''
     let stderr = ''
     child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text))
     child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text))
-    const timer = setTimeout(() => child.kill('SIGKILL'), time)
+    const timer = time === undefined ? undefined : setTimeout(() => child.kill('SIGKILL'), time)
     try {
       const code = await new Promise<number | null>((resolve, reject) => {
         child.once('error', reject)
@@ -292,16 +304,7 @@ export class Moka {
    */
   async list(args: string[], cwd: string): Promise<{ items: unknown[]; error?: string }> {
     await this.ready()
-    const child = this.spawn(['list', ...args, '--json'], cwd)
-    child.stdin.end()
-    let stdout = ''
-    let stderr = ''
-    child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text))
-    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text))
-    const code = await new Promise<number | null>((resolve, reject) => {
-      child.once('error', reject)
-      child.once('close', resolve)
-    })
+    const { code, stdout, stderr } = await this.runMoka(['list', ...args, '--json'], cwd)
     let items: unknown[] = []
     try {
       const parsed: unknown = JSON.parse(stdout)
@@ -309,8 +312,7 @@ export class Moka {
     } catch {
       // nothing listed
     }
-    const last = stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '')
-    return code === 0 ? { items } : { items, error: last || `moka list exited (${code})` }
+    return code === 0 ? { items } : { items, error: lastLine(stderr) || `moka list exited (${code})` }
   }
 
   /**
@@ -320,24 +322,14 @@ export class Moka {
    */
   async check(cwd: string): Promise<MokaCheck> {
     await this.ready()
-    const child = this.spawn(['check', '--json'], cwd)
-    child.stdin.end()
-    let stdout = ''
-    let stderr = ''
-    child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text))
-    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text))
-    const code = await new Promise<number | null>((resolve, reject) => {
-      child.once('error', reject)
-      child.once('close', resolve)
-    })
+    const { code, stdout, stderr } = await this.runMoka(['check', '--json'], cwd)
     try {
       const parsed = JSON.parse(stdout) as MokaCheck
       if (typeof parsed.ok === 'boolean' && Array.isArray(parsed.problems)) return parsed
     } catch {
       // below
     }
-    const last = stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '')
-    throw new Error(last || `moka check exited (${code})`)
+    throw new Error(lastLine(stderr) || `moka check exited (${code})`)
   }
 
   /** Starts `moka <args>` in `cwd`, with its three standard streams piped. */

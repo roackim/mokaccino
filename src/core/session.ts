@@ -8,6 +8,8 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
+  EVENT_SCHEMA,
+  inTurn,
   PROTOCOL,
   type Answers,
   type EventOf,
@@ -20,8 +22,8 @@ import {
   type TurnOutcome,
 } from './events'
 
-export type { Numbered, Settings, Status }
-import type { Moka } from './moka'
+export type { Numbered, Status }
+import { lastLine, type Moka } from './moka'
 import { RpcConnection } from './rpc'
 
 export interface SessionOptions {
@@ -41,7 +43,7 @@ export class StartError extends Error {
     readonly exitCode: number | null,
     readonly stderr: string,
   ) {
-    super(stderr.trim().split('\n').at(-1)?.replace(/^moka: /, '') || `moka exited (${exitCode})`)
+    super(lastLine(stderr) || `moka exited (${exitCode})`)
     this.name = 'StartError'
   }
 }
@@ -155,8 +157,8 @@ export class Session extends EventEmitter<SessionEvents> {
       this.rpc = undefined
       this.clearWaiting()
       if (this._status === 'stopped' || this._status === 'starting') return
-      const last = this.stderr.trim().split('\n').at(-1)
-      this.push({ v: 1, type: 'Failure', message: `moka exited (${signal ?? code})${last ? `: ${last}` : ''}` })
+      const last = lastLine(this.stderr)
+      this.push({ v: EVENT_SCHEMA, type: 'Failure', message: `moka exited (${signal ?? code})${last ? `: ${last}` : ''}` })
       this.setStatus('crashed')
     })
     this.rpc = new RpcConnection(child, (method, params) => {
@@ -168,12 +170,17 @@ export class Session extends EventEmitter<SessionEvents> {
       event = await ready
     } catch (error) {
       this.setStatus('crashed')
-      this.push({ v: 1, type: 'Failure', message: `moka could not start: ${(error as Error).message}` })
+      this.push({ v: EVENT_SCHEMA, type: 'Failure', message: `moka could not start: ${(error as Error).message}` })
       throw error
     }
     if (event.protocol !== PROTOCOL) {
       await this.close()
       throw new StartError(null, `moka ${event.moka} speaks protocol ${event.protocol}, mokaccino ${PROTOCOL}`)
+    }
+    // The events' form, once: Ready's is every event's of that moka (lockstep).
+    if (event.v !== EVENT_SCHEMA) {
+      await this.close()
+      throw new StartError(null, `moka ${event.moka} writes events of version ${event.v}, mokaccino reads ${EVENT_SCHEMA}`)
     }
     return event
   }
@@ -182,9 +189,9 @@ export class Session extends EventEmitter<SessionEvents> {
   async prompt(text: string, images: PastedImage[] = []): Promise<{ steered: boolean }> {
     const rpc = this.connection()
     // Numbered before moka's answer, so it comes before the turn's events.
-    const queued = ['running', 'approval', 'question'].includes(this._status)
+    const queued = inTurn(this._status)
     this.push({
-      v: 1,
+      v: EVENT_SCHEMA,
       type: 'User',
       text,
       ...(queued && { queued }),
@@ -199,7 +206,7 @@ export class Session extends EventEmitter<SessionEvents> {
         ...(images.length && { images: images.map(({ n, name, data }) => ({ n, name, data })) }),
       })
     } catch (error) {
-      this.push({ v: 1, type: 'Failure', message: `not sent: ${(error as Error).message}` })
+      this.push({ v: EVENT_SCHEMA, type: 'Failure', message: `not sent: ${(error as Error).message}` })
       throw error
     }
     if (!result.steered) this.setStatus('running')
@@ -263,7 +270,7 @@ export class Session extends EventEmitter<SessionEvents> {
    */
   reset(events: SessionEvent[]): void {
     this.buffer.length = 0
-    this.push({ v: 1, type: 'Reset' })
+    this.push({ v: EVENT_SCHEMA, type: 'Reset' })
     for (const event of events) this.push(event)
   }
 
@@ -367,7 +374,7 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /** During a turn: a question first, then an approval, else running. */
   private updateWaiting(): void {
-    if (!['running', 'approval', 'question'].includes(this._status)) return
+    if (!inTurn(this._status)) return
     this.setStatus(this.questions ? 'question' : this.approvals.size ? 'approval' : 'running')
   }
 

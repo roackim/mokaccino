@@ -24,7 +24,7 @@ export interface Rect {
  * placed through XWayland (sizes saved under Wayland were the compositor's
  * squeeze onto a narrow screen).
  */
-export const STATE_VERSION = 2
+const STATE_VERSION = 2
 
 export interface WindowState {
   version?: number
@@ -39,7 +39,7 @@ export interface WindowState {
 export const MIN = { width: 800, height: 560 }
 
 /** The screen to size the window for: the widest. */
-export function widest(areas: Rect[]): Rect {
+function widest(areas: Rect[]): Rect {
   return areas.reduce((best, area) => (area.width > best.width ? area : best))
 }
 

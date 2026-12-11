@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events'
 import { rename, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { logged } from './log'
-import { IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage, type RemovedWhy } from './events'
+import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage, type RemovedWhy } from './events'
 import type {
   Activity,
   HostState,
@@ -33,7 +33,7 @@ import type {
 } from './events'
 import { mokaProjectKey, readRoles, writeConfigFile } from './moka-files'
 import { GIT_STATUS, gitDiffArgs, localFolders, parseGitStatus, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
-import type { Moka } from './moka'
+import { listedModels, type Moka } from './moka'
 import { readConversation } from './reader'
 import { checkHost, type RemoteMoka } from './remote'
 import { Session, type Numbered } from './session'
@@ -143,6 +143,13 @@ export class Core extends EventEmitter<CoreEvents> {
     this.remote = options.remote
   }
 
+  /** A session saved with nothing in it (older versions did): removed, and true. */
+  private async leftEmpty(moka: Moka, store: SessionStore, id: string, meta: SessionMeta): Promise<boolean> {
+    if (meta.title || meta.number || (await moka.readFile(store.conversation(id))) !== undefined) return false
+    await store.removeSession(id)
+    return true
+  }
+
   /** Reads the projects and the sessions from disk; empty ones (older versions saved them) go. */
   async load(): Promise<void> {
     this.projectList = await this.store.projects()
@@ -150,10 +157,7 @@ export class Core extends EventEmitter<CoreEvents> {
     for (const [id, meta] of await this.store.sessions()) {
       if (this.entries.has(id)) continue
       if (meta.project.host !== 'local') continue
-      if (!meta.title && !meta.number && (await this.moka.readFile(this.store.conversation(id))) === undefined) {
-        await this.store.removeSession(id)
-        continue
-      }
+      if (await this.leftEmpty(this.moka, this.store, id, meta)) continue
       this.add(id, meta)
     }
     // Remote hosts are reached in the background: their sessions come when they answer.
@@ -179,10 +183,7 @@ export class Core extends EventEmitter<CoreEvents> {
       try {
         for (const [id, meta] of await known.store.sessions()) {
           if (this.entries.has(id) || meta.project.host !== host) continue
-          if (!meta.title && !meta.number && (await known.moka.readFile(known.store.conversation(id))) === undefined) {
-            await known.store.removeSession(id)
-            continue
-          }
+          if (await this.leftEmpty(known.moka, known.store, id, meta)) continue
           this.emit('session', this.info(this.add(id, meta)))
         }
         this.setHost(known, host, { state: 'ready' })
@@ -537,10 +538,7 @@ export class Core extends EventEmitter<CoreEvents> {
     const { items } = await this.mokaOf(project.host)
       .list(['models'], project.path)
       .catch((error: unknown) => (logged('default model')(error), { items: [] as unknown[] }))
-    const models = items.filter(
-      (item): item is { server: string; name: string; default?: boolean } =>
-        typeof item === 'object' && item !== null && typeof (item as { server?: unknown }).server === 'string',
-    )
+    const models = listedModels(items)
     const model = models.find((item) => item.default) ?? models[0]
     return model ? { server: model.server, model: model.name } : {}
   }
@@ -589,7 +587,7 @@ export class Core extends EventEmitter<CoreEvents> {
   /** What moka offers for this session (`moka list <what> --json`, in its project). */
   async choices(where: unknown, what: ChoiceKind): Promise<Choices> {
     const { host, path: root } = this.placeOf(where)
-    if (!['servers', 'models', 'roles', 'sandboxes'].includes(what)) throw new Error('bad choice')
+    if (!CHOICE_KINDS.includes(what as ChoiceKind)) throw new Error('bad choice')
     const choices = await this.mokaOf(host).list([what], root)
     const folder = this.moka.env['MOKA_CONFIG_DIR']
     if (what !== 'roles' || !folder) return choices
@@ -616,7 +614,7 @@ export class Core extends EventEmitter<CoreEvents> {
   async configure(id: string, change: unknown): Promise<void> {
     const entry = this.entry(id)
     const settings = checkSettings(change)
-    if (!['stopped', 'idle', 'crashed'].includes(entry.session.status)) {
+    if (!betweenTurns(entry.session.status)) {
       throw new Error('settings change between turns')
     }
     if (entry.meta.setup && ('role' in settings || 'sandbox' in settings)) {
@@ -691,14 +689,13 @@ export class Core extends EventEmitter<CoreEvents> {
   /** Closes a running moka and starts it again (its background commands die with it). */
   private async relaunch(entry: Entry): Promise<void> {
     await entry.session.close()
-    entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
-    await entry.starting.catch(() => {})
+    await this.launch(entry).catch(() => {})
   }
 
   /** Stops the session's running turn, if any (also while it waits for the user). */
   async stop(id: string): Promise<void> {
     const { session } = this.entry(id)
-    if (['running', 'approval', 'question'].includes(session.status)) await session.stop()
+    if (inTurn(session.status)) await session.stop()
   }
 
   /** Approves a tool call that waits for approval. */
@@ -827,12 +824,16 @@ export class Core extends EventEmitter<CoreEvents> {
     this.emit('session', this.info(entry))
   }
 
+  /** Starts the session's moka, once however many ask at the same time (`entry.starting` meanwhile). */
+  private launch(entry: Entry): Promise<unknown> {
+    entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
+    return entry.starting
+  }
+
   /** Starts the session's moka if it is not running; false if it could not (a Failure says why). */
   private async running(entry: Entry): Promise<boolean> {
     await this.restore(entry)
-    if (entry.session.status === 'stopped' || entry.session.status === 'crashed') {
-      entry.starting ??= this.start(entry).finally(() => (entry.starting = undefined))
-    }
+    if (entry.session.status === 'stopped' || entry.session.status === 'crashed') void this.launch(entry).catch(() => {})
     return !entry.starting || (await entry.starting.then(() => true, () => false))
   }
 
@@ -864,7 +865,7 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** History changes between turns only. */
   private between(entry: Entry): void {
-    if (!['stopped', 'idle', 'crashed'].includes(entry.session.status)) {
+    if (!betweenTurns(entry.session.status)) {
       throw new Error('the conversation changes between turns')
     }
   }
@@ -890,7 +891,7 @@ export class Core extends EventEmitter<CoreEvents> {
         entry.session.restore(readConversation(text))
       } catch (error) {
         entry.session.restore([
-          { v: 1, type: 'Failure', message: `could not read the conversation: ${(error as Error).message}` },
+          { v: EVENT_SCHEMA, type: 'Failure', message: `could not read the conversation: ${(error as Error).message}` },
         ])
       } finally {
         entry.replaying = false

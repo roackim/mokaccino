@@ -17,7 +17,7 @@ export class RpcError extends Error {
 }
 
 /** The process ended before it answered. */
-export class ConnectionClosed extends Error {
+class ConnectionClosed extends Error {
   constructor() {
     super('moka exited before answering')
     this.name = 'ConnectionClosed'

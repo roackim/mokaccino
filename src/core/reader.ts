@@ -7,7 +7,7 @@
  * file format is shared with moka, in lockstep. Unknown or broken entries
  * are skipped, never fatal.
  */
-import type { Answer, Question, SessionEvent } from './events'
+import { EVENT_SCHEMA, type Answer, type Question, type SessionEvent } from './events'
 
 type Entry = Record<string, unknown>
 
@@ -22,9 +22,9 @@ export function readConversation(text: string): SessionEvent[] {
   return historyEvents(history.filter(isEntry))
 }
 
-export function historyEvents(history: Entry[]): SessionEvent[] {
+function historyEvents(history: Entry[]): SessionEvent[] {
   const events = replay(history)
-  if (history.length) events.push({ v: 1, type: 'ContextEstimate', tokens: estimateTokens(history) })
+  if (history.length) events.push({ v: EVENT_SCHEMA, type: 'ContextEstimate', tokens: estimateTokens(history) })
   return events
 }
 
@@ -36,7 +36,7 @@ const CHARS_PER_TOKEN = 3
  * from the last compaction marker on (images are not counted: the file only
  * references them).
  */
-export function estimateTokens(history: Entry[]): number {
+function estimateTokens(history: Entry[]): number {
   let start = 0
   history.forEach((entry, index) => {
     if (entry['role'] === 'assistant' && str(entry['content']).startsWith(COMPACTION_MARKER)) start = index
@@ -60,7 +60,7 @@ function replay(history: Entry[]): SessionEvent[] {
   }
 
   const events: SessionEvent[] = []
-  const push = (event: DistributiveOmit<SessionEvent, 'v'>) => events.push({ v: 1, ...event } as SessionEvent)
+  const push = (event: DistributiveOmit<SessionEvent, 'v'>) => events.push({ v: EVENT_SCHEMA, ...event } as SessionEvent)
   let inTurn = false
   const endTurn = () => {
     if (inTurn) push({ type: 'TurnEnded', outcome: 'done' })

@@ -10,11 +10,11 @@
  * Every write goes to a temporary file first, then replaces the old one: a
  * crash never leaves half a file.
  */
-import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Project, Settings, SetupInfo, TurnOutcome } from './events'
 import { checkHost, type RemoteMoka } from './remote'
+import { writeAtomic } from './atomic'
 
 export interface SessionMeta {
   project: Project
@@ -120,10 +120,7 @@ export class Store implements SessionStore {
   }
 
   private async writeJson(path: string, value: unknown): Promise<void> {
-    await mkdir(join(path, '..'), { recursive: true })
-    const temporary = `${path}.${randomUUID()}.tmp`
-    await writeFile(temporary, JSON.stringify(value, null, 2) + '\n', 'utf8')
-    await rename(temporary, path)
+    await writeAtomic(path, JSON.stringify(value, null, 2) + '\n')
   }
 }
 

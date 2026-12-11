@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
-import { copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import { logged } from './log'
@@ -26,8 +26,9 @@ import {
   type ServerType,
   type ToolLevel,
 } from './events'
+import { writeAtomic } from './atomic'
 
-export { SERVER_TYPES, type ServerEntry, type ServerType }
+export { type ServerEntry }
 
 /** A server's name: what `moka list` and the model picker show. */
 const NAME = /^[A-Za-z0-9._-]{1,64}$/
@@ -52,7 +53,7 @@ export async function readServers(folder: string): Promise<{ servers: ServerEntr
   try {
     data = parse(text) as Record<string, unknown>
   } catch (error) {
-    return { servers: [], error: `servers.toml: ${(error as Error).message.split('\n')[0]}` }
+    return { servers: [], error: `servers.toml: ${firstLine(error)}` }
   }
   const tables = isTable(data['servers']) ? data['servers'] : {}
   const servers: ServerEntry[] = []
@@ -148,13 +149,11 @@ export function checkServers(value: unknown): ServerEntry[] {
 
 /** Writes `text` to the config file `file` (relative), keeping the previous one as `<file>.bak`; atomic. */
 export async function writeConfigFile(folder: string, file: string, text: string): Promise<void> {
-  const path = join(folder, file)
-  await mkdir(dirname(path), { recursive: true })
-  await copyFile(path, `${path}.bak`).catch(() => undefined)
-  const temporary = `${path}.${process.pid}.tmp`
-  await writeFile(temporary, text, 'utf8')
-  await rename(temporary, path)
+  await writeAtomic(join(folder, file), text, { backup: true })
 }
+
+/** An error's first line: a parse error's place and reason, not the file's text it quotes after. */
+const firstLine = (error: unknown): string => String((error as Error | undefined)?.message ?? error).split('\n')[0]!
 
 function isTable(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
@@ -166,7 +165,7 @@ function strings(value: unknown): value is string[] {
 
 // -- roles ------------------------------------------------------------------
 
-export const ROLES_DIR = 'roles'
+const ROLES_DIR = 'roles'
 const ROLE_SHOWN = new Set([
   'description', 'prompt', 'color', 'require_sandbox', 'preserve_thinking', 'tool_timeout', 'tools', 'mcps', 'bash',
 ])
@@ -178,7 +177,7 @@ function hidden(file: string): boolean {
 }
 
 /** The folder of a role's file, relative to moka's config folder: `roles`, or a project's `projects/<key>/roles`. */
-export function roleDir(role: Pick<RoleEntry, 'scope' | 'project'>): string {
+function roleDir(role: Pick<RoleEntry, 'scope' | 'project'>): string {
   return role.scope === 'local' ? `${PROJECTS_DIR}/${role.project}/${ROLES_DIR}` : ROLES_DIR
 }
 
@@ -218,7 +217,7 @@ async function readRole(folder: string, relative: string, file: string, errors: 
   try {
     data = parse(await readFile(join(folder, relative, file), 'utf8')) as Record<string, unknown>
   } catch (error) {
-    errors.push(`${relative}/${file}: ${(error as Error).message.split('\n')[0]}`)
+    errors.push(`${relative}/${file}: ${firstLine(error)}`)
     return undefined
   }
   const tools: Record<string, ToolLevel> = {}
@@ -368,7 +367,7 @@ export async function readContext(folder: string): Promise<{ values: ContextValu
     data = parse(await readFile(join(folder, CONTEXT_FILE), 'utf8')) as Record<string, unknown>
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      return { values, rest: {}, error: `context.toml: ${(error as Error).message.split('\n')[0]}` }
+      return { values, rest: {}, error: `context.toml: ${firstLine(error)}` }
     }
   }
   const rest: Record<string, unknown> = {}
@@ -423,7 +422,7 @@ export async function readMcp(folder: string): Promise<{ servers: McpEntry[]; er
     data = parse(await readFile(join(folder, MCP_FILE), 'utf8')) as Record<string, unknown>
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { servers: [] }
-    return { servers: [], error: `mcp.toml: ${(error as Error).message.split('\n')[0]}` }
+    return { servers: [], error: `mcp.toml: ${firstLine(error)}` }
   }
   const servers: McpEntry[] = []
   for (const [name, table] of Object.entries(isTable(data['servers']) ? data['servers'] : {})) {
@@ -524,8 +523,8 @@ function isStringTable(value: unknown): value is Record<string, string> {
 
 // -- sandboxes --------------------------------------------------------------
 
-export const SANDBOXES_DIR = 'sandboxes'
-export const PROJECTS_DIR = 'projects'
+const SANDBOXES_DIR = 'sandboxes'
+const PROJECTS_DIR = 'projects'
 const SANDBOX_SHOWN = new Set(['type', 'description', 'image', 'dockerfile', 'network', 'run_args', 'instructions'])
 /** A build file the form may write: a plain name next to the sandbox file. */
 const BUILD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
@@ -577,7 +576,7 @@ export async function readSandboxes(
       try {
         data = parse(text) as Record<string, unknown>
       } catch (error) {
-        errors.push(`${file}: ${(error as Error).message.split('\n')[0]}`)
+        errors.push(`${file}: ${firstLine(error)}`)
         continue
       }
       const type = data['type']
@@ -633,7 +632,7 @@ function sandboxData(sandbox: SandboxEntry): Record<string, unknown> {
 }
 
 /** A sandbox file written from the form. */
-export function sandboxToml(sandbox: SandboxEntry): string {
+function sandboxToml(sandbox: SandboxEntry): string {
   return (
     `## moka sandbox "${sandbox.name}", written by mokaccino (Settings › moka › Sandboxes).\n` +
     '## Your edits here are kept on the next save, but not your comments.\n\n' +

@@ -2382,3 +2382,39 @@ Measured first (headless app, fake model and host), fixed what showed:
   smoke: a selection in a streaming reply's first paragraph stays (lost
   before), the reply whole at the end. The remote file tests run the new
   `bytes` on both machines.
+
+## Audit batch 12: core helpers (2026-12-11)
+
+- **One atomic writer for mokaccino's own files** (F42): `atomic.ts`
+  `writeAtomic(path, data, { backup })`, a temporary name no other write
+  shares (it was `<file>.<pid>.tmp` or `<file>.tmp`: two writes of one
+  file at once, a setup turn's sandboxes and a save, shared it), removed
+  if the write fails. Used by the store, the prefs, moka's config files
+  and the setup role. The remote helper keeps its own (one process per
+  write). A project's files keep `saveFile` (batch 9).
+- **The events' version is checked** (F34, F24): `Ready`'s `v` must be
+  `EVENT_SCHEMA`, else the start fails saying so, as for the protocol;
+  the events mokaccino makes itself use the constant.
+- **Status groups named** (F30): `inTurn`, `betweenTurns`, `busyStatus`
+  in events.ts, used by the core, the session and the window. The
+  sidebar's `sessionState` keeps its own, finer mapping.
+- **One way to run moka to its end** (F22): `list` and `check` use
+  `runMoka` (its time limit optional now). **One last line** (F43):
+  `lastLine` (moka's and the bundle's prefix dropped) for the session, the
+  remote host and `moka.ts`; `firstLine` for a config parse error.
+- **Small copies folded** (F31): `listedModels` reads `moka list models`
+  rows for the core and main; `leftEmpty` prunes empty sessions, local
+  and remote; `launch` starts a moka once; `CHOICE_KINDS` is the type's
+  list.
+- **The core's barrel is main's list** (F23): 27 names nobody took
+  through it are gone; two tests import the modules themselves. 25
+  `export`s on file-local names dropped (knip clean of unused exports).
+  Left: `scripts/try-remote.ts` (a by-hand tool, unused by design) and
+  `@types/markdown-it` (used, knip misreads it).
+- **F12 left as it is**: five config sections, each read, written and
+  checked in its own few lines; a table-driven form would save little and
+  hide the differences (context's `rest`, roles' and sandboxes' folders).
+  Revisit if a sixth section comes.
+- Tests: two writes of one file at once (20 times, a big and a small one)
+  end whole, nothing left beside it; the backup kept. The rest: the
+  existing tests, unchanged in what they check.

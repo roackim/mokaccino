@@ -14,7 +14,6 @@ import {
   ensureMokaProject,
   mcpToml,
   mokaProjectKey,
-  Moka,
   readContext,
   readMcp,
   readRoles,
@@ -23,7 +22,8 @@ import {
   serversToml,
   writeConfigFile,
   writeRoles,
-} from '../src/core'
+} from '../src/core/moka-files'
+import { Moka } from '../src/core/moka'
 
 const temp = () => mkdtempSync(join(tmpdir(), 'mokaccino-files-'))
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loginShellEnv, parseEnv, withShellEnv } from '../src/core'
+import { loginShellEnv, parseEnv, withShellEnv } from '../src/core/shell-env'
 
 describe("the login shell's environment", () => {
   it('is read between the markers', () => {
