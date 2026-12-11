@@ -62,7 +62,9 @@ function Ask(props: { question: Question }) {
 export function Guarded(props: { what: string; children: JSX.Element }) {
   return (
     <ErrorBoundary
-      fallback={(error: unknown, reset) => (
+      fallback={(error: unknown, reset) => {
+        void window.mokaccino.log(props.what, error instanceof Error ? (error.stack ?? error.message) : String(error)).catch(() => undefined)
+        return (
         <div role="alert" class="flex flex-col items-start gap-2 p-6 text-small text-failed">
           <p>
             {props.what} could not be shown: {errorText(error)}
@@ -71,7 +73,8 @@ export function Guarded(props: { what: string; children: JSX.Element }) {
             Try again
           </button>
         </div>
-      )}
+        )
+      }}
     >
       {props.children}
     </ErrorBoundary>

@@ -8,6 +8,7 @@ import { watch, type FSWatcher } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
+import { logged } from './log'
 import {
   CONTEXT_KEYS,
   ROLE_DEFAULTS,
@@ -731,7 +732,7 @@ export async function writeSandboxes(folder: string, sandboxes: SandboxEntry[]):
   for (const old of before) {
     const file = files[`${sandboxDir(old.scope, old.project)}/${old.name}.toml`]!.file
     if (sandboxes.some((one) => `${sandboxDir(one.scope, one.project)}/${one.name}.toml` === file)) continue
-    await rename(join(folder, file), join(folder, `${file}.removed`)).catch(() => undefined)
+    await rename(join(folder, file), join(folder, `${file}.removed`)).catch(logged('set a file aside'))
     changed.add(old.name)
   }
   return [...changed]

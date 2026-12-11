@@ -317,6 +317,7 @@ def change(root, change):
             if change.get("base") is not None:
                 with open(full, "rb") as now:
                     if hashlib.sha256(now.read()).hexdigest() != change["base"]:
+                        # The words are the code: CHANGED_ON_DISK in src/core/events.ts.
                         fail("changed on disk", 3)
             # In place: the file keeps its mode, owner and links.
             with open(full, "r+b") as out:

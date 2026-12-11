@@ -2290,3 +2290,27 @@ dropped, never reproduced).
   sessions are not listed, but are not gone: its chat tabs are kept
   (closing gone chats' tabs looks only at the projects shown). Smoke: a
   project hidden over one run keeps its chat tab (failed before).
+
+## Audit batch 8: errors and traces (2026-12-11)
+
+- **A log** (F73, F13): `mokaccino.log` in the state folder, one line a
+  failure (time, where, the error's first stack lines), past 1 MB moved to
+  `.old`. Written by `core/log.ts` (`log`, `logged(where)` for a catch
+  that swallows); a log that cannot be written fails nothing.
+- What goes in it: every IPC call that fails (its channel; a save refused
+  over a change is expected, left out); the window's notices and its
+  parts that throw (`app:log`); main's unhandled rejections and uncaught
+  exceptions (a monitor: Electron's own handling is kept); the core's
+  swallowed failures: a session's save, the end of a setup turn, `moka
+  check`, the default model, a sandbox adopted, a file set aside.
+- **The window's page crashed: loaded again** (`render-process-gone`),
+  traced; at most three times a minute, so a page that crashes at once
+  stays down rather than looping. `unresponsive` / `responsive` traced.
+- **F72, the rest left**: the save conflict is one constant shared by the
+  core, main and the window (batch 6); remote-start.py's literal says so.
+  A `{ code, message }` scheme across IPC is not worth it for one code.
+  The MCP problems found by `[servers.<name>]` in moka's words would be
+  cleaner with moka's `check` giving the section: a moka change, asked.
+- Tests: the log (order, lines, rotation, no failure without a place);
+  smoke: the page crashed (CDP `Page.crash`) comes back, the chat there,
+  the crash in the log.

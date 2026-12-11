@@ -42,6 +42,8 @@ import {
   SERVERS_FILE,
   serversToml,
   userMokaConfigDir,
+  log,
+  logTo,
   watchConfig,
   writeConfigFile,
   withShellEnv,
@@ -58,6 +60,11 @@ app.enableSandbox()
 
 /** `XDG_STATE_HOME/mokaccino`, as moka keeps its own state. */
 const stateDir = join(process.env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state'), 'mokaccino')
+// What failed, traced (core/log.ts); a rejection or an exception nothing caught too.
+logTo(join(stateDir, 'mokaccino.log'))
+process.on('unhandledRejection', (reason) => void log('main', reason))
+// A monitor: Electron still does what it does with it (its dialog).
+process.on('uncaughtExceptionMonitor', (error) => void log('main', error))
 const configHome = process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config')
 /** mokaccino's own moka config (FOUNDATIONAL_DECISIONS.md), and the user's, to import from. */
 const mokaFolder = mokaConfigDir(configHome)
@@ -169,6 +176,19 @@ function createWindow(): BrowserWindow {
   // Back in the window: the taskbar stops asking for it.
   created.on('focus', () => created.flashFrame(false))
   created.webContents.on('did-finish-load', () => created.setTitle(title()))
+  // The window's page crashed (out of memory on a long transcript, a bug): traced, and loaded again,
+  // the sessions running on meanwhile; not more than three times a minute (a page that crashes at once stays down).
+  const crashes: number[] = []
+  created.webContents.on('render-process-gone', (_event, details) => {
+    void log('window', `the page is gone: ${details.reason} (exit ${details.exitCode})`)
+    if (details.reason === 'clean-exit' || created.isDestroyed()) return
+    const now = Date.now()
+    crashes.push(now)
+    while (crashes[0]! < now - 60_000) crashes.shift()
+    if (crashes.length <= RELOADS) created.webContents.reload()
+  })
+  created.on('unresponsive', () => void log('window', 'the page does not answer'))
+  created.on('responsive', () => void log('window', 'the page answers again'))
   // Zoom by 10 % steps of 100 % (90, 100, 110, 120…), not Chromium's own levels (×1.2 per step, or
   // 110, 125, 150…): Ctrl+= or Ctrl+Plus in, Ctrl+- out, and Ctrl+wheel.
   created.webContents.on('before-input-event', (event, input) => {
@@ -232,14 +252,25 @@ async function checkConfig(): Promise<{ file: string | null; message: string }[]
   }
 }
 
+/** Crashes of the window's page reloaded within a minute, at most. */
+const RELOADS = 3
+
 function handle(channel: string, listener: (...args: unknown[]) => unknown): void {
-  ipcMain.handle(channel, (event, ...args) => {
+  ipcMain.handle(channel, async (event, ...args) => {
     if (!trusted(event)) throw new Error('refused')
-    return listener(...args)
+    try {
+      return await listener(...args)
+    } catch (error) {
+      // The window says it; the log keeps it, with where (a save refused over a change is expected, not traced).
+      if ((error as Error | undefined)?.message !== CHANGED_ON_DISK) void log(channel, error)
+      throw error
+    }
   })
 }
 
 function serve(): void {
+  // The window's own failures (a notice, a part that threw), to the same log.
+  handle('app:log', (where, what) => log(`window: ${String(where).slice(0, 100)}`, String(what).slice(0, 4000)))
   handle('core:list', () => core.list())
   handle('core:projects', () => core.projects())
   // A folder of this machine, from the folder picker: it must be one.

@@ -140,6 +140,8 @@ const api = {
    */
   saveMoka: <Part extends keyof MokaParts>(part: Part, value: MokaParts[Part], base?: string): Promise<{ problems: ConfigProblem[]; part: MokaParts[Part] }> =>
     ipcRenderer.invoke('moka:save', part, value, base),
+  /** A failure of the window's own, to mokaccino's log (`where`: which part). */
+  log: (where: string, what: string): Promise<void> => ipcRenderer.invoke('app:log', where, what),
   /** moka's config changed on disk (a save, an agent, a hand edit). */
   onMokaChanged: (listener: () => void): Unsubscribe => subscribe('moka:changed', listener),
   /** What a machine (`local`, or a remote host: reached first) says about the sandboxes: backends, images. */

@@ -23,6 +23,8 @@ export { notices }
 
 /** Says `text` in a notice; one already shown with the same words is not doubled. */
 export function notify(text: string): void {
+  // Traced too (the log in the state folder), for a report to be followed back.
+  void window.mokaccino.log('notice', text).catch(() => undefined)
   if (notices().some((one) => one.text === text)) return
   const id = ++next
   setNotices((all) => [...all, { id, text }])

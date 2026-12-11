@@ -286,4 +286,19 @@ describe('the app', () => {
     expect(chats).toBe(1)
     await ui.quit()
   })
+
+  it('loads the window again when its page crashes, and traces it', async () => {
+    run.model.script([{ text: 'hi' }])
+    const ui = await session()
+    await ui.send('Hello')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('hi')`)
+    // No answer comes from a page that crashes.
+    await ui.call('Page.crash').catch(() => undefined)
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`, 20_000)
+    await ui.click('button', 'Chat #1')
+    await ui.until(`document.body.innerText.includes('hi')`)
+    const log = readFileSync(join(run.root, 'state', 'mokaccino', 'mokaccino.log'), 'utf8')
+    expect(log).toMatch(/\[window\] the page is gone: crashed/)
+    await ui.quit()
+  })
 })

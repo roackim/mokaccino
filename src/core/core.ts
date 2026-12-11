@@ -13,6 +13,7 @@ import { homedir } from 'node:os'
 import { EventEmitter } from 'node:events'
 import { rename, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { logged } from './log'
 import { IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage, type RemovedWhy } from './events'
 import type {
   Activity,
@@ -535,7 +536,7 @@ export class Core extends EventEmitter<CoreEvents> {
   private async defaultModel(project: Project): Promise<Settings> {
     const { items } = await this.mokaOf(project.host)
       .list(['models'], project.path)
-      .catch(() => ({ items: [] as unknown[] }))
+      .catch((error: unknown) => (logged('default model')(error), { items: [] as unknown[] }))
     const models = items.filter(
       (item): item is { server: string; name: string; default?: boolean } =>
         typeof item === 'object' && item !== null && typeof (item as { server?: unknown }).server === 'string',
@@ -724,7 +725,7 @@ export class Core extends EventEmitter<CoreEvents> {
     const entry = this.viewing ? this.entries.get(this.viewing) : undefined
     if (entry && unseen(entry.meta)) {
       entry.meta.seen = new Date().toISOString()
-      this.save(entry).catch(() => {})
+      this.save(entry).catch(logged('save session'))
       this.emit('session', this.info(entry))
     }
   }
@@ -777,14 +778,14 @@ export class Core extends EventEmitter<CoreEvents> {
           role: event.role,
           sandbox: event.sandbox,
         } satisfies Settings)
-        void this.save(entry)
+        this.save(entry).catch(logged('save session'))
       } else if (event.type === 'TurnEnded') {
         meta.lastOutcome = event.outcome
         meta.updated = new Date().toISOString()
         // Stopped by the user: nothing to call them for, nothing new.
         if (event.outcome !== 'stopped') this.ended(entry, event.outcome)
-        void this.save(entry)
-        if (meta.setup) void this.endSetupTurn(entry)
+        this.save(entry).catch(logged('save session'))
+        if (meta.setup) this.endSetupTurn(entry).catch(logged('end of a setup turn'))
       }
     })
     session.on('status', () => {
@@ -796,8 +797,8 @@ export class Core extends EventEmitter<CoreEvents> {
         if (session.status === 'crashed') {
           entry.meta.lastOutcome = 'failed'
           this.ended(entry, 'failed')
-          // Its folder may be gone (moka died as the app closed): no harm.
-          this.save(entry).catch(() => {})
+          // Its folder may be gone (moka died as the app closed): no harm, but traced.
+          this.save(entry).catch(logged('save session'))
         }
       }
       this.emit('session', this.info(entry))
@@ -858,7 +859,7 @@ export class Core extends EventEmitter<CoreEvents> {
     if (entry.meta.setup || typeof sandbox !== 'string') return
     const moka = this.mokaOf(entry.host)
     const root = entry.meta.project.path
-    if ((await moka.projectSandbox(root).catch(() => undefined)) === null) await moka.setProjectSandbox(root, sandbox).catch(() => undefined)
+    if ((await moka.projectSandbox(root).catch(logged('project sandbox'))) === null) await moka.setProjectSandbox(root, sandbox).catch(logged('adopt a sandbox'))
   }
 
   /** History changes between turns only. */
@@ -932,7 +933,7 @@ export class Core extends EventEmitter<CoreEvents> {
     ].filter(Boolean)
     if (!changed.length) return
     if (entry.host !== 'local') await this.pullSandboxes(touched, after.files)
-    const { problems } = await moka.check(entry.meta.project.path).catch(() => ({ problems: [] }))
+    const { problems } = await moka.check(entry.meta.project.path).catch((error: unknown) => (logged('moka check')(error), { problems: [] }))
     const found = (name: string) =>
       problems.filter((problem) => problem.file === `sandboxes/${name}.toml`).map((problem) => problem.message)
     for (const name of changed) {
@@ -978,7 +979,7 @@ export class Core extends EventEmitter<CoreEvents> {
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) continue
       const text = files[name]
       if (text !== undefined) await writeConfigFile(folder, `sandboxes/${name}`, text)
-      else await rename(join(folder, 'sandboxes', name), join(folder, 'sandboxes', `${name}.removed`)).catch(() => undefined)
+      else await rename(join(folder, 'sandboxes', name), join(folder, 'sandboxes', `${name}.removed`)).catch(logged('set a sandbox aside'))
     }
   }
 

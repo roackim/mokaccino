@@ -55,6 +55,7 @@ export {
   type Status,
 } from './session'
 export { Core, MAX_PROMPT, type CoreOptions, type SessionInfo } from './core'
+export { log, logged, logTo } from './log'
 export { readConversation } from './reader'
 export { checkPrefs, PrefsStore } from './prefs'
 export { sizeUpTo } from './project-files'
