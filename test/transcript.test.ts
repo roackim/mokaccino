@@ -1,6 +1,6 @@
 /** The transcript folded from events: live and replayed alike. */
 import { describe, expect, it } from 'vitest'
-import type { Numbered, SessionEvent } from '../src/core/events'
+import type { Numbered, SessionEvent } from '../src/shared'
 import { emptyTranscript, fold, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
 import { ago, short } from '../src/renderer/src/format'
 import { callSummary, resultStatus, streams } from '../src/renderer/src/tools'

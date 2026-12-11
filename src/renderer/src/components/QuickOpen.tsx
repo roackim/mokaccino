@@ -1,9 +1,10 @@
 import { File } from 'lucide-solid'
 import { createMemo, createResource, createSignal, For, onMount, Show } from 'solid-js'
-import type { Project } from '../../../core/events'
+import type { Project } from '../../../shared'
 import { rank } from '../mentions'
 import { baseName } from '../views'
 import { errorText } from '../notices'
+import { api } from '../api'
 
 /**
  * Ctrl+E: a file of the project by a few letters of its path, opened as a
@@ -13,7 +14,7 @@ import { errorText } from '../notices'
 export function QuickOpen(props: { where: Project; onOpen: (path: string) => void; onClose: () => void }) {
   const [files] = createResource(
     () => props.where,
-    (where) => window.mokaccino.files(where),
+    (where) => api.files(where),
   )
   const [query, setQuery] = createSignal('')
   const [chosen, setChosen] = createSignal(0)

@@ -17,6 +17,7 @@ import type { Tool } from '../transcript'
 import { useActions } from './Actions'
 import { Diff } from './Diff'
 import { showImage } from './Lightbox'
+import { api } from '../api'
 
 const ICONS: Record<string, (props: { size: number; class: string }) => JSX.Element> = {
   bash: SquareTerminal,
@@ -233,7 +234,7 @@ function CopyButton(props: { text: string; label: string; group: string }) {
       aria-label={props.label}
       class={`absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-ui bg-panel text-muted opacity-0 transition-opacity hover:bg-hover hover:text-bright focus-visible:opacity-100 ${props.group}`}
       onClick={() => {
-        void window.mokaccino.copy(props.text)
+        void api.copy(props.text)
         setCopied(true)
         setTimeout(() => setCopied(false), 1200)
       }}

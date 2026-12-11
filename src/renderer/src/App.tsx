@@ -1,7 +1,7 @@
 import { ArrowDown, BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, Pencil, Plus, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { busyStatus, accentColor, ACCENTS, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../core/events'
+import { busyStatus, accentColor, ACCENTS, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, type HostState, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
 import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
 import { dirtyKeys, disposeEditor, editorKey, isDirty, moveEditor, saveEditor } from './components/Editor'
@@ -34,7 +34,7 @@ import { FolderPicker } from './components/FolderPicker'
 import { MessageMap } from './components/MessageMap'
 import { QuickOpen } from './components/QuickOpen'
 import { ServerBanner } from './components/ServerBanner'
-import type { MokaStatus } from '../../preload'
+import type { MokaStatus } from '../../shared'
 import { baseName, fileShape, projectRelative } from './views'
 import { closeWhere, emptyLayout, focusGroup, MAX_GROUPS, movePaths, moveTab, nextTerminal, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, terminalIds, within, type Layout, type Tab } from './layout'
 import { disposeTerminal, terminalHasFocus, TerminalView } from './components/TerminalView'
@@ -43,8 +43,8 @@ import { Transcript } from './components/Transcript'
 import { emptyTranscript, fold, waiting, type Transcript as Model } from './transcript'
 import { chime } from './chime'
 import { setCodeTheme } from './highlight'
+import { api } from './api'
 
-const api = window.mokaccino
 
 /** What moka offers in a project (`moka list`), for the bottom bar. */
 interface Lists {
@@ -198,10 +198,8 @@ export function App() {
   const inputOf = () => (active() ? panes.get(active()!)?.input : undefined)
 
   /** Asks moka for the project's lists; again each time a picker opens (servers come and go). */
-  const loadLists = (given: Project) => {
-    const path = projectKey(given)
-    // A plain object: a session's project is the store's proxy, which IPC cannot copy.
-    const project = { host: given.host, path: given.path }
+  const loadLists = (project: Project) => {
+    const path = projectKey(project)
     // A moka that restarts meanwhile (a setting changed) fails it: the lists stay as they were.
     const kept = () => {}
     void api.choices(project, 'models').then(({ items, error }) => setLists(path, { models: items as ModelChoice[], error }), kept)
@@ -356,8 +354,7 @@ export function App() {
   const setup = async (from: string | Project, sandbox?: string, text?: string) => {
     let info: SessionInfo
     try {
-      // A plain copy: a project from the store is a proxy, which IPC cannot copy.
-      info = await api.setup(typeof from === 'string' ? from : { host: from.host, path: from.path }, sandbox)
+      info = await api.setup(from, sandbox)
     } catch (error) {
       // A remote host that does not answer, most likely: say so, never nothing.
       failed('Could not start the sandbox setup', error)
@@ -938,7 +935,7 @@ export function App() {
     const key = projectKey(project)
     let files = known.get(key)
     if (!files) {
-      files = api.files({ host: project.host, path: project.path }).then((list) => new Set(list), () => new Set<string>())
+      files = api.files(project).then((list) => new Set(list), () => new Set<string>())
       known.set(key, files)
     }
     return (await files).has(relative)

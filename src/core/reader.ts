@@ -7,7 +7,7 @@
  * file format is shared with moka, in lockstep. Unknown or broken entries
  * are skipped, never fatal.
  */
-import { EVENT_SCHEMA, type Answer, type Question, type SessionEvent } from './events'
+import { EVENT_SCHEMA, type Answer, type Question, type SessionEvent, type ToolOutcome } from '../shared'
 
 type Entry = Record<string, unknown>
 
@@ -208,7 +208,8 @@ function toolResult(id: string, name: string, result: Entry): Extract<Distributi
     type: 'ToolResult',
     id,
     name,
-    outcome: (str(result['outcome']) || 'unknown') as 'completed',
+    // An old file may hold any word: one mokaccino does not know is `unknown`.
+    outcome: toolOutcome(str(result['outcome'])),
     output: str(result['output']) || str(result['content']),
     answer: answer
       ? {
@@ -254,3 +255,6 @@ function isEntry(value: unknown): value is Entry {
 function str(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
+
+const TOOL_OUTCOMES: readonly ToolOutcome[] = ['completed', 'denied', 'cancelled', 'stopped', 'error', 'unknown']
+const toolOutcome = (word: string): ToolOutcome => TOOL_OUTCOMES.find((one) => one === word) ?? 'unknown'

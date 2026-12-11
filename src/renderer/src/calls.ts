@@ -5,7 +5,7 @@
  * show). Never two tones at once, so loudness never adds up. Pure: the
  * clock, the timer and the playing are given (tested in plain Node).
  */
-import type { Attention, Tone } from '../../core/events'
+import type { Attention, Tone } from '../../shared'
 
 /** Waiting for the user first, then a failure, then a turn done. */
 const URGENCY: Record<Attention, number> = { approval: 3, question: 3, failed: 2, done: 1 }

@@ -1,6 +1,6 @@
 import { ArrowRight, CircleAlert, Plus, RefreshCw, ServerCog, TriangleAlert, X } from 'lucide-solid'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
-import type { MokaStatus } from '../../../preload'
+import type { MokaStatus } from '../../../shared'
 
 /**
  * Over the window's main area, whatever it shows, while moka cannot reach

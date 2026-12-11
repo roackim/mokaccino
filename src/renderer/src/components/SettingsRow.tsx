@@ -1,7 +1,7 @@
 import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, Shrink, SlidersHorizontal, UserRoundCog, Wrench } from 'lucide-solid'
 import { createRenderEffect, createSignal, Index, onCleanup, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../core/events'
+import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../shared'
 import { short } from '../format'
 
 export type Change = Partial<Record<keyof Settings, string | null>>

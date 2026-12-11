@@ -3,7 +3,7 @@
  * soft attack and a bell-like fade. Each call reason has its own (settings);
  * which call sounds is `calls.ts`'s choice. One tone rings at a time.
  */
-import type { Attention, Tone } from '../../core/events'
+import type { Attention, Tone } from '../../shared'
 import { Calls } from './calls'
 
 /** Notes as [frequency in Hz, start in s, length in s]. */

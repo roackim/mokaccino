@@ -6,7 +6,7 @@
  */
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
-import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, TEXT_MAX, TEXT_MIN, TERMINAL_COLORS, TEXT_PARTS, TONES, type TerminalColor, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from './events'
+import { ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, TEXT_MAX, TEXT_MIN, TERMINAL_COLORS, TEXT_PARTS, TONES, type TerminalColor, type Accent, type CodeTheme, type Attention, type Prefs, type Tone } from '../shared'
 import { writeAtomic } from './atomic'
 
 const REASONS: Attention[] = ['approval', 'question', 'done', 'failed']

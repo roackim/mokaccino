@@ -14,7 +14,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { cp, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
-import { CHANGED_ON_DISK, type DirEntry, type FileBytes, type FileChange, type GitFile, type GitState } from './events'
+import { CHANGED_ON_DISK, type DirEntry, type FileBytes, type FileChange, type GitFile, type GitState } from '../shared'
 
 export { CHANGED_ON_DISK }
 

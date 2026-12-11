@@ -1,7 +1,8 @@
 import { ArrowUp, Folder, LoaderCircle, Server } from 'lucide-solid'
 import { createSignal, For, onMount, Show } from 'solid-js'
-import type { Project } from '../../../core/events'
+import type { Project } from '../../../shared'
 import { errorText } from '../notices'
+import { api } from '../api'
 
 /** An IPC error, without Electron's wrapping. */
 
@@ -26,7 +27,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
   let field!: HTMLInputElement
 
   onMount(() => {
-    void window.mokaccino.sshHosts().then(setHosts, () => {})
+    void api.sshHosts().then(setHosts, () => {})
     field.focus()
   })
 
@@ -43,7 +44,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
     setBusy(reached() ? 'Listing…' : `Connecting to ${on}…`)
     setError('')
     try {
-      const listed = await window.mokaccino.folders(on, target)
+      const listed = await api.folders(on, target)
       setReached(on)
       setPath(listed.path)
       setTyped(listed.path)
@@ -64,7 +65,7 @@ export function RemoteProject(props: { onClose: () => void; onAdded: (project: P
     setBusy(`Opening ${name()}…`)
     setError('')
     try {
-      props.onAdded(await window.mokaccino.addRemote(on, path()))
+      props.onAdded(await api.addRemote(on, path()))
     } catch (failure) {
       setError(errorText(failure))
     } finally {

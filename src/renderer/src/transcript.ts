@@ -4,7 +4,7 @@
  * same ones). `fold` mutates: the window runs it inside a Solid store's
  * `produce`, tests on a plain object.
  */
-import type { Answer, ImageShown, Numbered, Question, ToolOutcome } from '../../core/events'
+import type { Answer, ImageShown, Numbered, Question, ToolOutcome } from '../../shared'
 
 export interface Thinking {
   kind: 'thinking'

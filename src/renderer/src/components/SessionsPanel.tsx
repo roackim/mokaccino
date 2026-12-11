@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-solid'
 import { For, Show } from 'solid-js'
-import type { SessionInfo } from '../../../core/events'
+import type { SessionInfo } from '../../../shared'
 import { SessionRow } from './Sidebar'
 
 export interface SessionsPanelProps {

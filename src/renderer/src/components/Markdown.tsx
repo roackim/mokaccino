@@ -2,6 +2,7 @@ import { createEffect, onCleanup } from 'solid-js'
 import { codeTheme, highlightIn } from '../highlight'
 import { renderMarkdown } from '../markdown'
 import { settledEnd } from '../streaming'
+import { api } from '../api'
 
 /**
  * A reply's markdown, rendered at most once a frame while it streams: the
@@ -54,7 +55,7 @@ export function Markdown(props: { text: string; streaming?: boolean }) {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.code-copy')
     const code = button?.parentElement?.querySelector('pre code, pre')
     if (!button || !code) return
-    void window.mokaccino.copy((code.textContent ?? '').replace(/\n$/, ''))
+    void api.copy((code.textContent ?? '').replace(/\n$/, ''))
     button.innerHTML = CHECK
     button.dataset.copied = ''
     setTimeout(() => {

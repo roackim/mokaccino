@@ -20,7 +20,7 @@ import {
   type Settings,
   type Status,
   type TurnOutcome,
-} from './events'
+} from '../shared'
 
 export type { Numbered, Status }
 import { lastLine, type Moka } from './moka'

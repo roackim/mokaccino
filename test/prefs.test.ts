@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { DEFAULT_PREFS } from '../src/core/events'
+import { DEFAULT_PREFS } from '../src/shared'
 import { checkPrefs, PrefsStore } from '../src/core/prefs'
 
 const folders: string[] = []

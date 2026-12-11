@@ -24,12 +24,13 @@ import {
   type ServerEntry,
   type ServerType,
   type ToolLevel,
-} from '../../../core/events'
-import type { MokaConfig, MokaParts, MokaStatus } from '../../../preload'
+} from '../../../shared'
+import type { MokaConfig, MokaParts, MokaStatus } from '../../../shared'
 import { ago } from '../format'
 import { ACCENT_NAMES, Header, Row, Section, Segmented, Toggle } from './SettingsPage'
 import { errorText } from '../notices'
 import { paint } from './SettingsRow'
+import { api } from '../api'
 
 export type MokaPart = keyof MokaParts
 
@@ -60,7 +61,7 @@ const PARTS: MokaPart[] = ['servers', 'roles', 'context', 'mcp', 'sandboxes']
  */
 function load(force = false): Promise<void> {
   if (loading && !force) return loading
-  loading = window.mokaccino.mokaConfig().then(
+  loading = api.mokaConfig().then(
     (config) => {
       setUnreadable(undefined)
       setLoaded(config)
@@ -92,7 +93,7 @@ function load(force = false): Promise<void> {
 }
 
 // Changed on disk (a save, the agent of a setup session, a hand edit): read again, once read at all.
-window.mokaccino.onMokaChanged(() => {
+api.onMokaChanged(() => {
   if (loading) void load(true)
 })
 
@@ -124,7 +125,7 @@ async function save(part: MokaPart, onSaved: () => void, over = false): Promise<
   try {
     const value = clone(unwrap(drafts[part]))
     const base = over || saved[part] === undefined ? undefined : JSON.stringify(saved[part])
-    const { problems: found, part: now } = await window.mokaccino.saveMoka(part, value as never, base)
+    const { problems: found, part: now } = await api.saveMoka(part, value as never, base)
     // What is on disk now: the base of the next save; the form too, unless typed into meanwhile.
     if (JSON.stringify(drafts[part]) === JSON.stringify(value)) setDrafts(part, reconcile(clone(now)) as never)
     setSaved(part, reconcile(clone(now)) as never)
@@ -132,7 +133,7 @@ async function save(part: MokaPart, onSaved: () => void, over = false): Promise<
     setProblems(found)
     // The sandbox files as now written (the File view), without touching the other parts' drafts.
     if (part === 'sandboxes') {
-      const read = await window.mokaccino.mokaConfig().catch(() => undefined)
+      const read = await api.mokaConfig().catch(() => undefined)
       if (read) setLoaded((config) => config && { ...config, sandboxFiles: read.sandboxFiles, unread: read.unread })
     }
     setStatus(part, reconcile({ done: true }))
@@ -156,7 +157,7 @@ export async function copyToProject(
   project: { path: string; host: string },
   onSaved: () => void,
 ): Promise<ConfigFocus> {
-  const key = await window.mokaccino.mokaProject(project.path, project.host, true)
+  const key = await api.mokaProject(project.path, project.host, true)
   const focus = { name: entry.name, project: key }
   const list = (drafts[part] ?? []) as (RoleEntry | SandboxEntry)[]
   if (list.some((one) => one.name === entry.name && one.project === key)) return focus

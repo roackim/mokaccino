@@ -1,6 +1,6 @@
 import { RotateCcw } from "lucide-solid";
 import { createSignal, For, Show } from "solid-js";
-import type { Answer } from "../../../core/events";
+import type { Answer } from "../../../shared";
 import type { Questions } from "../transcript";
 import { ActionBar, ActionButton, useActions } from "./Actions";
 import { ToolIcon } from "./ToolLine";

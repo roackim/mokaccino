@@ -14,7 +14,7 @@ import {
   type SandboxMachine,
   type SandboxType,
   type SessionInfo,
-} from '../../../core/events'
+} from '../../../shared'
 import {
   BUILD_FILE_NAMES,
   buildCommand,
@@ -48,8 +48,8 @@ import {
 } from './MokaSettings'
 import { Segmented, Toggle } from './SettingsPage'
 import { errorText } from '../notices'
+import { api } from '../api'
 
-const api = window.mokaccino
 
 const TYPE_LABELS: Record<SandboxType, string> = { bubblewrap: 'bubblewrap', podman: 'podman', docker: 'docker' }
 const TYPE_NOTES: Record<SandboxType, string> = {

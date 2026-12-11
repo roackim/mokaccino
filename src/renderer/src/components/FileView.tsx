@@ -1,9 +1,10 @@
 import { createResource, Match, Switch, type JSX } from 'solid-js'
-import { projectKey, type FileBytes, type Project } from '../../../core/events'
+import { projectKey, type FileBytes, type Project } from '../../../shared'
 import { decodeText, fileShape, imageType, sizeText } from '../views'
 import { Editor, editorKey, editorText } from './Editor'
 import { Markdown } from './Markdown'
 import { errorText } from '../notices'
+import { api } from '../api'
 
 /**
  * One file of the project: a text file in its editor, markdown rendered
@@ -15,7 +16,7 @@ export function FileView(props: { project: Project; path: string; refresh: numbe
   // A PDF is not read here: its viewer asks for it (`Pdf`).
   const [file] = createResource(
     () => shape() !== 'pdf' && { project: props.project, path: props.path, refresh: props.refresh },
-    ({ project, path }) => window.mokaccino.bytes(project, path) as Promise<FileBytes>,
+    ({ project, path }) => api.bytes(project, path) as Promise<FileBytes>,
   )
   const text = () => {
     const data = file()?.data

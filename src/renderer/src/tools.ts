@@ -2,7 +2,7 @@
  * Tool calls on one line, as moka prints them (moka `headless.py`,
  * `call_line` / `result_text`): `[bash] pytest -x → exit 1`.
  */
-import type { ToolOutcome } from '../../core/events'
+import type { ToolOutcome } from '../../shared'
 
 /** The argument a tool line shows; other tools show all their arguments. */
 const MAIN_ARG: Record<string, string> = { bash: 'command', read: 'path', write: 'path', edit: 'path' }

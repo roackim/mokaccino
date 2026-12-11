@@ -1,6 +1,6 @@
 import { Image } from 'lucide-solid'
 import { createEffect, createMemo, on, For, onCleanup, onMount, Show, type JSX } from 'solid-js'
-import type { PastedImage } from '../../../core/events'
+import type { PastedImage } from '../../../shared'
 import { hasMarker, isImage, marker, markerAt, nextNumber, segments, shown } from '../images'
 import { call } from '../notices'
 

@@ -2418,3 +2418,39 @@ Measured first (headless app, fake model and host), fixed what showed:
 - Tests: two writes of one file at once (20 times, a big and a small one)
   end whole, nothing left beside it; the backup kept. The rest: the
   existing tests, unchanged in what they check.
+
+## Audit batch 13: typed IPC, shared types split (2026-12-11)
+
+- **`src/shared/`** (F32): `events.ts` (704 lines, 45 importers) split by
+  subject: `protocol.ts` (moka's events and mokaccino's own),
+  `session.ts` (sessions, projects, statuses, choices, hosts),
+  `prefs.ts`, `config.ts` (moka's config entries, and the settings'
+  shapes `MokaParts`, `MokaConfig`, `MokaStatus`, from the preload),
+  `workspace.ts` (files, git, terminals, `CHANGED_ON_DISK`), `ipc.ts`.
+  One barrel (`shared/index.ts`) for the importers. Lint keeps Node and
+  Electron out of it.
+- **The IPC contract** (F10): `shared/ipc.ts` `Invokes` (each channel the
+  window invokes: arguments, reply) and `Pushes` (each one main sends).
+  Main's `handle` is typed by it (its reply checked; its arguments stay
+  `unknown`, checked one by one: they come from the window), `push` sends
+  by it; the preload's `invoke` and `subscribe` are typed by it. A name,
+  an argument or a reply cannot drift between them. `removeProject`,
+  `deleteProject` and `create` now send a project, as the rest does
+  (`projectOf` checks it in main).
+- **A store's proxies unwrapped in one place** (F4): the window calls the
+  preload through `renderer/src/api.ts`, which unwraps each argument
+  (Solid's `unwrap`) before the context bridge copies it; the hand copies
+  in App.tsx are gone. Not in the preload, as first tried: the bridge
+  copies the arguments before the preload sees them (the smoke tests
+  caught it). A copy of the API object, not a Proxy: the bridged object
+  is frozen.
+- **moka's config logic out of main** (F9): `core/moka-settings.ts`
+  (`MokaSettings`: config, part, save with its base, project key, status
+  and its 30 s cache, the sandbox projects, check); main only routes.
+  Now tested (`moka-settings.test.ts`, the real moka checking).
+- **What moka sends, read rather than cast where it is not lockstep**
+  (F36, local part): an old file's tool outcome not known reads as
+  `unknown`; a `moka list` row gets its role color only when it has a
+  name. Events and RPC results stay trusted (lockstep, by design).
+- The streaming smoke test streams longer (it once ended within its
+  800 ms window under a full run).

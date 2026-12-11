@@ -25,7 +25,7 @@ import {
   type ServerEntry,
   type ServerType,
   type ToolLevel,
-} from './events'
+} from '../shared'
 import { writeAtomic } from './atomic'
 
 export { type ServerEntry }

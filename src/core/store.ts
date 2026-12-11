@@ -12,7 +12,7 @@
  */
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Project, Settings, SetupInfo, TurnOutcome } from './events'
+import type { Project, Settings, SetupInfo, TurnOutcome } from '../shared'
 import { checkHost, type RemoteMoka } from './remote'
 import { writeAtomic } from './atomic'
 

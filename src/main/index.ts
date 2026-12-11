@@ -2,35 +2,16 @@
  * Electron's main process: a thin shell around the core (window, menu,
  * notifications, badge, IPC). Everything that matters lives in ../core.
  */
-import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, protocol, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 import { nextZoom } from './zoom'
 import { MIN, readWindowState, windowBounds, writeWindowState } from './window-state'
 import {
-  checkContext,
-  checkMcp,
-  checkRoles,
-  checkServers,
-  CONTEXT_FILE,
-  contextToml,
   Core,
-  MCP_FILE,
-  mcpToml,
-  readContext,
-  readMcp,
-  readRoles,
-  writeRoles,
-  ensureMokaProject,
-  mokaProjectKey,
-  checkSandboxes,
-  readSandboxes,
-  writeSandboxes,
   freshMokaConfig,
   importMokaConfig,
   loginShellEnv,
-  listedModels,
   Moka,
   mokaCommand,
   RemoteMoka,
@@ -38,20 +19,20 @@ import {
   mokaConfigDir,
   mokaSetup,
   PrefsStore,
-  readServers,
   sizeUpTo,
-  SERVERS_FILE,
-  serversToml,
   userMokaConfigDir,
   log,
   logTo,
   watchConfig,
-  writeConfigFile,
   withShellEnv,
   writeSetupRole,
   CHANGED_ON_DISK,
+  MokaSettings,
   type Attention,
-  type ConfigProblem,
+  type Channel,
+  type Project,
+  type Pushes,
+  type Reply,
   type MokaSetup,
   type SessionInfo,
 } from '../core'
@@ -84,12 +65,19 @@ const core = new Core({
   stateDir,
   // moka first fills the folder (its built-in roles only go in a folder with no role), then the setup role.
   prepareSetup: async () => {
-    await checkConfig()
+    await mokaSettings.check()
     await writeSetupRole(mokaFolder)
   },
   // The bundle is what gets installed on a remote host (FOUNDATIONAL_DECISIONS.md, remote projects).
   // MOKACCINO_SSH (not in the package): another ssh, the headless driver's fake host.
   remote: (host) => new RemoteMoka({ host, bundle, base: moka, ssh: sshCommand }),
+})
+/** mokaccino's moka config, for the settings and the home page. */
+const mokaSettings = new MokaSettings({
+  moka,
+  folder: mokaFolder,
+  configChanged: () => core.configChanged(),
+  sandboxesChanged: (changed) => core.sandboxesChanged(changed),
 })
 /** mokaccino's own settings: `XDG_CONFIG_HOME/mokaccino/settings.json`. */
 const prefs = new PrefsStore(join(configHome, 'mokaccino', 'settings.json'))
@@ -197,7 +185,7 @@ function createWindow(): BrowserWindow {
     // Ctrl+W closes the tab on screen, as VS Code (the menu's own Ctrl+W would close the window).
     if (input.key.toLowerCase() === 'w' && !input.shift) {
       event.preventDefault()
-      created.webContents.send('app:closeTab')
+      push('app:closeTab')
       return
     }
     const step = input.key === '=' || input.key === '+' ? 1 : input.key === '-' || input.key === '_' ? -1 : 0
@@ -244,19 +232,14 @@ function trusted(event: IpcMainInvokeEvent): boolean {
   return !!window && event.sender === window.webContents && event.senderFrame === event.sender.mainFrame
 }
 
-/** moka's word on its config (`moka check`); a check that cannot run is one problem. */
-async function checkConfig(): Promise<{ file: string | null; message: string }[]> {
-  try {
-    return (await moka.check(homedir())).problems
-  } catch (error) {
-    return [{ file: null, message: `moka check failed: ${(error as Error).message}` }]
-  }
-}
-
 /** Crashes of the window's page reloaded within a minute, at most. */
 const RELOADS = 3
 
-function handle(channel: string, listener: (...args: unknown[]) => unknown): void {
+/**
+ * Answers `channel` of the contract (shared/ipc.ts): its reply typed by it,
+ * its arguments unknown (they come from the window: each is checked).
+ */
+function handle<C extends Channel>(channel: C, listener: (...args: unknown[]) => Reply<C> | Promise<Reply<C>>): void {
   ipcMain.handle(channel, async (event, ...args) => {
     if (!trusted(event)) throw new Error('refused')
     try {
@@ -269,6 +252,18 @@ function handle(channel: string, listener: (...args: unknown[]) => unknown): voi
   })
 }
 
+/** Pushes `channel` of the contract to the window, if there is one. */
+function push<C extends keyof Pushes>(channel: C, ...args: Pushes[C]): void {
+  window?.webContents.send(channel, ...args)
+}
+
+/** A project as the window sends it: `{ host, path }`, both text. */
+function projectOf(value: unknown): Project {
+  const given = value as Partial<Project> | null
+  if (typeof given?.path !== 'string' || typeof given.host !== 'string') throw new Error('bad project')
+  return { host: given.host, path: given.path }
+}
+
 function serve(): void {
   // The window's own failures (a notice, a part that threw), to the same log.
   handle('app:log', (where, what) => log(`window: ${String(where).slice(0, 100)}`, String(what).slice(0, 4000)))
@@ -276,9 +271,15 @@ function serve(): void {
   handle('core:projects', () => core.projects())
   // A folder of this machine, from the folder picker: it must be one.
   handle('core:openProject', async (path) => core.addProject((await core.folders('local', path)).path))
-  handle('core:removeProject', (path, host) => core.removeProject(String(path), String(host ?? 'local')))
-  handle('core:deleteProject', (path, host) => core.deleteProject(String(path), String(host ?? 'local')))
-  handle('core:create', (path, host) => core.create({ host: String(host ?? 'local'), path: String(path) }))
+  handle('core:removeProject', (project) => {
+    const { host, path } = projectOf(project)
+    return core.removeProject(path, host)
+  })
+  handle('core:deleteProject', (project) => {
+    const { host, path } = projectOf(project)
+    return core.deleteProject(path, host)
+  })
+  handle('core:create', (project) => core.create(projectOf(project)))
   // Remote projects: the hosts of ~/.ssh/config, a host's folders, adding one, reaching it again.
   handle('core:sshHosts', () => sshHosts(homedir()))
   handle('core:hosts', () => core.hosts())
@@ -335,7 +336,7 @@ function serve(): void {
   handle('core:approve', (id, call) => core.approve(String(id), String(call)))
   handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
   handle('core:answer', (id, answers) => core.answer(String(id), answers))
-  core.on('event', (id, numbered) => window?.webContents.send('core:event', id, numbered))
+  core.on('event', (id, numbered) => push('core:event', id, numbered))
   // Terminals: a shell per tab, in a project's folder (src/core/terminals.ts).
   handle('terminal:open', (project, cols, rows, sandbox) => core.openTerminal(project, cols, rows, sandbox))
   handle('terminal:write', (id, data) => core.terminals.write(String(id), data))
@@ -343,89 +344,20 @@ function serve(): void {
   handle('terminal:close', (id) => core.terminals.close(String(id)))
   handle('terminal:replay', (id) => core.terminals.replay(String(id)))
   handle('terminal:list', () => core.terminals.list())
-  core.terminals.on('data', (id, data) => window?.webContents.send('terminal:data', id, data))
-  core.terminals.on('exit', (id, code) => window?.webContents.send('terminal:exit', id, code))
-  // moka's config, as the settings' forms show it (FOUNDATIONAL_DECISIONS.md).
-  handle('moka:config', async () => {
-    await moka.ready()
-    const [servers, roles, context, mcp, sandboxes, problems] = await Promise.all([
-      readServers(mokaFolder),
-      readRoles(mokaFolder),
-      readContext(mokaFolder),
-      readMcp(mokaFolder),
-      readSandboxes(mokaFolder),
-      checkConfig(),
-    ])
-    const unread = [servers.error, ...roles.errors, context.error, mcp.error, ...sandboxes.errors].filter(
-      (error): error is string => !!error,
-    )
-    return {
-      folder: mokaFolder,
-      servers: servers.servers,
-      roles: roles.roles,
-      context: { values: context.values, rest: context.rest },
-      mcp: mcp.servers,
-      sandboxes: sandboxes.sandboxes,
-      sandboxFiles: sandboxes.files,
-      unread,
-      problems,
-    }
-  })
-  // The home page's checklist and the window's banner: the servers, the models moka reaches
-  // (and why a server gives none: its key, its address), the config's problems. `fresh`: not the last one.
-  handle('moka:status', (fresh) => mokaStatus(fresh === true))
+  core.terminals.on('data', (id, data) => push('terminal:data', id, data))
+  core.terminals.on('exit', (id, code) => push('terminal:exit', id, code))
+  // moka's config, as the settings' forms show it, and whether moka can run (core/moka-settings.ts).
+  handle('moka:config', () => mokaSettings.config())
+  handle('moka:status', (fresh) => mokaSettings.status(fresh === true))
   // What a machine (this one, or a remote host) says about the sandboxes: backends, images.
   handle('moka:machine', async (host) => {
     const where = String(host)
-    if (where !== 'local') return core.sandboxMachine(where)
-    const { files } = await readSandboxes(mokaFolder)
-    const paths = [...new Set(Object.values(files).flatMap((file) => (file.projectPath ? [file.projectPath] : [])))]
-    return core.sandboxMachine('local', paths)
+    return where === 'local' ? core.sandboxMachine('local', await mokaSettings.sandboxProjects()) : core.sandboxMachine(where)
   })
-  // A project's folder in moka's config: its key; made when missing with `make` (for a copy of a role or a sandbox).
-  handle('moka:project', async (path, host, make) => {
-    await moka.ready()
-    if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('bad project')
-    // moka keys a project by its resolved path; a remote one's is resolved there (taken as given here).
-    const resolved = host === 'local' ? await realpath(path).catch(() => path) : path
-    return make === true ? ensureMokaProject(mokaFolder, resolved) : mokaProjectKey(resolved)
-  })
-  /** A part of moka's config as the forms get it, read now. */
-  const readPart = async (part: unknown): Promise<unknown> => {
-    if (part === 'servers') return (await readServers(mokaFolder)).servers
-    if (part === 'roles') return (await readRoles(mokaFolder)).roles
-    if (part === 'context') return (await readContext(mokaFolder)).values
-    if (part === 'mcp') return (await readMcp(mokaFolder)).servers
-    if (part === 'sandboxes') return (await readSandboxes(mokaFolder)).sandboxes
-    throw new Error('unknown part')
-  }
-  // `base`: the part as the form read it (JSON); the files changed since (the agent, a hand edit): refused, as an editor's save.
-  handle('moka:save', async (part, value, base) => {
-    await moka.ready()
-    if (typeof base === 'string' && JSON.stringify(await readPart(part)) !== base) throw new Error(CHANGED_ON_DISK)
-    const done = await savePart(part, value)
-    // What is on disk now, the base of the next save.
-    return { ...done, part: await readPart(part) }
-  })
-  const savePart = async (part: unknown, value: unknown): Promise<{ problems: ConfigProblem[] }> => {
-    if (part === 'servers') await writeConfigFile(mokaFolder, SERVERS_FILE, serversToml(checkServers(value)))
-    else if (part === 'roles') await writeRoles(mokaFolder, checkRoles(value))
-    else if (part === 'mcp') await writeConfigFile(mokaFolder, MCP_FILE, mcpToml(checkMcp(value)))
-    else if (part === 'sandboxes') {
-      // Only the sessions of a changed sandbox need a restart.
-      core.sandboxesChanged(await writeSandboxes(mokaFolder, checkSandboxes(value)))
-      return { problems: await checkConfig() }
-    }
-    else if (part === 'context') {
-      // The keys the form does not show stay as the file has them now.
-      const { rest } = await readContext(mokaFolder)
-      await writeConfigFile(mokaFolder, CONTEXT_FILE, contextToml(checkContext(value), rest))
-    } else throw new Error('unknown part')
-    core.configChanged()
-    return { problems: await checkConfig() }
-  }
+  handle('moka:project', (path, host, make) => mokaSettings.project(path, host, make))
+  handle('moka:save', (part, value, base) => mokaSettings.save(part, value, base))
   // moka's config changed on disk (a save, the agent of a setup session, a hand edit): the window reads it again.
-  watchConfig(mokaFolder, () => window?.webContents.send('moka:changed'))
+  watchConfig(mokaFolder, () => push('moka:changed'))
   handle('moka:setup', async () => ({ state: await setup, source: mokaSource, folder: mokaFolder }))
   handle('moka:choose', (how) => {
     if (how !== 'import' && how !== 'fresh') throw new Error('import or fresh')
@@ -434,19 +366,19 @@ function serve(): void {
   })
   handle('app:prefs', () => prefs.get())
   handle('app:setPrefs', (change) => prefs.set(change))
-  prefs.on('change', (current) => window?.webContents.send('app:prefs', current))
+  prefs.on('change', (current) => push('app:prefs', current))
   handle('core:view', (id) => core.view(typeof id === 'string' ? id : null))
   core.on('session', (info) => {
-    window?.webContents.send('core:session', info)
+    push('core:session', info)
     badge()
   })
-  core.on('hosts', (hosts) => window?.webContents.send('core:hosts', hosts))
+  core.on('hosts', (hosts) => push('core:hosts', hosts))
   core.on('projects', (projects) => {
-    window?.webContents.send('core:projects', projects)
+    push('core:projects', projects)
     badge()
   })
   core.on('removed', (id, why) => {
-    window?.webContents.send('core:removed', id, why)
+    push('core:removed', id, why)
     badge()
   })
   core.on('attention', notify)
@@ -485,7 +417,7 @@ function notify(info: SessionInfo, why: Attention): void {
   // Waiting for the user: the taskbar asks for the window too, until it is focused.
   if ((why === 'approval' || why === 'question') && window && !window.isFocused()) window.flashFrame(true)
   // The window plays the sound (Linux notifications are silent): the same on every desktop.
-  if (settings.sound) window?.webContents.send('app:chime', why, settings.sounds[why], settings.volume)
+  if (settings.sound) push('app:chime', why, settings.sounds[why], settings.volume)
   if (!settings.notifications || !Notification.isSupported()) return
   const notification = new Notification({
     title: HEADLINE[why],
@@ -502,7 +434,7 @@ function notify(info: SessionInfo, why: Attention): void {
     if (window.isMinimized()) window.restore()
     window.show()
     window.focus()
-    window.webContents.send('app:show', info.id)
+    push('app:show', info.id)
   })
   notification.show()
 }
@@ -550,49 +482,3 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   void core.close().finally(() => app.quit())
 })
-
-/**
- * The last status, for 30 s: asked on each focus of the window, it would
- * otherwise ask every server for its models each time. `fresh` (Check
- * again, moka's config saved) asks now.
- */
-let statusAsked: { at: number; status: Promise<unknown> } | undefined
-function mokaStatus(fresh: boolean): Promise<unknown> {
-  if (!fresh && statusAsked && Date.now() - statusAsked.at < 30_000) return statusAsked.status
-  const status = readStatus()
-  statusAsked = { at: Date.now(), status }
-  status.catch(() => (statusAsked = undefined))
-  return status
-}
-
-async function readStatus() {
-  await moka.ready()
-  const failed = (error: unknown) => ({ items: [] as unknown[], error: (error as Error).message })
-  const [servers, problems, listed, models] = await Promise.all([
-    readServers(mokaFolder),
-    checkConfig(),
-    moka.list(['servers'], homedir()).catch(failed),
-    moka.list(['models'], homedir()).catch(failed),
-  ])
-  // `moka list servers --json`: each server, whether it answers, and why not (`cannot connect`,
-  // `HTTP 401 (check the API key)`); `moka list models --json`: what each offers. A server is
-  // usable when it answers with at least one model. Only model lists are asked for: no prompt is sent.
-  const modelRows = listedModels(models.items)
-  const offered = new Map<string, number>()
-  for (const model of modelRows) offered.set(model.server, (offered.get(model.server) ?? 0) + 1)
-  const reached = listed.items.flatMap((item) => {
-    const one = item as { name?: unknown; reachable?: unknown; error?: unknown }
-    if (typeof one.name !== 'string') return []
-    const count = offered.get(one.name) ?? 0
-    const error = typeof one.error === 'string' && one.error ? one.error : one.reachable === true && !count ? 'lists no models' : undefined
-    return [{ name: one.name, reachable: one.reachable === true && count > 0, models: count, ...(error ? { error } : {}) }]
-  })
-  return {
-    servers: reached,
-    models: modelRows,
-    checked: new Date().toISOString(),
-    problems: problems.length,
-    unread: !!servers.error,
-    ...(listed.error && !reached.length && servers.servers.length ? { failure: listed.error } : {}),
-  }
-}

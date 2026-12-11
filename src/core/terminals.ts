@@ -7,7 +7,7 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { Project, TerminalInfo } from './events'
+import type { Project, TerminalInfo } from '../shared'
 
 export type { TerminalInfo }
 import type { Moka } from './moka'

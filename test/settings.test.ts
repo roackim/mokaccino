@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Core } from '../src/core/core'
-import type { ModelChoice, NamedChoice } from '../src/core/events'
+import type { ModelChoice, NamedChoice } from '../src/shared'
 import { CONTEXT_WINDOW, MODEL } from './fake-model'
 import { mokaEnv, type MokaEnv } from './moka-env'
 

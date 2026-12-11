@@ -19,9 +19,10 @@ import {
   Trash2,
 } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
-import { projectKey, type HostState, type Project, type SessionInfo } from '../../../core/events'
+import { projectKey, type HostState, type Project, type SessionInfo } from '../../../shared'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { ToolIcon } from './ToolLine'
+import { api } from '../api'
 
 export interface SidebarProps {
   /** In px; the inner edge drags it (double-click: back to the default). */
@@ -185,8 +186,8 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
     const project = props.project
     if (action === 'new') props.onCreate(project)
     else if (action === 'files' || action === 'changes') props.onShowPanel(project, action)
-    else if (action === 'copy-path') void window.mokaccino.copy(remote() ? `${project.host}:${project.path}` : project.path)
-    else if (action === 'reveal') void window.mokaccino.reveal(project.path).catch(() => {})
+    else if (action === 'copy-path') void api.copy(remote() ? `${project.host}:${project.path}` : project.path)
+    else if (action === 'reveal') void api.reveal(project.path).catch(() => {})
     else if (action === 'reach') props.onReach(project.host)
     else if (action === 'fold') setCollapsed(!collapsed())
     else if (action === 'hide') props.onHideProject(project)

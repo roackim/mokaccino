@@ -151,12 +151,21 @@ correctly"). Add a profile for that checkout's
   - `moka.ts`: the one place moka is run or its files are read.
   - `reader.ts`: conversation files read back into events.
   - `store.ts`: mokaccino's own files.
-  - `events.ts`: every type the window shares.
   - `moka-files.ts`: the config files the settings' forms read and write.
+  - `moka-settings.ts`: the config as the settings use it (read, saved
+    over what was read only, checked), and whether moka can run.
+  - `atomic.ts`, `log.ts`: mokaccino's own files written whole; its log.
   - `sandbox-view.ts`: what a sandbox means (moka's command, in plain
     words); pure, the window uses it.
-- `src/main/`: the Electron shell (IPC, dialog, CSP, clipboard).
-- `src/preload/`: the narrow API the window gets (`window.mokaccino`).
+- `src/shared/`: what every side shares, no Node: moka's events
+  (`protocol.ts`), sessions and projects (`session.ts`), the prefs, moka's
+  config entries, the workspace's files, and the IPC contract (`ipc.ts`:
+  each channel, what it takes and gives).
+- `src/main/`: the Electron shell (IPC routed by the contract, dialog,
+  CSP, clipboard).
+- `src/preload/`: the narrow API the window gets (`window.mokaccino`); the
+  window calls it through `renderer/src/api.ts` (a store's proxies
+  unwrapped first).
 - `src/renderer/src/`: the window (Solid, Tailwind).
   - `transcript.ts`: folds events into what is drawn.
   - `components/`: `App` wires the parts; `Sidebar`, `Home`, `Transcript`,

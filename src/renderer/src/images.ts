@@ -3,7 +3,7 @@
  * marker (as in moka's TUI), its bytes kept beside the text. Pure helpers,
  * tested in plain Node (reading files is `ImageText`'s).
  */
-import { IMAGE_TYPES, type ImageShown, type PastedImage } from '../../core/events'
+import { IMAGE_TYPES, type ImageShown, type PastedImage } from '../../shared'
 
 /**
  * A marker in a draft or a message: its space may be a no-break one. The

@@ -1,7 +1,7 @@
 import { Check, TriangleAlert, X } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, on, onCleanup, Show, Switch, untrack } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import type { Answers, Question } from '../../../core/events'
+import type { Answers, Question } from '../../../shared'
 import { callSummary, prettyArgs } from '../tools'
 import type { Questions, Tool, Waiting } from '../transcript'
 import { Diff } from './Diff'

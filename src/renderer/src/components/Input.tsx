@@ -1,6 +1,6 @@
 import { CornerDownLeft, File, Folder, Square } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, For, Show, type JSX } from 'solid-js'
-import type { PastedImage } from '../../../core/events'
+import type { PastedImage } from '../../../shared'
 import { toSent } from '../images'
 import { dropMention, insertMention, mentionAt, PATH_DRAG, rank, unmention } from '../mentions'
 import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'

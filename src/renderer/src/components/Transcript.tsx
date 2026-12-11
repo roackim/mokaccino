@@ -1,6 +1,6 @@
 import { Image, Pencil } from 'lucide-solid'
 import { For, Match, Show, Switch } from 'solid-js'
-import type { ImageShown } from '../../../core/events'
+import type { ImageShown } from '../../../shared'
 import { segments } from '../images'
 import { thoughtFor, type Item, type Part, type Transcript as Model } from '../transcript'
 import { ActionBar, ActionButton, CopyAction, useActions } from './Actions'

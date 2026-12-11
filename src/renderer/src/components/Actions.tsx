@@ -1,5 +1,6 @@
 import { Check, Copy } from 'lucide-solid'
 import { createContext, createSignal, Show, useContext, type JSX } from 'solid-js'
+import { api } from '../api'
 
 /** What the transcript's messages can do; given by the app around the transcript. */
 export interface MessageActions {
@@ -59,7 +60,7 @@ export function CopyAction(props: { text: () => string; label?: string }) {
     <ActionButton
       label={props.label ?? 'Copy'}
       onClick={() => {
-        void window.mokaccino.copy(props.text())
+        void api.copy(props.text())
         setCopied(true)
         setTimeout(() => setCopied(false), 1200)
       }}

@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events'
 import { rename, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { logged } from './log'
-import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage, type RemovedWhy } from './events'
+import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, IMAGE_TYPES, projectKey, type PastedImage, type RemovedWhy } from '../shared'
 import type {
   Activity,
   HostState,
@@ -30,7 +30,7 @@ import type {
   SessionInfo,
   Settings,
   SetupInfo,
-} from './events'
+} from '../shared'
 import { mokaProjectKey, readRoles, writeConfigFile } from './moka-files'
 import { GIT_STATUS, gitDiffArgs, localFolders, parseGitStatus, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
 import { listedModels, type Moka } from './moka'
@@ -599,7 +599,9 @@ export class Core extends EventEmitter<CoreEvents> {
       [...roles.filter((role) => !role.scope), ...roles.filter((role) => role.scope === 'local' && role.project === key)].map((role) => [role.name, role.color]),
     )
     const items = choices.items.map((item) => {
-      const color = colors.get((item as NamedChoice).name)
+      // A row of moka's, read: only one with a name gets a color.
+      const name = (item as { name?: unknown } | null)?.name
+      const color = typeof name === 'string' ? colors.get(name) : undefined
       return color && /^#[0-9a-fA-F]{6}$/.test(color) ? { ...(item as NamedChoice), color: color.toLowerCase() } : item
     })
     return { ...choices, items }

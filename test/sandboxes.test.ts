@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkSandboxes, Moka, readSandboxes, writeSandboxes, type SandboxEntry } from '../src/core'
+import { checkSandboxes, readSandboxes, writeSandboxes } from '../src/core/moka-files'
+import { Moka } from '../src/core/moka'
+import type { SandboxEntry } from '../src/shared'
 import { buildCommand, sandboxCommand, sandboxPicture, shellLine } from '../src/core/sandbox-view'
 import { MOKA_COMMAND } from './moka-env'
 

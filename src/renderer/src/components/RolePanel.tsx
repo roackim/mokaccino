@@ -1,9 +1,10 @@
 import { Bot, ChevronDown, ChevronRight, CopyPlus, Globe, Plus, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
-import type { Project, RoleEntry, SandboxEntry } from '../../../core/events'
+import type { Project, RoleEntry, SandboxEntry } from '../../../shared'
 import { loadMokaConfig, saved } from './MokaSettings'
 import { errorText } from '../notices'
 import { paint } from './SettingsRow'
+import { api } from '../api'
 
 export interface RolePanelProps {
   project: Project
@@ -29,7 +30,7 @@ export function RolePanel(props: RolePanelProps) {
   onMount(() => void loadMokaConfig())
   const [key] = createResource(
     () => props.project,
-    (project) => window.mokaccino.mokaProject(project.path, project.host),
+    (project) => api.mokaProject(project.path, project.host),
   )
   const mine = <T extends { scope?: string; project?: string }>(all: T[] | undefined) =>
     (all ?? []).filter((one) => one.scope === 'local' && !key.error && one.project === key())
@@ -41,7 +42,7 @@ export function RolePanel(props: RolePanelProps) {
   // The project's sandbox: where its new chats start, and mokaccino's git runs.
   const [chosen, { refetch: rechoose }] = createResource(
     () => props.project,
-    (project) => window.mokaccino.projectSandbox(project).catch(() => null),
+    (project) => api.projectSandbox(project).catch(() => null),
   )
   const [choosing, setChoosing] = createSignal<string>()
   /** What can be the project's: its own, and the global ones it has none of. */
@@ -54,7 +55,7 @@ export function RolePanel(props: RolePanelProps) {
   const choose = async (name: string) => {
     setChoosing(undefined)
     try {
-      await window.mokaccino.setProjectSandbox(props.project, name || null)
+      await api.setProjectSandbox(props.project, name || null)
     } catch (error) {
       setChoosing(errorText(error))
     }

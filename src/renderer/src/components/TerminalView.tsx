@@ -9,10 +9,10 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
-import type { TerminalColor } from '../../../core/events'
+import type { TerminalColor } from '../../../shared'
 import { ContextMenu } from './ContextMenu'
+import { api } from '../api'
 
-const api = window.mokaccino
 
 interface Live {
   term: Terminal

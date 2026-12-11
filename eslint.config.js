@@ -23,6 +23,11 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': ['error', { paths: [noElectron] }] },
   },
   {
+    // Shared by every side, the window too: neither Node nor Electron.
+    files: ['src/shared/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [{ group: ['node:*'], message: 'Shared with the window: no Node.' }], paths: [noElectron] }] },
+  },
+  {
     files: ['src/renderer/**/*.{ts,tsx}'],
     ...solid,
     languageOptions: { ...solid.languageOptions, globals: globals.browser },

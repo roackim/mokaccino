@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Moka, mokaCommand } from '../src/core/moka'
 import { Session, type Numbered, type SessionOptions } from '../src/core/session'
-import type { EventOf, EventType } from '../src/core/events'
+import type { EventOf, EventType } from '../src/shared'
 import { FakeModel, MODEL } from './fake-model'
 
 /** The moka the tests run: `MOKA`, else mokaccino's own (`npm run moka`); undefined: none. */

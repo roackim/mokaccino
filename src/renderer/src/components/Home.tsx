@@ -1,7 +1,7 @@
 import { Check, Coffee, FolderInput, FolderPlus, Plus, RefreshCw, TriangleAlert, X } from 'lucide-solid'
 import { For, Match, Show, Switch, type JSX } from 'solid-js'
-import type { HostState, Project, SessionInfo } from '../../../core/events'
-import type { MokaStatus } from '../../../preload'
+import type { HostState, Project, SessionInfo } from '../../../shared'
+import type { MokaStatus } from '../../../shared'
 import { ago } from '../format'
 import { SessionIcon } from './Sidebar'
 

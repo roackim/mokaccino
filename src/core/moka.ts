@@ -7,7 +7,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
-import type { SandboxType } from './events'
+import type { SandboxType } from '../shared'
 import { GIT_FILES, gitFiles, localBring, localBytes, localChange, localEntries, localFiles, localGit, localWalk, sandboxGitArgs, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
 /** Each sandbox backend's program. */

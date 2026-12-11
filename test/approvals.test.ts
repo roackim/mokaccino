@@ -2,7 +2,7 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Status } from '../src/core/events'
+import type { Status } from '../src/shared'
 import type { Session } from '../src/core/session'
 import { mokaEnv, next, type MokaEnv } from './moka-env'
 

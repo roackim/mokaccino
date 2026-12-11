@@ -303,7 +303,7 @@ describe('the app', () => {
   })
 
   it('keeps the blocks of a streaming reply once done: a selection in them stays', async () => {
-    const text = 'First paragraph, done early.\n\n```ts\nconst a = 1\n```\n\n' + 'and more words '.repeat(60) + '\n\nThe end.'
+    const text = 'First paragraph, done early.\n\n```ts\nconst a = 1\n```\n\n' + 'and more words '.repeat(200) + '\n\nThe end.'
     run.model.script(words(text, 30))
     const ui = await session()
     await ui.send('go')

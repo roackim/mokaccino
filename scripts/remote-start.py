@@ -34,7 +34,7 @@ secret is ever on a command line.
                                              so no login shell runs per call
     {"op": "change", "root", "change"}    -> {"path"}: a file operation from the
                                              file tree (FileChange in
-                                             src/core/events.ts): create, move,
+                                             src/shared/workspace.ts): create, move,
                                              copy, add, delete (for good: no trash
                                              here, whatever `trash` says); and
                                              an editor's save (all or nothing, refused
@@ -369,7 +369,7 @@ def change(root, change):
             if change.get("base") is not None:
                 with open(full, "rb") as now:
                     if hashlib.sha256(now.read()).hexdigest() != change["base"]:
-                        # The words are the code: CHANGED_ON_DISK in src/core/events.ts.
+                        # The words are the code: CHANGED_ON_DISK in src/shared/workspace.ts.
                         fail("changed on disk", 3)
             save_file(full, base64.b64decode(change["data"]))
             return os.path.normpath(change["path"]).replace(os.sep, "/")

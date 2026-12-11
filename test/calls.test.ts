@@ -1,7 +1,7 @@
 /** Which call gets a sound: one per burst, the most urgent; only a more urgent one cuts a ringing tone. */
 import { describe, expect, it } from 'vitest'
 import { BURST, Calls } from '../src/renderer/src/calls'
-import type { Tone } from '../src/core/events'
+import type { Tone } from '../src/shared'
 
 /** A fake clock: `pass(ms)` runs what is due. Every tone rings 500 ms. */
 function setup() {

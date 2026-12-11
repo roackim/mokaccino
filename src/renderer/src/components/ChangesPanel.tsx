@@ -1,8 +1,9 @@
 import { createResource, createEffect, createSignal, For, on, Show, type JSX } from 'solid-js'
-import type { GitFile, Project } from '../../../core/events'
+import type { GitFile, Project } from '../../../shared'
 import { baseName } from '../views'
 import { GIT_MARKS } from './FilesPanel'
 import { errorText } from '../notices'
+import { api } from '../api'
 
 export interface ChangesPanelProps {
   /** The project on screen (no session needed). */
@@ -21,7 +22,7 @@ export function ChangesPanel(props: ChangesPanelProps) {
   const [git, { refetch }] = createResource(
     () => props.project,
     (project) =>
-      window.mokaccino.git(project).then(
+      api.git(project).then(
         (state) => (setFailed(undefined), state),
         (error: unknown) => (setFailed(errorText(error)), null),
       ),

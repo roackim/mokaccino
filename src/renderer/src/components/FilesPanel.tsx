@@ -2,10 +2,11 @@ import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitBranch, Refresh
 import { errorText } from '../notices'
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import type { DirEntry, FileChange, GitFile, GitState, Project } from '../../../core/events'
+import type { DirEntry, FileChange, GitFile, GitState, Project } from '../../../shared'
 import { within } from '../layout'
 import { PATH_DRAG } from '../mentions'
 import { ContextMenu, type MenuItem as Item } from './ContextMenu'
+import { api } from '../api'
 
 export interface FilesPanelProps {
   /** The project on screen (no session needed). */
@@ -95,10 +96,10 @@ export function FilesPanel(props: FilesPanelProps) {
     open: { '': true },
   })
   const read = async (folder: string) => {
-    const entries = await window.mokaccino.entries(props.project, folder).catch((error: Error) => error)
+    const entries = await api.entries(props.project, folder).catch((error: Error) => error)
     setTree('folders', folder, entries)
   }
-  const [git, { refetch }] = createResource(() => props.project, (project) => window.mokaccino.git(project).catch(() => null))
+  const [git, { refetch }] = createResource(() => props.project, (project) => api.git(project).catch(() => null))
 
   // Each change of the project: the open folders and git, read again.
   const again = () => {
@@ -150,7 +151,7 @@ export function FilesPanel(props: FilesPanelProps) {
   const run = async (change: FileChange): Promise<string | undefined> => {
     setFailure(undefined)
     try {
-      const made = await window.mokaccino.change(props.project, change)
+      const made = await api.change(props.project, change)
       const gone = change.op === 'move' ? change.from : change.op === 'delete' ? change.path : undefined
       if (gone && clip() && within(clip()!.path, gone)) setClip(undefined)
       if (gone && selected() && within(selected()!.path, gone)) setSelected(undefined)
@@ -172,7 +173,7 @@ export function FilesPanel(props: FilesPanelProps) {
   /** Copied or cut in the tree: kept here, and its path put on the system's clipboard (so a later copy elsewhere wins). */
   const take = (entry: { path: string }, cut: boolean) => {
     setClip({ path: entry.path, cut })
-    void window.mokaccino.copy(entry.path)
+    void api.copy(entry.path)
   }
   /**
    * A paste into `into`, with the system clipboard's files and text: those
@@ -197,10 +198,10 @@ export function FilesPanel(props: FilesPanelProps) {
    */
   const addFiles = async (into: string, files: File[]) => {
     setDropTarget(undefined)
-    const paths = files.map((file) => window.mokaccino.pathOf(file))
+    const paths = files.map((file) => api.pathOf(file))
     if (paths.length && paths.every(Boolean)) {
       const limit = props.warnOver
-      if (limit !== undefined && (await window.mokaccino.sizeUpTo(paths, limit).catch(() => 0)) > limit) return void setAsking({ into, paths })
+      if (limit !== undefined && (await api.sizeUpTo(paths, limit).catch(() => 0)) > limit) return void setAsking({ into, paths })
       return bring(into, paths)
     }
     const screenshot = files.length === 1 && files[0]!.type.startsWith('image/') && (!files[0]!.name || files[0]!.name === 'image.png')
@@ -223,12 +224,12 @@ export function FilesPanel(props: FilesPanelProps) {
     const what = names.length === 1 ? `“${names[0]}”` : `${names.length} items`
     setCopying({ what })
     // Its size, counted beside the copy (up to 1 TB: the count stops there).
-    void window.mokaccino.sizeUpTo(paths, 1024 ** 4).then(
+    void api.sizeUpTo(paths, 1024 ** 4).then(
       (size) => copying()?.what === what && setCopying({ what, size }),
       () => {},
     )
     try {
-      const made = await window.mokaccino.bring(props.project, into, paths)
+      const made = await api.bring(props.project, into, paths)
       props.onChanged({})
       reveal(into)
       const last = made.at(-1)
@@ -270,7 +271,7 @@ export function FilesPanel(props: FilesPanelProps) {
   }
   const copyPath = (path: string, absolute: boolean) => {
     const text = absolute ? (path ? `${props.root.replace(/\/$/, '')}/${path}` : props.root) : path
-    void window.mokaccino.copy(text)
+    void api.copy(text)
   }
 
   /** The menu's rows for what was right-clicked. */
@@ -310,7 +311,7 @@ export function FilesPanel(props: FilesPanelProps) {
     const folder = folderFor(entry)
     if (action === 'new-file' || action === 'new-folder') return startNew(folder, action === 'new-folder')
     // The browser's own paste: the focus is back on the row, the paste event comes to `onClipboard`.
-    if (action === 'paste') return void window.mokaccino.paste()
+    if (action === 'paste') return void api.paste()
     if (!entry) return
     if (action === 'cut' || action === 'copy') take(entry, action === 'cut')
     else if (action === 'duplicate') void run({ op: 'copy', from: entry.path, into: parentOf(entry.path) })
@@ -358,7 +359,7 @@ export function FilesPanel(props: FilesPanelProps) {
     const key = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'v' || !ours(event)) return
       event.preventDefault()
-      void window.mokaccino.paste()
+      void api.paste()
     }
     const clipboard = ['copy', 'cut', 'paste'] as const
     document.addEventListener('pointerdown', down, true)

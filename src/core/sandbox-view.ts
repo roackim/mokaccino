@@ -7,7 +7,7 @@
  * moka's own launcher is the truth, this is its picture. Keep them in step
  * when the submodule moves.
  */
-import type { SandboxEntry, SandboxType } from './events'
+import type { SandboxEntry, SandboxType } from '../shared'
 
 /** moka's image when a container sandbox names none (`sandbox.DEFAULT_IMAGE`). */
 const DEFAULT_IMAGE = 'python:3.12-slim'

@@ -1,8 +1,9 @@
-import type { Project } from '../../../core/events'
+import type { Project } from '../../../shared'
 import { createResource, For, Match, Switch, type JSX } from 'solid-js'
 import { addedDiff, decodeText, diffRows, languageOf, type DiffRow } from '../views'
 import { CodeBlock } from './CodeBlock'
 import { errorText } from '../notices'
+import { api } from '../api'
 
 /**
  * A file against the last commit: git's diff, or the whole file when git
@@ -12,10 +13,10 @@ export function GitDiffView(props: { project: Project; path: string; refresh: nu
   const [diff] = createResource(
     () => ({ project: props.project, path: props.path, refresh: props.refresh }),
     async ({ project, path }) => {
-      const diff = await window.mokaccino.diff(project, path)
+      const diff = await api.diff(project, path)
       if (diff !== '') return diff
       // Untracked (or unchanged): the file whole, as added, when it is there.
-      const file = await window.mokaccino.bytes(project, path).catch(() => undefined)
+      const file = await api.bytes(project, path).catch(() => undefined)
       const text = file?.data === undefined ? null : decodeText(file.data)
       return text ? addedDiff(path, text) : ''
     },

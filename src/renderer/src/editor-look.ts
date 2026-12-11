@@ -9,7 +9,7 @@ import { EditorView } from '@codemirror/view'
 import type { Extension } from '@codemirror/state'
 import { tags as t, type Tag } from '@lezer/highlight'
 import { bundledThemes } from 'shiki/themes'
-import type { CodeTheme } from '../../core/events'
+import type { CodeTheme } from '../../shared'
 
 /** Each Lezer tag, and the TextMate scopes that mean it, most specific first. */
 const SCOPES: [Tag | Tag[], string[]][] = [

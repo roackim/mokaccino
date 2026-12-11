@@ -1,5 +1,6 @@
 import { createSignal, onMount, Show } from 'solid-js'
 import { errorText, failed } from '../notices'
+import { api } from '../api'
 
 /**
  * The first start: mokaccino keeps its own moka config, so it asks once
@@ -12,14 +13,14 @@ export function MokaSetup() {
   const [error, setError] = createSignal('')
   onMount(async () => {
     // Not known (the main process failed to look): said, rather than no question and no moka.
-    const setup = await window.mokaccino.mokaSetup().catch((failure: unknown) => failed("Could not look at moka's setup", failure))
+    const setup = await api.mokaSetup().catch((failure: unknown) => failed("Could not look at moka's setup", failure))
     if (setup && setup.state === 'offer') setSource(setup.source)
   })
   const choose = async (how: 'import' | 'fresh') => {
     setBusy(true)
     setError('')
     try {
-      await window.mokaccino.mokaChoose(how)
+      await api.mokaChoose(how)
       setSource(undefined)
     } catch (failure) {
       setError(errorText(failure))

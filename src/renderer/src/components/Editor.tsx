@@ -25,12 +25,12 @@ import {
 } from '@codemirror/view'
 import { createEffect, onCleanup, onMount, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import { CHANGED_ON_DISK, projectKey, type Project } from '../../../core/events'
+import { CHANGED_ON_DISK, projectKey, type Project } from '../../../shared'
 import { frameLook, syntaxLook } from '../editor-look'
 import { codeTheme } from '../highlight'
 import { errorText, notify } from '../notices'
+import { api } from '../api'
 
-const api = window.mokaccino
 
 /** Past this, a file is edited without its language (parsing it would hold the window up). */
 const LANGUAGE_LIMIT = 2 * 1024 * 1024

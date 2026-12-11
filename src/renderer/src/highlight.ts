@@ -8,7 +8,7 @@ import { createHighlighterCore, type HighlighterCore, type ThemedToken } from 's
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { bundledLanguages, bundledLanguagesAlias } from 'shiki/langs'
 import { bundledThemes } from 'shiki/themes'
-import { DEFAULT_PREFS, type CodeTheme } from '../../core/events'
+import { DEFAULT_PREFS, type CodeTheme } from '../../shared'
 
 /** The theme of the settings; reading it in an effect repaints on a change. */
 const [theme, setTheme] = createSignal<CodeTheme>(DEFAULT_PREFS.codeTheme)

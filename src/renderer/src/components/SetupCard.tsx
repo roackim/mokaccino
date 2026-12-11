@@ -1,6 +1,6 @@
 import { Check, RefreshCw, Shield, Trash2, TriangleAlert } from 'lucide-solid'
 import { For, Show } from 'solid-js'
-import type { SandboxChange, SessionInfo } from '../../../core/events'
+import type { SandboxChange, SessionInfo } from '../../../shared'
 
 /**
  * The end of a sandbox setup session: each sandbox its turns made or changed.
