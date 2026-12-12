@@ -3,8 +3,8 @@
  * Context, MCP servers. Each part is edited as a draft, kept while the
  * pages change, saved with its Save button, then checked by moka.
  */
-import { Ban, Check, Copy, Plus, RefreshCw } from 'lucide-solid'
-import { createEffect, createSignal, For, Index, on, onMount, Show, untrack } from 'solid-js'
+import { Ban, Check, Copy, Plus } from 'lucide-solid'
+import { createEffect, createSignal, For, Index, on, Show, untrack } from 'solid-js'
 import { unwrap } from 'solid-js/store'
 import {
   ACCENTS,
@@ -12,20 +12,15 @@ import {
   CONTEXT_KEYS,
   ROLE_DEFAULTS,
   ROLE_TOOLS,
-  SERVER_TYPES,
   type Accent,
   type ContextValues,
   type McpEntry,
   type Prefs,
   type RoleEntry,
-  type ServerEntry,
-  type ServerType,
   type ToolLevel,
 } from '../../../shared'
 import { aboutServer, ACCENT_NAMES, isHex, withoutSection } from '../../../shared'
-import type { MokaStatus } from '../../../shared'
-import { ago } from '../format'
-import { clone, type ConfigFocus, drafts, entryFile, freeName, mokaProblems, saved, setDrafts } from '../moka-config'
+import { clone, type ConfigFocus, drafts, entryFile, freeName, mokaProblems, setDrafts } from '../moka-config'
 import { MokaPage } from './MokaPage'
 import { AddButton, Entry, Field, Lines, List, Problem, Row, Section, Segmented, Sub, Text, Toggle } from './ui/settings'
 import { paint } from './ui/paint'
@@ -58,211 +53,11 @@ function Pairs(props: { value: Record<string, string> | undefined; onChange: (va
   )
 }
 
-/** At the right of a server's row: a dot and its model count, or why it gives none. */
-function ServerState(props: { state: MokaStatus['servers'][number] | undefined; checking: boolean }) {
-  return (
-    <span class="flex w-44 shrink-0 items-center justify-end gap-2 text-small">
-      <Show
-        when={props.state}
-        fallback={<span class="text-muted">{props.checking ? 'Checking…' : 'Not saved yet'}</span>}
-      >
-        {(state) => (
-          <>
-            <span class={`min-w-0 truncate ${state().reachable ? 'text-text' : 'text-failed'}`} title={state().error}>
-              {state().reachable ? `${state().models} model${state().models === 1 ? '' : 's'}` : (state().error ?? 'no answer')}
-            </span>
-            <span class={`size-2 shrink-0 rounded-full ${state().reachable ? 'bg-done' : 'bg-failed'}`} aria-hidden="true" />
-          </>
-        )}
-      </Show>
-    </span>
-  )
-}
-
-/** Every model moka lists now, from the saved servers: what a session can pick. */
-function ModelList(props: { status: MokaStatus | undefined }) {
-  const models = () => props.status?.models ?? []
-  return (
-    <section class="flex flex-col gap-2">
-      <div class="flex items-baseline gap-2">
-        <h3 class="text-label font-medium text-bright">Available models</h3>
-        <span class="text-small text-muted">{models().length}: what a session can pick, from the saved servers.</span>
-      </div>
-      <List empty={props.status ? 'No model: no server lists one.' : 'Checking…'} count={models().length}>
-        <div class="max-h-80 overflow-y-auto">
-          <For each={models()}>
-            {(model) => (
-              <div class="flex h-9 min-w-0 items-center gap-3 border-line px-4 not-first:border-t">
-                <span class="flex min-w-0 flex-1 items-center gap-2">
-                  <span class="min-w-0 truncate font-mono text-label text-bright" title={model.name}>
-                    {model.name}
-                  </span>
-                  <Show when={model.default}>
-                    <span class="shrink-0 rounded-ui border border-line px-1.5 text-meta text-muted">default</span>
-                  </Show>
-                </span>
-                <span class="w-36 shrink-0 truncate text-right font-mono text-small text-muted">{model.server}</span>
-              </div>
-            )}
-          </For>
-        </div>
-      </List>
-    </section>
-  )
-}
-
 const LEVEL_OPTIONS = [
   { value: 'no', label: 'Off' },
   { value: 'ask', label: 'Ask' },
   { value: 'yes', label: 'Yes' },
 ]
-
-// -- servers ----------------------------------------------------------------
-
-/**
- * The key a new server of a type is filled in with: the environment variable
- * its service's docs name, written out (a placeholder looked set when it was
- * not). A local or self-hosted server needs none.
- */
-const KEY_NAMES: Partial<Record<ServerType, string>> = { deepseek: '$DEEPSEEK_API_KEY', openrouter: '$OPENROUTER_API_KEY' }
-
-export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus | undefined; checking: boolean; onCheck: () => void }) {
-  const [open, setOpen] = createSignal<number>()
-  // Fresh on opening the page; saving asks again too (the window's onMokaSaved).
-  onMount(() => props.onCheck())
-  /** A server as moka last saw it: only the saved file is asked, so a server not saved yet has none. */
-  const seen = (name: string) => (saved.servers?.some((one) => one.name === name) ? props.status?.servers.find((one) => one.name === name) : undefined)
-  const servers = () => drafts.servers ?? []
-  const about = (name: string) =>
-    mokaProblems('servers')
-      .filter((problem) => aboutServer(problem, name))
-      .map(withoutSection)
-  const general = () => mokaProblems('servers').filter((problem) => !problem.section?.startsWith('servers.'))
-  /** A new server of the type picked, nothing else filled: its name from the type, no key, no address. */
-  const add = (type: ServerType) => {
-    const base = { deepseek: 'deepseek', openrouter: 'openrouter', llamacpp: 'local', 'openai-compatible': 'server' }[type]
-    setDrafts('servers', servers().length, { name: freeName(base, servers().map((server) => server.name)), type, api_key: KEY_NAMES[type], rest: {} })
-    setOpen(servers().length - 1)
-  }
-  return (
-    <MokaPage part="servers" title="Servers" note="Where the models come from. API keys are environment variables ($NAME)." file="servers.toml" onSaved={props.onSaved}>
-      <div class="-mb-2 flex items-center justify-end gap-2 text-small text-muted">
-        <Show when={props.status?.checked}>{(checked) => <span>Checked {ago(checked())}</span>}</Show>
-        <button
-          type="button"
-          class="flex h-6 items-center gap-1.5 rounded-ui px-2 hover:bg-hover hover:text-bright disabled:opacity-50"
-          title="Ask each server again (only for its model list: no prompt is sent)"
-          disabled={props.checking}
-          onClick={() => props.onCheck()}
-        >
-          <RefreshCw size={12} class={props.checking ? 'animate-spin' : ''} />
-          {props.checking ? 'Checking…' : 'Check again'}
-        </button>
-      </div>
-      <List empty="No server yet: moka needs one to reach a model." count={servers().length}>
-        <Index each={servers()}>
-          {(server, index) => {
-            const kind = () => SERVER_TYPES.find((known) => known.type === server().type) ?? SERVER_TYPES[3]
-            const fixed = () => ('fixedUrl' in kind() ? (kind() as { fixedUrl: string }).fixedUrl : undefined)
-            const literal = () => !!server().api_key && !server().api_key!.startsWith('$')
-            const set = (change: Partial<ServerEntry>) => setDrafts('servers', index, change)
-            return (
-              <Entry
-                open={open() === index}
-                onToggle={() => setOpen(open() === index ? undefined : index)}
-                problems={about(server().name)}
-                onRemove={() => {
-                  setOpen(undefined)
-                  setDrafts('servers', servers().filter((_, at) => at !== index))
-                }}
-                summary={
-                  <>
-                    <span class="w-36 shrink-0 truncate font-mono text-label text-bright">{server().name || '…'}</span>
-                    <span class="w-32 shrink-0 truncate text-small text-text">{kind().label}</span>
-                    <span class="min-w-0 flex-1 truncate font-mono text-small text-muted">
-                      {server().type === 'llamacpp' || server().type === 'openai-compatible'
-                        ? server().base_url || ('defaultUrl' in kind() ? (kind() as { defaultUrl: string }).defaultUrl : '')
-                        : literal()
-                          ? 'key in the file'
-                          : server().api_key || 'no key'}
-                    </span>
-                    <ServerState state={seen(server().name)} checking={props.checking} />
-                  </>
-                }
-              >
-                <div class="grid grid-cols-2 gap-3">
-                  <Field label="Name" note="Shown in the model picker.">
-                    <Text label="Server name" mono value={server().name} onInput={(name) => set({ name })} />
-                  </Field>
-                  <Field label="Type">
-                    <select
-                      aria-label="Server type"
-                      class="field h-8 w-full"
-                      value={server().type}
-                      onChange={(event) => {
-                        const type = event.currentTarget.value as ServerType
-                        // The key still the one filled in for the old type (or none): the new type's.
-                        const key = server().api_key
-                        set({ type, ...(!key || key === KEY_NAMES[server().type] ? { api_key: KEY_NAMES[type] } : {}) })
-                      }}
-                    >
-                      <For each={SERVER_TYPES}>{(known) => <option value={known.type}>{known.label}</option>}</For>
-                    </select>
-                  </Field>
-                  <Field label="Address" note={fixed() ? 'Fixed for this type.' : undefined}>
-                    <Show when={!fixed()} fallback={<span class="flex h-8 items-center truncate font-mono text-small text-muted">{fixed()}</span>}>
-                      <Text
-                        label="Address"
-                        mono
-                        placeholder={'defaultUrl' in kind() ? (kind() as { defaultUrl: string }).defaultUrl : 'https://…/v1'}
-                        value={server().base_url}
-                        onInput={(base_url) => set({ base_url: base_url || undefined })}
-                      />
-                    </Show>
-                  </Field>
-                  <Field label="API key" note={literal() ? 'Written in the file as is: $NAME keeps it out.' : '$NAME: an environment variable.'}>
-                    <Text
-                      label="API key"
-                      mono
-                      secret={literal()}
-                      placeholder="none"
-                      value={server().api_key}
-                      onInput={(api_key) => set({ api_key: api_key || undefined })}
-                    />
-                  </Field>
-                  <Show when={server().type === 'openrouter'}>
-                    <Field label="Models" note="One per line: what the picker offers.">
-                      <Lines label="Models" placeholder="deepseek/deepseek-v4-flash" value={server().models} onChange={(models) => set({ models })} />
-                    </Field>
-                    <Field label="Providers" note="One per line, in order. Empty: OpenRouter picks.">
-                      <Lines label="Providers" placeholder="deepseek" value={server().providers} onChange={(providers) => set({ providers })} />
-                    </Field>
-                  </Show>
-                </div>
-              </Entry>
-            )
-          }}
-        </Index>
-      </List>
-      <For each={general()}>{(problem) => <Problem text={problem.message} />}</For>
-      {/* No type is assumed: the user picks it, then fills the rest. */}
-      <div class="flex flex-col gap-2">
-        <span class="text-label text-muted">Add a server</span>
-        <div class="flex flex-wrap gap-2">
-          <For each={SERVER_TYPES}>
-            {(known) => (
-              <button type="button" class="button" onClick={() => add(known.type)}>
-                <Plus size={14} />
-                {known.label}
-              </button>
-            )}
-          </For>
-        </div>
-      </div>
-      <ModelList status={props.status} />
-    </MokaPage>
-  )
-}
 
 // -- roles ------------------------------------------------------------------
 

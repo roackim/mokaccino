@@ -8,7 +8,8 @@ import { preview, TONE_NAMES } from '../chime'
 import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
 import { MokaSandboxesPage } from './SandboxesPage'
-import { MokaContextPage, MokaMcpPage, MokaRolesPage, MokaServersPage } from './MokaSettings'
+import { MokaContextPage, MokaMcpPage, MokaRolesPage } from './MokaSettings'
+import { serversEdited, ServersPage } from './ServersPage'
 import { mokaDirty, type MokaPart, mokaProblems } from '../moka-config'
 import { Header, Row, Section, Segmented, Toggle } from './ui/settings'
 import { paint } from './ui/paint'
@@ -354,7 +355,7 @@ export function SettingsPage(props: {
             </Section>
             </Match>
             <Match when={page() === 'servers'}>
-              <MokaServersPage onSaved={props.onMokaSaved} status={props.status} checking={props.checking} onCheck={props.onCheck} />
+              <ServersPage onSaved={props.onMokaSaved} status={props.status} checking={props.checking} onCheck={props.onCheck} />
             </Match>
             <Match when={page() === 'roles'}>
               <MokaRolesPage prefs={props.prefs} onSaved={props.onMokaSaved} />
@@ -425,7 +426,7 @@ function PageMark(props: { page: PageId }) {
     <Show when={part()}>
       {(which) => (
         <>
-          <Show when={mokaDirty(which())}>
+          <Show when={mokaDirty(which()) || (which() === 'servers' && serversEdited())}>
             <span title="Not saved" aria-label="not saved" class="size-1.5 rounded-full bg-accent" />
           </Show>
           <Show when={mokaProblems(which()).length}>

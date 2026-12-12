@@ -663,11 +663,14 @@ Focus is always visible (an `accent` ring).
 - Errors in moka's style: what happened → what to do.
 - moka's words: mode (a role), sandbox, steer, effort.
 
-- **Servers page (settings):** over the list, "Checked 2 min ago" and
-  "Check again" (spins while asking). Each server's row ends with its
-  state: "3 models" and a `done` dot, else moka's reason in `failed` and a
-  `failed` dot; "Not saved yet" for a server only in the form (moka reads
-  the saved file). Asked fresh on opening the page and on each save.
-  Under "Add a server", "Available models": every model moka lists, one
-  row each (name in mono, a "default" tag after it, its server at the
-  right), at most 320 px then it scrolls.
+- **Servers page (settings):** at the header's right, "Checked 2 min ago"
+  (a click asks again; spins meanwhile). One row per server: its state dot
+  (`done`, `failed`, muted when not asked), its name in mono in the
+  server's color (blue, orange, green, violet, pink, teal, in turn), its
+  type muted, then "3 models" or moka's reason in `failed`, "edited" or
+  "new" in the accent while unsaved. A row unfolds into its form (2
+  columns) with Remove (asks first, in the row) at the left, Cancel and
+  Save at the right: each server is saved alone, and its row folds once
+  saved (Enter saves). Under the list, "Add" and a button per type. Then
+  "Models": by server, each model a chip in its server's color, moka's
+  default starred. Asked fresh on opening the page and on each save.

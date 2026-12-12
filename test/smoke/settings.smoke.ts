@@ -61,7 +61,7 @@ describe('the app', () => {
     await ui.key(',', 'Comma', 188, CTRL)
     await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
     await ui.click('nav[aria-label="Settings"] button', 'Servers')
-    await ui.until(`document.body.innerText.includes('Add a server')`)
+    await ui.until(`document.body.innerText.includes('OpenRouter')`)
     await ui.click('button', 'DeepSeek')
     const key = `[...document.querySelectorAll('[aria-label="API key"]')].at(-1)`
     await ui.until(`${key}?.value === '$DEEPSEEK_API_KEY'`)
@@ -72,6 +72,43 @@ describe('the app', () => {
     await ui.until(`${key}.value === '$OPENROUTER_API_KEY'`)
     await pick('llamacpp')
     await ui.until(`${key}.value === ''`)
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it('saves a server alone: its row folds, the others keep their edits, a removal asks first', async () => {
+    const config = join(run.root, 'xdg-config', 'mokaccino', 'moka', 'servers.toml')
+    writeFileSync(config, `${readFileSync(config, 'utf8')}\n[servers.local]\ntype = "llamacpp"\nbase_url = "http://127.0.0.1:9/v1"\n`)
+    const ui = await run.launch()
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
+    await ui.key(',', 'Comma', 188, CTRL)
+    await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
+    await ui.click('nav[aria-label="Settings"] button', 'Servers')
+    const rows = `[...document.querySelectorAll('button[aria-expanded]')].map((row) => row.textContent)`
+    await ui.until(`${rows}.some((row) => row.startsWith('local'))`)
+    const type = (field: string, text: string) =>
+      ui.evaluate(`(() => { const i = document.querySelector('[aria-label="${field}"]'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new InputEvent('input', { bubbles: true })) })()`)
+    // A new server, not saved, then another opened: the new one stays, marked.
+    await ui.click('button', 'DeepSeek')
+    await ui.until(`document.querySelector('[aria-label="API key"]')?.value === '$DEEPSEEK_API_KEY'`)
+    await ui.click('button[aria-expanded]', 'local')
+    await ui.until(`document.querySelector('[aria-label="Address"]')?.value === 'http://127.0.0.1:9/v1'`)
+    expect(await ui.evaluate<string[]>(rows)).toEqual(expect.arrayContaining([expect.stringContaining('new')]))
+    // local renamed and saved alone: the file has it, the new one is still unsaved.
+    await type('Server name', 'home')
+    await ui.click('button', 'Save')
+    await ui.until(`!document.querySelector('[aria-label="Server name"]')`)
+    expect(readFileSync(config, 'utf8')).toContain('[servers.home]')
+    expect(readFileSync(config, 'utf8')).not.toContain('deepseek')
+    expect(await ui.evaluate<string[]>(rows)).toEqual(expect.arrayContaining([expect.stringContaining('new')]))
+    // Removed: asked first, then gone from the file.
+    await ui.click('button[aria-expanded]', 'home')
+    await ui.until(`document.querySelector('[aria-label="Server name"]')`)
+    await ui.click('button', 'Remove')
+    await ui.until(`document.body.innerText.includes('Remove home from the file?')`)
+    await ui.evaluate(`[...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Remove').at(-1).click()`)
+    await expect.poll(() => readFileSync(config, 'utf8')).not.toContain('[servers.home]')
+    expect(readFileSync(config, 'utf8')).toContain('[servers.fake]')
     expect(ui.errors).toEqual([])
     await ui.quit()
   })

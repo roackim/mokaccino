@@ -2784,3 +2784,20 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   (local servers need none); the empty field says "none". Existing
   servers are not touched. The Address placeholder stays: an empty address
   is the default shown.
+
+## The Servers page, redone (2026-12-12)
+
+- The user: one Save for the whole page was confusing; the layout not up
+  to the rest. Each server is now edited and saved alone
+  (`ServersPage.tsx`, its own file): opening a row starts an edit of it;
+  Save writes the file as read with only that server changed, added or
+  removed (`saveValue` in moka-config.ts, over `save`), then the row
+  folds. Other servers' edits are kept (and marked "edited" / "new") until
+  saved or cancelled, also across the settings' pages; the menu's dot
+  counts them. A server changed or removed in the file while edited says
+  so, and Save writes it over.
+- Colors: each saved server has one, by its place in the file, from the
+  accents (blue, orange, green, violet, pink, teal): its name in the list,
+  its models' chips below. The models are grouped by server, as chips.
+- The other moka pages keep the one save bar: their entries are linked
+  (roles copy roles, a project's own override a global one).

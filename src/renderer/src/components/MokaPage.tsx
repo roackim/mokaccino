@@ -7,12 +7,26 @@ import { FILES, load, loaded, mokaDirty, mokaProblems, otherProblems, revert, sa
 import { Header, Problem } from './ui/settings'
 
 /** A moka page: its header, moka's other problems, its body once loaded, then the save bar. */
-export function MokaPage(props: { part: MokaPart; title: string; note: string; file: string; onSaved: () => void; children: JSX.Element }) {
+export function MokaPage(props: {
+  part: MokaPart
+  title: string
+  note: string
+  file: string
+  onSaved: () => void
+  /** At the header's right (the servers' check). */
+  actions?: JSX.Element
+  /** No save bar: each entry saves itself (servers). */
+  bySelf?: boolean
+  children: JSX.Element
+}) {
   onMount(() => void load())
   const unread = () => loaded()?.unread.filter((error) => FILES[props.part](error.split(':')[0]!)) ?? []
   return (
     <>
-      <Header title={props.title} note={props.note} />
+      <div class="relative">
+        <Header title={props.title} note={props.note} />
+        <div class="absolute top-0 right-0">{props.actions}</div>
+      </div>
       <For each={unread()}>
         {(error) => <Problem text={`${error}. Saving replaces the file (the old one is kept as .bak).`} />}
       </For>
@@ -42,7 +56,9 @@ export function MokaPage(props: { part: MokaPart; title: string; note: string; f
       <p class="font-mono text-meta text-muted/80">
         {loaded()?.folder}/{props.file}
       </p>
-      <SaveBar part={props.part} onSaved={props.onSaved} />
+      <Show when={!props.bySelf}>
+        <SaveBar part={props.part} onSaved={props.onSaved} />
+      </Show>
     </>
   )
 }

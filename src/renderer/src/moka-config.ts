@@ -130,6 +130,24 @@ export async function save(part: MokaPart, onSaved: () => void, over = false): P
 }
 
 /**
+ * Saves `value` as the whole part: one entry changed over what was read (a
+ * server saved alone), the rest as on disk. The drafts take it once saved,
+ * and are left as they were if not. Why it failed, or nothing.
+ */
+export async function saveValue<P extends MokaPart>(part: P, value: MokaParts[P], onSaved: () => void): Promise<string | undefined> {
+  const before = clone(drafts[part])
+  setDrafts(part, reconcile(clone(value)) as never)
+  await save(part, onSaved)
+  if (status[part]?.done) return undefined
+  setDrafts(part, reconcile(before) as never)
+  if (!stale[part]) return status[part]?.error ?? 'Not saved.'
+  // Changed on disk meanwhile: read again (nothing else is unsaved), then the user saves once more.
+  setStale(part, false)
+  void load(true)
+  return 'The file changed on disk: read again. Save once more to write yours over it.'
+}
+
+/**
  * Copies a role or a sandbox into a project (`projects/<key>/`): same name,
  * so it replaces the global one there, until renamed. Saved at once when
  * the part has no unsaved change; else added to the drafts, for the user's
