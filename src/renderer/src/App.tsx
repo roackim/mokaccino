@@ -1025,7 +1025,7 @@ export function App() {
     {
       id: 'server',
       title: 'Connect a model server',
-      text: 'moka reaches a model through a server: DeepSeek, OpenRouter, llama.cpp, or any OpenAI-compatible one. Add yours and save it; this step ends once one answers.',
+      text: 'DeepSeek, OpenRouter, llama.cpp or any OpenAI-compatible server. Add one and save.',
       targets: ['[data-tour="server"]'],
       done: () => !!modelStatus()?.servers.some((server) => server.reachable),
       go: { label: 'Open Servers', run: () => openSettings('servers') },
@@ -1033,7 +1033,7 @@ export function App() {
     {
       id: 'project',
       title: 'Open a project',
-      text: 'A project is the folder the agent works in, on this machine or over SSH. Open one, or pick one of yours in the sidebar.',
+      text: 'The folder the agent works in, here or over SSH.',
       targets: ['[aria-label="Open project"]'],
       // One on screen now, not merely in the list.
       done: () => inProject(),
@@ -1041,10 +1041,10 @@ export function App() {
     },
     ...(
       [
-        ['sessions', 'Sessions', "The project's conversations with the agent: + starts one, a dot marks one at work or waiting for you. Each opens as a tab."],
-        ['files', 'Files', "The project's files: click one to look at it, double-click to keep it open, drag it into a message to point the agent at it. Changes and History, just below, are git's."],
-        ['roles', 'Roles', 'How the agent behaves: careful asks before changing anything, agent just does it. Pick one per session under the message box; make your own here.'],
-        ['sandboxes', 'Sandboxes', "The agent's tools run on your machine unless a sandbox confines them. Choose this project's here, or have the agent make one with you."],
+        ['sessions', 'Sessions', 'Your chats with the agent in this project. Each opens as a tab.'],
+        ['files', 'Files', 'Click a file to view it, double-click to keep it open, drag it into a message to mention it.'],
+        ['roles', 'Roles', 'How the agent works: careful asks first, agent just acts. Pick one per chat, under the message box.'],
+        ['sandboxes', 'Sandboxes', "Confines the agent's tools. Set the project's default sandbox here, or have the agent make one."],
       ] as const
     ).map(
       ([kind, title, text]): TourStep => ({

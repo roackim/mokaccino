@@ -89,9 +89,7 @@ export function RolePanel(props: RolePanelProps) {
                 </Show>
               </select>
             </div>
-            <Show when={choosing()}>
-              <Hint>{choosing()}</Hint>
-            </Show>
+            <Show when={choosing()}>{(text) => <Hint>{text()}</Hint>}</Show>
           </Show>
           <Show when={sandboxCount()} fallback={<Hint>No sandbox: tools run on the machine itself.</Hint>}>
             {/* The project's own first (tagged), then the global ones (dimmed where the project's replaces them). */}

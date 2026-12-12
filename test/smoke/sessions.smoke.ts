@@ -96,12 +96,12 @@ describe('the app', () => {
     // Then the panels, each shown, Back and Next.
     await ui.until(`${card}.includes('Sessions') && document.querySelector('aside[aria-label="Sessions"]')`)
     await ui.click(tour, 'Next')
-    await ui.until(`${card}.includes("The project's files") && document.querySelector('aside[aria-label="Files"]')`)
+    await ui.until(`${card}.includes('double-click') && document.querySelector('aside[aria-label="Files"]')`)
     await ui.click(tour, 'Back')
     await ui.until(`document.querySelector('aside[aria-label="Sessions"]')`)
     await ui.click(tour, 'Next')
     await ui.click(tour, 'Next')
-    await ui.until(`${card}.includes('How the agent behaves') && document.querySelector('aside[aria-label="Roles"]')`)
+    await ui.until(`${card}.includes('How the agent works') && document.querySelector('aside[aria-label="Roles"]')`)
     // The panel and its icon both lit, and staying so.
     await ui.sleep(500)
     expect(await ui.evaluate<number>(`document.querySelectorAll('.outline-accent.pointer-events-none').length`)).toBe(2)

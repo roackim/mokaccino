@@ -33,12 +33,26 @@ const same = (one: DOMRect | undefined, other: DOMRect | undefined): boolean =>
 /** An SVG path for the hole around `box`: its rounded rectangle, padded. */
 function hole(box: DOMRect): string {
   const r = 6
-  const [x, y, w, h] = [box.left - PAD, box.top - PAD, box.width + 2 * PAD, box.height + 2 * PAD]
+  const { x, y, w, h } = frame(box)
   return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`
 }
 
 /** Space kept around what is pointed at, and between it and the card. */
 const PAD = 6
+
+/**
+ * The outline's box around `box`: a little out of a small thing (an
+ * icon), just inside a large one (a panel, whose edges touch the
+ * window's and its neighbours'); never past the window.
+ */
+function frame(box: DOMRect): { x: number; y: number; w: number; h: number } {
+  const pad = box.height > window.innerHeight / 2 || box.width > window.innerWidth / 2 ? -2 : 3
+  const x = Math.max(2, box.left - pad)
+  const y = Math.max(2, box.top - pad)
+  const right = Math.min(window.innerWidth - 2, box.right + pad)
+  const bottom = Math.min(window.innerHeight - 2, box.bottom + pad)
+  return { x, y, w: right - x, h: bottom - y }
+}
 const GAP = 12
 const CARD = 340
 
@@ -146,13 +160,14 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
             <For each={lit()}>
               {(box) => (
                 <div
-                  class="pointer-events-none fixed z-30 rounded-box outline-2 outline-accent"
+                  class="pointer-events-none fixed z-30 rounded-ui outline-2 outline-accent"
                   aria-hidden="true"
                   ref={(element) => {
-                    paint(element, 'left', () => `${box.left - PAD}px`)
-                    paint(element, 'top', () => `${box.top - PAD}px`)
-                    paint(element, 'width', () => `${box.width + 2 * PAD}px`)
-                    paint(element, 'height', () => `${box.height + 2 * PAD}px`)
+                    const { x, y, w, h } = frame(box)
+                    paint(element, 'left', () => `${x}px`)
+                    paint(element, 'top', () => `${y}px`)
+                    paint(element, 'width', () => `${w}px`)
+                    paint(element, 'height', () => `${h}px`)
                   }}
                 />
               )}

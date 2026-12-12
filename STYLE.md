@@ -628,7 +628,8 @@ means: it is on screen and the window has the focus.
 
 Help › Take the tour (the palette), or "Take the tour" on the home. A
 step: the window dimmed (60 %) around what it points at, an `accent`
-outline, and a card beside it (under, else above; beside a panel;
+outline (just outside a small thing, just inside a panel, never past
+the window), and a card beside it (under, else above; beside a panel;
 340 px): its title, a line or two, a dot per step (`accent` the one
 now, `done` the passed ones). It starts from the first step. The two
 needed steps (a server, a project) end when done: a primary button does
