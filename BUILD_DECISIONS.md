@@ -2760,6 +2760,8 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   end; the branch switch is not kept across restarts. "Compare with X":
   X is the commit last opened in the panel (or the one the focused tab
   shows). Marks: the commit shown highlighted, `base` and `compared` badges.
-- **The tab**: a diff over 5000 changed lines waits for "Show it"; a binary
+- **The tab**: the files' list in a column on the left of the diff (its
+  width dragged, one for every such tab, kept across runs; a double click
+  on the edge resets it). A diff over 5000 changed lines waits for "Show it"; a binary
   file is named, not drawn; ↑/↓ in the file list moves the file shown, and
   picking one keeps the tab. ⇄ swaps the two sides in place.

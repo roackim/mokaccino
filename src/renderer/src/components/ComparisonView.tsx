@@ -1,13 +1,20 @@
 import { ArrowLeftRight, ChevronDown, ChevronRight } from 'lucide-solid'
-import { createMemo, createResource, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { WORKTREE, type ChangedFile, type CommitInfo, type Project } from '../../../shared'
+import { dragFrom } from '../drag'
 import { ago } from '../format'
+import { persistedNumber } from '../persisted'
 import { errorText } from '../notices'
 import { api } from '../api'
 import type { Tab } from '../layout'
 import { addedDiff, baseName, decodeText, diffRows } from '../views'
 import { CodeDiff } from './DiffViews'
 import { shortHash } from './HistoryPanel'
+
+/** The files' list beside the diff: its width, kept across tabs and runs, and its bounds. */
+const listWidth = persistedNumber('comparison-list-width', 260)
+const MIN_LIST = 140
+const MAX_LIST = 640
 
 /** Lines changed past which a file's diff waits to be asked for (a generated file, most likely). */
 const BIG = 5000
@@ -73,7 +80,6 @@ export function ComparisonView(props: {
     return all.find((file) => file.path === props.tab.path) ?? all[0]
   })
   const totals = createMemo(() => (files() ?? []).reduce((sum, file) => ({ added: sum.added + file.added, removed: sum.removed + file.removed }), { added: 0, removed: 0 }))
-  const [listOpen, setListOpen] = createSignal(true)
   let list!: HTMLDivElement
 
   const onKey = (event: KeyboardEvent) => {
@@ -125,22 +131,18 @@ export function ComparisonView(props: {
         </Match>
         <Match when={files()}>
           {(all) => (
-            <>
-              <button
-                type="button"
-                class="flex h-7 shrink-0 items-center gap-1.5 border-b border-line px-3 text-small text-muted hover:text-text"
-                aria-expanded={listOpen()}
-                onClick={() => setListOpen(!listOpen())}
-              >
-                {listOpen() ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                {all().length} {all().length === 1 ? 'file' : 'files'}
-                <span class="font-mono text-done">+{totals().added}</span>
-                <span class="font-mono text-failed">−{totals().removed}</span>
-              </button>
-              <Show when={listOpen()}>
+            <div class="flex min-h-0 flex-1">
+              <div class="relative flex shrink-0 flex-col border-r border-line" ref={(element) => createEffect(() => element.style.setProperty('width', `${listWidth()}px`))}>
+                <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-line px-3 text-small text-muted">
+                  <span class="min-w-0 truncate">
+                    {all().length} {all().length === 1 ? 'file' : 'files'}
+                  </span>
+                  <span class="font-mono text-done">+{totals().added}</span>
+                  <span class="font-mono text-failed">−{totals().removed}</span>
+                </div>
                 <div
                   ref={list}
-                  class="max-h-[40%] shrink-0 overflow-auto border-b border-line py-0.5 outline-none"
+                  class="min-h-0 flex-1 overflow-auto py-0.5 outline-none"
                   role="listbox"
                   aria-label="Files changed"
                   tabIndex={0}
@@ -150,11 +152,25 @@ export function ComparisonView(props: {
                     {(file) => <FileRow file={file} picked={file === picked()} onPick={() => props.onPick(file.path)} />}
                   </For>
                 </div>
-              </Show>
+                <div
+                  class="group/edge absolute top-0 -right-[3.5px] bottom-0 z-10 w-2 cursor-col-resize"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize the files' list"
+                  onPointerDown={(event) => {
+                    const start = event.clientX
+                    const from = listWidth()
+                    dragFrom(event, (moved) => listWidth.set(Math.round(Math.min(MAX_LIST, Math.max(MIN_LIST, from + moved.clientX - start)))))
+                  }}
+                  onDblClick={() => listWidth.reset()}
+                >
+                  <div class="mx-auto h-full w-0.5 transition-colors duration-150 group-hover/edge:bg-accent group-hover/edge:delay-200 group-active/edge:bg-accent group-active/edge:delay-0" />
+                </div>
+              </div>
               <Show when={picked()} keyed>
                 {(file) => <FileDiff project={props.project} sides={sides()!} file={file} refresh={props.refresh} />}
               </Show>
-            </>
+            </div>
           )}
         </Match>
         <Match when={true}>
@@ -221,7 +237,7 @@ function FileRow(props: { file: ChangedFile; picked: boolean; onPick: () => void
   const mark = () => STATUS[props.file.status]
   return (
     <div
-      class={`flex h-6 cursor-default items-center gap-2 px-4 ${props.picked ? 'bg-hover text-bright' : 'text-text hover:bg-raised'}`}
+      class={`flex h-6 cursor-default items-center gap-1.5 px-3 ${props.picked ? 'bg-hover text-bright' : 'text-text hover:bg-raised'}`}
       role="option"
       aria-selected={props.picked}
       data-path={props.file.path}
@@ -231,7 +247,7 @@ function FileRow(props: { file: ChangedFile; picked: boolean; onPick: () => void
       <span class={`w-3 shrink-0 font-mono text-small ${mark().color}`} title={mark().title}>
         {props.file.status}
       </span>
-      <span class="shrink-0">{baseName(props.file.path)}</span>
+      <span class="max-w-full min-w-0 shrink truncate">{baseName(props.file.path)}</span>
       <span class="min-w-0 flex-1 truncate text-small text-muted">{props.file.from ? `${props.file.from} → ${folder()}` : folder()}</span>
       <Show
         when={!props.file.binary}
