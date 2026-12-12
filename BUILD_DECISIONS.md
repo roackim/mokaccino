@@ -2807,3 +2807,7 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   form then its models (a filter past 12, in columns, scrolled), adding
   as type cards with a line each. The settings' column is 1040 px wide
   (was 680) for every page.
+- Third pass (the user: "the roles layout is better"): rows that unfold
+  in place, as the roles', the arrow at the left; the form and the models
+  (filtered, in columns) inside the open row; "+ Add a server" opens a
+  menu of the types. The settings stay 1040 px wide.

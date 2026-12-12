@@ -1,15 +1,16 @@
 /**
- * Settings › Servers: where moka's models come from. The servers in a list,
- * the one picked beside it: its settings, saved alone, and the models it
- * offers (a filter for the hundreds a gateway lists). Each server has a
- * color: its name, its models.
+ * Settings › Servers: where moka's models come from. One row per server, as
+ * the roles' page; unfolded, its settings (saved alone, the row folds once
+ * saved) and the models it offers (a filter for the hundreds a gateway
+ * lists). Each server has a color: its name, its models.
  */
-import { Plus, RefreshCw, Search, Star, Trash2, TriangleAlert } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js'
+import { ChevronRight, Plus, RefreshCw, Search, Star, Trash2, TriangleAlert } from 'lucide-solid'
+import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
 import { createStore, produce } from 'solid-js/store'
 import { aboutServer, ACCENTS, SERVER_TYPES, withoutSection, type MokaStatus, type ServerEntry, type ServerType } from '../../../shared'
 import { ago } from '../format'
 import { clone, freeName, mokaProblems, saved, saveValue } from '../moka-config'
+import { ContextMenu } from './ContextMenu'
 import { MokaPage } from './MokaPage'
 import { Field, Lines, Problem, Text } from './ui/settings'
 import { paint } from './ui/paint'
@@ -37,15 +38,15 @@ interface Edit {
 
 // Kept while the settings change pages (as the other moka pages' drafts are).
 const [edits, setEdits] = createStore<Record<string, Edit>>({})
-/** The server shown (`s:<name>` saved, `n:<n>` new), or the types to add one. */
+/** The server unfolded: `s:<name>` saved, `n:<n>` new. */
 const [picked, setPicked] = createSignal<string>()
 let made = 0
-/** What each type is, where a server is added. */
+/** What each type is, in the add menu. */
 const ABOUT: Record<ServerType, string> = {
-  deepseek: "DeepSeek's own API. Its key: $DEEPSEEK_API_KEY.",
-  openrouter: "Many providers' models through one key: $OPENROUTER_API_KEY.",
-  llamacpp: 'A llama.cpp server, on this machine by default (localhost:8080).',
-  'openai-compatible': 'Any server that speaks the OpenAI API (an address ending in /v1).',
+  deepseek: "DeepSeek's API",
+  openrouter: 'many models, one key',
+  llamacpp: 'local',
+  'openai-compatible': 'any /v1 server',
 }
 /** Past this many models, a filter over them. */
 const FILTER_FROM = 12
@@ -69,13 +70,13 @@ export function ServersPage(props: { onSaved: () => void; status: MokaStatus | u
   }
   const stateOf = (key: string) => props.status?.servers.find((one) => one.name === savedOf(key)?.name)
   const general = () => mokaProblems('servers').filter((problem) => !problem.section?.startsWith('servers.'))
-  // A server gone (saved under another name, removed, read again): the first one, or the types when there is none.
-  createEffect(() => {
+  const [menu, setMenu] = createSignal<{ x: number; y: number }>()
+  /** Unfolds `key` (or folds it, `key` already open): one at a time; a server left unchanged drops its edit. */
+  const toggle = (key: string | undefined) => {
     const now = picked()
-    if (now === 'add' || (now && rows().includes(now))) return
-    setPicked(rows()[0])
-  })
-
+    if (now && now !== key && !changed(edits[now]) && now.startsWith('s:')) drop(now)
+    setPicked(now === key ? undefined : key)
+  }
   const change = (key: string, part: Partial<ServerEntry>) => {
     const server = savedOf(key)
     if (!edits[key] && server) setEdits(key, { origin: server.name, from: clone(server), entry: clone(server) })
@@ -86,7 +87,7 @@ export function ServersPage(props: { onSaved: () => void; status: MokaStatus | u
     const key = `n:${++made}`
     const taken = [...list().map((server) => server.name), ...Object.values(edits).map((edit) => edit.entry.name)]
     setEdits(key, { origin: null, from: null, entry: { name: freeName(BASE_NAMES[type], taken), type, api_key: KEY_NAMES[type], rest: {} } })
-    setPicked(key)
+    toggle(key)
   }
   /** Writes the file as read, with this one server changed, added or (`remove`) gone. */
   const save = async (key: string, remove = false) => {
@@ -105,7 +106,7 @@ export function ServersPage(props: { onSaved: () => void; status: MokaStatus | u
     const failed = await saveValue('servers', next, props.onSaved)
     if (failed) return edits[key] ? setEdits(key, { busy: false, error: failed }) : undefined
     drop(key)
-    setPicked(remove ? undefined : `s:${entry.name}`)
+    setPicked(undefined)
   }
 
   return (
@@ -130,101 +131,122 @@ export function ServersPage(props: { onSaved: () => void; status: MokaStatus | u
       }
     >
       <For each={general()}>{(problem) => <Problem text={problem.message} />}</For>
-      <div class="grid min-h-[460px] grid-cols-[264px_minmax(0,1fr)] overflow-hidden rounded-box border border-line">
-        <div class="flex min-w-0 flex-col border-r border-line bg-side/40">
-          <div class="flex flex-col py-1" role="listbox" aria-label="Servers">
-            <For each={rows()}>
-              {(key) => (
-                <ServerItem
+      <div class="overflow-hidden rounded-box border border-line">
+        <Show when={rows().length} fallback={<p class="px-4 py-3 text-label text-muted">No server yet: moka needs one to reach a model.</p>}>
+          <For each={rows()}>
+            {(key) => (
+              <div class="border-line not-first:border-t" data-server={entryOf(key)?.name}>
+                <ServerSummary
                   server={entryOf(key)!}
                   color={colorOf(savedOf(key)?.name)}
                   state={stateOf(key)}
+                  checking={props.checking}
                   isNew={key.startsWith('n:')}
                   edited={changed(edits[key])}
                   problems={!!savedOf(key) && mokaProblems('servers').some((problem) => aboutServer(problem, savedOf(key)!.name))}
-                  picked={picked() === key}
-                  onPick={() => setPicked(key)}
+                  open={picked() === key}
+                  onToggle={() => toggle(key)}
                 />
-              )}
-            </For>
-          </div>
-          <button
-            type="button"
-            class={`mx-2 mb-2 flex h-8 items-center gap-1.5 rounded-ui px-2 text-label hover:bg-hover hover:text-bright ${picked() === 'add' ? 'bg-hover text-bright' : 'text-muted'}`}
-            onClick={() => setPicked('add')}
-          >
-            <Plus size={14} />
-            Add a server
-          </button>
-        </div>
-        <div class="min-w-0">
-          <Show when={picked() !== 'add' && picked() && entryOf(picked()!) && picked()} keyed fallback={<Types empty={!rows().length} onPick={add} />}>
-            {(key) => (
-              <ServerDetail
-                server={entryOf(key)!}
-                edit={edits[key]}
-                isNew={key.startsWith('n:')}
-                gone={!!edits[key]?.origin && !savedOf(key)}
-                drifted={!!edits[key]?.from && !!savedOf(key) && JSON.stringify(savedOf(key)) !== JSON.stringify(edits[key]?.from)}
-                color={colorOf(savedOf(key)?.name)}
-                state={stateOf(key)}
-                checking={props.checking}
-                models={(props.status?.models ?? []).filter((model) => !!savedOf(key) && model.server === savedOf(key)!.name)}
-                problems={savedOf(key) ? mokaProblems('servers').filter((problem) => aboutServer(problem, savedOf(key)!.name)).map(withoutSection) : []}
-                onChange={(part) => change(key, part)}
-                onSave={() => void save(key)}
-                onCancel={() => {
-                  drop(key)
-                  if (key.startsWith('n:')) setPicked(undefined)
-                }}
-                onRemove={() => (key.startsWith('n:') ? (drop(key), setPicked(undefined)) : void save(key, true))}
-              />
+                <Show when={picked() === key}>
+                  <ServerDetail
+                    server={entryOf(key)!}
+                    edit={edits[key]}
+                    isNew={key.startsWith('n:')}
+                    gone={!!edits[key]?.origin && !savedOf(key)}
+                    drifted={!!edits[key]?.from && !!savedOf(key) && JSON.stringify(savedOf(key)) !== JSON.stringify(edits[key]?.from)}
+                    color={colorOf(savedOf(key)?.name)}
+                    state={stateOf(key)}
+                    models={(props.status?.models ?? []).filter((model) => !!savedOf(key) && model.server === savedOf(key)!.name)}
+                    problems={savedOf(key) ? mokaProblems('servers').filter((problem) => aboutServer(problem, savedOf(key)!.name)).map(withoutSection) : []}
+                    onChange={(part) => change(key, part)}
+                    onSave={() => void save(key)}
+                    onCancel={() => {
+                      drop(key)
+                      setPicked(undefined)
+                    }}
+                    onRemove={() => (key.startsWith('n:') ? (drop(key), setPicked(undefined)) : void save(key, true))}
+                  />
+                </Show>
+              </div>
             )}
-          </Show>
-        </div>
+          </For>
+        </Show>
       </div>
+      <div>
+        <button
+          type="button"
+          class="button"
+          aria-haspopup="menu"
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect()
+            setMenu({ x: box.left, y: box.bottom + 4 })
+          }}
+        >
+          <Plus size={14} />
+          Add a server
+        </button>
+      </div>
+      <Show when={menu()}>
+        {(at) => (
+          <ContextMenu
+            x={at().x}
+            y={at().y}
+            items={SERVER_TYPES.map((known) => ({ label: known.label, act: known.type, hint: ABOUT[known.type] }))}
+            onAct={(type) => {
+              setMenu(undefined)
+              add(type)
+            }}
+            onClose={() => setMenu(undefined)}
+          />
+        )}
+      </Show>
     </MokaPage>
   )
 }
 
-/** A server in the list: its state dot and name, its type and what it offers under. */
-function ServerItem(props: {
+/** A server's row, folded: its name in its color, its type, what it offers. */
+function ServerSummary(props: {
   server: ServerEntry
   color: string | undefined
   state: MokaStatus['servers'][number] | undefined
+  checking: boolean
   isNew: boolean
   edited: boolean
   problems: boolean
-  picked: boolean
-  onPick: () => void
+  open: boolean
+  onToggle: () => void
 }) {
   const kind = () => SERVER_TYPES.find((known) => known.type === props.server.type) ?? SERVER_TYPES[3]
   return (
     <button
       type="button"
-      role="option"
-      aria-selected={props.picked}
-      class={`mx-1 flex min-w-0 flex-col gap-0.5 rounded-ui px-3 py-1.5 text-left ${props.picked ? 'bg-hover' : 'hover:bg-raised'}`}
-      onClick={() => props.onPick()}
+      aria-expanded={props.open}
+      class="flex h-11 w-full min-w-0 items-center gap-3 px-4 text-left hover:bg-hover"
+      onClick={() => props.onToggle()}
     >
-      <span class="flex min-w-0 items-center gap-2">
-        <Dot state={props.state} isNew={props.isNew} />
-        <span class="min-w-0 truncate font-mono text-label text-bright" ref={(element) => paint(element, 'color', () => props.color)}>
-          {props.server.name || '…'}
-        </span>
-        <Show when={props.edited}>
-          <span class="size-1.5 shrink-0 rounded-full bg-accent" title={props.isNew ? 'Not saved yet' : 'Edited, not saved'} />
-        </Show>
-        <Show when={props.problems}>
-          <TriangleAlert size={12} class="shrink-0 text-failed" aria-label="moka found problems" />
+      <ChevronRight size={14} class={`shrink-0 text-muted transition-transform ${props.open ? 'rotate-90' : ''}`} />
+      <Dot state={props.state} isNew={props.isNew} />
+      <span class="w-36 shrink-0 truncate font-mono text-label text-bright" ref={(element) => paint(element, 'color', () => props.color)}>
+        {props.server.name || '…'}
+      </span>
+      <span class="w-36 shrink-0 truncate text-small text-muted">{kind().label}</span>
+      <span class="min-w-0 flex-1 truncate text-small" title={props.state?.error}>
+        <Show when={!props.isNew} fallback={<span class="text-muted">not saved yet</span>}>
+          <Show when={props.state} fallback={<span class="text-muted">{props.checking ? 'checking…' : ''}</span>}>
+            {(state) => (
+              <span class={state().reachable ? 'text-muted' : 'text-failed'}>
+                {state().reachable ? `${state().models} model${state().models === 1 ? '' : 's'}` : (state().error ?? 'no answer')}
+              </span>
+            )}
+          </Show>
         </Show>
       </span>
-      <span class="truncate pl-4 text-small text-muted">
-        {kind().label}
-        <Show when={!props.isNew && props.state}>
-          {(state) => <span class={state().reachable ? '' : 'text-failed'}> · {state().reachable ? `${state().models} model${state().models === 1 ? '' : 's'}` : (state().error ?? 'no answer')}</span>}
-        </Show>
-      </span>
+      <Show when={props.edited && !props.isNew}>
+        <span class="shrink-0 text-small text-accent">edited</span>
+      </Show>
+      <Show when={props.problems}>
+        <TriangleAlert size={14} class="shrink-0 text-failed" aria-label="moka found problems" />
+      </Show>
     </button>
   )
 }
@@ -238,33 +260,7 @@ function Dot(props: { state: MokaStatus['servers'][number] | undefined; isNew: b
   )
 }
 
-/** Where a server is added: its type first, each said in a line. */
-function Types(props: { empty: boolean; onPick: (type: ServerType) => void }) {
-  return (
-    <div class="flex flex-col gap-3 p-5">
-      <div>
-        <h3 class="text-label font-medium text-bright">Add a server</h3>
-        <p class="text-small text-muted">{props.empty ? 'moka needs one to reach a model. ' : ''}Its type first; the rest is filled in, to check.</p>
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <For each={SERVER_TYPES}>
-          {(known) => (
-            <button
-              type="button"
-              class="flex flex-col gap-1 rounded-box border border-line px-4 py-3 text-left hover:border-edge hover:bg-raised"
-              onClick={() => props.onPick(known.type)}
-            >
-              <span class="text-label font-medium text-bright">{known.label}</span>
-              <span class="text-small text-muted">{ABOUT[known.type]}</span>
-            </button>
-          )}
-        </For>
-      </div>
-    </div>
-  )
-}
-
-/** The server picked: its settings (saved alone), then its models. */
+/** A server unfolded: its settings (saved alone), then its models. */
 function ServerDetail(props: {
   server: ServerEntry
   edit: Edit | undefined
@@ -273,7 +269,6 @@ function ServerDetail(props: {
   drifted: boolean
   color: string | undefined
   state: MokaStatus['servers'][number] | undefined
-  checking: boolean
   models: MokaStatus['models']
   problems: string[]
   onChange: (change: Partial<ServerEntry>) => void
@@ -288,28 +283,14 @@ function ServerDetail(props: {
   const literal = () => !!props.server.api_key && !props.server.api_key.startsWith('$')
   const dirty = () => props.isNew || changed(props.edit)
   return (
-    <div class="flex flex-col">
+    <div class="flex flex-col gap-4 px-4 pt-1 pb-4 pl-11">
       <form
-        class="flex flex-col gap-3 border-b border-line p-5"
+        class="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
           if (dirty()) props.onSave()
         }}
       >
-        <div class="flex min-w-0 items-center gap-2.5">
-          <Dot state={props.state} isNew={props.isNew} />
-          <span class="min-w-0 truncate font-mono text-[17px] text-bright" ref={(element) => paint(element, 'color', () => props.color)}>
-            {props.server.name || '…'}
-          </span>
-          <span class="shrink-0 text-small text-muted">{kind().label}</span>
-          <span class="min-w-0 flex-1 truncate text-right text-small" title={props.state?.error}>
-            <Show when={!props.isNew} fallback={<span class="text-muted">not saved yet</span>}>
-              <Show when={props.state} fallback={<span class="text-muted">{props.checking ? 'checking…' : ''}</span>}>
-                {(state) => <span class={state().reachable ? 'text-done' : 'text-failed'}>{state().reachable ? 'reachable' : (state().error ?? 'no answer')}</span>}
-              </Show>
-            </Show>
-          </span>
-        </div>
         <div class="grid grid-cols-2 gap-x-4 gap-y-3">
           <Field label="Name">
             <Text label="Server name" mono value={props.server.name} onInput={(name) => props.onChange({ name })} />
@@ -401,7 +382,7 @@ function Models(props: { models: MokaStatus['models']; color: string | undefined
     return props.models.filter((model) => words.every((word) => model.name.toLowerCase().includes(word)))
   })
   return (
-    <section class="flex flex-col gap-2 p-5">
+    <section class="flex flex-col gap-1.5 border-t border-line pt-3">
       <div class="flex h-7 items-center gap-2">
         <h3 class="text-label font-medium text-bright">Models</h3>
         <span class="text-small text-muted">

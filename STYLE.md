@@ -663,17 +663,16 @@ Focus is always visible (an `accent` ring).
 - Errors in moka's style: what happened → what to do.
 - moka's words: mode (a role), sandbox, steer, effort.
 
-- **Servers page (settings):** at the header's right, "Checked 2 min ago"
-  (a click asks again; spins meanwhile). A box of two columns: the
-  servers' list (264 px) and the one picked. A server in the list: its
-  state dot (`done`, `failed`, muted when not asked), its name in mono in
-  the server's color (blue, orange, green, violet, pink, teal, in turn),
-  an accent dot while unsaved; under it its type and "3 models" (or
-  moka's reason in `failed`). "+ Add a server" right under the list shows
-  the four types beside it as cards, a line each; one picked fills in a
-  new server. The server picked: its name, type and state, its form (2
-  columns), Remove at the left (asks first, in place), Cancel and Save
-  (Add for a new one) at the right only once changed; each server is
-  saved alone (Enter saves). Under the form, its models: names in mono in
-  its color, in columns, moka's default starred, a filter past 12, a
-  scroll past 420 px. Asked fresh on opening the page and on each save.
+- **Servers page (settings):** rows as the roles' page. At the header's
+  right, "Checked 2 min ago" (a click asks again; spins meanwhile). A
+  server's row: the arrow at the left, its state dot (`done`, `failed`,
+  muted when not asked), its name in mono in the server's color (blue,
+  orange, green, violet, pink, teal, in turn), its type, then "3 models"
+  or moka's reason in `failed`; "edited" in the accent while unsaved. One
+  row unfolds at a time: its form (2 columns), Remove at the left (asks
+  first, in place), Cancel and Save (Add for a new one) at the right only
+  once changed; each server is saved alone and its row folds once saved
+  (Enter saves). Under the form, its models: names in mono in its color,
+  in columns, moka's default starred, a filter past 12, a scroll past
+  420 px. "+ Add a server" under the list opens a menu of the four types,
+  a word on each. Asked fresh on opening the page and on each save.

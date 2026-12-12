@@ -61,9 +61,9 @@ describe('the app', () => {
     await ui.key(',', 'Comma', 188, CTRL)
     await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
     await ui.click('nav[aria-label="Settings"] button', 'Servers')
-    await ui.until(`document.querySelector('[aria-label=Servers] [role=option]')`)
+    await ui.until(`document.querySelector('[data-server]')`)
     await ui.click('button', 'Add a server')
-    await ui.click('button', 'DeepSeek')
+    await ui.click('[role=menuitem]', 'DeepSeek')
     const key = `document.querySelector('[aria-label="API key"]')`
     await ui.until(`${key}?.value === '$DEEPSEEK_API_KEY'`)
     const pick = (value: string) =>
@@ -84,26 +84,29 @@ describe('the app', () => {
     await ui.key(',', 'Comma', 188, CTRL)
     await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
     await ui.click('nav[aria-label="Settings"] button', 'Servers')
-    const rows = `[...document.querySelectorAll('[aria-label=Servers] [role=option]')].map((row) => row.textContent)`
+    const rows = `[...document.querySelectorAll('[data-server] > button[aria-expanded]')].map((row) => row.textContent)`
     await ui.until(`${rows}.length === 2`)
-    // The first server shown, with what it offers.
+    // Unfolded, a server shows what it offers.
+    await ui.click('button[aria-expanded]', 'fake')
     await ui.until(`document.querySelector('[aria-label=Models]')?.textContent.includes('fake-model')`)
     const type = (field: string, text: string) =>
       ui.evaluate(`(() => { const i = document.querySelector('[aria-label="${field}"]'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new InputEvent('input', { bubbles: true })) })()`)
-    // A new server, not saved, then another picked: the new one stays in the list.
+    // A new server, not saved, then another unfolded: the new one stays in the list.
     await ui.click('button', 'Add a server')
-    await ui.click('button', 'DeepSeek')
+    await ui.click('[role=menuitem]', 'DeepSeek')
     await ui.until(`${rows}.length === 3`)
-    await ui.click('[aria-label=Servers] [role=option]', 'local')
+    await ui.click('button[aria-expanded]', 'local')
     await ui.until(`document.querySelector('[aria-label="Address"]')?.value === 'http://127.0.0.1:9/v1'`)
     // local renamed and saved alone: the file has it, the new one is still not in it.
     await type('Server name', 'home')
     await ui.click('button', 'Save')
     await expect.poll(() => readFileSync(config, 'utf8')).toContain('[servers.home]')
     expect(readFileSync(config, 'utf8')).not.toContain('deepseek')
-    await ui.until(`${rows}.length === 3 && ${rows}.some((row) => row.startsWith('home'))`)
-    await ui.until(`![...document.querySelectorAll('button')].some((b) => b.textContent.trim().startsWith('Sav'))`)
+    // Saved: its row folds.
+    await ui.until(`${rows}.length === 3 && ${rows}.some((row) => row.startsWith('home')) && !document.querySelector('[aria-label="Server name"]')`)
     // Removed: asked first, then gone from the file.
+    await ui.click('button[aria-expanded]', 'home')
+    await ui.until(`document.querySelector('[aria-label="Server name"]')?.value === 'home'`)
     await ui.click('button', 'Remove')
     await ui.until(`document.body.innerText.includes('Remove home from the file?')`)
     await ui.evaluate(`[...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Remove').at(-1).click()`)
