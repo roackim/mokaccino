@@ -40,9 +40,9 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 | ✓ `terminalColors`: the user's own terminal colors, by name (`#rrggbb`) | none: `TERMINAL_COLORS` | `src/shared/prefs.ts`, `TerminalView.tsx` |
 | Text size: the type scale's base (every size follows) | 16 px | `--size` in `src/renderer/src/styles.css` |
 | ✓ `chatWidth`: the chat's column (transcript, composer, what is pinned; a markdown file's text): narrow (860 px), wide (70 % of the chat, 860–1280 px), full | wide | `.chat-column` in `src/renderer/src/styles.css` |
-| ✓ `dividerColor`, `dividerWidth`: the lines between panes (sidebar, project panel, its strip, the settings' list, groups side by side) | `#2a2a2a`, 1 px | `.divide-l`, `.divide-r` in `src/renderer/src/styles.css` |
+| ✓ `dividerColor`, `dividerWidth`: the lines between panes (sidebar, project panel, its strip, the settings' list, groups side by side) | `#2a2a2a`, 3 px | `.divide-l`, `.divide-r` in `src/renderer/src/styles.css` |
 | ✓ `sideColor`: the background of the sidebar, the project panel, its strip and the settings' list (the chat stays black) | `#000000` | `--color-side` in `src/renderer/src/styles.css` |
-| ✓ `codeLineHeight`: code's line height (files, diffs, code blocks, terminals), in % of its size, 100–200 | 125 (was 145–150) | `--code-line` in `src/renderer/src/styles.css`, set by `App.tsx` |
+| ✓ `codeLineHeight`: code's line height (files, diffs, code blocks, terminals), in % of its size, 100–200 | 115 (was 125, before that 145–150) | `--code-line` in `src/renderer/src/styles.css`, set by `App.tsx` |
 | Code size in a tab (files, diffs) | 17 px (17/16 of the base) | `--text-code-view` in `src/renderer/src/styles.css` |
 | Line numbers in a file tab | on | `src/renderer/src/components/FileView.tsx` |
 | ctx ring warning threshold | 80 % | `src/renderer/src/components/SettingsRow.tsx` |

@@ -61,7 +61,7 @@ describe('settings', () => {
     })
     expect(checkPrefs({ dividerColor: 'red', dividerWidth: 5, sideColor: '#fff' })).toMatchObject({
       dividerColor: DEFAULT_PREFS.dividerColor,
-      dividerWidth: 1,
+      dividerWidth: 3,
       sideColor: '#000000',
     })
   })

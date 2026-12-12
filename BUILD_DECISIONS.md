@@ -2765,3 +2765,11 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   on the edge resets it). A diff over 5000 changed lines waits for "Show it"; a binary
   file is named, not drawn; ↑/↓ in the file list moves the file shown, and
   picking one keeps the tab. ⇄ swaps the two sides in place.
+
+## Defaults from the user's own settings (2026-12-12)
+
+- Taken from the user's `settings.json`: dividers 3 px (was 1), code's
+  line height 115 % (was 125), the green accent `#57ff81`, the terminal's
+  green `#5aff57`, yellow `#f4bc15`, blue `#3573ed`, bright green
+  `#8fff1f`, bright blue `#4b8ce2`. The sidebar stays on the right by
+  default (the user's choice, left, is theirs).

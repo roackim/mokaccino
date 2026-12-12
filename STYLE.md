@@ -34,7 +34,7 @@ that has a token.
 | `text` | `#d9d9d9` | main text |
 | `bright` | `#f2f2f2` | what is typed, titles, the active row |
 | `muted` | `#808080` | metadata, the thinking line, hints, disabled items |
-| `accent` | green by default (`done`); the user picks it (settings) | focus, the input's border, switches, checks, links |
+| `accent` | orange by default; the user picks it (settings) | focus, the input's border, switches, checks, links |
 | `running` | = `doing` | a turn is running |
 | `doing` | `#ff9f43` | a tool call not finished yet (moka's rule) |
 | `attention` | `#f5c84c` | waiting on an approval or a question |
@@ -209,9 +209,9 @@ they show a state. Few icons; a text label when an icon is unclear.
   is the picker: its words each open their color's
   picker; `text`, `selection`, `background` for the base three; a
   changed one has a tiny reset on its corner, or reset all); as they come, vivid (after Vibrant Ink),
-  in the app's hues: red an orange-red, green the accent's green, a warm
-  yellow, a sky blue, violet, teal; bright: as saturated, a step
-  lighter (a lime green, a cyan blue), pink for magenta; text and white near-white. The cursor is the user's accent. A shell that exits closes its tab;
+  in the app's hues: red an orange-red, a vivid green, an amber
+  yellow, a deep blue, violet, teal; bright: as saturated, a step
+  lighter (a lime green, a softer blue), pink for magenta; text and white near-white. The cursor is the user's accent. A shell that exits closes its tab;
   whatever its code (`exit`, `logout`); one that could not start
   (126, 127) keeps it, its last line dim ("[ended with
   1]").
