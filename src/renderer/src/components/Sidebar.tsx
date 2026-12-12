@@ -217,7 +217,18 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
             props.onShowProject(props.project)
           }}
         >
-          <span class="text-muted">{collapsed() ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</span>
+          {/* The arrow folds or unfolds, nothing more: the project on screen stays. */}
+          <span
+            class="-my-1 flex items-center self-stretch rounded-ui text-muted hover:text-text"
+            title={collapsed() ? 'Unfold' : 'Fold'}
+            data-fold
+            onClick={(event) => {
+              event.stopPropagation()
+              setCollapsed(!collapsed())
+            }}
+          >
+            {collapsed() ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+          </span>
           {/* A remote project: a folder with an arrow in (as the open-remote button); its host in the tooltip. */}
           <Switch fallback={<Folder size={14} class={folderTone()} />}>
             <Match when={remote() && reach().state === 'connecting'}>

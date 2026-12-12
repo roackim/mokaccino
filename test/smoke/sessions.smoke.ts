@@ -24,6 +24,26 @@ describe('the app', () => {
     await ui.quit()
   })
 
+  it("folds a project from its arrow without showing it", async () => {
+    const ui = await run.launch()
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
+    const row = `document.querySelector('[aria-expanded][title$="alpha"]')`
+    const main = `document.querySelector('main')?.innerText ?? ''`
+    const before = await ui.evaluate<string>(main)
+    const open = await ui.evaluate<string>(`${row}.getAttribute('aria-expanded')`)
+    await ui.evaluate(`${row}.querySelector('[data-fold]').click()`)
+    await ui.until(`${row}.getAttribute('aria-expanded') !== '${open}'`)
+    await ui.evaluate(`${row}.querySelector('[data-fold]').click()`)
+    await ui.until(`${row}.getAttribute('aria-expanded') === '${open}'`)
+    await ui.sleep(300)
+    expect(await ui.evaluate<string>(main)).toBe(before)
+    // The name still shows it.
+    await ui.evaluate(`${row}.click()`)
+    await ui.until(`${main} !== ${JSON.stringify(before)}`)
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
   it("closes the tab of a chat gone while the app was closed", async () => {
     run.model.script([{ text: 'one' }], [{ text: 'two' }])
     let ui = await session()
