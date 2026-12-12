@@ -2658,3 +2658,29 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   - Found by it: a core closed while a session's file was being written
     (or a relaunch under way) wrote it after, or started moka again.
     `Core.close` now waits for that work, and no moka starts once closed.
+
+## Saves at each step, safe file writes (moka, 2026-12-12)
+
+- **Granularity**: a save each time history gets an entry (the user's
+  message, a model round, a tool result) and when a tool call starts. Not
+  while a reply streams (a write per token); a reasoning is no step of its
+  own, it comes in its round's entry.
+- **A call running at a crash** is saved answered "interrupted", outcome
+  `stopped` (an existing outcome, so no protocol change), not left
+  unanswered: `resume` would run it again, and it may have done part of
+  its work. Done in what is saved (`saved_history`), not at load: no file
+  format change, nothing to detect on reading.
+- **The TUI** prunes its session list at turn ends only: pruning reads
+  every session file.
+- **Image cost** measured, not cached (MOKA_ISSUES.md): rare sizes.
+- **`write`/`edit`**: temp file in the same folder (`.<name>.<hex>.tmp`,
+  created 0666 under the umask), fsync, `os.replace`; permission bits
+  copied from the old file; owner not (only root could). No fallback to an
+  in-place write when the folder is not writable: the error says so. Hard
+  links and the inode are not kept, as with editors' safe writes. A
+  killed worker can leave the temp file behind.
+- **Line endings**: a file whose every line ends in CRLF keeps them, for
+  `write` too (when the content has no `\r`). A mixed file is patched raw,
+  so only the replaced lines change. A lone-CR file is patched raw too
+  (no longer converted): edits by line may not match it.
+- `vendor/moka` moved to 98be0be (fetched from the local moka repo).

@@ -197,6 +197,34 @@ describe('failures', () => {
     await expect(session.prompt('hello?')).rejects.toThrow('moka is not running')
   })
 
+  it('keeps the steps before moka died, the running call answered', async () => {
+    const file = join(env.root, 'crashed.json')
+    env.model.script([{ reasoning: 'thinking' }, { text: 'looking' }, { tool: 'bash', args: { command: 'sleep 5' }, id: 'c1' }])
+    const session = env.session({ save: file, settings: { role: 'asker' } })
+    await session.start()
+    await session.prompt('go')
+    await session.approve((await next(session, 'PermissionRequest')).id)
+    await next(session, 'ToolStarted')
+    // moka saves at each step: the call it runs is answered "interrupted" in the file.
+    await vi.waitFor(() => {
+      const data = JSON.parse(readFileSync(file, 'utf8')) as { history: { content: string }[] }
+      expect(data.history.at(-1)?.content).toContain('[INTERRUPTED]')
+    })
+    const crashed = new Promise<void>((resolve) =>
+      session.on('status', (status) => status === 'crashed' && resolve()),
+    )
+    process.kill(pidOf(session), 'SIGKILL')
+    await crashed
+
+    const events = (await env.moka.replay(file))!
+    expect(events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'User', text: 'go' }),
+      expect.objectContaining({ type: 'Reasoning', text: 'thinking' }),
+      expect.objectContaining({ type: 'Token', text: 'looking' }),
+      expect.objectContaining({ type: 'ToolResult', id: 'c1', outcome: 'stopped' }),
+    ]))
+  })
+
   it('closes cleanly before any turn', async () => {
     const file = join(env.root, 'empty.json')
     const session = env.session({ save: file })

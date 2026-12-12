@@ -70,6 +70,60 @@ the user's message, not the reply. `serve` cancels the turn when stdin
 ends, then saves; the text streamed so far seems never to reach the
 history. The user saw it, then it is gone. To check whether a `stop`
 keeps it (the same path, cancelled). Met 2026-12-11.
+Still open after the step saves (2026-12-12): the reply streaming joins
+history only once complete, so a cancel or a crash mid-stream loses that
+round's text and thoughts; the rounds before it are now saved.
+
+## Saved only when a turn ends
+
+`moka serve --save` (and the TUI's session) wrote the file at turn ends
+and on exit only. A hard crash (SIGKILL, OOM, power loss) lost the whole
+running turn, the user's message included: its thoughts, calls and
+results, though they were in moka's history. Found 2026-12-12 while
+reading the save path. Fixed on moka's `dev` (98be0be):
+saved at each step (below).
+
+## `write` and `edit` truncate the file before writing it
+
+`worker.write` wrote with `Path.write_text`: the file is emptied, then
+written. Anything that stops it part way (a crash, a killed worker, a full
+disk) leaves the file empty or cut. `edit` went through it too. Found
+2026-12-12. Fixed on moka's `dev` (98be0be).
+
+## `edit` turns a CRLF file into LF
+
+`edit` read the file with `read_text` (every line ending becomes `\n`)
+and wrote it back so: one edit rewrote every line ending of a CRLF file.
+Checked: `a\r\nb\r\n`, edit `a` -> `A`, gives `A\nb\n`. Found
+2026-12-12. Fixed on moka's `dev` (98be0be).
+
+## A save at each step costs with many images
+
+`--save` embeds every image (base64) at each save, now at each step:
+measured 265 ms a save with 20 images of 2 MB (embed 70, JSON 70, write
+40, fsync the rest), 4 ms with none. The event loop waits meanwhile.
+Rare sizes; if it matters: keep each image's base64 once made, or save
+`serve` sessions with image references, as the TUI does.
+
+## Done on moka's `dev` (98be0be)
+
+- Saved at each step: `Harness.on_change` runs when an entry joins history
+  (the user's message, each model round with its reasoning and calls, each
+  tool result) and when a tool call starts; `serve`/`prompt` save then, the
+  TUI too (pruning the session list at turn ends only). What is saved is
+  `Harness.saved_history()`: the history, and a call running now answered
+  `[INTERRUPTED]` (outcome `stopped`), so a session read back after a crash
+  does not run that call again; a call not started stays unanswered
+  (`resume` runs it, or asks). A crash loses at most the reply streaming.
+  `sessions.write` fsyncs before the rename.
+- `write`/`edit` replace the file through a temporary file in its folder
+  (fsync, rename), the old permission bits kept, a symlink's target
+  replaced, a device written in place. A CRLF-only file stays CRLF (`edit`
+  patches it in `\n`, `write` turns bare `\n` into CRLF); a mixed file is
+  patched as it is, its other lines untouched.
+- Tested in moka (`test_worker.py`, `test_stop_turn.py`) and here
+  (`session.test.ts`: moka killed during a call, `moka replay` of the file
+  has the message, the reasoning, the text and the call answered).
 
 ## Done on moka's `dev` (2026-12-09)
 
