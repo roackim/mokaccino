@@ -624,6 +624,13 @@ means: it is on screen and the window has the focus.
 - The running input's hint says the same: "Steer: the agent reads it
   after its current step".
 
+## A project's default sandbox
+
+A project with a default sandbox has a shield (12 px) after its name in
+the sidebar, `done` when it is the project shown, `muted` otherwise (as
+the folder: yellow or muted); its name in the tooltip. The strip's
+Sandboxes icon is `done` too while that project is shown.
+
 ## The tour
 
 Help › Take the tour (the palette), or "Take the tour" on the home. A

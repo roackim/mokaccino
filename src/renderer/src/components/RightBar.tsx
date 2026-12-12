@@ -16,6 +16,8 @@ export const PANELS: { kind: PanelKind; title: string; icon: Component<{ size?: 
 export interface RightBarProps {
   /** A project is on screen: its panels can open (else the strip holds only the settings). */
   project: boolean
+  /** The project shown has a default sandbox: the Sandboxes icon says so. */
+  sandboxed?: boolean
   /** The panel shown, or none. */
   open: PanelKind | null
   /** Shows a panel, or hides it (null). */
@@ -103,7 +105,10 @@ export function RightBar(props: RightBarProps) {
               aria-pressed={props.open === panel.kind}
               onClick={() => props.onOpen(props.open === panel.kind ? null : panel.kind)}
             >
-              <panel.icon size={16} />
+              {/* Sandboxes: green when the project has a default sandbox. */}
+              <span class={panel.kind === 'sandboxes' && props.sandboxed ? 'text-done' : ''}>
+                <panel.icon size={16} />
+              </span>
             </button>
           )}
         </For>

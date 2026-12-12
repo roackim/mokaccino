@@ -3,6 +3,7 @@ import { createResource, createSignal, For, onMount, Show, type JSX } from 'soli
 import { isHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { defaultSandbox, readDefaultSandbox } from '../default-sandboxes'
 import { load as loadMokaConfig, saved } from '../moka-config'
 import { paint } from './ui/paint'
 
@@ -40,11 +41,9 @@ export function RolePanel(props: RolePanelProps) {
   /** A global one the project has its own of: replaced here. */
   const replaced = (name: string, own: { name: string }[]) => own.some((one) => one.name === name)
   const sandboxCount = () => mine(saved.sandboxes).length + globals(saved.sandboxes).length
-  // The project's sandbox: where its new chats start, and mokaccino's git runs.
-  const [chosen, { refetch: rechoose }] = createResource(
-    () => props.project,
-    (project) => api.projectSandbox(project).catch(() => null),
-  )
+  // The project's default sandbox: where its new chats start, and mokaccino's git runs.
+  const chosen = () => defaultSandbox(props.project)
+  const [saving, setSaving] = createSignal(false)
   const [choosing, setChoosing] = createSignal<string>()
   /** What can be the project's: its own, and the global ones it has none of. */
   const choices = () => [
@@ -55,12 +54,14 @@ export function RolePanel(props: RolePanelProps) {
   ]
   const choose = async (name: string) => {
     setChoosing(undefined)
+    setSaving(true)
     try {
       await api.setProjectSandbox(props.project, name || null)
     } catch (error) {
       setChoosing(errorText(error))
     }
-    await rechoose()
+    await readDefaultSandbox(props.project)
+    setSaving(false)
   }
   const roleCount = () => mine(roles()).length + globals(roles()).length
 
@@ -78,7 +79,7 @@ export function RolePanel(props: RolePanelProps) {
                 aria-label="Default sandbox"
                 class="field h-7 w-full min-w-0"
                 value={chosen() ?? ''}
-                disabled={chosen.loading}
+                disabled={chosen() === undefined || saving()}
                 onChange={(event) => void choose(event.currentTarget.value)}
               >
                 <option value="">None</option>

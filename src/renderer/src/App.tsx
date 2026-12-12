@@ -28,6 +28,7 @@ import { ComparisonView } from './components/ComparisonView'
 import { HistoryPanel } from './components/HistoryPanel'
 import { FolderPicker } from './components/FolderPicker'
 import { Palette } from './components/Palette'
+import { defaultSandbox } from './default-sandboxes'
 import { Tour, type TourStep } from './components/Tour'
 import type { Command } from './commands'
 import { ServerBanner } from './components/ServerBanner'
@@ -1349,6 +1350,7 @@ export function App() {
         <RightBar
           side={prefs().sidebarSide === 'right' ? 'left' : 'right'}
           project={!!shown()}
+          sandboxed={!!(shownProject() && defaultSandbox(shownProject()!))}
           scale={prefs().textSizes.panel / 16}
           onSettings={openSettings}
           onTerminal={() => void openTerminal()}

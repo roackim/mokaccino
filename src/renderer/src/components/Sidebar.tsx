@@ -3,6 +3,7 @@ import {
   EyeOff,
   ChevronRight,
   Folder,
+  Shield,
   FolderPlus,
   FolderInput,
   FolderSync,
@@ -12,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { defaultSandbox } from '../default-sandboxes'
 import { projectKey, type HostState, type Project, type SessionInfo } from '../../../shared'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { api } from '../api'
@@ -243,6 +245,14 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
             </Match>
           </Switch>
           <span class={`ml-1 truncate ${reach().state !== 'ready' ? 'text-muted' : current() ? 'font-semibold text-bright' : 'text-text'}`}>{name()}</span>
+          {/* It has a default sandbox: a shield, colored as the folder (the project shown's lit). */}
+          <Show when={reach().state === 'ready' && defaultSandbox(props.project)}>
+            {(sandbox) => (
+              <span class="ml-1.5 flex shrink-0" title={`Default sandbox: ${sandbox()}`}>
+                <Shield size={12} class={current() ? 'text-done' : 'text-muted'} aria-label={`Default sandbox: ${sandbox()}`} />
+              </span>
+            )}
+          </Show>
           {/* Folded: its most urgent session's sign, so nothing waits out of sight. */}
           <Show when={collapsed() && urgent(props.sessions)}>
             {(session) => (

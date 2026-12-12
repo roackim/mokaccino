@@ -1,0 +1,27 @@
+import { createStore } from 'solid-js/store'
+import { projectKey, type Project } from '../../shared'
+import { api } from './api'
+
+/**
+ * Each project's default sandbox, as read (null: none; missing: not read
+ * yet): the Sandboxes panel's picker, its icon in the strip, the shield
+ * after the project's name in the sidebar.
+ */
+const [defaults, setDefaults] = createStore<Record<string, string | null>>({})
+
+/** `project`'s default sandbox; read once, when first asked. */
+export function defaultSandbox(project: Project): string | null | undefined {
+  const key = projectKey(project)
+  if (!(key in defaults)) {
+    setDefaults(key, null)
+    void readDefaultSandbox(project)
+  }
+  return defaults[key]
+}
+
+/** Reads `project`'s default sandbox again (after it changed). */
+export async function readDefaultSandbox(project: Project): Promise<string | null> {
+  const name = await api.projectSandbox(project).catch(() => null)
+  setDefaults(projectKey(project), name)
+  return name
+}

@@ -2870,3 +2870,9 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   step rather than shown, to keep it short.
 - The Sandboxes panel's picker is "Default sandbox" (None, or a name),
   with no line under it but an error (the user: less text for nothing).
+- Each project's default sandbox is read once into a store
+  (`default-sandboxes.ts`), shared by the panel's picker, the strip's
+  icon and the sidebar's shield; the picker reads it again after a
+  change. The shield is green (the sandbox's `done`, as in the message
+  box's chip) on the project shown, muted on the others: the folder's
+  rule, in the sandbox's color.
