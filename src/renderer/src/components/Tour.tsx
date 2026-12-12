@@ -13,8 +13,13 @@ export interface TourStep {
   done: () => boolean
   /** Can be skipped ("Skip"), and says so. */
   optional?: boolean
-  /** Takes the user where the step happens, when it is not on screen. */
-  go?: { label: string; run: () => void }
+  /**
+   * Does the step, or starts it (opens the folder picker, the Servers
+   * page): a button on the card, there as long as the step is not done.
+   * `away`: only while nothing of the step is on screen (the composer:
+   * there, the step is to write in it).
+   */
+  go?: { label: string; run: () => void; away?: boolean }
 }
 
 /** Space kept around what is pointed at, and between it and the card. */
@@ -47,7 +52,13 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
   })
 
   const [rect, setRect] = createSignal<DOMRect>()
+  /**
+   * A dialog or a menu is open over the window (the folder picker the
+   * step opened, a picker's list): the tour steps aside, so it can be used.
+   */
+  const [covered, setCovered] = createSignal(false)
   const measure = () => {
+    setCovered(!!document.querySelector('[role=dialog]:not([aria-label=Tour]), [role=menu], [aria-expanded=true][aria-haspopup]'))
     const now = step()
     const target = now?.targets.map((selector) => document.querySelector(selector)).find((element) => element && element.getClientRects().length)
     const box = target?.getBoundingClientRect()
@@ -84,7 +95,7 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
     <Show
       when={step()}
       fallback={
-        <div class="fixed bottom-12 left-1/2 z-50 w-[340px] -translate-x-1/2 rounded-box border border-edge bg-panel p-4 shadow-xl shadow-black" role="dialog" aria-label="Tour">
+        <div class="fixed bottom-12 left-1/2 z-30 w-[340px] -translate-x-1/2 rounded-box border border-edge bg-panel p-4 shadow-xl shadow-black" role="dialog" aria-label="Tour">
           <p class="text-ui font-medium text-bright">All set</p>
           <p class="mt-1 text-label text-muted">The tour is again in the command palette (Ctrl+P), under Help.</p>
           <div class="mt-3 flex justify-end">
@@ -97,10 +108,10 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
     >
       {(now) => (
         <>
-          <Show when={rect()}>
+          <Show when={!covered() && rect()}>
             {(box) => (
               <div
-                class="pointer-events-none fixed z-50 rounded-box outline-2 outline-accent transition-all duration-150"
+                class="pointer-events-none fixed z-30 rounded-box outline-2 outline-accent transition-all duration-150"
                 aria-hidden="true"
                 ref={(element) => {
                   paint(element, 'left', () => `${box().left - PAD}px`)
@@ -112,7 +123,7 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
               />
             )}
           </Show>
-          <div class="fixed z-50 rounded-box border border-edge bg-panel p-4 shadow-xl shadow-black" role="dialog" aria-label="Tour" ref={place}>
+          <div class="fixed z-30 rounded-box border border-edge bg-panel p-4 shadow-xl shadow-black" classList={{ hidden: covered() }} role="dialog" aria-label="Tour" ref={place}>
             <div class="flex items-start gap-2">
               <span class="min-w-0 flex-1 text-ui font-medium text-bright">{now().title}</span>
               <button type="button" class="-mt-1 -mr-1 flex size-6 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text" aria-label="End the tour" title="End the tour" onClick={() => props.onClose()}>
@@ -142,7 +153,7 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
                   Skip
                 </button>
               </Show>
-              <Show when={now().go && !rect() && !(already() && now().done())}>
+              <Show when={now().go && !(now().go!.away && rect()) && !now().done()}>
                 <button type="button" class="button-primary" onClick={() => now().go!.run()}>
                   {now().go!.label}
                 </button>

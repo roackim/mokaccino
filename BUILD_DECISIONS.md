@@ -2853,11 +2853,16 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   shadow 9999 px wide; the clicks go through), the steps are a table in
   App.tsx: CSS selectors of what each points at (aria-labels, or a
   `data-tour` marker where there is none: the server buttons, the
-  composer), when it is done, where "go" takes the user when nothing of
-  it is on screen. The step is kept (`tour` in the window's state): the
+  composer), when it is done, what its button does. The step is kept (`tour` in the window's state): the
   tour goes on after a restart.
 - Always from the start (2026-12-12, the user): a step done when reached
   shows "Already done" and Next; one done while on it moves on by itself.
-- Done tests: a server answers; a project on screen (not merely listed); a session ran a turn;
-  the Sandboxes panel looked at 2.5 s (or skipped); a panel opened other
-  than the one open when the step began.
+- The card's button does the step (the user: "the tour should allow us
+  to do the step it says"), not only when its target is off screen; the
+  composer's "Start a session" only then (there, the step is to write).
+  The tour sits under dialogs and menus and hides while one is open:
+  the folder picker a step opens was dimmed under it before.
+- Done tests: a server answers; a project on screen (not merely listed);
+  a session ran a turn; a session in a sandbox, or one being made with
+  the agent (or skipped); a panel opened other than the one open when
+  the step began.

@@ -1025,7 +1025,7 @@ export function App() {
     {
       id: 'server',
       title: 'Connect a model server',
-      text: 'moka reaches a model through a server: DeepSeek, OpenRouter, llama.cpp, or any OpenAI-compatible one. Add yours; this step ends once one answers.',
+      text: 'moka reaches a model through a server: DeepSeek, OpenRouter, llama.cpp, or any OpenAI-compatible one. Add yours and save it; this step ends once one answers.',
       targets: ['[data-tour="server"]'],
       done: () => !!modelStatus()?.servers.some((server) => server.reachable),
       go: { label: 'Open Servers', run: () => openSettings('servers') },
@@ -1046,6 +1046,7 @@ export function App() {
       targets: ['[data-tour="composer"]'],
       done: () => Object.values(sessions).some((session) => !!session.lastOutcome || busyStatus(session.status)),
       go: {
+        away: true,
         label: 'Start a session',
         run: () => {
           const project = shownProject() ?? projects()[0]
@@ -1056,11 +1057,12 @@ export function App() {
     {
       id: 'sandbox',
       title: 'A sandbox, if you want one',
-      text: "The agent's tools run on your machine unless a sandbox confines them. Pick one for the project here, or make one with the agent.",
-      targets: ['aside[aria-label="Sandboxes"]', 'button[aria-label^="Sandbox:"]'],
-      done: () => panel() === 'sandboxes' && !!tourSandboxSeen(),
+      text: "The agent's tools run on your machine unless a sandbox confines them. Pick one for the project, or have the agent make one: it sets it up with you in a session of its own.",
+      targets: ['button[aria-label^="Sandbox:"]', 'aside[aria-label="Sandboxes"]'],
+      // A session runs in one, or one is being made with the agent.
+      done: () => Object.values(sessions).some((session) => !!session.setup || !!session.settings.sandbox),
       optional: true,
-      go: { label: 'Show the sandboxes', run: () => (shownProject() || projects()[0]) && openPanel('sandboxes') },
+      go: { label: 'Make one with the agent', run: () => shownProject() && void setup(projectSession() ?? shownProject()!) },
     },
     {
       id: 'panels',
@@ -1068,18 +1070,11 @@ export function App() {
       text: 'Files, changes, history, roles and sandboxes, beside the chat; Ctrl+B shows or hides them. Drag a file into your message to point the agent at it.',
       targets: ['nav[aria-label="Panels"]'],
       done: () => tourStep() === 'panels' && !!panel() && panel() !== tourPanelFrom(),
-      go: { label: 'Open Files', run: () => openPanel('files') },
+      go: { label: 'Open a panel', run: () => openPanel(panel() === 'files' ? 'changes' : 'files') },
     },
   ]
   /** The tour's step, while it runs (`end`: its last card); kept, so it goes on after a restart. */
   const tourStep = persisted<string | null>('tour', null, (text) => text || undefined, { write: (step) => step ?? '' })
-  const [tourSandboxSeen, setTourSandboxSeen] = createSignal(false)
-  // The sandboxes step: done once its panel has been looked at a moment, not merely open from before.
-  createEffect(() => {
-    if (tourStep() !== 'sandbox' || panel() !== 'sandboxes') return setTourSandboxSeen(false)
-    const timer = setTimeout(() => setTourSandboxSeen(true), 2500)
-    onCleanup(() => clearTimeout(timer))
-  })
   // The panels step: done once a panel is opened (another than the one open when it began).
   const [tourPanelFrom, setTourPanelFrom] = createSignal<PanelKind | null | undefined>(untrack(() => (tourStep() === 'panels' ? panel() : undefined)))
   /** The tour to step `id` (none: its last card). */

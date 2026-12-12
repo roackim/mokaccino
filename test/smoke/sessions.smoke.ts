@@ -88,6 +88,11 @@ describe('the app', () => {
     // alpha is in the list but not on screen: the step waits for it.
     await ui.until(`${card}.includes('Open a project')`)
     expect(await ui.evaluate<string>(card)).not.toContain('Already done')
+    // The card does the step: the folder picker, over which the tour steps aside.
+    await ui.click(tour, 'Open a folder')
+    await ui.until(`document.querySelector('[role=dialog]:not([aria-label=Tour])') && document.querySelector('[role=dialog][aria-label=Tour]').classList.contains('hidden')`)
+    await ui.key('Escape', 'Escape', 27)
+    await ui.until(`!document.querySelector('[role=dialog][aria-label=Tour]').classList.contains('hidden')`)
     await ui.evaluate(`document.querySelector('[aria-expanded][title$="alpha"]').click()`)
     await ui.until(`${card}.includes('Chat with the agent')`)
     await ui.click(tour, 'Start a session')

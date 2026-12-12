@@ -630,8 +630,11 @@ Help › Take the tour (the palette), or "Take the tour" on the home. A
 step: the window dimmed (60 %) around what it points at, an `accent`
 outline, and a card beside it (under, else above; 340 px): its title, a
 line or two, a dot per step (`accent` the one now, `done` the done
-ones), "Skip" on the optional one, and a primary button that takes you
-there when nothing of it is on screen. A step ends when you do it; it
+ones), "Skip" on the optional one, and a primary button that does the
+step (Open Servers, Open a folder, Start a session, Make one with the
+agent, Open a panel) until it is done. The tour lies under dialogs and
+menus (z-30) and hides while one is open, so what a step opens can be
+used. A step ends when you do it; it
 starts from the first step, and one done already says "Already done"
 (`done`, a check) with Next in place of the other buttons.
 Last, "All set" and Close.
