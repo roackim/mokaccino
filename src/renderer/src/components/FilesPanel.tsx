@@ -465,8 +465,10 @@ export function FilesPanel(props: FilesPanelProps) {
     }
     return (
       <>
-        <Show when={adding()}>
-          {(now) => <NameField depth={inner.depth} dir={now().dir} value="" onDone={(name) => void named(name)} />}
+        {/* Keyed: the field reads a plain value, never the accessor, which throws once
+            its Enter has ended the editing and the field is going. */}
+        <Show when={adding()} keyed>
+          {(now) => <NameField depth={inner.depth} dir={now.dir} value="" onDone={(name) => void named(name)} />}
         </Show>
         <Show when={entries()} fallback={<Hint depth={inner.depth}>Reading…</Hint>}>
           {(listed) => (

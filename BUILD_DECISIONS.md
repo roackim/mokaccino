@@ -2684,3 +2684,30 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   so only the replaced lines change. A lone-CR file is patched raw too
   (no longer converted): edits by line may not match it.
 - `vendor/moka` moved to 98be0be (fetched from the local moka repo).
+
+## Files panel fixes, a faster suite (2026-12-12)
+
+- **A new file's name** (stuck on Enter, "Something failed"): the field
+  read the `<Show>` accessor after Enter had ended the editing; the
+  `<Show>` is keyed, the field gets a plain value. The name input still
+  ends once (Enter, then the blur): it was the throw that left it dead.
+- **An empty file** opens in the editor: its bytes are `""`, which the
+  view took for "nothing to show". The text says it is one.
+- **Both tested** in one smoke test: made with Enter, typed in empty and
+  saved, another dropped with Escape.
+- **The suite's time**, measured: vitest 14.8 s → 8.5 s, smoke 66 s → 20 s
+  (build included), moka's pytest 38 s → 6 s.
+  - vitest runs files in parallel, so the longest file is the time:
+    `core.test.ts` split in three (`core`, `core-sessions`,
+    `core-sandboxes`; shared setup in `test/core-env.ts`, `env` a live
+    binding), `project-files.test.ts` in the machine-free part and one file
+    a machine (`test/project-files-machine.ts`). Same 242 tests.
+  - smoke: one file in five (`test/smoke/smoke-env.ts` shared), three
+    Electrons at once (`maxWorkers: 3`). Five starved each other: a CDP
+    call unanswered in 15 s, a streaming caret seen once after the turn.
+    Three: ten runs, one failure, the new test's own (it read the folder
+    before the file was made; it polls now). The streaming test streams
+    600 words, not 3000 (20 s → 6 s): still running well past the
+    selection it checks.
+  - moka: `addopts = "-n auto"` (pytest-xdist, already a test
+    dependency); `-n 0` for one process.

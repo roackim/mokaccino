@@ -1,0 +1,57 @@
+/** Settings: the project's sandbox, moka's config. */
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { CTRL, run, session, useApp } from './smoke-env'
+
+useApp()
+
+describe('the app', () => {
+  it("chooses the project's sandbox: new chats start in it", async () => {
+    const config = join(run.root, 'xdg-config', 'mokaccino', 'moka')
+    mkdirSync(join(config, 'sandboxes'), { recursive: true })
+    writeFileSync(join(config, 'sandboxes', 'wrap.toml'), 'type = "bubblewrap"\n')
+    const ui = await session()
+    await ui.until(`document.body.innerText.includes('no sandbox')`)
+    await ui.click('button', 'Role & sandbox')
+    const picker = `document.querySelector('[aria-label="The project\\'s sandbox"]')`
+    await ui.until(`${picker} && !${picker}.disabled && [...${picker}.options].some((o) => o.value === 'wrap')`)
+    expect(await ui.evaluate(`${picker}.value`)).toBe('')
+    await ui.evaluate(`(() => { const s = ${picker}; s.value = 'wrap'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+    // moka keeps it, in the project's own file.
+    const projects = join(config, 'projects')
+    await expect
+      .poll(() => readdirSync(projects).map((key) => readFileSync(join(projects, key, 'project.toml'), 'utf8')).join(''))
+      .toContain('active = "wrap"')
+    await ui.until(`${picker}.value === 'wrap'`)
+    await ui.click('button', 'New session in alpha')
+    await ui.until(`document.body.innerText.includes('Chat #2')`)
+    await ui.until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'wrap')`)
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it("shows moka's config as the files are now, and never saves over a change unasked", async () => {
+    const sandboxes = join(run.root, 'xdg-config', 'mokaccino', 'moka', 'sandboxes')
+    mkdirSync(sandboxes, { recursive: true })
+    const ui = await run.launch()
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
+    await ui.key(',', 'Comma', 188, CTRL)
+    await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
+    await ui.click('nav[aria-label="Settings"] button', 'Sandboxes')
+    await ui.until(`document.body.innerText.includes('Add a sandbox')`)
+    // The agent of a setup session writes one: the page shows it.
+    writeFileSync(join(sandboxes, 'agentbox.toml'), 'type = "bubblewrap"\n')
+    await ui.until(`document.body.innerText.includes('agentbox')`)
+    // A change in the form, then another on disk: said, and Revert takes the files.
+    await ui.click('button', 'Add a sandbox')
+    await ui.until(`document.body.innerText.includes('Unsaved changes')`)
+    writeFileSync(join(sandboxes, 'second.toml'), 'type = "bubblewrap"\n')
+    await ui.until(`document.body.innerText.includes('The files changed on disk since')`)
+    await ui.click('button', 'Revert')
+    await ui.until(`document.body.innerText.includes('second') && !document.body.innerText.includes('The files changed on disk')`)
+    expect(readdirSync(sandboxes).sort()).toEqual(['agentbox.toml', 'second.toml'])
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+})

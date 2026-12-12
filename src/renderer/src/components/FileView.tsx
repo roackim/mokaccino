@@ -54,8 +54,9 @@ export function FileView(props: { project: Project; path: string; refresh: numbe
               <Markdown text={editorText(editorKey(projectKey(props.project), props.path)) ?? text()!} />
             </div>
           </Match>
-          <Match when={text() !== undefined && file()?.data}>
-            {(data) => <Editor project={props.project} path={props.path} data={data()} focus={props.focus} onSaved={props.onSaved} />}
+          {/* An empty file's data is "": the text is what says it is one. */}
+          <Match when={text() !== undefined}>
+            <Editor project={props.project} path={props.path} data={file()?.data ?? ''} focus={props.focus} onSaved={props.onSaved} />
           </Match>
         </Switch>
       </div>

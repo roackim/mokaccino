@@ -1,0 +1,88 @@
+/** Sessions and tabs: renamed, gone, hidden, and a crashed page. */
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { run, session, useApp } from './smoke-env'
+
+useApp()
+
+describe('the app', () => {
+  it('cancels a rename with Escape', async () => {
+    run.model.script([{ text: 'hi' }])
+    const ui = await session()
+    await ui.send('Hello')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('hi')`)
+    await ui.click('button', 'Rename')
+    const field = `document.querySelector('[aria-label="Session title"]')`
+    await ui.until(field)
+    await ui.call('Input.insertText', { text: 'Another name' })
+    await ui.key('Escape', 'Escape', 27)
+    await ui.until(`!${field}`)
+    await ui.sleep(300)
+    expect(await ui.shows('Another name')).toBe(false)
+    expect(await ui.shows('Chat #1')).toBe(true)
+    await ui.quit()
+  })
+
+  it("closes the tab of a chat gone while the app was closed", async () => {
+    run.model.script([{ text: 'one' }], [{ text: 'two' }])
+    let ui = await session()
+    await ui.send('First')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('one')`)
+    await ui.click('button', 'New session in alpha')
+    await ui.until(`document.body.innerText.includes('Chat #2')`)
+    await ui.send('Second')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('two')`)
+    await ui.quit()
+    // Chat #1 goes behind the app's back.
+    const sessions = join(run.root, 'state', 'mokaccino', 'sessions')
+    const first = readdirSync(sessions).find((id) => (JSON.parse(readFileSync(join(sessions, id, 'session.json'), 'utf8')) as { number?: number }).number === 1)!
+    rmSync(join(sessions, first), { recursive: true })
+
+    ui = await run.launch()
+    await ui.until(`document.body.innerText.includes('Chat #2')`)
+    await ui.click('button', 'Chat #2')
+    await ui.until(`document.body.innerText.includes('two')`)
+    const tabs = await ui.evaluate<string[]>(`[...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim())`)
+    expect(tabs).toEqual(['Chat #2'])
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it("keeps a hidden project's chat tabs for when it is shown again", async () => {
+    run.model.script([{ text: 'hi' }])
+    let ui = await session()
+    await ui.send('Hello')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('hi')`)
+    await ui.quit()
+    // Hidden while the app is closed: its sessions are not listed at start.
+    const projects = join(run.root, 'state', 'mokaccino', 'projects.json')
+    const kept = readFileSync(projects, 'utf8')
+    writeFileSync(projects, '[]\n')
+    ui = await run.launch()
+    await ui.sleep(1500)
+    await ui.quit()
+    writeFileSync(projects, kept)
+    ui = await run.launch()
+    await ui.until(`document.body.innerText.includes('Chat #1')`)
+    // Its chat tab is still in the project's layout (not reopened by a click).
+    const chats = await ui.evaluate<number>(`Object.values(JSON.parse(localStorage.getItem('layouts') ?? '{}')).flatMap((one) => one.groups.flatMap((group) => group.tabs)).filter((tab) => tab.kind === 'chat').length`)
+    expect(chats).toBe(1)
+    await ui.quit()
+  })
+
+  it('loads the window again when its page crashes, and traces it', async () => {
+    run.model.script([{ text: 'hi' }])
+    const ui = await session()
+    await ui.send('Hello')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('hi')`)
+    // No answer comes from a page that crashes.
+    await ui.call('Page.crash').catch(() => undefined)
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`, 20_000)
+    await ui.click('button', 'Chat #1')
+    await ui.until(`document.body.innerText.includes('hi')`)
+    const log = readFileSync(join(run.root, 'state', 'mokaccino', 'mokaccino.log'), 'utf8')
+    expect(log).toMatch(/\[window\] the page is gone: crashed/)
+    await ui.quit()
+  })
+})
