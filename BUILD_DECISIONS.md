@@ -2773,3 +2773,14 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   green `#5aff57`, yellow `#f4bc15`, blue `#3573ed`, bright green
   `#8fff1f`, bright blue `#4b8ce2`. The sidebar stays on the right by
   default (the user's choice, left, is theirs).
+
+## A new server's key, filled in (2026-12-12)
+
+- The user: a key shown as a placeholder (`$DEEPSEEK_API_KEY`, grey) read
+  as set when it was not. A new DeepSeek or OpenRouter server is now
+  filled in with `$DEEPSEEK_API_KEY` / `$OPENROUTER_API_KEY`; a change of
+  type swaps it when the key is still the one filled in (or empty), and
+  keeps one the user typed. llama.cpp and OpenAI-compatible get none
+  (local servers need none); the empty field says "none". Existing
+  servers are not touched. The Address placeholder stays: an empty address
+  is the default shown.

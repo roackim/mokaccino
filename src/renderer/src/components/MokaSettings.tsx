@@ -119,6 +119,13 @@ const LEVEL_OPTIONS = [
 
 // -- servers ----------------------------------------------------------------
 
+/**
+ * The key a new server of a type is filled in with: the environment variable
+ * its service's docs name, written out (a placeholder looked set when it was
+ * not). A local or self-hosted server needs none.
+ */
+const KEY_NAMES: Partial<Record<ServerType, string>> = { deepseek: '$DEEPSEEK_API_KEY', openrouter: '$OPENROUTER_API_KEY' }
+
 export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus | undefined; checking: boolean; onCheck: () => void }) {
   const [open, setOpen] = createSignal<number>()
   // Fresh on opening the page; saving asks again too (the window's onMokaSaved).
@@ -134,7 +141,7 @@ export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus
   /** A new server of the type picked, nothing else filled: its name from the type, no key, no address. */
   const add = (type: ServerType) => {
     const base = { deepseek: 'deepseek', openrouter: 'openrouter', llamacpp: 'local', 'openai-compatible': 'server' }[type]
-    setDrafts('servers', servers().length, { name: freeName(base, servers().map((server) => server.name)), type, rest: {} })
+    setDrafts('servers', servers().length, { name: freeName(base, servers().map((server) => server.name)), type, api_key: KEY_NAMES[type], rest: {} })
     setOpen(servers().length - 1)
   }
   return (
@@ -192,7 +199,12 @@ export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus
                       aria-label="Server type"
                       class="field h-8 w-full"
                       value={server().type}
-                      onChange={(event) => set({ type: event.currentTarget.value as ServerType })}
+                      onChange={(event) => {
+                        const type = event.currentTarget.value as ServerType
+                        // The key still the one filled in for the old type (or none): the new type's.
+                        const key = server().api_key
+                        set({ type, ...(!key || key === KEY_NAMES[server().type] ? { api_key: KEY_NAMES[type] } : {}) })
+                      }}
                     >
                       <For each={SERVER_TYPES}>{(known) => <option value={known.type}>{known.label}</option>}</For>
                     </select>
@@ -213,7 +225,7 @@ export function MokaServersPage(props: { onSaved: () => void; status: MokaStatus
                       label="API key"
                       mono
                       secret={literal()}
-                      placeholder={`$${server().type === 'openrouter' ? 'OPENROUTER' : server().type === 'deepseek' ? 'DEEPSEEK' : 'MY'}_API_KEY`}
+                      placeholder="none"
                       value={server().api_key}
                       onInput={(api_key) => set({ api_key: api_key || undefined })}
                     />

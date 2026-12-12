@@ -54,4 +54,25 @@ describe('the app', () => {
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
+
+  it("fills in a new server's key with its environment variable, and follows its type", async () => {
+    const ui = await run.launch()
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
+    await ui.key(',', 'Comma', 188, CTRL)
+    await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
+    await ui.click('nav[aria-label="Settings"] button', 'Servers')
+    await ui.until(`document.body.innerText.includes('Add a server')`)
+    await ui.click('button', 'DeepSeek')
+    const key = `[...document.querySelectorAll('[aria-label="API key"]')].at(-1)`
+    await ui.until(`${key}?.value === '$DEEPSEEK_API_KEY'`)
+    const type = `[...document.querySelectorAll('[aria-label="Server type"]')].at(-1)`
+    const pick = (value: string) =>
+      ui.evaluate(`(() => { const s = ${type}; s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+    await pick('openrouter')
+    await ui.until(`${key}.value === '$OPENROUTER_API_KEY'`)
+    await pick('llamacpp')
+    await ui.until(`${key}.value === ''`)
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
 })
