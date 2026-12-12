@@ -413,6 +413,9 @@ const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof 
   },
 ]
 
+/** Every page, in the menu's order (the palette's "Settings" commands). */
+export const SETTINGS_PAGES = GROUPS.flatMap((group) => group.pages.map(({ id, label }) => ({ id, label })))
+
 /** The page shown; kept while the settings are closed. */
 const [page, setPage] = createSignal<PageId>('notifications')
 /** Opens the settings at a page (the sandbox picker's "Manage sandboxes…"). */

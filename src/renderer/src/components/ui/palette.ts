@@ -23,10 +23,13 @@ export function createPalette(count: () => number, list: () => HTMLElement, clos
         event.stopPropagation()
         close()
       } else if (event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'n')) {
+        // Not the window's too (Ctrl+P opens the palette).
         event.preventDefault()
+        event.stopPropagation()
         move(1)
       } else if (event.key === 'ArrowUp' || (event.ctrlKey && event.key === 'p')) {
         event.preventDefault()
+        event.stopPropagation()
         move(-1)
       } else return false
       return true

@@ -53,7 +53,7 @@ const appKey = (event: KeyboardEvent): boolean =>
     event.key === 'Tab' ||
     event.code === 'Backslash' ||
     /^[0-9]$/.test(event.key) ||
-    (event.shiftKey && ['o', 'c', 'v'].includes(event.key.toLowerCase())))
+    (event.shiftKey && ['o', 'c', 'v', 'p'].includes(event.key.toLowerCase())))
 
 interface Look {
   family: string

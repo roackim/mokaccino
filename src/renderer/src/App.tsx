@@ -11,9 +11,9 @@ import { RemoteProject } from './components/RemoteProject'
 import { type Change } from './components/SettingsRow'
 import { fromShown, toDraft } from './images'
 import { Home } from './components/Home'
-import { SettingsPage, setSettingsPage, type PageId as SettingsPageId } from './components/SettingsPage'
+import { SETTINGS_PAGES, SettingsPage, setSettingsPage, type PageId as SettingsPageId } from './components/SettingsPage'
 import { type AnswerBinding } from './components/Pending'
-import { PanelButton, RightBar, type PanelKind } from './components/RightBar'
+import { PANELS, PanelButton, RightBar, type PanelKind } from './components/RightBar'
 import { SessionsPanel } from './components/SessionsPanel'
 import { FilesPanel } from './components/FilesPanel'
 import { Guarded, Notices } from './components/Notices'
@@ -27,7 +27,8 @@ import { FileView } from './components/FileView'
 import { ComparisonView } from './components/ComparisonView'
 import { HistoryPanel } from './components/HistoryPanel'
 import { FolderPicker } from './components/FolderPicker'
-import { QuickOpen } from './components/QuickOpen'
+import { Palette } from './components/Palette'
+import type { Command } from './commands'
 import { ServerBanner } from './components/ServerBanner'
 import type { MokaStatus } from '../../shared'
 import { baseName, projectRelative, folderName } from './views'
@@ -412,16 +413,47 @@ export function App() {
     const tab = group && shownTab(group)
     return now && group && tab && !settingsOpen() ? { now, group, tab } : undefined
   }
+  // What the shortcuts and the commands share.
+  /** Saves the file shown in the focused group. */
+  const saveFocused = () => {
+    const tab = focusedTab()
+    const project = shown()
+    if (tab?.kind === 'file' && project && !settingsOpen())
+      void saveEditor(editorKey(project, tab.path)).then((saved) => saved && setRefresh((count) => count + 1))
+  }
+  /** The next (or `back`, previous) tab of the focused group, round. */
+  const nextTab = (back = false) => {
+    const at = focusedGroup()
+    if (!at || at.group.tabs.length < 2) return
+    const keys = at.group.tabs.map(tabKey)
+    const index = keys.indexOf(tabKey(at.tab))
+    showTabKey(keys[(index + (back ? -1 : 1) + keys.length) % keys.length]!)
+  }
+  /** The shown tab into a new group on the right (when its group holds another). */
+  const splitRight = () => {
+    const at = focusedGroup()
+    if (at && at.group.tabs.length > 1 && at.now.groups.length < MAX_GROUPS) dropTab(tabKey(at.tab), at.now.focused, 'right')
+  }
+  const togglePanel = () => void (inProject() && openPanel(panel() ? null : lastPanel()))
+  const pickFolder = () => {
+    setRemoteOpen(false)
+    setPickingFolder((open) => !open)
+  }
+  const openRemote = () => {
+    setPickingFolder(false)
+    setRemoteOpen((open) => !open)
+  }
+  const closeFocused = () => {
+    const tab = focusedTab()
+    if (tab && !settingsOpen()) void closeTabKey(picked()[0] ?? tabKey(tab))
+  }
   const SHORTCUTS: Shortcut[] = [
     {
       // Ctrl+S: the file shown in the focused group (its editor saves itself when it has the focus).
       keys: 'Ctrl+S',
       run: (event) => {
         if (inEditor(event)) return false
-        const tab = focusedTab()
-        const project = shown()
-        if (tab?.kind === 'file' && project && !settingsOpen())
-          void saveEditor(editorKey(project, tab.path)).then((saved) => saved && setRefresh((count) => count + 1))
+        saveFocused()
       },
     },
     {
@@ -436,56 +468,36 @@ export function App() {
     {
       // Ctrl+Tab / Ctrl+Shift+Tab: the next / previous tab of the focused group, round.
       keys: 'Ctrl+Any+Tab',
-      run: (event) => {
-        const at = focusedGroup()
-        if (!at || at.group.tabs.length < 2) return
-        const keys = at.group.tabs.map(tabKey)
-        const index = keys.indexOf(tabKey(at.tab))
-        showTabKey(keys[(index + (event.shiftKey ? -1 : 1) + keys.length) % keys.length]!)
-      },
+      run: (event) => nextTab(event.shiftKey),
     },
     {
       // Ctrl+\: the shown tab into a new group on the right (when its group holds another), by the key's place
       // (Ctrl+* on a French keyboard, no AltGr).
       keys: 'Ctrl+Any+[Backslash]',
-      run: () => {
-        const at = focusedGroup()
-        if (at && at.group.tabs.length > 1 && at.now.groups.length < MAX_GROUPS) dropTab(tabKey(at.tab), at.now.focused, 'right')
-      },
+      run: () => splitRight(),
     },
     { keys: 'Ctrl+Any+0', run: () => home() },
     { keys: 'Ctrl+Any+,', run: () => (settingsOpen() ? closeSettings() : openSettings()) },
     {
       // Ctrl+B: the right panel, the last one shown.
       keys: 'Ctrl+B',
-      run: () => void (inProject() && openPanel(panel() ? null : lastPanel())),
+      run: () => togglePanel(),
     },
     {
       // Ctrl+O: open a project (a folder of this machine); Ctrl+Shift+O: a remote one.
       keys: 'Ctrl+O',
-      run: () => {
-        setRemoteOpen(false)
-        setPickingFolder((open) => !open)
-      },
+      run: () => pickFolder(),
     },
-    {
-      keys: 'Ctrl+Shift+O',
-      run: () => {
-        setPickingFolder(false)
-        setRemoteOpen((open) => !open)
-      },
-    },
-    // Ctrl+E: open a file of the project.
-    { keys: 'Ctrl+E', run: () => void (inProject() && setQuickOpen((open) => !open)) },
+    { keys: 'Ctrl+Shift+O', run: () => openRemote() },
+    // Ctrl+E: open a file of the project; Ctrl+P (Ctrl+Shift+P, as VS Code's): run a command.
+    { keys: 'Ctrl+E', run: () => void (inProject() && setPalette((open) => (open ? undefined : 'files'))) },
+    { keys: ['Ctrl+P', 'Ctrl+Shift+P'], run: () => setPalette((open) => (open ? undefined : 'commands')) },
     // Ctrl+H: the sidebar.
     { keys: 'Ctrl+H', run: () => sidebarHidden.set(!sidebarHidden()) },
     {
       // Ctrl+W: the main process takes it first (the window must not close); this is in case it did not.
       keys: 'Ctrl+W',
-      run: () => {
-        const tab = focusedTab()
-        if (tab && !settingsOpen()) void closeTabKey(picked()[0] ?? tabKey(tab))
-      },
+      run: () => closeFocused(),
     },
     // Ctrl+1 … 9: the sidebar's sessions, in order (taken only when there is one).
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(
@@ -918,7 +930,88 @@ export function App() {
     }
     return (await files).has(relative)
   }
-  const [quickOpen, setQuickOpen] = createSignal(false)
+  /** The palette (Ctrl+E files, Ctrl+P commands), or none. */
+  const [palette, setPalette] = createSignal<'files' | 'commands'>()
+  /**
+   * The palette's commands (Ctrl+P), by group; each with its shortcut when it
+   * has one (the table above binds it). Only those that can run are listed.
+   */
+  const COMMANDS: Command[] = [
+    { id: 'file.open', group: 'Go', label: 'Open a file…', keys: 'Ctrl+E', when: inProject, run: () => setPalette('files') },
+    { id: 'home', group: 'Go', label: 'Home', keys: 'Ctrl+0', run: () => home() },
+    { id: 'session.new', group: 'Session', label: 'New session', also: 'chat', when: () => inProject() && !!shownProject(), run: () => void create(shownProject()!) },
+    { id: 'session.stop', group: 'Session', label: 'Stop the turn', keys: 'Escape', when: () => !!active() && running(), run: () => stop() },
+    {
+      id: 'session.compact',
+      group: 'Session',
+      label: 'Compact the context',
+      also: 'summarize',
+      when: () => !!active() && !running(),
+      run: () => void call(api.compact(active()!), 'Not compacted'),
+    },
+    { id: 'project.open', group: 'Project', label: 'Open a folder…', keys: 'Ctrl+O', run: () => pickFolder() },
+    { id: 'project.remote', group: 'Project', label: 'Open over SSH…', also: 'remote host', keys: 'Ctrl+Shift+O', run: () => openRemote() },
+    {
+      id: 'project.copy-path',
+      group: 'Project',
+      label: "Copy the project's path",
+      when: () => !!shownProject(),
+      run: () => {
+        const project = shownProject()!
+        void api.copy(project.host === 'local' ? project.path : `${project.host}:${project.path}`)
+      },
+    },
+    {
+      id: 'project.reveal',
+      group: 'Project',
+      label: 'Show in the file manager',
+      when: () => shownProject()?.host === 'local',
+      run: () => void api.reveal(shownProject()!.path).catch(() => {}),
+    },
+    { id: 'project.hide', group: 'Project', label: 'Hide the project', when: () => !!shownProject(), run: () => void hideProject(shownProject()!) },
+    { id: 'panel.toggle', group: 'View', label: 'Show or hide the panel', keys: 'Ctrl+B', when: inProject, run: () => togglePanel() },
+    { id: 'sidebar.toggle', group: 'View', label: 'Show or hide the sidebar', keys: 'Ctrl+H', run: () => sidebarHidden.set(!sidebarHidden()) },
+    ...PANELS.map(
+      (one): Command => ({ id: `panel.${one.kind}`, group: 'Panel', label: one.title, when: inProject, run: () => openPanel(one.kind) }),
+    ),
+    { id: 'tab.close', group: 'Tab', label: 'Close the tab', keys: 'Ctrl+W', when: () => !!focusedTab() && !settingsOpen(), run: () => closeFocused() },
+    { id: 'tab.next', group: 'Tab', label: 'Next tab', keys: 'Ctrl+Tab', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => nextTab() },
+    { id: 'tab.previous', group: 'Tab', label: 'Previous tab', keys: 'Ctrl+Shift+Tab', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => nextTab(true) },
+    { id: 'tab.split', group: 'Tab', label: 'Move the tab to the right', also: 'split', keys: 'Ctrl+\\', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => splitRight() },
+    {
+      id: 'tab.keep',
+      group: 'Tab',
+      label: 'Keep the preview open',
+      when: () => {
+        const now = layout()
+        const tab = focusedTab()
+        return !!now && !!tab && now.groups[now.focused]?.preview === tabKey(tab)
+      },
+      run: () => keepTabKey(tabKey(focusedTab()!)),
+    },
+    { id: 'file.save', group: 'File', label: 'Save', keys: 'Ctrl+S', when: () => focusedTab()?.kind === 'file' && !settingsOpen(), run: () => saveFocused() },
+    {
+      id: 'git.uncommitted',
+      group: 'Git',
+      label: 'Uncommitted changes',
+      also: 'diff',
+      when: inProject,
+      run: () => openView({ kind: 'commit', hash: WORKTREE }),
+    },
+    { id: 'git.history', group: 'Git', label: 'History', also: 'log commits', when: inProject, run: () => openPanel('history') },
+    { id: 'terminal.new', group: 'Terminal', label: 'New terminal', keys: 'Ctrl+`', when: inProject, run: () => void openTerminal() },
+    { id: 'terminal.sandbox', group: 'Terminal', label: 'New terminal in a sandbox…', keys: 'Ctrl+Shift+`', when: inProject, run: () => askTerminal() },
+    {
+      id: 'sandbox.agent',
+      group: 'Sandbox',
+      label: 'New sandbox with the agent',
+      when: () => !!shownProject(),
+      run: () => void setup(projectSession() ?? shownProject()!),
+    },
+    { id: 'settings.open', group: 'Settings', label: 'Open the settings', keys: 'Ctrl+,', run: () => openSettings() },
+    ...SETTINGS_PAGES.map((page): Command => ({ id: `settings.${page.id}`, group: 'Settings', label: page.label, run: () => openSettings(page.id) })),
+    { id: 'servers.check', group: 'Servers', label: 'Check the servers again', run: () => checkModels(true) },
+  ]
 
   /** How a tab shows (tab-look.tsx), from what the app knows of it. */
   const tabLook = (tab: Tab): TabLook => {
@@ -1324,8 +1417,18 @@ export function App() {
           {zoom()}%
         </div>
       </Show>
-      <Show when={quickOpen() && shownProject()} keyed>
-        {(where) => <Guarded what="Quick open"><QuickOpen where={where} onOpen={(path) => openView({ kind: 'file', path })} onClose={() => setQuickOpen(false)} /></Guarded>}
+      <Show when={palette()} keyed>
+        {(start) => (
+          <Guarded what="The palette">
+            <Palette
+              start={start}
+              where={inProject() ? shownProject() : undefined}
+              commands={COMMANDS}
+              onOpen={(path) => openView({ kind: 'file', path })}
+              onClose={() => setPalette(undefined)}
+            />
+          </Guarded>
+        )}
       </Show>
       <Lightbox />
       <Notices />

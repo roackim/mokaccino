@@ -636,7 +636,8 @@ means: it is on screen and the window has the focus.
 | Ctrl+1 … 9 | switch session |
 | Ctrl+B | show or hide the right panel (the last one opened) |
 | Ctrl+H | show or hide the sidebar |
-| Ctrl+E | open a file of the project (as a view) |
+| Ctrl+E | open a file of the project (as a view); `>` first turns it to the commands |
+| Ctrl+P / Ctrl+Shift+P | the command palette: every command that can run now, by a few letters of its words, the last ones run first, each with its shortcut |
 | Ctrl+S | save the file shown (its tab's dot goes) |
 | in an editor | CodeMirror's: Ctrl+F find (Ctrl+H stays the sidebar's: replace is in the find panel), Ctrl+D the next match, Ctrl+/ comment, Tab indent, Alt+click more cursors |
 | Ctrl+O | open a project: the folder picker (a folder of this machine) |
@@ -651,7 +652,7 @@ means: it is on screen and the window has the focus.
 In a terminal every other key is the shell's: Ctrl+W deletes a word,
 Ctrl+E, Ctrl+B, Ctrl+H, Ctrl+O, Esc are its own. The app keeps only
 Ctrl+` (and Ctrl+Shift+`), Ctrl+,, Ctrl+0…9, Ctrl+Tab, Ctrl+\\ (not the
-shell's quit) and Ctrl+Shift+O there.
+shell's quit), Ctrl+Shift+O and Ctrl+Shift+P there (Ctrl+P is the shell's).
 
 An approval or question panel takes focus when it appears, unless the input
 holds a draft: then focus stays in the input and Tab moves it to the panel.

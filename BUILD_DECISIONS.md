@@ -2828,3 +2828,19 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
 - The project on screen, said cleanly: its name semibold and bright in
   the sidebar (the others plain), its folder yellow as before, and every
   panel's title names it ("FILES · alpha"): the panels are about it.
+
+## The command palette (2026-12-12)
+
+- One palette for files and commands, as VS Code's: Ctrl+E opens it on
+  the files, Ctrl+P (and Ctrl+Shift+P, which a terminal lets through:
+  Ctrl+P stays the shell's) on the commands; a query starting with `>` is
+  a command's, so typing or erasing it switches (`Palette.tsx`, in place
+  of QuickOpen).
+- Commands are a table in App.tsx beside the shortcuts (`commands.ts`:
+  the type and the ranking): group, label, other words, the shortcut
+  shown (bound by the shortcuts table, not here), when it can run. Only
+  those that can run are listed; the 20 run last are kept and come first.
+  The shortcuts' inline actions moved to named functions both use.
+- The match, word by word: a word of the command starting with it, then
+  inside one, then its letters in order, but only mostly at word starts
+  or together ("term" does not find "Settings › Sidebar and home").

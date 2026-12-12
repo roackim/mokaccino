@@ -13,7 +13,7 @@ describe('the app', () => {
     writeFileSync(file, 'export const a = 1\n')
     const ui = await session()
     await ui.key('e', 'KeyE', 69, CTRL)
-    await ui.until(`document.querySelector('input[placeholder="Open a file of the project"]')`)
+    await ui.until(`document.querySelector('[role=dialog] input[aria-label="File"]')`)
     await ui.call('Input.insertText', { text: 'notes' })
     await ui.until(`document.body.innerText.includes('notes.ts')`)
     await ui.key('Enter', 'Enter', 13)
@@ -108,6 +108,30 @@ describe('the app', () => {
     } finally {
       renameSync(`${run.projects[0]!}.away`, run.projects[0]!)
     }
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it('runs a command from the palette, the last ones first; > or not switches to the files', async () => {
+    writeFileSync(join(run.projects[0]!, 'notes.ts'), 'x\n')
+    const ui = await session()
+    const rows = `[...document.querySelectorAll('[role=listbox][aria-label=Commands] [role=option]')].map((row) => row.textContent)`
+    await ui.key('p', 'KeyP', 80, CTRL)
+    await ui.until(`document.querySelector('[role=dialog] input[aria-label="Command"]')?.value === '>'`)
+    await ui.call('Input.insertText', { text: 'pan hist' })
+    await ui.until(`${rows}[0]?.includes('History')`)
+    await ui.key('Enter', 'Enter', 13)
+    await ui.until(`document.querySelector('nav[aria-label="Panels"] [aria-pressed="true"]')?.getAttribute('aria-label') === 'History'`)
+    // Again: the one run last comes first; a shortcut is shown beside its command.
+    await ui.key('p', 'KeyP', 80, CTRL)
+    await ui.until(`${rows}.length > 5`)
+    expect(await ui.evaluate<string>(`${rows}[0]`)).toContain('History')
+    expect(await ui.evaluate<string[]>(rows)).toEqual(expect.arrayContaining([expect.stringMatching(/Show or hide the panel.*Ctrl\+B/)]))
+    // The > erased: the project's files.
+    await ui.key('Backspace', 'Backspace', 8)
+    await ui.until(`document.querySelector('[role=listbox][aria-label=Files]')?.textContent.includes('notes.ts')`)
+    await ui.key('Escape', 'Escape', 27)
+    await ui.until(`!document.querySelector('[role=dialog][aria-label="Open a file"]')`)
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
