@@ -104,8 +104,6 @@ const api = {
   /** A project's sandbox: where mokaccino's git runs and its new chats start; null: none. */
   projectSandbox: (where: Place): Promise<string | null> => invoke('core:projectSandbox', where),
   setProjectSandbox: (where: Place, sandbox: string | null): Promise<void> => invoke('core:setProjectSandbox', where, sandbox),
-  /** One file against the last commit, a unified diff ("" untracked or unchanged; null: no repository or commit). */
-  diff: (where: Place, path: string): Promise<string | null> => invoke('core:diff', where, path),
   /** A page of the history, newest first: every local branch and tag (`all`), else HEAD's line; null: no repository or commit. */
   history: (where: Place, skip: number, limit: number, all: boolean): Promise<CommitPage | null> => invoke('core:history', where, skip, limit, all),
   /** One commit, its whole message; null: no such commit. */

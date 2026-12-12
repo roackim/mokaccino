@@ -35,11 +35,6 @@ export const ADD_LIMIT = 32 * 1024 * 1024
  */
 export const GIT_STATUS = ['status', '--porcelain=v2', '--branch', '-z', '--ignored=matching', '--ignore-submodules=dirty']
 
-/** git's arguments for one file against the last commit: no program of the repository's turns it to text. */
-export function gitDiffArgs(path: string): string[] {
-  return ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty', 'HEAD', '--', relativeInside(path)]
-}
-
 /** A diff's options: no program of the repository's turns a file to text or draws it, submodules not looked into. */
 const DIFF_SAFE = ['--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty']
 

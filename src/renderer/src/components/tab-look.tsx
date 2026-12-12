@@ -3,13 +3,14 @@
  * buttons of the shown one: a chat by its title and state, a file or a
  * diff by its name, each kind in its color.
  */
-import { BookOpen, Code, FileImage, FileText, GitCompareArrows, MessageSquare, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
+import { BookOpen, Code, FileImage, FileText, GitCommitHorizontal, GitCompareArrows, MessageSquare, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { Show, type JSX } from 'solid-js'
-import { ACCENTS, type SessionInfo } from '../../../shared'
+import { ACCENTS, WORKTREE, type SessionInfo } from '../../../shared'
 import type { Tab } from '../layout'
 import { baseName, fileShape } from '../views'
 import type { TabLook } from './Group'
 import { sessionState } from './SessionRow'
+import { shortHash } from './HistoryPanel'
 
 /**
  * The tabs' icons, by kind (a chat in its role's color first): the
@@ -72,7 +73,14 @@ export function tabLookOf(tab: Tab, facts: TabFacts): TabLook {
     const where = tab.sandbox ? `the sandbox ${tab.sandbox}` : (facts.where ?? 'the project')
     return { label, title: `${label}, in ${where}`, icon: tab.sandbox ? Shield : SquareTerminal, color: tab.sandbox ? TAB_COLORS.sandboxes : TAB_COLORS.terminal }
   }
-  if (tab.kind === 'diff') return { label: baseName(tab.path), title: `${tab.path}, against the last commit`, icon: GitCompareArrows, color: TAB_COLORS.diff }
+  if (tab.kind === 'commit') {
+    const label = tab.hash === WORKTREE ? 'Uncommitted' : shortHash(tab.hash)
+    return { label, title: tab.hash === WORKTREE ? 'The changes not committed yet' : `Commit ${tab.hash}`, icon: GitCommitHorizontal, color: TAB_COLORS.diff }
+  }
+  if (tab.kind === 'compare') {
+    const label = `${shortHash(tab.base)} → ${shortHash(tab.compared)}`
+    return { label, title: `${tab.compared} compared with ${tab.base}`, icon: GitCompareArrows, color: TAB_COLORS.diff }
+  }
   const shape = fileShape(tab.path)
   return {
     label: baseName(tab.path),
@@ -92,26 +100,26 @@ export function TabActions(props: {
   onAgain: () => void
   onOpenFile: (path: string) => void
 }) {
-  const path = () => (props.tab.kind === 'file' || props.tab.kind === 'diff' ? props.tab.path : undefined)
+  const path = () =>
+    props.tab.kind === 'file' ? props.tab.path : props.tab.kind === 'commit' || props.tab.kind === 'compare' ? (props.tab.path ?? '') : undefined
+  const file = () => path() ?? ''
   return (
-    <Show when={path()}>
-      {(file) => (
-        <>
-          <Show when={props.tab.kind === 'file' && fileShape(file()) === 'markdown'}>
-            <RowButton title={props.source ? 'Show it rendered' : 'Show its source'} onClick={() => props.onSource()}>
-              {props.source ? <BookOpen size={14} /> : <Code size={14} />}
-            </RowButton>
-          </Show>
-          <Show when={props.tab.kind === 'diff'}>
-            <RowButton title="Open the file" onClick={() => props.onOpenFile(file())}>
-              <FileText size={14} />
-            </RowButton>
-          </Show>
-          <RowButton title="Read it again" onClick={() => props.onAgain()}>
-            <RefreshCw size={13} />
+    <Show when={path() !== undefined}>
+      <>
+        <Show when={props.tab.kind === 'file' && fileShape(file()) === 'markdown'}>
+          <RowButton title={props.source ? 'Show it rendered' : 'Show its source'} onClick={() => props.onSource()}>
+            {props.source ? <BookOpen size={14} /> : <Code size={14} />}
           </RowButton>
-        </>
-      )}
+        </Show>
+        <Show when={props.tab.kind !== 'file' && file()}>
+          <RowButton title="Open the file" onClick={() => props.onOpenFile(file())}>
+            <FileText size={14} />
+          </RowButton>
+        </Show>
+        <RowButton title="Read it again" onClick={() => props.onAgain()}>
+          <RefreshCw size={13} />
+        </RowButton>
+      </>
     </Show>
   )
 }

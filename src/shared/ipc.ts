@@ -50,7 +50,6 @@ export interface Invokes {
   'core:git': (where: Place) => GitState | null
   'core:projectSandbox': (where: Place) => string | null
   'core:setProjectSandbox': (where: Place, sandbox: string | null) => void
-  'core:diff': (where: Place, path: string) => string | null
   'core:history': (where: Place, skip: number, limit: number, all: boolean) => CommitPage | null
   'core:commit': (where: Place, hash: string) => CommitInfo | null
   'core:comparison': (where: Place, base: string | null, compared: string) => ChangedFile[] | null

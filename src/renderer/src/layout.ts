@@ -12,7 +12,13 @@
 export type Tab =
   | { kind: 'chat'; id: string }
   | { kind: 'file'; path: string }
-  | { kind: 'diff'; path: string }
+  /**
+   * A commit against its first parent (`hash` WORKTREE: the uncommitted
+   * changes, HEAD against the files on disk); `path`: the file shown.
+   */
+  | { kind: 'commit'; hash: string; path?: string }
+  /** Two states compared: `base` the reference (FOUNDATIONAL_DECISIONS.md, 2026-12-12); `path`: the file shown. */
+  | { kind: 'compare'; base: string; compared: string; path?: string }
   /** moka's roles or sandboxes, edited as in the settings (one tab each). */
   | { kind: 'config'; page: 'roles' | 'sandboxes' }
   /** A terminal (the core's id), its number in the project ("Terminal 2"), the sandbox it runs in. */
@@ -42,7 +48,11 @@ export const tabKey = (tab: Tab): string =>
     ? `${tab.kind}:${tab.id}`
     : tab.kind === 'config'
       ? `config:${tab.page}`
-      : `${tab.kind}:${tab.path}`
+      : tab.kind === 'commit'
+        ? `commit:${tab.hash}`
+        : tab.kind === 'compare'
+          ? `compare:${tab.base}..${tab.compared}`
+          : `file:${tab.path}`
 
 export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], size: 1 }], focused: 0 })
 
@@ -83,6 +93,8 @@ export function openTab(layout: Layout, tab: Tab, group = layout.focused, how: O
   const found = findTab(next, key)
   if (found) {
     const there = next.groups[found.group]!
+    // The same tab, perhaps another file shown in it (a comparison's).
+    there.tabs[found.index] = tab
     there.active = key
     if (!how.preview && there.preview === key) there.preview = undefined
     next.focused = found.group
@@ -100,6 +112,21 @@ export function openTab(layout: Layout, tab: Tab, group = layout.focused, how: O
   // A held preview not replaced is kept: the group has one preview, the new one.
   if (how.preview) target.preview = key
   next.focused = next.groups.indexOf(target)
+  return next
+}
+
+/** Puts `tab` in the place of `key` (a comparison swapped, another file shown in it): shown, kept as it was. */
+export function replaceTab(layout: Layout, key: string, tab: Tab): Layout {
+  const found = findTab(layout, key)
+  if (!found) return layout
+  const next = copy(layout)
+  const group = next.groups[found.group]!
+  const other = findTab(next, tabKey(tab))
+  // Already open elsewhere: that one is shown, this one goes.
+  if (other && tabKey(tab) !== key) return showTab(closeTab(next, key), tabKey(tab))
+  group.tabs[found.index] = tab
+  if (group.active === key) group.active = tabKey(tab)
+  if (group.preview === key) group.preview = tabKey(tab)
   return next
 }
 
@@ -156,12 +183,12 @@ export function closeWhere(layout: Layout, drop: (tab: Tab) => boolean): Layout 
 /** `path` is `item` or inside it (a folder). */
 export const within = (path: string, item: string): boolean => path === item || path.startsWith(`${item}/`)
 
-/** The files' tabs (a file, its diff) at or under `from` follow it to `to` (a rename, a move in the file tree). */
+/** The files' tabs at or under `from` follow it to `to` (a rename, a move in the file tree). */
 export function movePaths(layout: Layout, from: string, to: string): Layout {
   const next = copy(layout)
   for (const group of next.groups) {
     group.tabs = group.tabs.map((tab) => {
-      if ((tab.kind !== 'file' && tab.kind !== 'diff') || !within(tab.path, from)) return tab
+      if (tab.kind !== 'file' || !within(tab.path, from)) return tab
       const moved = { ...tab, path: to + tab.path.slice(from.length) }
       if (group.active === tabKey(tab)) group.active = tabKey(moved)
       if (group.preview === tabKey(tab)) group.preview = tabKey(moved)
@@ -254,7 +281,9 @@ export function readLayout(value: unknown): Layout | undefined {
       tabs: (Array.isArray(group?.tabs) ? group.tabs : []).filter(
         (tab: Tab) =>
           (tab?.kind === 'chat' && typeof tab.id === 'string') ||
-          ((tab?.kind === 'file' || tab?.kind === 'diff') && typeof tab.path === 'string') ||
+          (tab?.kind === 'file' && typeof tab.path === 'string') ||
+          (tab?.kind === 'commit' && typeof tab.hash === 'string' && (tab.path === undefined || typeof tab.path === 'string')) ||
+          (tab?.kind === 'compare' && typeof tab.base === 'string' && typeof tab.compared === 'string' && (tab.path === undefined || typeof tab.path === 'string')) ||
           (tab?.kind === 'config' && (tab.page === 'roles' || tab.page === 'sandboxes')) ||
           (tab?.kind === 'terminal' && typeof tab.id === 'string' && typeof tab.n === 'number'),
       ),

@@ -325,7 +325,6 @@ function serve(): void {
   handle('core:git', (where) => core.git(where))
   handle('core:projectSandbox', (where) => core.projectSandbox(where))
   handle('core:setProjectSandbox', (where, sandbox) => core.setProjectSandbox(where, sandbox))
-  handle('core:diff', (where, path) => core.diff(where, String(path)))
   handle('core:history', (where, skip, limit, all) => core.history(where, skip, limit, all))
   handle('core:commit', (where, hash) => core.commit(where, hash))
   handle('core:comparison', (where, base, compared) => core.comparison(where, base, compared))

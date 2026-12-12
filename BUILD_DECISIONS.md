@@ -2731,3 +2731,35 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   rows come with the History panel.
 - **The setting** `previewTabs` sits on the settings page "Files and tabs"
   (was "Files").
+
+## History and comparisons (2026-12-12)
+
+- **git reads in the core** (`project-files.ts`, through `projectGit`: the
+  same on a remote host, in the project's sandbox when it has one):
+  `historyArgs` (`log -z --topo-order --decorate=full`, `--branches --tags
+  HEAD` or HEAD alone, one more than the page to know if more follow),
+  `commitArgs` (`show -s`, the body last), `comparisonArgs` (`--numstat`
+  and `--name-status`, `-z`, `-M`), `comparedArgs` (one file's patch, a
+  rename's two paths). A remote host now allows `log`.
+- **Sides are checked**: a hash (4–64 hex), `HEAD` or `worktree`;
+  anything else is refused before git sees it. A first commit is shown
+  alone (`show`); the files on disk as the compared side are `diff base`,
+  as the base `diff -R compared`. New files git does not know come from
+  `git status`: added (or deleted, on the base's side), their diff the file
+  whole, read as a file is.
+- **The lanes** are laid out by a pure function in `src/shared/graph.ts`
+  (tested on made-up histories), run by the window over the commits loaded
+  so far: a page more lays everything out again. A branch keeps its lane
+  down to where it started (lanes meet at the parent, not before).
+- **One tab kind each**, `commit` (`worktree`: the uncommitted changes)
+  and `compare` (`base`, `compared`); the file shown is kept in the tab
+  (`path`), so it stays across restarts. The old `diff` tab is gone, and
+  `core.diff` with it: the Changes panel opens the uncommitted changes on
+  the file clicked.
+- **The panel**: 200 commits a page, the next one when scrolled near the
+  end; the branch switch is not kept across restarts. "Compare with X":
+  X is the commit last opened in the panel (or the one the focused tab
+  shows). Marks: the commit shown highlighted, `base` and `compared` badges.
+- **The tab**: a diff over 5000 changed lines waits for "Show it"; a binary
+  file is named, not drawn; ↑/↓ in the file list moves the file shown, and
+  picking one keeps the tab. ⇄ swaps the two sides in place.

@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
 import { MOKA_COMMAND } from './moka-env'
-import { CHANGED_ON_DISK, commitArgs, comparedArgs, comparisonArgs, GIT_STATUS, gitDiffArgs, historyArgs, parseCommitInfo, parseComparison, parseGitStatus, parseHistory, READ_LIMIT, sha256 } from '../src/core/project-files'
+import { CHANGED_ON_DISK, commitArgs, comparedArgs, comparisonArgs, GIT_STATUS, historyArgs, parseCommitInfo, parseComparison, parseGitStatus, parseHistory, READ_LIMIT, sha256 } from '../src/core/project-files'
 import { WORKTREE } from '../src/shared'
 import { RemoteMoka } from '../src/core/remote'
 
@@ -100,9 +100,9 @@ export function machineTests(where: 'this machine' | 'a remote host'): void {
       ])
       expect(state.ignored).toEqual(['build/'])
 
-      const diff = await moka.projectGit(project, gitDiffArgs('a.md'))
+      const diff = await moka.projectGit(project, comparedArgs('HEAD', WORKTREE, 'a.md'))
       expect(diff).toContain('-# A\n+# A, changed')
-      expect(await moka.projectGit(project, gitDiffArgs('new.txt'))).toBe('')
+      expect(await moka.projectGit(project, comparedArgs('HEAD', WORKTREE, 'new.txt'))).toBe('')
     })
 
     it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('never reads outside the project', async () => {
@@ -358,8 +358,8 @@ export function machineTests(where: 'this machine' | 'a remote host'): void {
       const moka = make()
       const status = parseGitStatus((await moka.projectGit(project, GIT_STATUS))!)
       expect(status.files.map((file) => file.path).sort()).toEqual(['.gitattributes', 'a.md', 'escape', 'new.txt', 'src/b.ts'])
-      expect(await moka.projectGit(project, gitDiffArgs('a.md'))).toContain('+# A, changed')
-      expect(await moka.projectGit(project, gitDiffArgs('src/b.ts'))).toContain('+export const b = 2')
+      expect(await moka.projectGit(project, comparedArgs('HEAD', WORKTREE, 'a.md'))).toContain('+# A, changed')
+      expect(await moka.projectGit(project, comparedArgs('HEAD', WORKTREE, 'src/b.ts'))).toContain('+export const b = 2')
       expect(await moka.projectFiles(project)).toContain('a.md')
       expect(existsSync(ran) ? readFileSync(ran, 'utf8') : '').toBe('')
     })
@@ -378,7 +378,7 @@ export function machineTests(where: 'this machine' | 'a remote host'): void {
       const status = parseGitStatus((await moka.projectGit(project, GIT_STATUS))!)
       expect(status.branch).toBe('main')
       expect(status.files.map((file) => file.path).sort()).toEqual(['.gitattributes', 'a.md', 'escape', 'new.txt'])
-      expect(await moka.projectGit(project, gitDiffArgs('a.md'))).toContain('+# A, changed')
+      expect(await moka.projectGit(project, comparedArgs('HEAD', WORKTREE, 'a.md'))).toContain('+# A, changed')
       expect((await moka.projectFiles(project)).sort()).toEqual(['.gitattributes', '.gitignore', 'a.md', 'escape', 'new.txt', 'src/b.ts'])
       expect(existsSync(ran)).toBe(false)
       // Out of a repository: null, as on the host; the files by a walk.

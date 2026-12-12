@@ -8,7 +8,7 @@ import { gitLetter, GIT_MARKS } from '../git-marks'
 export interface ChangesPanelProps {
   /** The project on screen (no session needed). */
   project: Project
-  /** The view on screen (`kind:path`), marked in the lists. */
+  /** The uncommitted file the focused tab shows, marked in the list. */
   current?: string
   /** Opens a file's diff: as a preview, or kept (`keep`: a double click). */
   onOpenDiff: (path: string, keep?: boolean) => void
@@ -39,7 +39,7 @@ export function ChangesPanel(props: ChangesPanelProps) {
               {(file) => (
                 <Row
                   path={file.path}
-                  current={props.current === `diff:${file.path}`}
+                  current={props.current === file.path}
                   color={GIT_MARKS[file.status].color}
                   onClick={() => props.onOpenDiff(file.path)}
                   onDblClick={() => props.onOpenDiff(file.path, true)}

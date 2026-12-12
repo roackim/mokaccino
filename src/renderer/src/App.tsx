@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { busyStatus, accentColor, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
+import { busyStatus, accentColor, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
 import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
 import { dirtyKeys, disposeEditor, editorKey, isDirty, moveEditor, saveEditor } from './components/Editor'
@@ -24,13 +24,14 @@ import { MokaRolesPage } from './components/MokaSettings'
 import { MokaSandboxesPage } from './components/SandboxesPage'
 import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
-import { GitDiffView } from './components/DiffViews'
+import { ComparisonView } from './components/ComparisonView'
+import { HistoryPanel } from './components/HistoryPanel'
 import { FolderPicker } from './components/FolderPicker'
 import { QuickOpen } from './components/QuickOpen'
 import { ServerBanner } from './components/ServerBanner'
 import type { MokaStatus } from '../../shared'
 import { baseName, projectRelative, folderName } from './views'
-import { closeWhere, emptyLayout, focusGroup, keepTab, MAX_GROUPS, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Opening, type Tab } from './layout'
+import { closeWhere, emptyLayout, focusGroup, keepTab, MAX_GROUPS, movePaths, moveTab, openChats, openTab, readLayout, replaceTab, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Opening, type Tab } from './layout'
 import { terminalHasFocus, TerminalView } from './components/TerminalView'
 import { Sidebar } from './components/Sidebar'
 import { emptyTranscript, fold } from './transcript'
@@ -758,7 +759,7 @@ export function App() {
     }
     if (key && change.deleted) {
       const gone = change.deleted
-      updateLayout(key, (now) => closeWhere(now, (tab) => (tab.kind === 'file' || tab.kind === 'diff') && within(tab.path, gone)))
+      updateLayout(key, (now) => closeWhere(now, (tab) => tab.kind === 'file' && within(tab.path, gone)))
       settleActive()
     }
     setRefresh((count) => count + 1)
@@ -767,6 +768,16 @@ export function App() {
   const focusedTab = () => {
     const now = layout()
     return now ? shownTab(now.groups[now.focused]) : undefined
+  }
+  /** The file of the uncommitted changes shown in the focused tab, if that is what it shows (the Changes panel marks it). */
+  const uncommittedShown = () => {
+    const tab = focusedTab()
+    return tab?.kind === 'commit' && tab.hash === WORKTREE ? (tab.path ?? '') : undefined
+  }
+  /** What the History panel marks: the commit the focused tab shows, or the two it compares. */
+  const historyMarks = () => {
+    const tab = focusedTab()
+    return tab?.kind === 'commit' ? { commit: tab.hash } : tab?.kind === 'compare' ? { base: tab.base, compared: tab.compared } : {}
   }
   /** After the layout changed: the chat in focus is the focused group's, else one still open, else none. */
   const settleActive = () => {
@@ -991,7 +1002,16 @@ export function App() {
     const project = shownProject()
     if (!project) return undefined
     const again = () => refresh() + (tabState[key]?.again ?? 0)
-    if (tab.kind === 'diff') return <GitDiffView project={project} path={tab.path} refresh={again()} />
+    if (tab.kind === 'commit' || tab.kind === 'compare')
+      return (
+        <ComparisonView
+          project={project}
+          tab={tab}
+          refresh={again()}
+          onPick={(path) => updateLayout(shown()!, (now) => keepTab(replaceTab(now, key, { ...tab, path }), key))}
+          onSwap={() => tab.kind === 'compare' && updateLayout(shown()!, (now) => replaceTab(now, key, { kind: 'compare', base: tab.compared, compared: tab.base }))}
+        />
+      )
     return (
       <FileView
         project={project}
@@ -1219,14 +1239,28 @@ export function App() {
                   </Guarded>
                 )}
               </Show>
+            ) : kind === 'history' ? (
+              <Show when={shownProject()} keyed>
+                {(project) => (
+                  <Guarded what="The history">
+                    <HistoryPanel
+                      project={project}
+                      refresh={refresh()}
+                      marks={historyMarks()}
+                      onOpen={(hash, keep) => openView({ kind: 'commit', hash }, keep)}
+                      onCompare={(base, compared) => openView({ kind: 'compare', base, compared })}
+                    />
+                  </Guarded>
+                )}
+              </Show>
             ) : kind === 'changes' ? (
               <Show when={shownProject()} keyed>
                 {(project) => (
                   <Guarded what="The changes">
                     <ChangesPanel
                       project={project}
-                      current={focusedTab() && tabKey(focusedTab()!)}
-                      onOpenDiff={(path, keep) => openView({ kind: 'diff', path }, keep)}
+                      current={uncommittedShown()}
+                      onOpenDiff={(path, keep) => openView({ kind: 'commit', hash: WORKTREE, path }, keep)}
                       refresh={refresh()}
                     />
                   </Guarded>

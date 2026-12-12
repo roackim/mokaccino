@@ -32,7 +32,7 @@ import type {
   SetupInfo,
 } from '../shared'
 import { mokaProjectKey, readRoles } from './moka-files'
-import { checkedRev, commitArgs, comparedArgs, comparisonArgs, GIT_STATUS, gitDiffArgs, historyArgs, parseCommitInfo, parseComparison, parseGitStatus, parseHistory, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
+import { checkedRev, commitArgs, comparedArgs, comparisonArgs, GIT_STATUS, historyArgs, parseCommitInfo, parseComparison, parseGitStatus, parseHistory, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
 import { listedModels, type Moka } from './moka'
 import { checkHost, type RemoteMoka } from './remote'
 import { Session, type Numbered } from './session'
@@ -511,16 +511,6 @@ export class Core extends EventEmitter<CoreEvents> {
       made.push({ path: await this.mokaOf(host).projectBring(root, String(into), path), dir })
     }
     return made
-  }
-
-  /**
-   * One file against the last commit (`git diff HEAD`), as a unified diff:
-   * "" when it has not changed or git does not know it (untracked), null
-   * when there is no repository or no commit yet.
-   */
-  async diff(where: unknown, path: string): Promise<string | null> {
-    const { host, path: root } = this.placeOf(where)
-    return this.mokaOf(host).projectGit(root, gitDiffArgs(String(path)))
   }
 
   /**
