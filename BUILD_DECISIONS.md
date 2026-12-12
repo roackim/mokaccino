@@ -2868,3 +2868,5 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   and the project are needed"): each step opens its panel on arrival
   (`enter`), Back and Next. Changes and History are named in Files'
   step rather than shown, to keep it short.
+- The Sandboxes panel's picker is "Default sandbox" (None, or a name),
+  with no line under it but an error (the user: less text for nothing).

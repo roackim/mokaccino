@@ -71,17 +71,17 @@ export function RolePanel(props: RolePanelProps) {
           <Show when={sandboxCount()}>
             <div class="flex flex-col gap-1 pt-1 pr-3 pl-4">
               <label for="project-sandbox" class="text-small text-muted">
-                This project's sandbox
+                Default sandbox
               </label>
               <select
                 id="project-sandbox"
-                aria-label="The project's sandbox"
+                aria-label="Default sandbox"
                 class="field h-7 w-full min-w-0"
                 value={chosen() ?? ''}
                 disabled={chosen.loading}
                 onChange={(event) => void choose(event.currentTarget.value)}
               >
-                <option value="">None: on the machine itself</option>
+                <option value="">None</option>
                 <For each={choices()}>{(name) => <option value={name}>{name}</option>}</For>
                 {/* One the project names but that is gone: shown as it is. */}
                 <Show when={chosen() && !choices().includes(chosen()!)}>
@@ -89,7 +89,9 @@ export function RolePanel(props: RolePanelProps) {
                 </Show>
               </select>
             </div>
-            <Hint>{choosing() ?? 'New chats start in it; the changes, diffs and quick open run git in it.'}</Hint>
+            <Show when={choosing()}>
+              <Hint>{choosing()}</Hint>
+            </Show>
           </Show>
           <Show when={sandboxCount()} fallback={<Hint>No sandbox: tools run on the machine itself.</Hint>}>
             {/* The project's own first (tagged), then the global ones (dimmed where the project's replaces them). */}

@@ -14,7 +14,7 @@ describe('the app', () => {
     const ui = await session()
     await ui.until(`document.body.innerText.includes('no sandbox')`)
     await ui.click('nav[aria-label="Panels"] button', 'Sandboxes')
-    const picker = `document.querySelector('[aria-label="The project\\'s sandbox"]')`
+    const picker = `document.querySelector('[aria-label="Default sandbox"]')`
     await ui.until(`${picker} && !${picker}.disabled && [...${picker}.options].some((o) => o.value === 'wrap')`)
     expect(await ui.evaluate(`${picker}.value`)).toBe('')
     await ui.evaluate(`(() => { const s = ${picker}; s.value = 'wrap'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
