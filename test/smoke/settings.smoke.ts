@@ -19,6 +19,8 @@ describe('the app', () => {
     expect(await ui.evaluate(`${picker}.value`)).toBe('')
     const shield = `document.querySelector('[aria-label="Projects and sessions"] [aria-label="Default sandbox: wrap"]')`
     expect(await ui.evaluate(`!!${shield}`)).toBe(false)
+    // None yet: the strip's icon red (and slashed).
+    expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-failed')`)).toBe(true)
     await ui.evaluate(`(() => { const s = ${picker}; s.value = 'wrap'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
     // moka keeps it, in the project's own file.
     const projects = join(config, 'projects')

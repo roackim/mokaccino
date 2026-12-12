@@ -2876,3 +2876,7 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   change. The shield is green (the sandbox's `done`, as in the message
   box's chip) on the project shown, muted on the others: the folder's
   rule, in the sandbox's color.
+- The strip's Sandboxes icon on a project with no default sandbox: a
+  slashed shield, `failed` red (the user). Plain while not read yet, so
+  it does not blink red on a project that has one. The sidebar's rows
+  keep no mark for "none".

@@ -1,5 +1,6 @@
-import { FolderTree, GitCompareArrows, GitGraph, MessagesSquare, Settings as Gear, Shield, SquareTerminal, UserCog } from 'lucide-solid'
+import { FolderTree, GitCompareArrows, GitGraph, MessagesSquare, Settings as Gear, Shield, ShieldOff, SquareTerminal, UserCog } from 'lucide-solid'
 import { For, Show, createEffect, type Component, type JSX } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 
 /** The panels the strip of icons opens, at the window's edge opposite the sidebar. */
 export type PanelKind = 'sessions' | 'files' | 'changes' | 'history' | 'roles' | 'sandboxes'
@@ -16,7 +17,7 @@ export const PANELS: { kind: PanelKind; title: string; icon: Component<{ size?: 
 export interface RightBarProps {
   /** A project is on screen: its panels can open (else the strip holds only the settings). */
   project: boolean
-  /** The project shown has a default sandbox: the Sandboxes icon says so. */
+  /** The project shown has a default sandbox (undefined: not read yet, or none shown): the Sandboxes icon says so. */
   sandboxed?: boolean
   /** The panel shown, or none. */
   open: PanelKind | null
@@ -105,10 +106,15 @@ export function RightBar(props: RightBarProps) {
               aria-pressed={props.open === panel.kind}
               onClick={() => props.onOpen(props.open === panel.kind ? null : panel.kind)}
             >
-              {/* Sandboxes: green when the project has a default sandbox. */}
-              <span class={panel.kind === 'sandboxes' && props.sandboxed ? 'text-done' : ''}>
-                <panel.icon size={16} />
-              </span>
+              {/* Sandboxes: green with a default sandbox for the project, red and slashed without (read: unknown yet, as is). */}
+              <Show
+                when={panel.kind === 'sandboxes' && props.sandboxed !== undefined}
+                fallback={<panel.icon size={16} />}
+              >
+                <span class={props.sandboxed ? 'text-done' : 'text-failed'}>
+                  <Dynamic component={props.sandboxed ? Shield : ShieldOff} size={16} />
+                </span>
+              </Show>
             </button>
           )}
         </For>

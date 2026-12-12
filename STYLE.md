@@ -629,7 +629,8 @@ means: it is on screen and the window has the focus.
 A project with a default sandbox has a shield (12 px) after its name in
 the sidebar, `done` when it is the project shown, `muted` otherwise (as
 the folder: yellow or muted); its name in the tooltip. The strip's
-Sandboxes icon is `done` too while that project is shown.
+Sandboxes icon is `done` too while that project is shown; on a project
+without one it is slashed and `failed` (red).
 
 ## The tour
 

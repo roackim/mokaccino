@@ -8,12 +8,14 @@ import { api } from './api'
  * after the project's name in the sidebar.
  */
 const [defaults, setDefaults] = createStore<Record<string, string | null>>({})
+/** The projects whose default sandbox is read, or being read. */
+const asked = new Set<string>()
 
 /** `project`'s default sandbox; read once, when first asked. */
 export function defaultSandbox(project: Project): string | null | undefined {
   const key = projectKey(project)
-  if (!(key in defaults)) {
-    setDefaults(key, null)
+  if (!asked.has(key)) {
+    asked.add(key)
     void readDefaultSandbox(project)
   }
   return defaults[key]

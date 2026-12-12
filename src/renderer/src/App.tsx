@@ -1350,7 +1350,11 @@ export function App() {
         <RightBar
           side={prefs().sidebarSide === 'right' ? 'left' : 'right'}
           project={!!shown()}
-          sandboxed={!!(shownProject() && defaultSandbox(shownProject()!))}
+          sandboxed={(() => {
+            const project = shownProject()
+            const name = project && defaultSandbox(project)
+            return name === undefined ? undefined : !!name
+          })()}
           scale={prefs().textSizes.panel / 16}
           onSettings={openSettings}
           onTerminal={() => void openTerminal()}
