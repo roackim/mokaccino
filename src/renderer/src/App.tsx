@@ -28,6 +28,7 @@ import { ComparisonView } from './components/ComparisonView'
 import { HistoryPanel } from './components/HistoryPanel'
 import { FolderPicker } from './components/FolderPicker'
 import { Palette } from './components/Palette'
+import { Tour, type TourStep } from './components/Tour'
 import type { Command } from './commands'
 import { ServerBanner } from './components/ServerBanner'
 import type { MokaStatus } from '../../shared'
@@ -1011,7 +1012,79 @@ export function App() {
     { id: 'settings.open', group: 'Settings', label: 'Open the settings', keys: 'Ctrl+,', run: () => openSettings() },
     ...SETTINGS_PAGES.map((page): Command => ({ id: `settings.${page.id}`, group: 'Settings', label: page.label, run: () => openSettings(page.id) })),
     { id: 'servers.check', group: 'Servers', label: 'Check the servers again', run: () => checkModels(true) },
+    { id: 'help.tour', group: 'Help', label: 'Take the tour', also: 'tutorial guide onboarding start', run: () => startTour() },
   ]
+
+  /**
+   * The tour (Help › Take the tour, the home's "Take the tour"): each step
+   * points at the real thing and ends when it is done; done ones are passed.
+   */
+  const TOUR: TourStep[] = [
+    {
+      id: 'server',
+      title: 'Connect a model server',
+      text: 'moka reaches a model through a server: DeepSeek, OpenRouter, llama.cpp, or any OpenAI-compatible one. Add yours; this step ends once one answers.',
+      targets: ['[data-tour="server"]'],
+      done: () => !!modelStatus()?.servers.some((server) => server.reachable),
+      go: { label: 'Open Servers', run: () => openSettings('servers') },
+    },
+    {
+      id: 'project',
+      title: 'Open a project',
+      text: 'A project is the folder the agent works in, on this machine or over SSH.',
+      targets: ['[aria-label="Open project"]'],
+      done: () => projects().length > 0,
+      go: { label: 'Open a folder', run: () => pickFolder() },
+    },
+    {
+      id: 'chat',
+      title: 'Chat with the agent',
+      text: 'Write what you want done. Under the box: the model, and the mode: careful asks before it changes anything, agent just does it.',
+      targets: ['[data-tour="composer"]'],
+      done: () => Object.values(sessions).some((session) => !!session.lastOutcome || busyStatus(session.status)),
+      go: {
+        label: 'Start a session',
+        run: () => {
+          const project = shownProject() ?? projects()[0]
+          if (project) void create(project)
+        },
+      },
+    },
+    {
+      id: 'sandbox',
+      title: 'A sandbox, if you want one',
+      text: "The agent's tools run on your machine unless a sandbox confines them. Pick one for the project here, or make one with the agent.",
+      targets: ['aside[aria-label="Sandboxes"]', 'button[aria-label^="Sandbox:"]'],
+      done: () => panel() === 'sandboxes' && !!tourSandboxSeen(),
+      optional: true,
+      go: { label: 'Show the sandboxes', run: () => (shownProject() || projects()[0]) && openPanel('sandboxes') },
+    },
+    {
+      id: 'panels',
+      title: "The project's panels",
+      text: 'Files, changes, history, roles and sandboxes, beside the chat; Ctrl+B shows or hides them. Drag a file into your message to point the agent at it.',
+      targets: ['nav[aria-label="Panels"]'],
+      done: () => tourStep() === 'panels' && !!panel() && panel() !== tourPanelFrom(),
+      go: { label: 'Open Files', run: () => openPanel('files') },
+    },
+  ]
+  /** The tour's step, while it runs (`end`: its last card); kept, so it goes on after a restart. */
+  const tourStep = persisted<string | null>('tour', null, (text) => text || undefined, { write: (step) => step ?? '' })
+  const [tourSandboxSeen, setTourSandboxSeen] = createSignal(false)
+  // The sandboxes step: done once its panel has been looked at a moment, not merely open from before.
+  createEffect(() => {
+    if (tourStep() !== 'sandbox' || panel() !== 'sandboxes') return setTourSandboxSeen(false)
+    const timer = setTimeout(() => setTourSandboxSeen(true), 2500)
+    onCleanup(() => clearTimeout(timer))
+  })
+  // The panels step: done once a panel is opened (another than the one open when it began).
+  const [tourPanelFrom, setTourPanelFrom] = createSignal<PanelKind | null | undefined>(untrack(() => (tourStep() === 'panels' ? panel() : undefined)))
+  /** The tour to step `id` (none: its last card). */
+  const tourTo = (id: string | undefined) => {
+    if (id === 'panels') setTourPanelFrom(panel())
+    tourStep.set(id ?? 'end')
+  }
+  const startTour = () => tourTo(TOUR.find((step) => !step.done())?.id)
 
   /** How a tab shows (tab-look.tsx), from what the app knows of it. */
   const tabLook = (tab: Tab): TabLook => {
@@ -1227,6 +1300,8 @@ export function App() {
                   status={modelStatus()}
                   checking={checking()}
                   onRetry={() => checkModels(true)}
+                  onTour={() => startTour()}
+                  onCommands={() => setPalette('commands')}
                 />
                 }
               >
@@ -1416,6 +1491,9 @@ export function App() {
         >
           {zoom()}%
         </div>
+      </Show>
+      <Show when={tourStep()}>
+        {(at) => <Guarded what="The tour"><Tour steps={TOUR} at={at()} onStep={tourTo} onClose={() => tourStep.set(null)} /></Guarded>}
       </Show>
       <Show when={palette()} keyed>
         {(start) => (

@@ -1,0 +1,138 @@
+import { X } from 'lucide-solid'
+import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { paint } from './ui/paint'
+
+/** One step of the tour: what it points at, what it says, and when it is done (by doing it). */
+export interface TourStep {
+  id: string
+  title: string
+  text: string
+  /** CSS selectors of what it points at, the first one on screen wins; none on screen: the card alone. */
+  targets: string[]
+  /** Done once the user did it: the tour moves on by itself. */
+  done: () => boolean
+  /** Can be skipped ("Skip"), and says so. */
+  optional?: boolean
+  /** Takes the user where the step happens, when it is not on screen. */
+  go?: { label: string; run: () => void }
+}
+
+/** Space kept around what is pointed at, and between it and the card. */
+const PAD = 6
+const GAP = 12
+const CARD = 340
+
+/**
+ * The tour (FOUNDATIONAL_DECISIONS.md: by doing, not by "Next"): the
+ * window dimmed around what the step points at, a card beside it; the
+ * step ends when it is done, an optional one can be skipped. Nothing is
+ * blocked: the clicks go through to the window.
+ */
+export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string | undefined) => void; onClose: () => void }) {
+  const index = () => props.steps.findIndex((step) => step.id === props.at)
+  const step = () => props.steps[index()]
+  /** The next step not done yet after `from` (-1: from the start); none: the end. */
+  const after = (from: number) => props.steps.slice(from + 1).find((one) => !one.done())?.id
+  // Done (by the user, now or before): the next one.
+  createEffect(() => {
+    const now = step()
+    if (now?.done()) props.onStep(after(index()))
+  })
+
+  const [rect, setRect] = createSignal<DOMRect>()
+  const measure = () => {
+    const now = step()
+    const target = now?.targets.map((selector) => document.querySelector(selector)).find((element) => element && element.getClientRects().length)
+    const box = target?.getBoundingClientRect()
+    setRect((before) => (box && before && box.x === before.x && box.y === before.y && box.width === before.width && box.height === before.height ? before : box))
+  }
+  // What it points at moves (a panel opens, the window is resized): followed.
+  const timer = setInterval(measure, 150)
+  onCleanup(() => clearInterval(timer))
+  createEffect(() => (step(), measure()))
+
+  /** The card: under what is pointed at, else above it; nothing pointed at: at the bottom, centered. */
+  const place = (element: HTMLElement) => {
+    createEffect(() => {
+      const box = rect()
+      const width = Math.min(CARD, window.innerWidth - 2 * GAP)
+      element.style.setProperty('width', `${width}px`)
+      if (!box) {
+        element.style.setProperty('left', `${(window.innerWidth - width) / 2}px`)
+        element.style.setProperty('top', 'auto')
+        element.style.setProperty('bottom', '48px')
+        return
+      }
+      const height = element.offsetHeight || 160
+      const below = box.bottom + PAD + GAP
+      const top = below + height < window.innerHeight ? below : Math.max(GAP, box.top - PAD - GAP - height)
+      const left = Math.min(Math.max(GAP, box.left + box.width / 2 - width / 2), window.innerWidth - width - GAP)
+      element.style.setProperty('left', `${left}px`)
+      element.style.setProperty('top', `${top}px`)
+      element.style.setProperty('bottom', 'auto')
+    })
+  }
+
+  return (
+    <Show
+      when={step()}
+      fallback={
+        <div class="fixed bottom-12 left-1/2 z-50 w-[340px] -translate-x-1/2 rounded-box border border-edge bg-panel p-4 shadow-xl shadow-black" role="dialog" aria-label="Tour">
+          <p class="text-ui font-medium text-bright">All set</p>
+          <p class="mt-1 text-label text-muted">The tour is again in the command palette (Ctrl+P), under Help.</p>
+          <div class="mt-3 flex justify-end">
+            <button type="button" class="button-primary" onClick={() => props.onClose()}>
+              Close
+            </button>
+          </div>
+        </div>
+      }
+    >
+      {(now) => (
+        <>
+          <Show when={rect()}>
+            {(box) => (
+              <div
+                class="pointer-events-none fixed z-50 rounded-box outline-2 outline-accent transition-all duration-150"
+                aria-hidden="true"
+                ref={(element) => {
+                  paint(element, 'left', () => `${box().left - PAD}px`)
+                  paint(element, 'top', () => `${box().top - PAD}px`)
+                  paint(element, 'width', () => `${box().width + 2 * PAD}px`)
+                  paint(element, 'height', () => `${box().height + 2 * PAD}px`)
+                  paint(element, 'box-shadow', () => '0 0 0 9999px rgb(0 0 0 / 0.6)')
+                }}
+              />
+            )}
+          </Show>
+          <div class="fixed z-50 rounded-box border border-edge bg-panel p-4 shadow-xl shadow-black" role="dialog" aria-label="Tour" ref={place}>
+            <div class="flex items-start gap-2">
+              <span class="min-w-0 flex-1 text-ui font-medium text-bright">{now().title}</span>
+              <button type="button" class="-mt-1 -mr-1 flex size-6 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text" aria-label="End the tour" title="End the tour" onClick={() => props.onClose()}>
+                <X size={14} />
+              </button>
+            </div>
+            <p class="mt-1 text-label text-text">{now().text}</p>
+            <div class="mt-3 flex items-center gap-2">
+              <span class="flex flex-1 gap-1" aria-label={`Step ${index() + 1} of ${props.steps.length}`}>
+                <For each={props.steps}>
+                  {(one, at) => <span class={`size-1.5 rounded-full ${at() === index() ? 'bg-accent' : one.done() ? 'bg-done/60' : 'bg-edge'}`} />}
+                </For>
+              </span>
+              <Show when={now().optional}>
+                <button type="button" class="button" onClick={() => props.onStep(after(index()))}>
+                  Skip
+                </button>
+              </Show>
+              <Show when={now().go && !rect()}>
+                <button type="button" class="button-primary" onClick={() => now().go!.run()}>
+                  {now().go!.label}
+                </button>
+              </Show>
+            </div>
+          </div>
+        </>
+      )}
+    </Show>
+  )
+}

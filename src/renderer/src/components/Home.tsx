@@ -26,6 +26,10 @@ export interface HomeProps {
   /** The status is being read again; asks again now. */
   checking: boolean
   onRetry: () => void
+  /** Starts the tour. */
+  onTour: () => void
+  /** Opens the command palette. */
+  onCommands: () => void
 }
 
 /**
@@ -182,7 +186,7 @@ export function Home(props: HomeProps) {
                                 </ul>
                               </Show>
                               <div class="flex items-center gap-2">
-                                <button type="button" class="button-primary" onClick={() => props.onSettings('servers')}>
+                                <button type="button" class="button-primary" data-tour="server" onClick={() => props.onSettings('servers')}>
                                   {status()?.servers.length ? 'Configure servers' : 'Add a server'}
                                 </button>
                                 <Show when={status()?.servers.length}>
@@ -251,6 +255,8 @@ export function Home(props: HomeProps) {
           <Shortcut label="Open a project" keys={['Ctrl', 'O']} onClick={() => props.onOpenProject()} />
           <Shortcut label="Open a remote project" keys={['Ctrl', 'Shift', 'O']} onClick={() => props.onOpenRemote()} />
           <Shortcut label="Settings" keys={['Ctrl', ',']} onClick={() => props.onSettings()} />
+          <Shortcut label="Commands" keys={['Ctrl', 'P']} onClick={() => props.onCommands()} />
+          <Shortcut label="Take the tour" keys={[]} onClick={() => props.onTour()} />
         </nav>
       </div>
     </div>

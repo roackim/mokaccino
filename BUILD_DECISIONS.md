@@ -2844,3 +2844,16 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
 - The match, word by word: a word of the command starting with it, then
   inside one, then its letters in order, but only mostly at word starts
   or together ("term" does not find "Settings › Sidebar and home").
+
+## The tour (2026-12-12)
+
+- `Tour.tsx` draws it (an outline and a 60 % dim around the target, a
+  shadow 9999 px wide; the clicks go through), the steps are a table in
+  App.tsx: CSS selectors of what each points at (aria-labels, or a
+  `data-tour` marker where there is none: the server buttons, the
+  composer), when it is done, where "go" takes the user when nothing of
+  it is on screen. The step is kept (`tour` in the window's state): the
+  tour goes on after a restart.
+- Done tests: a server answers; a project exists; a session ran a turn;
+  the Sandboxes panel looked at 2.5 s (or skipped); a panel opened other
+  than the one open when the step began.

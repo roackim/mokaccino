@@ -624,6 +624,16 @@ means: it is on screen and the window has the focus.
 - The running input's hint says the same: "Steer: the agent reads it
   after its current step".
 
+## The tour
+
+Help › Take the tour (the palette), or "Take the tour" on the home. A
+step: the window dimmed (60 %) around what it points at, an `accent`
+outline, and a card beside it (under, else above; 340 px): its title, a
+line or two, a dot per step (`accent` the one now, `done` the done
+ones), "Skip" on the optional one, and a primary button that takes you
+there when nothing of it is on screen. A step ends when you do it.
+Last, "All set" and Close.
+
 ## Keyboard
 
 | Key | Action |

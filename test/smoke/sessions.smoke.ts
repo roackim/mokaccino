@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { run, session, useApp } from './smoke-env'
+import { CTRL, run, session, useApp } from './smoke-env'
 
 useApp()
 
@@ -65,6 +65,31 @@ describe('the app', () => {
     await ui.evaluate(`document.querySelector('[aria-expanded][title$="alpha"]').click()`)
     await ui.sleep(300)
     expect(await ui.evaluate<string[]>(pressed)).toEqual(['History'])
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it('takes the tour from the palette: done steps passed, each ends by doing it, the sandbox skipped', async () => {
+    run.model.script([{ text: 'hello' }])
+    const ui = await run.launch()
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
+    const card = `document.querySelector('[role=dialog][aria-label=Tour]')?.textContent ?? ''`
+    await ui.key('p', 'KeyP', 80, CTRL)
+    await ui.call('Input.insertText', { text: 'tour' })
+    await ui.until(`document.querySelector('[aria-label=Commands]')?.textContent.includes('Take the tour')`)
+    await ui.key('Enter', 'Enter', 13)
+    // A server answers and alpha is open: the tour starts at the chat.
+    await ui.until(`${card}.includes('Chat with the agent')`)
+    await ui.click('button', 'Start a session')
+    await ui.until(`document.querySelector('textarea')`)
+    await ui.send('Hi')
+    await ui.until(`${card}.includes('A sandbox, if you want one')`)
+    await ui.click('[role=dialog][aria-label=Tour] button', 'Skip')
+    await ui.until(`${card}.includes("The project's panels")`)
+    await ui.click('nav[aria-label="Panels"] button', 'History')
+    await ui.until(`${card}.includes('All set')`)
+    await ui.click('[role=dialog][aria-label=Tour] button', 'Close')
+    await ui.until(`!document.querySelector('[role=dialog][aria-label=Tour]')`)
     expect(ui.errors).toEqual([])
     await ui.quit()
   })

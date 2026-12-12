@@ -533,3 +533,21 @@ The plan's last open pieces are small next to what was built beyond it
    - the user's check of the sandboxes (phase 12), and of what was seen
      only headless (the folder dialog, real notifications);
    - the logo (the user's own task).
+
+## 2026-12-12 — A tour, and a command palette
+
+**Decided**
+
+1. **The tour shows the real thing and ends each step by doing it**, not
+   by "Next": the window dimmed around what a step points at, a card
+   beside it; done steps are passed (a server already answering, a
+   project already open). Nothing is blocked. Steps: connect a server,
+   open a project, chat (and the mode under the box), a sandbox
+   (optional, after the first chat: "Skip"), the panels.
+2. **It is a command** (Help › Take the tour), and a link on the home.
+3. **A command palette, Ctrl+P, as VS Code's**, the same popup as Ctrl+E
+   (`>` first: commands). Fuzzy, word by word; the commands that can run
+   now, the last ones first, each with its shortcut.
+
+**Next (onboarding, the user thinking about it):** the server set up on
+the home itself; a server offered when its key is in the environment.

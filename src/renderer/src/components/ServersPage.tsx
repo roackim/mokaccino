@@ -176,6 +176,7 @@ export function ServersPage(props: { onSaved: () => void; status: MokaStatus | u
         <button
           type="button"
           class="button"
+          data-tour="server"
           aria-haspopup="menu"
           onClick={(event) => {
             const box = event.currentTarget.getBoundingClientRect()
