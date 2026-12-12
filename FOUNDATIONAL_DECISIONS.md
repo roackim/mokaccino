@@ -418,3 +418,102 @@ language servers.
 - A shell in a sandbox: needs moka to expose its sandbox shell command
   (`shell_argv`, the TUI's `/sandbox terminal`) on its command line; asked
   of the user before moka is touched.
+
+## 2026-12-12 — Tabs: a preview, kept once used
+
+Every kind of tab piled up: each file, diff or chat opened stayed open.
+
+**Decided**
+
+1. **A tab opens as a preview** (its title in italics): the next thing
+   opened in its group replaces it. **One preview per group**, as in
+   VS Code; not a setting.
+2. **A preview is kept once used.** What keeps it, kind by kind (written
+   down so it can be changed later):
+
+   | Tab | Kept when |
+   |---|---|
+   | File | edited; double-clicked (in the tree or on its tab); Enter on it |
+   | Comparison (a commit, two commits) | double-clicked; Enter; another file picked in its list |
+   | Chat | a message sent in it (a past session opened to read stays a preview) |
+   | Any | its tab dragged; "Keep" from its menu |
+
+   Reading is not using: scrolling and selecting text keep nothing.
+3. **A preview is never replaced while it holds something to lose**:
+   unsaved edits, a turn running. It is kept instead.
+4. **A setting, "Preview tabs"**, on by default; off, every tab opened is
+   kept (as before).
+
+**Why**
+
+- Tabs only pile up when the user chooses to keep them; browsing (a tree,
+  a history, quick open) leaves one tab per group.
+
+**Rules out**
+
+- A cap that closes the oldest tabs: with previews, not needed.
+- A setting for one preview per window instead of per group.
+
+## 2026-12-12 — History and comparisons: read-only, for review
+
+**Decided**
+
+1. **Read-only, for the human to review.** No git action (checkout,
+   branch, revert…) and no "ask the agent" button: what to do next goes
+   through the terminal or a chat (as decided 2026-12-08, point 3).
+2. **A History panel** (right panel): the commit graph with lanes, a page
+   of commits at a time (more as it scrolls). Local branches and tags as
+   labels; a remote branch only as a label where it points
+   (`origin/main`); a switch for the current branch only. No stashes.
+   ↑/↓ moves through the commits, the preview tab following; Enter keeps
+   it.
+3. **Uncommitted changes are a virtual commit** above HEAD (a hollow dot,
+   a dashed link): staged and unstaged together, untracked files as
+   added; shown only when there are some.
+4. **One view, the comparison tab: two states and the diff between
+   them.**
+   - A commit is its parent → the commit; a merge's parent is its first
+     (what the merge brought in). The uncommitted row is HEAD → the
+     files on disk.
+   - Two commits: click one (it opens), right-click another, **"Compare
+     with X": X is the reference**, whatever their order, on one line or
+     diverged; ⇄ swaps. The diff is between the two states, nothing
+     else (no "since they split" mode).
+   - While it is in front, the graph marks the two rows (reference,
+     compared).
+   - It replaces today's file-against-HEAD diff (the Changes panel's).
+5. **The tab: a list of the files and the diff of the one picked**, not
+   every diff stacked: a 10 000-line generated file is drawn only when
+   clicked. The list shows each file's +/−, folds away; ↑/↓ moves
+   through it. Binary files are named, renames shown `old → new`, a diff
+   over a size limit asks before it is drawn.
+6. **A lean header:** one line, `subject · a1b2c3 (a click copies it) ·
+   author · age`; the full message unfolds when there is more than the
+   subject. Branch and tag labels in the graph only.
+7. **Git is read through the core**, as files are: the same for local and
+   remote projects, in the project's sandbox when it has one, with the
+   repository's filters, external diffs and textconv kept from running.
+   The graph's lanes are laid out in the core (testable), drawn by the
+   window.
+8. **The Changes panel stays** for now; folded into History or not once
+   both have been used.
+
+**Why**
+
+- Reviewing what the agent did, commit by commit or across many, beside
+  the chat that did it.
+- One view for a commit, two commits and the files on disk: one thing to
+  learn, one renderer.
+
+**Rules out**
+
+- Git actions from mokaccino; buttons that write a prompt for the agent.
+- A file shown as it was at a commit: a diff with its context covers it.
+
+**Later (v2)**
+
+- A file's history: "History of this file" in the tree's menu, the graph
+  filtered to it, renames followed.
+
+**Order of work:** preview tabs; the core's git reads; the lane layout;
+the History panel; the comparison tab.
