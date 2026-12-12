@@ -37,6 +37,8 @@ describe('settings', () => {
     expect(checkPrefs({ codeTheme: 'one-dark-pro' }).codeTheme).toBe('one-dark-pro')
     expect(checkPrefs({ codeTheme: 'solarized-light' }).codeTheme).toBe('github-dark')
     expect(checkPrefs({ deleteToTrash: false, confirmPermanentDelete: 'no' })).toMatchObject({ deleteToTrash: false, confirmPermanentDelete: true })
+    expect(checkPrefs({ previewTabs: false }).previewTabs).toBe(false)
+    expect(checkPrefs({ previewTabs: 'no' }).previewTabs).toBe(true)
     expect(checkPrefs({ accentColors: { blue: '#1E90FF', pink: 'red', custom: '#123456', nope: '#000000' } }).accentColors).toEqual({
       blue: '#1e90ff',
       custom: '#123456',

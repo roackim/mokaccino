@@ -81,4 +81,23 @@ describe('the app', () => {
     await ui.until(`document.querySelector('textarea').value === 'still typing yn'`)
     await ui.quit()
   })
+
+  it('opens a past chat as a preview, kept once a message is sent in it', async () => {
+    run.model.script([...words('first. ')], [...words('second. ')])
+    const ui = await session()
+    const italic = `[...document.querySelectorAll('[role=tab]')].some((tab) => tab.textContent.includes('Chat #1') && tab.querySelector('.italic'))`
+    // Made with New session: kept at once.
+    expect(await ui.evaluate(italic)).toBe(false)
+    await ui.send('Hi')
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]') && document.body.innerText.includes('first.')`)
+    await ui.click('button', 'Close Chat #1')
+    await ui.until(`![...document.querySelectorAll('[role=tab]')].some((tab) => tab.textContent.includes('Chat #1'))`)
+    await ui.click('button', 'Chat #1')
+    await ui.until(italic)
+    await ui.send('Again')
+    await ui.until(`!(${italic})`)
+    await ui.until(`!document.querySelector('[aria-label="Stop the running turn"]')`)
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
 })

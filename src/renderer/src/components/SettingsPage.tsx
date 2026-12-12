@@ -323,8 +323,11 @@ export function SettingsPage(props: {
             </Section>
             </Match>
             <Match when={page() === 'files'}>
-              <Header title="Files" note="Saved as you change them." />
+              <Header title="Files and tabs" note="Saved as you change them." />
               <Section>
+              <Row label="Preview tabs" description="A file, a diff or a chat opens in a tab the next one replaces, until you use it (edit, double-click, send); off: every tab stays">
+                <Toggle on={props.prefs.previewTabs} label="Preview tabs" onChange={(on) => set({ previewTabs: on })} />
+              </Row>
               <Row label="Delete to the trash" description="From the file tree, on this machine (a remote host has no trash: deleted for good there)">
                 <Toggle on={props.prefs.deleteToTrash} label="Delete to the trash" onChange={(on) => set({ deleteToTrash: on })} />
               </Row>
@@ -394,7 +397,7 @@ const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof 
       { id: 'notifications', label: 'Notifications', icon: Bell },
       { id: 'appearance', label: 'Appearance', icon: Palette },
       { id: 'sidebar', label: 'Sidebar and home', icon: PanelLeft },
-      { id: 'files', label: 'Files', icon: FolderTree },
+      { id: 'files', label: 'Files and tabs', icon: FolderTree },
     ],
   },
   {

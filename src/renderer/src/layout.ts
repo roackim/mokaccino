@@ -4,6 +4,9 @@
  * side, each with its tabs and the one shown; one group has the focus and
  * gets what opens. One layout per project. Plain functions: each returns a
  * new layout.
+ *
+ * A tab opens as a preview (FOUNDATIONAL_DECISIONS.md, 2026-12-12): one per
+ * group, replaced by the next preview opened there, kept once used.
  */
 
 export type Tab =
@@ -21,6 +24,8 @@ export interface Group {
   active?: string
   /** Its share of the width (the groups' sizes are weights). */
   size: number
+  /** The key of its preview tab: the next preview opened in the group takes its place. */
+  preview?: string
 }
 
 export interface Layout {
@@ -60,26 +65,56 @@ const copy = (layout: Layout): Layout => ({
   groups: layout.groups.map((group) => ({ ...group, tabs: [...group.tabs] })),
 })
 
+/** How a tab opens: as a preview or kept; `held`: a preview that may not be replaced (unsaved, running). */
+export interface Opening {
+  preview?: boolean
+  held?: (key: string) => boolean
+}
+
 /**
- * Opens `tab`: shown where it already is (that group gets the focus), else
- * added after the shown tab of the focused group (or of `group`).
+ * Opens `tab`: shown where it already is (that group gets the focus; opened
+ * kept, a preview there is kept), else added after the shown tab of the
+ * focused group (or of `group`). As a preview, it takes the place of the
+ * group's preview, unless that one is `held`: then that one is kept.
  */
-export function openTab(layout: Layout, tab: Tab, group = layout.focused): Layout {
+export function openTab(layout: Layout, tab: Tab, group = layout.focused, how: Opening = {}): Layout {
   const next = copy(layout)
   const key = tabKey(tab)
   const found = findTab(next, key)
   if (found) {
-    next.groups[found.group]!.active = key
+    const there = next.groups[found.group]!
+    there.active = key
+    if (!how.preview && there.preview === key) there.preview = undefined
     next.focused = found.group
     return next
   }
   const target = next.groups[Math.min(group, next.groups.length - 1)]!
-  const at = target.tabs.findIndex((one) => tabKey(one) === target.active)
-  target.tabs.splice(at < 0 ? target.tabs.length : at + 1, 0, tab)
+  const old = target.preview
+  const replaced = how.preview && old !== undefined && !how.held?.(old) ? target.tabs.findIndex((one) => tabKey(one) === old) : -1
+  if (replaced >= 0) target.tabs[replaced] = tab
+  else {
+    const at = target.tabs.findIndex((one) => tabKey(one) === target.active)
+    target.tabs.splice(at < 0 ? target.tabs.length : at + 1, 0, tab)
+  }
   target.active = key
+  // A held preview not replaced is kept: the group has one preview, the new one.
+  if (how.preview) target.preview = key
   next.focused = next.groups.indexOf(target)
   return next
 }
+
+/** Keeps `key` if it is its group's preview (it was used). */
+export function keepTab(layout: Layout, key: string): Layout {
+  const found = findTab(layout, key)
+  if (!found || layout.groups[found.group]!.preview !== key) return layout
+  const next = copy(layout)
+  next.groups[found.group]!.preview = undefined
+  return next
+}
+
+/** Whether `key` is its group's preview. */
+export const isPreview = (layout: Layout | undefined, key: string): boolean =>
+  !!layout?.groups.some((group) => group.preview === key)
 
 /** Shows `key` in its group, which gets the focus. */
 export function showTab(layout: Layout, key: string): Layout {
@@ -103,6 +138,7 @@ export function closeTab(layout: Layout, key: string): Layout {
   const next = copy(layout)
   const group = next.groups[found.group]!
   group.tabs.splice(found.index, 1)
+  if (group.preview === key) group.preview = undefined
   if (group.active === key) {
     const neighbor = group.tabs[Math.min(found.index, group.tabs.length - 1)]
     group.active = neighbor ? tabKey(neighbor) : undefined
@@ -128,6 +164,7 @@ export function movePaths(layout: Layout, from: string, to: string): Layout {
       if ((tab.kind !== 'file' && tab.kind !== 'diff') || !within(tab.path, from)) return tab
       const moved = { ...tab, path: to + tab.path.slice(from.length) }
       if (group.active === tabKey(tab)) group.active = tabKey(moved)
+      if (group.preview === tabKey(tab)) group.preview = tabKey(moved)
       return moved
     })
   }
@@ -150,7 +187,8 @@ function dropEmpty(layout: Layout, group: number): Layout {
 /**
  * Moves `key` into group `to` (at `index`, else after its shown tab), or
  * into a new group beside it (`side`). The tab is shown and its group
- * focused; the group it left goes if it is empty.
+ * focused; the group it left goes if it is empty. A dragged tab is used:
+ * kept.
  */
 export function moveTab(layout: Layout, key: string, to: number, side: 'left' | 'right' | 'center', index?: number): Layout {
   const found = findTab(layout, key)
@@ -158,6 +196,7 @@ export function moveTab(layout: Layout, key: string, to: number, side: 'left' | 
   const next = copy(layout)
   const from = next.groups[found.group]!
   const [tab] = from.tabs.splice(found.index, 1)
+  if (from.preview === key) from.preview = undefined
   if (from.active === key) {
     const neighbor = from.tabs[Math.min(found.index, from.tabs.length - 1)]
     from.active = neighbor ? tabKey(neighbor) : undefined
@@ -221,7 +260,9 @@ export function readLayout(value: unknown): Layout | undefined {
       ),
       active: typeof group?.active === 'string' ? group.active : undefined,
       size: typeof group?.size === 'number' && group.size > 0 ? group.size : 1,
+      preview: typeof group?.preview === 'string' ? group.preview : undefined,
     }))
+    .map((group) => (group.tabs.some((tab: Tab) => tabKey(tab) === group.preview) ? group : { ...group, preview: undefined }))
     .filter((group) => group.tabs.length)
   if (!kept.length) return undefined
   return { groups: kept, focused: Math.min(Math.max(0, Number(focused) || 0), kept.length - 1) }

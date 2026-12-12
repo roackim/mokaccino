@@ -30,7 +30,7 @@ import { QuickOpen } from './components/QuickOpen'
 import { ServerBanner } from './components/ServerBanner'
 import type { MokaStatus } from '../../shared'
 import { baseName, projectRelative, folderName } from './views'
-import { closeWhere, emptyLayout, focusGroup, MAX_GROUPS, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Tab } from './layout'
+import { closeWhere, emptyLayout, focusGroup, keepTab, MAX_GROUPS, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Opening, type Tab } from './layout'
 import { terminalHasFocus, TerminalView } from './components/TerminalView'
 import { Sidebar } from './components/Sidebar'
 import { emptyTranscript, fold } from './transcript'
@@ -201,7 +201,8 @@ export function App() {
     void call(api.configure(id, change), 'Not changed')
   }
 
-  const select = (id: string) => {
+  /** Shows chat `id` in its tab: as a preview, unless `keep` (a chat just made: making it is using it). */
+  const select = (id: string, keep = false) => {
     const project = sessions[id]?.project
     if (!project) return
     if (!lists[projectKey(project)]) loadLists(project)
@@ -209,7 +210,8 @@ export function App() {
     // Its tab, in its project's layout: shown where it is, else opened in the focused group.
     const key = projectKey(project)
     setShown(key)
-    updateLayout(key, (layout) => openTab(layout, { kind: 'chat', id }))
+    const how = opening(key, keep)
+    updateLayout(key, (layout) => openTab(layout, { kind: 'chat', id }, undefined, how))
     setActive(id)
     paneOf(id).stick = true
     queueMicrotask(() => paneOf(id).input?.focus())
@@ -321,7 +323,7 @@ export function App() {
     const info = await call(api.create(project), 'Could not start a session')
     if (!info) return
     setSessions(info.id, info)
-    select(info.id)
+    select(info.id, true)
   }
   /**
    * A sandbox setup session from session `from`, or a project with none (to
@@ -340,7 +342,7 @@ export function App() {
     setSessions(info.id, info)
     const draft = text ?? (sandbox ? `Change the sandbox ${sandbox}: ` : undefined)
     if (draft) setDrafts(info.id, draft)
-    select(info.id)
+    select(info.id, true)
     queueMicrotask(() => {
       const area = paneOf(info.id).input
       area?.setSelectionRange(area.value.length, area.value.length)
@@ -654,7 +656,7 @@ export function App() {
   const [configFocus, setConfigFocus] = createSignal<{ roles?: ConfigFocus; sandboxes?: ConfigFocus }>({})
   const openConfig = (page: 'roles' | 'sandboxes', focus?: ConfigFocus) => {
     if (focus) setConfigFocus((now) => ({ ...now, [page]: { ...focus } }))
-    openView({ kind: 'config', page })
+    openView({ kind: 'config', page }, true)
   }
   /**
    * moka's config was saved (the settings, a config tab, a copy into a
@@ -672,10 +674,34 @@ export function App() {
     const project = shownProject()
     if (project && !untrack(() => lists[projectKey(project)])) loadLists(project)
   })
-  /** Opens a file or a diff in the focused group of the project on screen (as VS Code: one group until a tab is dragged). */
-  const openView = (tab: Tab) => {
+  /**
+   * A tab of `project` that may not be replaced as a preview: a file with
+   * unsaved text, a chat whose turn runs (a message was sent: it is used).
+   */
+  const held = (project: string) => (key: string): boolean =>
+    key.startsWith('file:')
+      ? isDirty(editorKey(project, key.slice('file:'.length)))
+      : key.startsWith('chat:') && busyStatus(sessions[key.slice('chat:'.length)]?.status)
+  /** How a tab of `project` opens: a preview (the setting), unless `keep`. */
+  const opening = (project: string, keep = false): Opening => ({ preview: prefs().previewTabs && !keep, held: held(project) })
+  // A preview used (edited, a message sent) is kept.
+  createEffect(() => {
+    for (const [project, layout] of Object.entries(layouts())) {
+      for (const group of layout.groups) {
+        if (group.preview && held(project)(group.preview)) updateLayout(project, (now) => keepTab(now, group.preview!))
+      }
+    }
+  })
+  /** Opens a file or a diff in the focused group of the project on screen (as VS Code: one group until a tab is dragged); `keep`: not as a preview. */
+  const openView = (tab: Tab, keep = false) => {
     const key = shown()
-    if (key) updateLayout(key, (now) => openTab(now, tab))
+    if (!key) return
+    const how = opening(key, keep)
+    updateLayout(key, (now) => openTab(now, tab, undefined, how))
+  }
+  const keepTabKey = (key: string) => {
+    const project = shown()
+    if (project) updateLayout(project, (now) => keepTab(now, key))
   }
   /** The sandboxes of the project on screen: a terminal can open in any of them. */
   const projectSandboxes = () => {
@@ -1134,6 +1160,7 @@ export function App() {
                       showTabKey(key)
                     }}
                     onClose={closeTabKey}
+                    onKeep={keepTabKey}
                     picked={picked()}
                     onPick={(key, range) => {
                       const tabs = group().tabs.map(tabKey)
@@ -1185,7 +1212,7 @@ export function App() {
                       confirmPermanent={prefs().confirmPermanentDelete}
                       warnOver={prefs().bringWarn ? prefs().bringWarnMb * 1024 * 1024 : undefined}
                       current={focusedTab()?.kind === 'file' ? (focusedTab() as { path: string }).path : undefined}
-                      onOpen={(path) => openView({ kind: 'file', path })}
+                      onOpen={(path, keep) => openView({ kind: 'file', path }, keep)}
                       refresh={refresh()}
                       onChanged={filesChanged}
                     />
@@ -1199,7 +1226,7 @@ export function App() {
                     <ChangesPanel
                       project={project}
                       current={focusedTab() && tabKey(focusedTab()!)}
-                      onOpenDiff={(path) => openView({ kind: 'diff', path })}
+                      onOpenDiff={(path, keep) => openView({ kind: 'diff', path }, keep)}
                       refresh={refresh()}
                     />
                   </Guarded>

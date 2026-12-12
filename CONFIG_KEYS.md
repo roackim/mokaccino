@@ -63,6 +63,7 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 
 | Key | Now | Where |
 |---|---|---|
+| ✓ `previewTabs`: a tab opens as a preview (italic), replaced by the next one opened in its group until used (FOUNDATIONAL_DECISIONS.md, 2026-12-12); off, every tab is kept | on | `src/renderer/src/layout.ts`, `src/renderer/src/App.tsx` |
 | ✓ `deleteToTrash`: the file tree's delete goes to the system's trash (this machine; a remote host has none) | on | `src/renderer/src/components/FilesPanel.tsx`, `src/core/project-files.ts` (`localChange`) |
 | ✓ `confirmPermanentDelete`: ask once more before deleting for good | on | `src/renderer/src/components/FilesPanel.tsx` |
 | Ask before deleting to the trash | never | `src/renderer/src/components/FilesPanel.tsx` |

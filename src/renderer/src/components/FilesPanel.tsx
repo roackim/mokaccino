@@ -25,7 +25,8 @@ export interface FilesPanelProps {
   warnOver?: number
   /** The path open on screen, marked in the tree. */
   current?: string
-  onOpen: (path: string) => void
+  /** Opens a file: as a preview, or kept (`keep`: a double click, a file just made). */
+  onOpen: (path: string, keep?: boolean) => void
   /** Goes up when the project may have changed (a turn ended): read again. */
   refresh: number
   /** The tree changed the project (and what moved or went, for the open tabs). */
@@ -260,7 +261,7 @@ export function FilesPanel(props: FilesPanelProps) {
     const made = await run({ op: 'create', path: join(now.folder, name), dir: now.dir })
     if (!made) return
     setSelected({ path: made, dir: now.dir })
-    if (!now.dir) props.onOpen(made)
+    if (!now.dir) props.onOpen(made, true)
   }
   const copyPath = (path: string, absolute: boolean) => {
     const text = absolute ? (path ? `${props.root.replace(/\/$/, '')}/${path}` : props.root) : path
@@ -571,6 +572,7 @@ export function FilesPanel(props: FilesPanelProps) {
               setMenu({ x: event.clientX, y: event.clientY, path, dir: entry.dir })
             }}
             onClick={() => (entry.dir ? toggle(path) : props.onOpen(path))}
+            onDblClick={() => !entry.dir && props.onOpen(path, true)}
           >
             <span class="flex w-3 shrink-0 justify-center text-muted">
               <Show when={entry.dir}>{tree.open[path] ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</Show>

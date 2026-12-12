@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeTab, closeWhere, emptyLayout, findTab, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, tabKey, within, type Layout } from '../src/renderer/src/layout'
+import { closeTab, closeWhere, emptyLayout, findTab, isPreview, keepTab, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, tabKey, within, type Layout } from '../src/renderer/src/layout'
 
 const chat = (id: string) => ({ kind: 'chat' as const, id })
 const file = (path: string) => ({ kind: 'file' as const, path })
@@ -88,5 +88,56 @@ describe('the project layout', () => {
       focused: 0,
     })
     expect(readLayout('x')).toBeUndefined()
+  })
+
+  describe('previews', () => {
+    const preview = { preview: true }
+
+    it('replaces the group\'s preview with the next one, in its place', () => {
+      let layout = openTab(emptyLayout(), chat('a'))
+      layout = openTab(layout, file('x.ts'), undefined, preview)
+      layout = openTab(layout, file('y.ts'), undefined, preview)
+      expect(keys(layout)).toEqual([['chat:a', 'file:y.ts']])
+      expect(layout.groups[0]!.preview).toBe('file:y.ts')
+      // Kept: the next preview goes beside it.
+      layout = keepTab(layout, 'file:y.ts')
+      layout = openTab(layout, file('z.ts'), undefined, preview)
+      expect(keys(layout)).toEqual([['chat:a', 'file:y.ts', 'file:z.ts']])
+      expect(isPreview(layout, 'file:z.ts')).toBe(true)
+      expect(isPreview(layout, 'file:y.ts')).toBe(false)
+    })
+
+    it('keeps a held preview instead of replacing it', () => {
+      let layout = openTab(emptyLayout(), file('x.ts'), undefined, preview)
+      layout = openTab(layout, file('y.ts'), undefined, { preview: true, held: (key) => key === 'file:x.ts' })
+      expect(keys(layout)).toEqual([['file:x.ts', 'file:y.ts']])
+      expect(layout.groups[0]!.preview).toBe('file:y.ts')
+    })
+
+    it('keeps a preview opened again as kept; one opened kept leaves the preview be', () => {
+      let layout = openTab(emptyLayout(), file('x.ts'), undefined, preview)
+      layout = openTab(layout, file('y.ts'))
+      expect(layout.groups[0]!.preview).toBe('file:x.ts')
+      expect(openTab(layout, file('x.ts'), undefined, preview).groups[0]!.preview).toBe('file:x.ts')
+      expect(openTab(layout, file('x.ts')).groups[0]!.preview).toBeUndefined()
+    })
+
+    it('has one preview per group, kept when dragged, gone when closed, following a move', () => {
+      let layout = openTab(openTab(emptyLayout(), chat('a')), file('x.ts'))
+      layout = moveTab(layout, 'file:x.ts', 0, 'right')
+      layout = openTab(layout, file('y.ts'), undefined, preview)
+      layout = openTab(layout, file('z.ts'), 0, preview)
+      expect(keys(layout)).toEqual([['chat:a', 'file:z.ts'], ['file:x.ts', 'file:y.ts']])
+      expect(layout.groups.map((group) => group.preview)).toEqual(['file:z.ts', 'file:y.ts'])
+      expect(movePaths(layout, 'y.ts', 'w.ts').groups[1]!.preview).toBe('file:w.ts')
+      expect(moveTab(layout, 'file:y.ts', 0, 'center').groups[0]!.preview).toBe('file:z.ts')
+      expect(isPreview(moveTab(layout, 'file:y.ts', 0, 'center'), 'file:y.ts')).toBe(false)
+      expect(closeTab(layout, 'file:z.ts').groups[0]!.preview).toBeUndefined()
+    })
+
+    it('reads back a preview only when its tab is there', () => {
+      expect(readLayout({ groups: [{ tabs: [file('x.ts')], preview: 'file:x.ts' }] })!.groups[0]!.preview).toBe('file:x.ts')
+      expect(readLayout({ groups: [{ tabs: [file('x.ts')], preview: 'file:y.ts' }] })!.groups[0]!.preview).toBeUndefined()
+    })
   })
 })

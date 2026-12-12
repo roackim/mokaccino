@@ -111,4 +111,33 @@ describe('the app', () => {
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
+
+  it('opens files as a preview the next one replaces, kept once used', async () => {
+    for (const name of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(run.projects[0]!, name), `${name}\n`)
+    const ui = await session()
+    const tabs = `[...document.querySelectorAll('[role=tab]')].map((tab) => tab.textContent.trim() + (tab.querySelector('.italic') ? '*' : ''))`
+    await ui.click('nav[aria-label="Panels"] button', 'Files')
+    await ui.until(`document.querySelector('[role=treeitem]')`)
+    const open = (name: string) => ui.click('[role=treeitem]', name)
+    await open('a.txt')
+    await ui.until(`${tabs}.includes('a.txt*')`)
+    // The next file takes the preview's place.
+    await open('b.txt')
+    await ui.until(`${tabs}.includes('b.txt*') && !${tabs}.some((tab) => tab.startsWith('a.txt'))`)
+    // A double click on its tab keeps it; the next one opens beside.
+    await ui.evaluate(`[...document.querySelectorAll('[role=tab]')].find((tab) => tab.textContent.includes('b.txt')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`)
+    await open('c.txt')
+    await ui.until(`${tabs}.includes('b.txt') && ${tabs}.includes('c.txt*')`)
+    // Edited: kept.
+    const content = `document.querySelector('.editor-host')?.shadowRoot?.querySelector('.cm-content')`
+    await ui.until(`${content}?.textContent.includes('c.txt')`)
+    await ui.evaluate(`${content}.focus()`)
+    await ui.call('Input.insertText', { text: 'more ' })
+    await ui.until(`${tabs}.includes('c.txt')`)
+    await open('a.txt')
+    await ui.until(`${tabs}.includes('a.txt*')`)
+    expect((await ui.evaluate<string[]>(tabs)).filter((tab) => tab.endsWith('.txt') || tab.endsWith('.txt*'))).toEqual(['b.txt', 'c.txt', 'a.txt*'])
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
 })

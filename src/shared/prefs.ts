@@ -136,6 +136,8 @@ export interface Prefs {
   sideColor: string
   /** Which side the sidebar (projects and sessions) is on; the project panel (files, changes…) takes the other. */
   sidebarSide: 'left' | 'right'
+  /** A tab opens as a preview, replaced by the next one opened in its group until used; off: every tab is kept. */
+  previewTabs: boolean
   /** The file tree's delete goes to the system's trash (this machine only: a remote host has none). */
   deleteToTrash: boolean
   /** The file tree asks once more before deleting for good. */
@@ -181,6 +183,7 @@ export const DEFAULT_PREFS: Prefs = {
   dividerColor: '#2a2a2a',
   dividerWidth: 1,
   sideColor: '#000000',
+  previewTabs: true,
   deleteToTrash: true,
   confirmPermanentDelete: true,
   bringWarn: true,

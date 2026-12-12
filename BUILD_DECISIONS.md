@@ -2711,3 +2711,23 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
     selection it checks.
   - moka: `addopts = "-n auto"` (pytest-xdist, already a test
     dependency); `-n 0` for one process.
+
+## Preview tabs (2026-12-12)
+
+- **In the layout:** a group's `preview` (a tab key), stored with it.
+  `openTab(…, { preview, held })`: a preview takes the old one's place
+  (same index), unless the old one is `held`, which then stays as a kept
+  tab. Opening a tab that is there already, kept (a double click in the
+  tree), keeps it. Dragged: kept. Closed or moved: follows.
+- **Used = held**: a file with unsaved text, a chat whose turn runs. One
+  effect keeps a preview as soon as it is held, so "a message sent" and
+  "edited" are the same rule, and a preview is never replaced while it
+  holds something to lose.
+- **Opened kept:** a chat made with New session or a sandbox setup (making
+  it is using it), a config tab (roles, sandboxes), a terminal, a file just
+  made in the tree. A double click on a tree row, a changed file, a tab
+  keeps it; "Keep open" in a tab's menu (right-click), new, with "Close".
+- **Not yet:** Enter in the tree (it has no Enter today); the history's
+  rows come with the History panel.
+- **The setting** `previewTabs` sits on the settings page "Files and tabs"
+  (was "Files").

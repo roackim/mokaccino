@@ -10,7 +10,8 @@ export interface ChangesPanelProps {
   project: Project
   /** The view on screen (`kind:path`), marked in the lists. */
   current?: string
-  onOpenDiff: (path: string) => void
+  /** Opens a file's diff: as a preview, or kept (`keep`: a double click). */
+  onOpenDiff: (path: string, keep?: boolean) => void
   /** Goes up when the project may have changed (a turn ended): read again. */
   refresh: number
 }
@@ -41,6 +42,7 @@ export function ChangesPanel(props: ChangesPanelProps) {
                   current={props.current === `diff:${file.path}`}
                   color={GIT_MARKS[file.status].color}
                   onClick={() => props.onOpenDiff(file.path)}
+                  onDblClick={() => props.onOpenDiff(file.path, true)}
                   end={<Letter status={file.status} />}
                 />
               )}
@@ -67,7 +69,7 @@ function Section(props: { title: string; count: number; children: JSX.Element })
 }
 
 /** A file: its name, then its folder, muted. */
-function Row(props: { path: string; current: boolean; color?: string; onClick: () => void; end: JSX.Element }) {
+function Row(props: { path: string; current: boolean; color?: string; onClick: () => void; onDblClick: () => void; end: JSX.Element }) {
   const folder = () => props.path.slice(0, Math.max(0, props.path.lastIndexOf('/')))
   return (
     <button
@@ -75,6 +77,7 @@ function Row(props: { path: string; current: boolean; color?: string; onClick: (
       class={`flex h-6 w-full items-center gap-2 px-4 text-left hover:bg-raised ${props.current ? 'bg-hover text-bright' : 'text-text'}`}
       title={props.path}
       onClick={() => props.onClick()}
+      onDblClick={() => props.onDblClick()}
     >
       <span class={`shrink-0 ${props.color ?? ''}`}>{baseName(props.path)}</span>
       <span class="min-w-0 flex-1 truncate text-small text-muted">{folder()}</span>

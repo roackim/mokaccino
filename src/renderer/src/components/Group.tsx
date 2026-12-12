@@ -2,6 +2,7 @@ import { X } from 'lucide-solid'
 import { createEffect, createSignal, For, Show, type Component, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { tabKey, type Group as GroupModel, type Tab } from '../layout'
+import { ContextMenu } from './ContextMenu'
 
 /** The MIME type of a tab being dragged (its key). */
 const TAB_DRAG = 'application/x-mokaccino-tab'
@@ -36,6 +37,8 @@ export interface GroupProps {
   onShow: (key: string) => void
   /** Closes a tab (a picked one: all those picked). */
   onClose: (key: string) => void
+  /** Keeps the group's preview tab (a double click on it, "Keep open" in its menu). */
+  onKeep: (key: string) => void
   /** The tabs picked to close together. */
   picked: string[]
   /** Shift+click (`range`: from the shown or last picked tab) or Ctrl+click (one more, or one less). */
@@ -48,6 +51,8 @@ export interface GroupProps {
 export function Group(props: GroupProps) {
   const shown = () => props.group.tabs.find((tab) => tabKey(tab) === props.group.active) ?? props.group.tabs[0]
   const [side, setSide] = createSignal<'left' | 'right' | 'center'>()
+  /** A tab's menu (right-click): keep it open, close it. */
+  const [menu, setMenu] = createSignal<{ x: number; y: number; key: string }>()
 
   const sideAt = (event: DragEvent, element: HTMLElement) => {
     const box = element.getBoundingClientRect()
@@ -83,6 +88,7 @@ export function Group(props: GroupProps) {
               const look = () => props.look(tab)
               const isShown = () => shown() && tabKey(shown()!) === key
               const isPicked = () => props.picked.includes(key)
+              const isPreview = () => props.group.preview === key
               return (
                 <div
                   class={`group/tab relative flex shrink-0 cursor-default items-center gap-1.5 pr-1.5 pl-3 text-ui ${
@@ -114,6 +120,11 @@ export function Group(props: GroupProps) {
                     else props.onShow(key)
                   }}
                   onAuxClick={(event) => event.button === 1 && props.onClose(key)}
+                  onDblClick={() => isPreview() && props.onKeep(key)}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    setMenu({ x: event.clientX, y: event.clientY, key })
+                  }}
                 >
                   <span
                     class={`flex shrink-0 ${look().tone ?? ''}`}
@@ -121,7 +132,8 @@ export function Group(props: GroupProps) {
                   >
                     <Dynamic component={look().icon} size={14} />
                   </span>
-                  <span class="max-w-52 truncate">{look().label}</span>
+                  {/* A preview: in italics, until it is used (FOUNDATIONAL_DECISIONS.md, 2026-12-12). */}
+                  <span class={`max-w-52 truncate ${isPreview() ? 'italic' : ''}`}>{look().label}</span>
                   <button
                     type="button"
                     class={`flex h-5 w-5 items-center justify-center rounded-ui hover:bg-edge/60 ${
@@ -152,6 +164,25 @@ export function Group(props: GroupProps) {
             }}
           </For>
         </div>
+        <Show when={menu()}>
+          {(at) => (
+            <ContextMenu
+              x={at().x}
+              y={at().y}
+              items={[
+                { label: 'Keep open', act: 'keep' as const, disabled: props.group.preview !== at().key },
+                { label: 'Close', hint: 'Ctrl+W', act: 'close' as const },
+              ]}
+              onAct={(act) => {
+                const key = at().key
+                setMenu(undefined)
+                if (act === 'keep') props.onKeep(key)
+                else props.onClose(key)
+              }}
+              onClose={() => setMenu(undefined)}
+            />
+          )}
+        </Show>
         <Show when={shown() && props.actions}>
           <div class="flex shrink-0 items-center gap-0.5 px-1.5 text-muted">{props.actions!(shown()!)}</div>
         </Show>
