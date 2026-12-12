@@ -85,7 +85,7 @@ export function SettingsPage(props: {
         </For>
       </nav>
       <div class="flex-1 overflow-y-auto">
-        <div class="mx-auto flex max-w-[680px] flex-col gap-6 px-8 pt-10 pb-24">
+        <div class="mx-auto flex max-w-[1040px] flex-col gap-6 px-10 pt-10 pb-24">
           <Switch>
             <Match when={page() === 'notifications'}>
               <Header title="Notifications" note="Only for sessions you are not looking at. Saved as you change them." />

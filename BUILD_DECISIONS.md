@@ -2801,3 +2801,9 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   its models' chips below. The models are grouped by server, as chips.
 - The other moka pages keep the one save bar: their entries are linked
   (roles copy roles, a project's own override a global one).
+- Second pass (the user: the arrow after "2 models" read as "show the
+  models", the Add line confused, a gateway lists hundreds of models, the
+  page too narrow): a list of servers and the one picked beside it, its
+  form then its models (a filter past 12, in columns, scrolled), adding
+  as type cards with a line each. The settings' column is 1040 px wide
+  (was 680) for every page.

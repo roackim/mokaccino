@@ -441,7 +441,7 @@ Appearance, Input, Sidebar and home) and **moka** (Servers, Roles,
 Context, MCP servers, Sandboxes). Each item: an icon (muted), its name; the current
 one on `hover`, bright. A moka item shows an accent dot while it has
 unsaved changes, and moka's problem count in red. One page at a time on
-the right (680 px wide at most): its title (20 px), a line on what it is,
+the right (1040 px wide at most): its title (20 px), a line on what it is,
 then its parts. The page shown is kept while the settings are closed.
 
 ## Settings › moka
@@ -664,13 +664,16 @@ Focus is always visible (an `accent` ring).
 - moka's words: mode (a role), sandbox, steer, effort.
 
 - **Servers page (settings):** at the header's right, "Checked 2 min ago"
-  (a click asks again; spins meanwhile). One row per server: its state dot
-  (`done`, `failed`, muted when not asked), its name in mono in the
-  server's color (blue, orange, green, violet, pink, teal, in turn), its
-  type muted, then "3 models" or moka's reason in `failed`, "edited" or
-  "new" in the accent while unsaved. A row unfolds into its form (2
-  columns) with Remove (asks first, in the row) at the left, Cancel and
-  Save at the right: each server is saved alone, and its row folds once
-  saved (Enter saves). Under the list, "Add" and a button per type. Then
-  "Models": by server, each model a chip in its server's color, moka's
-  default starred. Asked fresh on opening the page and on each save.
+  (a click asks again; spins meanwhile). A box of two columns: the
+  servers' list (264 px) and the one picked. A server in the list: its
+  state dot (`done`, `failed`, muted when not asked), its name in mono in
+  the server's color (blue, orange, green, violet, pink, teal, in turn),
+  an accent dot while unsaved; under it its type and "3 models" (or
+  moka's reason in `failed`). "+ Add a server" right under the list shows
+  the four types beside it as cards, a line each; one picked fills in a
+  new server. The server picked: its name, type and state, its form (2
+  columns), Remove at the left (asks first, in place), Cancel and Save
+  (Add for a new one) at the right only once changed; each server is
+  saved alone (Enter saves). Under the form, its models: names in mono in
+  its color, in columns, moka's default starred, a filter past 12, a
+  scroll past 420 px. Asked fresh on opening the page and on each save.
