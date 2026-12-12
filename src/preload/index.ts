@@ -14,6 +14,9 @@ import type {
   FileBytes,
   FileChange,
   GitState,
+  ChangedFile,
+  CommitInfo,
+  CommitPage,
   HostState,
   Invokes,
   MokaConfig,
@@ -103,6 +106,15 @@ const api = {
   setProjectSandbox: (where: Place, sandbox: string | null): Promise<void> => invoke('core:setProjectSandbox', where, sandbox),
   /** One file against the last commit, a unified diff ("" untracked or unchanged; null: no repository or commit). */
   diff: (where: Place, path: string): Promise<string | null> => invoke('core:diff', where, path),
+  /** A page of the history, newest first: every local branch and tag (`all`), else HEAD's line; null: no repository or commit. */
+  history: (where: Place, skip: number, limit: number, all: boolean): Promise<CommitPage | null> => invoke('core:history', where, skip, limit, all),
+  /** One commit, its whole message; null: no such commit. */
+  commit: (where: Place, hash: string): Promise<CommitInfo | null> => invoke('core:commit', where, hash),
+  /** The files changed from `base` to `compared` (a hash, HEAD, or WORKTREE; `base` null: a first commit alone). */
+  comparison: (where: Place, base: string | null, compared: string): Promise<ChangedFile[] | null> => invoke('core:comparison', where, base, compared),
+  /** One file's diff from `base` to `compared` (a rename: its old path, `from`). */
+  compared: (where: Place, base: string | null, compared: string, path: string, from?: string): Promise<string | null> =>
+    invoke('core:compared', where, base, compared, path, from),
   /** What moka offers for the session: servers, models, roles (modes) or sandboxes. */
   choices: (where: Place, what: ChoiceKind): Promise<Choices> => invoke('core:choices', where, what),
   /** Changes settings between turns; a running moka restarts with them. */

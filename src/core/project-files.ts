@@ -14,7 +14,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { cp, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
-import { CHANGED_ON_DISK, type DirEntry, type FileBytes, type FileChange, type GitFile, type GitState } from '../shared'
+import { CHANGED_ON_DISK, WORKTREE, type ChangedFile, type Commit, type CommitInfo, type CommitPage, type CommitRef, type DirEntry, type FileBytes, type FileChange, type GitFile, type GitState } from '../shared'
 
 export { CHANGED_ON_DISK }
 
@@ -38,6 +38,150 @@ export const GIT_STATUS = ['status', '--porcelain=v2', '--branch', '-z', '--igno
 /** git's arguments for one file against the last commit: no program of the repository's turns it to text. */
 export function gitDiffArgs(path: string): string[] {
   return ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty', 'HEAD', '--', relativeInside(path)]
+}
+
+/** A diff's options: no program of the repository's turns a file to text or draws it, submodules not looked into. */
+const DIFF_SAFE = ['--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty']
+
+/** A commit's fields, one unit separator apart (`--decorate=full`: refs by their whole name). */
+const COMMIT_FIELDS = '%H%x1f%P%x1f%D%x1f%an%x1f%at%x1f%s'
+
+/**
+ * git's arguments for a page of the history: `limit` commits after `skip`,
+ * newest first, parents before children never (topological); local
+ * branches, tags and HEAD (`all`), else HEAD's line only. One more than
+ * `limit` is asked, to know if more follow. Remote branches are labels
+ * only, stashes left out (FOUNDATIONAL_DECISIONS.md, 2026-12-12).
+ */
+export function historyArgs(skip: number, limit: number, all: boolean): string[] {
+  return ['log', '-z', '--topo-order', '--decorate=full', `--format=${COMMIT_FIELDS}`, `--skip=${skip}`, `--max-count=${limit + 1}`, ...(all ? ['--branches', '--tags'] : []), 'HEAD', '--']
+}
+
+/** A commit's refs, from `%D` with full names: HEAD's mark, branches, remote branches, tags. */
+function parseRefs(decorations: string): { refs: CommitRef[]; head: boolean } {
+  const refs: CommitRef[] = []
+  let head = false
+  for (let item of decorations.split(', ')) {
+    item = item.trim()
+    if (!item) continue
+    if (item === 'HEAD') {
+      head = true
+      continue
+    }
+    if (item.startsWith('HEAD -> ')) {
+      head = true
+      item = item.slice('HEAD -> '.length)
+    }
+    if (item.startsWith('tag: ')) item = item.slice('tag: '.length)
+    if (item.startsWith('refs/heads/')) refs.push({ name: item.slice('refs/heads/'.length), kind: 'branch' })
+    else if (item.startsWith('refs/remotes/')) {
+      // A remote's HEAD only says which branch it follows: not a label.
+      if (!item.endsWith('/HEAD')) refs.push({ name: item.slice('refs/remotes/'.length), kind: 'remote' })
+    } else if (item.startsWith('refs/tags/')) refs.push({ name: item.slice('refs/tags/'.length), kind: 'tag' })
+  }
+  return { refs, head }
+}
+
+function parseCommit(record: string): Commit | undefined {
+  const [hash, parents, decorations, author, time, ...subject] = record.replace(/^\n/, '').split('\x1f')
+  if (!hash || !/^[0-9a-f]{40,64}$/.test(hash)) return undefined
+  return {
+    hash,
+    parents: parents ? parents.split(' ').filter(Boolean) : [],
+    ...parseRefs(decorations ?? ''),
+    author: author ?? '',
+    time: Number(time) || 0,
+    subject: subject.join('\x1f'),
+  }
+}
+
+/** `historyArgs`' output, read: at most `limit` commits, and whether more follow. */
+export function parseHistory(output: string, limit: number): CommitPage {
+  const commits = output.split('\0').flatMap((record) => parseCommit(record) ?? [])
+  return { commits: commits.slice(0, limit), more: commits.length > limit }
+}
+
+/** git's arguments for one commit, its whole message last. */
+export function commitArgs(hash: string): string[] {
+  return ['show', '-s', '--decorate=full', `--format=${COMMIT_FIELDS}%x1f%b`, checkedRev(hash), '--']
+}
+
+/** `commitArgs`' output, read; undefined when it is not a commit. */
+export function parseCommitInfo(output: string): CommitInfo | undefined {
+  const fields = output.split('\x1f')
+  const commit = parseCommit(fields.slice(0, 6).join('\x1f'))
+  return commit && { ...commit, body: fields.slice(6).join('\x1f').trim() }
+}
+
+/**
+ * A side of a comparison as git may be given it: a commit's hash, HEAD, or
+ * the files on disk (`WORKTREE`). Anything else is refused: it would reach
+ * git's command line.
+ */
+export function checkedRev(rev: string): string {
+  if (rev === 'HEAD' || rev === WORKTREE || /^[0-9a-f]{4,64}$/.test(rev)) return rev
+  throw new Error(`not a commit: ${rev}`)
+}
+
+/**
+ * The diff between two states, as git is asked it (`what`: `--numstat`,
+ * `--name-status`, or a file's patch). `base` null: nothing (a first
+ * commit, shown alone); either side may be the files on disk. Renames are
+ * followed.
+ */
+function compareArgs(base: string | null, compared: string, what: string[], paths: string[] = []): string[] {
+  const tail = paths.length ? ['--', ...paths.map(relativeInside)] : ['--']
+  if (base === null) return ['show', '--format=', ...DIFF_SAFE, '-M', ...what, checkedRev(compared), ...tail]
+  checkedRev(base)
+  checkedRev(compared)
+  if (compared === WORKTREE) return base === WORKTREE ? [] : ['diff', ...DIFF_SAFE, '-M', ...what, base, ...tail]
+  if (base === WORKTREE) return ['diff', ...DIFF_SAFE, '-M', '-R', ...what, compared, ...tail]
+  return ['diff', ...DIFF_SAFE, '-M', ...what, base, compared, ...tail]
+}
+
+/** git's arguments for what changed between two states (`compareArgs`): one for the lines, one for the kinds. */
+export function comparisonArgs(base: string | null, compared: string): [string[], string[]] {
+  return [compareArgs(base, compared, ['--numstat', '-z']), compareArgs(base, compared, ['--name-status', '-z'])]
+}
+
+/** git's arguments for one file's diff between two states (a rename: its old path too). */
+export function comparedArgs(base: string | null, compared: string, path: string, from?: string): string[] {
+  return compareArgs(base, compared, ['--patch'], from && from !== path ? [from, path] : [path])
+}
+
+/**
+ * The files changed, from `comparisonArgs`' two outputs (`-z`): each file's
+ * kind (name-status) and its lines (numstat; `-` for a binary file).
+ */
+export function parseComparison(numstat: string, names: string): ChangedFile[] {
+  const files: ChangedFile[] = []
+  const parts = names.split('\0')
+  for (let index = 0; index < parts.length; ) {
+    const code = parts[index++]?.trim()
+    if (!code) continue
+    const letter = code[0] as ChangedFile['status']
+    if (letter === 'R' || letter === 'C') {
+      const from = parts[index++] ?? ''
+      files.push({ path: parts[index++] ?? '', from, status: letter, added: 0, removed: 0 })
+    } else files.push({ path: parts[index++] ?? '', status: 'ADMT'.includes(letter) ? letter : 'M', added: 0, removed: 0 })
+  }
+  const byPath = new Map(files.map((file) => [file.path, file]))
+  const counts = numstat.split('\0')
+  for (let index = 0; index < counts.length; ) {
+    const record = counts[index++]
+    if (!record) continue
+    const [added, removed, path] = record.split('\t')
+    // A rename: an empty path, then the old and the new ones.
+    const name = path ? path : (index++, counts[index++] ?? '')
+    const file = byPath.get(name)
+    if (!file) continue
+    if (added === '-' || removed === '-') file.binary = true
+    else {
+      file.added = Number(added) || 0
+      file.removed = Number(removed) || 0
+    }
+  }
+  return files
 }
 
 /**

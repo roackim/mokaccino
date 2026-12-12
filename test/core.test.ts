@@ -2,6 +2,7 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { WORKTREE } from '../src/shared'
 import { MODEL } from './fake-model'
 import { env, open, settings, turnEnded, useCore } from './core-env'
 
@@ -178,6 +179,33 @@ describe('files', () => {
     const files = await core.files(id)
     expect(files).toEqual(expect.arrayContaining(['src/', 'src/main.ts']))
     expect(core.list()[0]!.status).toBe('idle')
+  })
+})
+
+describe('history', () => {
+  it('compares a commit with the files on disk, new files as added; refuses what is not a commit', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const { writeFileSync } = await import('node:fs')
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', env.project, ...args], { stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+    writeFileSync(join(env.project, 'kept.txt'), 'one\n')
+    git('init', '-q', '-b', 'main')
+    git('add', 'kept.txt')
+    git('commit', '-q', '-m', 'First')
+    writeFileSync(join(env.project, 'kept.txt'), 'two\n')
+    writeFileSync(join(env.project, 'new.txt'), 'new\n')
+    const core = await open()
+    const project = await core.addProject(env.project)
+    const page = (await core.history(project, 0, 10, true))!
+    expect(page.commits.map((commit) => commit.subject)).toEqual(['First'])
+    expect(await core.commit(project, page.commits[0]!.hash)).toMatchObject({ subject: 'First', body: '', head: true })
+    expect(await core.comparison(project, 'HEAD', WORKTREE)).toEqual([
+      { path: 'kept.txt', status: 'M', added: 1, removed: 1 },
+      { path: 'new.txt', status: 'A', added: 0, removed: 0, untracked: true },
+    ])
+    expect((await core.comparison(project, WORKTREE, 'HEAD'))!.find((file) => file.path === 'new.txt')?.status).toBe('D')
+    expect(await core.compared(project, 'HEAD', WORKTREE, 'kept.txt')).toContain('+two')
+    await expect(core.comparison(project, 'HEAD', '-p')).rejects.toThrow('not a commit')
   })
 })
 

@@ -8,7 +8,7 @@
 import type { ConfigProblem, MokaConfig, MokaParts, MokaStatus, SandboxMachine } from './config'
 import type { Prefs, Tone } from './prefs'
 import type { Answers, Attention, Choices, ChoiceKind, HostState, Numbered, PastedImage, Project, RemovedWhy, SessionInfo, Settings } from './session'
-import type { DirEntry, FileBytes, FileChange, GitState, TerminalInfo } from './workspace'
+import type { ChangedFile, CommitInfo, CommitPage, DirEntry, FileBytes, FileChange, GitState, TerminalInfo } from './workspace'
 
 /** Where the workspace reads and writes: a project of the sidebar, or a session (its id). */
 export type Place = string | Project
@@ -51,6 +51,10 @@ export interface Invokes {
   'core:projectSandbox': (where: Place) => string | null
   'core:setProjectSandbox': (where: Place, sandbox: string | null) => void
   'core:diff': (where: Place, path: string) => string | null
+  'core:history': (where: Place, skip: number, limit: number, all: boolean) => CommitPage | null
+  'core:commit': (where: Place, hash: string) => CommitInfo | null
+  'core:comparison': (where: Place, base: string | null, compared: string) => ChangedFile[] | null
+  'core:compared': (where: Place, base: string | null, compared: string, path: string, from?: string) => string | null
   'core:choices': (where: Place, what: ChoiceKind) => Choices
   'core:configure': (id: string, change: SettingsChange) => void
   'core:restart': (id: string) => void

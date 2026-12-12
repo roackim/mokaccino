@@ -64,6 +64,57 @@ export interface GitFile {
   from?: string
 }
 
+/** A branch or tag pointing at a commit, as the history labels it. */
+export interface CommitRef {
+  /** Short: `main`, `origin/main`, `v1.0`. */
+  name: string
+  kind: 'branch' | 'remote' | 'tag'
+}
+
+/** A commit of the history. */
+export interface Commit {
+  hash: string
+  /** The first one first (a merge's: the branch merged into). */
+  parents: string[]
+  refs: CommitRef[]
+  /** HEAD is here. */
+  head: boolean
+  author: string
+  /** Unix seconds. */
+  time: number
+  subject: string
+}
+
+/** A page of the history, newest first (topological), and whether more follow. */
+export interface CommitPage {
+  commits: Commit[]
+  more: boolean
+}
+
+/** A commit with its whole message. */
+export interface CommitInfo extends Commit {
+  /** The message after the subject ("" when there is none). */
+  body: string
+}
+
+/** One side of a comparison: a commit's hash, HEAD, or the files on disk. */
+export const WORKTREE = 'worktree'
+
+/** A file changed between two states. */
+export interface ChangedFile {
+  path: string
+  /** A rename's (or copy's) old path. */
+  from?: string
+  /** A added, D deleted, M modified, R renamed, C copied, T type changed. */
+  status: 'A' | 'D' | 'M' | 'R' | 'C' | 'T'
+  /** Lines added and removed (0 for a binary file, or a new file git does not know). */
+  added: number
+  removed: number
+  binary?: boolean
+  /** Not known to git (a new file on disk): its diff is the file, whole. */
+  untracked?: boolean
+}
+
 /** The repository's state; null when the project is not in one. */
 export interface GitState {
   /** The branch, or null when detached. */

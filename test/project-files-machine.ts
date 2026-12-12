@@ -10,7 +10,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Moka } from '../src/core/moka'
 import { MOKA_COMMAND } from './moka-env'
-import { CHANGED_ON_DISK, GIT_STATUS, gitDiffArgs, parseGitStatus, READ_LIMIT, sha256 } from '../src/core/project-files'
+import { CHANGED_ON_DISK, commitArgs, comparedArgs, comparisonArgs, GIT_STATUS, gitDiffArgs, historyArgs, parseCommitInfo, parseComparison, parseGitStatus, parseHistory, READ_LIMIT, sha256 } from '../src/core/project-files'
+import { WORKTREE } from '../src/shared'
 import { RemoteMoka } from '../src/core/remote'
 
 const BUNDLE = join(process.cwd(), 'build', 'moka')
@@ -282,6 +283,48 @@ export function machineTests(where: 'this machine' | 'a remote host'): void {
       await moka.projectChange(project, { op: 'save', path: 'run.sh', data: data('both\n') })
       expect(statSync(file).ino).toBe(shared)
       expect(readFileSync(join(project, 'twin.sh'), 'utf8')).toBe('both\n')
+    })
+
+    it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('reads the history, a commit, and what changed between two states', async () => {
+      const moka = make()
+      const first = (await moka.projectGit(project, ['log', '-z', '--format=%H', '--max-count=1']))!.replace(/\0/g, '')
+      // A branch, a rename and a binary file on it, merged back; a tag.
+      git('checkout', '-q', '-b', 'feat')
+      git('mv', 'src/b.ts', 'src/c.ts')
+      writeFileSync(join(project, 'blob.bin'), Buffer.from([0, 1, 2, 0, 255]))
+      git('add', 'blob.bin')
+      git('commit', '-q', '-m', 'Rename b\n\nAnd a binary file.')
+      git('checkout', '-q', 'main')
+      git('merge', '-q', '--no-ff', '-m', 'Merge feat', 'feat')
+      git('tag', 'v1')
+      const page = parseHistory((await moka.projectGit(project, historyArgs(0, 2, true)))!, 2)
+      expect(page.more).toBe(true)
+      expect(page.commits.map((commit) => commit.subject)).toEqual(['Merge feat', 'Rename b'])
+      const [merge, renamed] = page.commits as [(typeof page.commits)[0], (typeof page.commits)[0]]
+      expect(merge).toMatchObject({ head: true, refs: [{ name: 'main', kind: 'branch' }, { name: 'v1', kind: 'tag' }] })
+      expect(merge.parents).toEqual([first, renamed.hash])
+      expect(renamed.refs).toEqual([{ name: 'feat', kind: 'branch' }])
+      expect(parseHistory((await moka.projectGit(project, historyArgs(2, 2, true)))!, 2)).toMatchObject({ more: false, commits: [{ hash: first, parents: [] }] })
+
+      expect(parseCommitInfo((await moka.projectGit(project, commitArgs(renamed.hash)))!)).toMatchObject({ subject: 'Rename b', body: 'And a binary file.' })
+
+      const compare = async (base: string | null, compared: string) => {
+        const [lines, kinds] = comparisonArgs(base, compared)
+        return parseComparison((await moka.projectGit(project, lines))!, (await moka.projectGit(project, kinds))!)
+      }
+      expect(await compare(first, merge.hash)).toEqual([
+        { path: 'blob.bin', status: 'A', added: 0, removed: 0, binary: true },
+        { path: 'src/c.ts', from: 'src/b.ts', status: 'R', added: 0, removed: 0 },
+      ])
+      // A first commit alone; the files on disk against HEAD, and back.
+      expect((await compare(null, first)).map((file) => file.path)).toEqual(['.gitignore', 'a.md', 'src/b.ts'])
+      expect(await compare('HEAD', WORKTREE)).toEqual([{ path: 'a.md', status: 'M', added: 1, removed: 1 }])
+      expect(await compare(WORKTREE, 'HEAD')).toEqual([{ path: 'a.md', status: 'M', added: 1, removed: 1 }])
+      const patch = await moka.projectGit(project, comparedArgs('HEAD', WORKTREE, 'a.md'))
+      expect(patch).toContain('-# A\n+# A, changed')
+      expect(await moka.projectGit(project, comparedArgs(WORKTREE, 'HEAD', 'a.md'))).toContain('-# A, changed\n+# A')
+      expect(await moka.projectGit(project, comparedArgs(first, merge.hash, 'src/c.ts', 'src/b.ts'))).toContain('rename to src/c.ts')
+      expect(() => comparisonArgs('--output=x', 'HEAD')).toThrow('not a commit')
     })
 
     it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('says null for a folder out of any repository', async () => {

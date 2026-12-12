@@ -379,7 +379,7 @@ def change(root, change):
 
 
 #: git's commands the workspace runs, and options that would write or run something.
-GIT_COMMANDS = ("status", "diff", "show")
+GIT_COMMANDS = ("status", "diff", "show", "log")
 GIT_REFUSED = ("--output", "--ext-diff", "--textconv", "-c", "--exec-path", "--git-dir", "--work-tree")
 
 

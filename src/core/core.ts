@@ -16,7 +16,7 @@ import { isAbsolute } from 'node:path'
 import { checkAnswers, checked, checkMessage, checkSettings, text } from './checks'
 import { logged } from './log'
 import { pullSandboxes, recordChanges, sandboxState, turnChanges, type SandboxState } from './setup-turn'
-import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, isHex, projectKey, type RemovedWhy } from '../shared'
+import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, isHex, projectKey, WORKTREE, type ChangedFile, type CommitInfo, type CommitPage, type RemovedWhy } from '../shared'
 import type {
   Activity,
   HostState,
@@ -32,7 +32,7 @@ import type {
   SetupInfo,
 } from '../shared'
 import { mokaProjectKey, readRoles } from './moka-files'
-import { GIT_STATUS, gitDiffArgs, parseGitStatus, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
+import { checkedRev, commitArgs, comparedArgs, comparisonArgs, GIT_STATUS, gitDiffArgs, historyArgs, parseCommitInfo, parseComparison, parseGitStatus, parseHistory, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
 import { listedModels, type Moka } from './moka'
 import { checkHost, type RemoteMoka } from './remote'
 import { Session, type Numbered } from './session'
@@ -45,6 +45,9 @@ export type { SessionInfo }
 export { MAX_PROMPT } from './checks'
 /** The longest title kept from a first message. */
 const TITLE = 80
+
+/** Commits a history page has unless asked otherwise. */
+const HISTORY_PAGE = 200
 
 export interface CoreEvents {
   event: [string, Numbered]
@@ -533,6 +536,57 @@ export class Core extends EventEmitter<CoreEvents> {
   async setProjectSandbox(where: unknown, sandbox: unknown): Promise<void> {
     const project = this.knownProject(where)
     await this.mokaOf(project.host).setProjectSandbox(project.path, sandbox === null ? null : checked(sandbox, 'sandbox'))
+  }
+
+  /**
+   * A page of the project's history (FOUNDATIONAL_DECISIONS.md, 2026-12-12):
+   * `limit` commits after `skip`, newest first; every local branch and tag
+   * (`all`), else HEAD's line. null: no repository, or no commit yet.
+   */
+  async history(where: unknown, skip: unknown, limit: unknown, all: unknown): Promise<CommitPage | null> {
+    const { host, path: root } = this.placeOf(where)
+    const count = Math.min(Math.max(1, Math.floor(Number(limit)) || HISTORY_PAGE), 1000)
+    const output = await this.mokaOf(host).projectGit(root, historyArgs(Math.max(0, Math.floor(Number(skip)) || 0), count, all === true))
+    return output === null ? null : parseHistory(output, count)
+  }
+
+  /** One commit, its whole message; null when there is no such commit. */
+  async commit(where: unknown, hash: unknown): Promise<CommitInfo | null> {
+    const { host, path: root } = this.placeOf(where)
+    const output = await this.mokaOf(host).projectGit(root, commitArgs(String(hash)))
+    return (output !== null && parseCommitInfo(output)) || null
+  }
+
+  /**
+   * What changed from `base` to `compared`, file by file: two commits, a
+   * commit and the files on disk (`WORKTREE`, new files git does not know
+   * as added), or a first commit alone (`base` null). null: no repository,
+   * or a side that is not a commit.
+   */
+  async comparison(where: unknown, base: unknown, compared: unknown): Promise<ChangedFile[] | null> {
+    const { host, path: root } = this.placeOf(where)
+    const [from, to] = [base === null ? null : checkedRev(String(base)), checkedRev(String(compared))]
+    if (from === to) return []
+    const moka = this.mokaOf(host)
+    const [lines, kinds] = comparisonArgs(from, to)
+    const [numstat, names] = await Promise.all([moka.projectGit(root, lines), moka.projectGit(root, kinds)])
+    if (numstat === null || names === null) return null
+    const files = parseComparison(numstat, names)
+    // The files on disk on one side: the new ones git does not know, added (or, on the base's side, deleted).
+    if (from === WORKTREE || to === WORKTREE) {
+      const status = await moka.projectGit(root, GIT_STATUS)
+      for (const file of status === null ? [] : parseGitStatus(status).files) {
+        if (file.status === '?') files.push({ path: file.path, status: to === WORKTREE ? 'A' : 'D', added: 0, removed: 0, untracked: true })
+      }
+    }
+    return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  }
+
+  /** One file's diff from `base` to `compared` (`comparison`'s sides; a rename: its old path, `from`); null: none to give. */
+  async compared(where: unknown, base: unknown, compared: unknown, path: unknown, from?: unknown): Promise<string | null> {
+    const { host, path: root } = this.placeOf(where)
+    const args = comparedArgs(base === null ? null : checkedRev(String(base)), checkedRev(String(compared)), String(path), from === undefined ? undefined : String(from))
+    return args.length ? this.mokaOf(host).projectGit(root, args) : ''
   }
 
   /** The session's project's repository: its branch and changed files; null when it is not in one. */
