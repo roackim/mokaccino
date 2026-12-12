@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-solid'
+import { Bot, Plus } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { busyStatus, accentColor, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
@@ -13,7 +13,7 @@ import { fromShown, toDraft } from './images'
 import { Home } from './components/Home'
 import { SettingsPage, setSettingsPage, type PageId as SettingsPageId } from './components/SettingsPage'
 import { type AnswerBinding } from './components/Pending'
-import { RightBar, type PanelKind } from './components/RightBar'
+import { PanelButton, RightBar, type PanelKind } from './components/RightBar'
 import { SessionsPanel } from './components/SessionsPanel'
 import { FilesPanel } from './components/FilesPanel'
 import { Guarded, Notices } from './components/Notices'
@@ -601,7 +601,8 @@ export function App() {
   // The right panel: which one is open, the last one opened (Ctrl+B opens it again), its width dragged by its edge.
   const PANEL_WIDTH = 260
   const STRIP_WIDTH = 40
-  const asPanel = (text: string) => (text ? (text as PanelKind) : undefined)
+  // 'session' was the roles and sandboxes together (split 2026-12-12): its sandboxes now.
+  const asPanel = (text: string) => (text === 'session' ? 'sandboxes' : text ? (text as PanelKind) : undefined)
   const panel = persisted<PanelKind | null>('panel', null, asPanel, { write: (kind) => kind ?? '' })
   const lastPanel = persisted<PanelKind>('panel-last', 'files', asPanel, { write: String })
   const openPanel = (kind: PanelKind | null) => {
@@ -1271,15 +1272,15 @@ export function App() {
             ) : (
               <Show when={shownProject()} keyed>
                 {(project) => (
-                  <Guarded what="The role and sandbox">
+                  <Guarded what={kind === 'roles' ? 'The roles' : 'The sandboxes'}>
                     <RolePanel
+                      part={kind === 'roles' ? 'roles' : 'sandboxes'}
                       project={project}
                       onOpenRole={(focus) => openConfig('roles', focus)}
                       onOpenSandbox={(focus) => openConfig('sandboxes', focus)}
                       onCopy={(part, entry) => {
                         void call(copyToProject(part, entry, project, mokaSaved), 'Could not copy it').then((focus) => focus && openConfig(part, focus))
                       }}
-                      onNewSandbox={() => void setup(projectSession() ?? project)}
                       onTerminal={(name) => void openTerminal(name)}
                     />
                   </Guarded>
@@ -1287,6 +1288,27 @@ export function App() {
               </Show>
             )
           }
+          actions={(kind) =>
+            kind === 'roles' ? (
+              <PanelButton label="New role" onClick={() => openConfig('roles')}>
+                <Plus size={14} />
+              </PanelButton>
+            ) : kind === 'sandboxes' ? (
+              <>
+                <Show when={shownProject()}>
+                  {(project) => (
+                    <PanelButton label="New sandbox with the agent" onClick={() => void setup(projectSession() ?? project())}>
+                      <Bot size={14} />
+                    </PanelButton>
+                  )}
+                </Show>
+                <PanelButton label="New sandbox" onClick={() => openConfig('sandboxes')}>
+                  <Plus size={14} />
+                </PanelButton>
+              </>
+            ) : undefined
+          }
+          projectName={shownProject() && folderName(shownProject()!.path)}
           open={panel()}
           onOpen={openPanel}
           width={panelWidth()}

@@ -1,31 +1,31 @@
-import { Bot, ChevronDown, ChevronRight, CopyPlus, Globe, Plus, Shield, SquareTerminal, UserCog } from 'lucide-solid'
+import { CopyPlus, Globe, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
 import { isHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
 import { api } from '../api'
-import { persisted } from '../persisted'
 import { load as loadMokaConfig, saved } from '../moka-config'
 import { paint } from './ui/paint'
 
 export interface RolePanelProps {
+  /** Which list: the Roles panel's or the Sandboxes panel's. */
+  part: 'roles' | 'sandboxes'
   project: Project
   /** Opens the roles (or sandboxes) form in a tab, on one of them; none: a new one. */
   onOpenRole: (focus?: { name: string; project?: string }) => void
   onOpenSandbox: (focus?: { name: string; project?: string }) => void
   /** Copies a global one into the project (same name: it replaces the global one there). */
   onCopy: (part: 'roles' | 'sandboxes', entry: RoleEntry | SandboxEntry) => void
-  /** A sandbox made with the agent (a setup session). */
-  onNewSandbox?: () => void
   /** Opens a terminal in sandbox `name`. */
   onTerminal: (name: string) => void
 }
 
 /**
- * moka's sandboxes and roles for the project on screen, as VS Code's views:
- * a section each (folded or not, kept), its buttons on hover. One list a
- * section: the project's own first (tagged), then the global ones; a
- * global one the project has its own of is dimmed. A row opens its form in
- * a tab; a global one copies into the project (same name: it replaces it there).
+ * moka's roles, or its sandboxes, for the project on screen (a panel each;
+ * their "new" buttons at the panel's title): the project's own first
+ * (tagged), then the global ones; a global one the project has its own of
+ * is dimmed. A row opens its form in a tab; a global one copies into the
+ * project (same name: it replaces it there). Sandboxes: the project's one
+ * picked over the list.
  */
 export function RolePanel(props: RolePanelProps) {
   onMount(() => void loadMokaConfig())
@@ -66,33 +66,17 @@ export function RolePanel(props: RolePanelProps) {
 
   return (
     <div class="min-h-0 flex-1 overflow-auto pb-4">
-      <Section
-        id="sandboxes"
-        title="Sandboxes"
-        count={saved.sandboxes ? sandboxCount() : undefined}
-        actions={
-          <>
-            <Show when={props.onNewSandbox}>
-              <HeadButton label="New sandbox with the agent" onClick={() => props.onNewSandbox!()}>
-                <Bot size={14} />
-              </HeadButton>
-            </Show>
-            <HeadButton label="New sandbox" onClick={() => props.onOpenSandbox()}>
-              <Plus size={14} />
-            </HeadButton>
-          </>
-        }
-      >
+      <Show when={props.part === 'sandboxes'}>
         <Show when={saved.sandboxes} fallback={<Hint>Reading…</Hint>}>
           <Show when={sandboxCount()}>
-            <div class="flex items-center gap-2 py-1 pr-3 pl-7">
-              <label for="project-sandbox" class="shrink-0 text-small text-muted">
-                The project's
+            <div class="flex flex-col gap-1 pt-1 pr-3 pl-4">
+              <label for="project-sandbox" class="text-small text-muted">
+                This project's sandbox
               </label>
               <select
                 id="project-sandbox"
                 aria-label="The project's sandbox"
-                class="field h-7 min-w-0 flex-1"
+                class="field h-7 w-full min-w-0"
                 value={chosen() ?? ''}
                 disabled={chosen.loading}
                 onChange={(event) => void choose(event.currentTarget.value)}
@@ -131,17 +115,8 @@ export function RolePanel(props: RolePanelProps) {
             </For>
           </Show>
         </Show>
-      </Section>
-      <Section
-        id="roles"
-        title="Roles"
-        count={saved.roles ? roleCount() : undefined}
-        actions={
-          <HeadButton label="New role" onClick={() => props.onOpenRole()}>
-            <Plus size={14} />
-          </HeadButton>
-        }
-      >
+      </Show>
+      <Show when={props.part === 'roles'}>
         <Show when={saved.roles} fallback={<Hint>Reading…</Hint>}>
           <Show when={roleCount()} fallback={<Hint>No role.</Hint>}>
             <For each={[...mine(roles()), ...globals(roles())]}>
@@ -163,7 +138,7 @@ export function RolePanel(props: RolePanelProps) {
             </For>
           </Show>
         </Show>
-      </Section>
+      </Show>
     </div>
   )
 }
@@ -175,60 +150,8 @@ const roleColor = (role: RoleEntry): string | undefined =>
 /** A sandbox's type, unless its name says it already. */
 const sandboxNote = (sandbox: SandboxEntry) => (sandbox.name === sandbox.type ? '' : sandbox.type)
 
-/** Which sections are folded, kept (once `rolePanelFolded`). */
-const folded = persisted<string[]>(
-  'role-panel-folded',
-  [],
-  (text) => {
-    const value = JSON.parse(text) as unknown
-    return Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : undefined
-  },
-  { was: 'rolePanelFolded' },
-)
-const toggleFolded = (id: string) => folded.set(folded().includes(id) ? folded().filter((one) => one !== id) : [...folded(), id])
-
-function Section(props: { id: string; title: string; count?: number; actions?: JSX.Element; children: JSX.Element }) {
-  const open = () => !folded().includes(props.id)
-  return (
-    <section class="group/section">
-      <div class="flex h-7 items-center pr-2 hover:bg-raised">
-        <button
-          type="button"
-          class="flex h-full min-w-0 flex-1 items-center gap-1 pl-2 text-small font-semibold tracking-wide text-muted uppercase"
-          aria-expanded={open()}
-          onClick={() => toggleFolded(props.id)}
-        >
-          {open() ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          <span>{props.title}</span>
-          <Show when={props.count !== undefined}>
-            <span class="ml-1 font-normal tracking-normal normal-case opacity-70">{props.count}</span>
-          </Show>
-        </button>
-        <div class="hidden items-center gap-0.5 group-hover/section:flex group-focus-within/section:flex">{props.actions}</div>
-      </div>
-      <Show when={open()}>
-        <div class="pt-0.5 pb-2">{props.children}</div>
-      </Show>
-    </section>
-  )
-}
-
 function Hint(props: { children: string }) {
-  return <div class="py-1 pr-3 pl-7 text-small text-muted">{props.children}</div>
-}
-
-function HeadButton(props: { label: string; onClick: () => void; children: JSX.Element }) {
-  return (
-    <button
-      type="button"
-      class="flex size-6 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text"
-      title={props.label}
-      aria-label={props.label}
-      onClick={() => props.onClick()}
-    >
-      {props.children}
-    </button>
-  )
+  return <div class="py-1 pr-3 pl-4 text-small text-muted">{props.children}</div>
 }
 
 /**
@@ -255,7 +178,7 @@ function Row(props: {
     <div class={`group/row flex h-7 items-center hover:bg-raised ${props.dim ? 'opacity-45' : ''}`}>
       <button
         type="button"
-        class="flex h-full min-w-0 flex-1 items-center gap-2 pl-7 text-left"
+        class="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-left"
         title={props.dim ? `${props.name}: replaced in this project by its own` : props.name}
         onClick={() => props.onClick()}
       >

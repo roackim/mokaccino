@@ -171,8 +171,8 @@ they show a state. Few icons; a text label when an icon is unclear.
   holds a draft; else a hollow `muted` dot (filled: unread; hollow: read).
   Color means "something for you": a title is `bright` while its session
   runs, waits for you, has news, or is on screen; every other title is
-  `muted`. The project holding the session on screen has its folder in
-  `attention` (yellow). Settings › Appearance › Text sizes › Sidebar
+  `muted`. The project on screen has its folder in `attention` (yellow)
+  and its name `bright` and semibold; the others' names are `text`. Settings › Appearance › Text sizes › Sidebar
   (16 px by default) scales the sidebar's text and rows alone (`.scaled`:
   its `--size`, `--spacing` and type scale from `--scale`, the size over
   16; icons keep their size); the project panel has its own the same way. A folded project shows its
@@ -200,7 +200,7 @@ they show a state. Few icons; a text label when an icon is unclear.
 - **A terminal is a tab** ("Terminal", "Terminal 2"…), opened by Ctrl+`
   or the strip's terminal icon (under the panels' icons: it opens a tab,
   not a panel). One in a sandbox: the terminal icon on each sandbox's
-  row (Role & sandbox panel), or the strip's terminal icon's right-click
+  row (Sandboxes panel), or the strip's terminal icon's right-click
   menu (Ctrl+Shift+` opens it beside the icon): "New terminal", then "In
   <sandbox>" for each. Its tab has a green shield for icon (the sandboxes'
   color), the sandbox in its tooltip. Flat black, the file view's font and size (all bold if
@@ -240,11 +240,13 @@ they show a state. Few icons; a text label when an icon is unclear.
 - **The window** opens as it was left; the first time on 90 % of the
   widest screen (at most 2400 × 1400), centered.
 - **Right edge** (the side opposite the sidebar, a setting): a 40 px
-  strip of icons (Sessions, Files, Changes, Role & sandbox, with a
-  project on screen), `muted`, the open one `bright` on `hover`; the settings' gear
+  strip of icons (Sessions, Files, Changes, History, Roles, Sandboxes,
+  with a project on screen), `muted`, the open one `bright` on `hover`; the settings' gear
   at its foot, on every page. An icon opens its panel beside the strip;
   again closes it. The panel: an
-  uppercase title, 260 px, resized by its left edge as the sidebar
+  uppercase title, then "· <project>" (the project it is about), its
+  buttons at the right (Roles: a new role; Sandboxes: a new one, or one
+  made with the agent), 260 px, resized by its left edge as the sidebar
   (180–480 px, kept). **Sessions**: "+ New session", then all the
   project's sessions, newest first, as the sidebar's rows (state icon,
   title; rename and delete on hover), the one on screen on `hover`.

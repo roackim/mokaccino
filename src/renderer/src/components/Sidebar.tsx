@@ -192,6 +192,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
     <div>
       <div
         class={`group relative flex h-7 items-center gap-1 rounded-ui pr-1 pl-1 hover:bg-raised ${menu() ? 'bg-raised' : ''}`}
+        aria-current={current() ? 'true' : undefined}
         onMouseLeave={() => !menu() && setConfirming(false)}
         onContextMenu={(event) => {
           event.preventDefault()
@@ -241,7 +242,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
               <FolderInput size={14} class={folderTone()} />
             </Match>
           </Switch>
-          <span class={`ml-1 truncate ${reach().state === 'ready' ? 'text-bright' : 'text-muted'}`}>{name()}</span>
+          <span class={`ml-1 truncate ${reach().state !== 'ready' ? 'text-muted' : current() ? 'font-semibold text-bright' : 'text-text'}`}>{name()}</span>
           {/* Folded: its most urgent session's sign, so nothing waits out of sight. */}
           <Show when={collapsed() && urgent(props.sessions)}>
             {(session) => (

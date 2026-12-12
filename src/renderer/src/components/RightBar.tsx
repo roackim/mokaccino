@@ -1,15 +1,16 @@
-import { FolderTree, GitCompareArrows, GitGraph, MessagesSquare, Settings as Gear, SlidersHorizontal, SquareTerminal } from 'lucide-solid'
+import { FolderTree, GitCompareArrows, GitGraph, MessagesSquare, Settings as Gear, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { For, Show, createEffect, type Component, type JSX } from 'solid-js'
 
 /** The panels the strip of icons opens, at the window's edge opposite the sidebar. */
-export type PanelKind = 'sessions' | 'files' | 'changes' | 'history' | 'session'
+export type PanelKind = 'sessions' | 'files' | 'changes' | 'history' | 'roles' | 'sandboxes'
 
 const PANELS: { kind: PanelKind; title: string; icon: Component<{ size?: number }>; empty: string }[] = [
   { kind: 'sessions', title: 'Sessions', icon: MessagesSquare, empty: "The project's sessions." },
   { kind: 'files', title: 'Files', icon: FolderTree, empty: "The project's files and the repository's state." },
   { kind: 'changes', title: 'Changes', icon: GitCompareArrows, empty: 'What changed since the last commit.' },
   { kind: 'history', title: 'History', icon: GitGraph, empty: "The repository's commits." },
-  { kind: 'session', title: 'Role & sandbox', icon: SlidersHorizontal, empty: "The chat's role and sandbox, the project's and the global ones." },
+  { kind: 'roles', title: 'Roles', icon: UserCog, empty: "moka's roles, the project's and the global ones." },
+  { kind: 'sandboxes', title: 'Sandboxes', icon: Shield, empty: "moka's sandboxes, the project's and the global ones." },
 ]
 
 export interface RightBarProps {
@@ -37,6 +38,10 @@ export interface RightBarProps {
   terminalRef?: (button: HTMLButtonElement) => void
   /** What a panel holds; nothing yet: what it will hold, in one line. */
   content: (kind: PanelKind) => JSX.Element | undefined
+  /** The project the panels are about, named after the panel's title. */
+  projectName?: string
+  /** A panel's buttons, at its title's right. */
+  actions?: (kind: PanelKind) => JSX.Element | undefined
 }
 
 /**
@@ -72,8 +77,14 @@ export function RightBar(props: RightBarProps) {
             >
               <div class="mx-auto h-full w-0.5 transition-colors duration-150 group-hover/edge:bg-accent group-hover/edge:delay-200 group-active/edge:bg-accent group-active/edge:delay-0" />
             </div>
-            <div class="flex h-10 shrink-0 items-center px-4 text-small font-medium tracking-wide text-muted uppercase">
-              {panel().title}
+            <div class="flex h-10 shrink-0 items-center gap-1 pr-2 pl-4 text-small font-medium tracking-wide text-muted uppercase">
+              <span class="min-w-0 flex-1 truncate">
+                {panel().title}
+                <Show when={props.projectName}>
+                  <span class="font-normal tracking-normal normal-case"> · {props.projectName}</span>
+                </Show>
+              </span>
+              {props.actions?.(panel().kind)}
             </div>
             {props.content(panel().kind) ?? <div class="px-4 text-label text-muted">{panel().empty}</div>}
           </aside>
@@ -125,5 +136,20 @@ export function RightBar(props: RightBarProps) {
         </button>
       </nav>
     </>
+  )
+}
+
+/** A button at a panel's title's right (a new role, a new sandbox). */
+export function PanelButton(props: { label: string; onClick: () => void; children: JSX.Element }) {
+  return (
+    <button
+      type="button"
+      class="flex size-6 shrink-0 items-center justify-center rounded-ui text-muted normal-case hover:bg-hover hover:text-text"
+      title={props.label}
+      aria-label={props.label}
+      onClick={() => props.onClick()}
+    >
+      {props.children}
+    </button>
   )
 }

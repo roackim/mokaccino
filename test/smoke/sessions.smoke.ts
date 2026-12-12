@@ -51,6 +51,14 @@ describe('the app', () => {
     expect(await ui.evaluate<string[]>(pressed)).toEqual([])
     await ui.evaluate(`document.querySelector('[aria-expanded][title$="alpha"]').click()`)
     await ui.until(`${pressed}.join() === 'Files'`)
+    // The panel names the project it is about; the sidebar marks it.
+    await ui.until(`document.querySelector('aside[aria-label="Files"]')?.textContent.includes('Files · alpha')`)
+    expect(await ui.evaluate<string[]>(`[...document.querySelectorAll('[aria-current="true"]')].map((row) => row.textContent.trim())`)).toContain('alpha')
+    // Roles and sandboxes, a panel each.
+    await ui.click('nav[aria-label="Panels"] button', 'Roles')
+    await ui.until(`document.querySelector('aside[aria-label="Roles"]')?.innerText.includes('careful')`)
+    await ui.click('nav[aria-label="Panels"] button', 'Sandboxes')
+    await ui.until(`document.querySelector('aside[aria-label="Sandboxes"] [aria-label="The project\\'s sandbox"]')`)
     // Another panel open: showing the project again leaves it.
     await ui.click('nav[aria-label="Panels"] button', 'History')
     await ui.until(`${pressed}.join() === 'History'`)

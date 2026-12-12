@@ -2818,3 +2818,13 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   opens the right panel, if none is open: the last one used (Files at
   first). A project with tabs, or a panel already open (it is shared by
   every project), is left as it is.
+
+## Roles and sandboxes apart; the project on screen (2026-12-12)
+
+- The user: a panel each for roles and sandboxes, their own icons
+  (UserCog, Shield). One list a panel, no foldable sections; their "new"
+  buttons at the panel's title, always shown. A kept `session` panel (the
+  old one) opens as Sandboxes.
+- The project on screen, said cleanly: its name semibold and bright in
+  the sidebar (the others plain), its folder yellow as before, and every
+  panel's title names it ("FILES · alpha"): the panels are about it.
