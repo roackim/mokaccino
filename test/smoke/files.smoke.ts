@@ -127,6 +127,15 @@ describe('the app', () => {
     await ui.until(`${rows}.length > 5`)
     expect(await ui.evaluate<string>(`${rows}[0]`)).toContain('History')
     expect(await ui.evaluate<string[]>(rows)).toEqual(expect.arrayContaining([expect.stringMatching(/Show or hide the panel.*Ctrl\+B/)]))
+    // One that cannot run now is listed, dimmed, and says why when picked.
+    await ui.key('Escape', 'Escape', 27)
+    await ui.key('p', 'KeyP', 80, CTRL)
+    await ui.call('Input.insertText', { text: 'stop the turn' })
+    await ui.until(`${rows}[0]?.includes('No turn is running')`)
+    await ui.key('Enter', 'Enter', 13)
+    await ui.until(`document.querySelector('[role=dialog] [role=alert]')?.textContent.includes('No turn is running')`)
+    await ui.call('Input.insertText', { text: '' })
+    await ui.evaluate(`(() => { const input = document.querySelector('[role=dialog] input'); input.value = '>'; input.dispatchEvent(new Event('input', { bubbles: true })) })()`)
     // The > erased: the project's files.
     await ui.key('Backspace', 'Backspace', 8)
     await ui.until(`document.querySelector('[role=listbox][aria-label=Files]')?.textContent.includes('notes.ts')`)

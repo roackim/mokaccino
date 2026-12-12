@@ -1,7 +1,7 @@
 import { ChevronRight, File } from 'lucide-solid'
 import { createMemo, createResource, createSignal, For, onMount, Show, untrack } from 'solid-js'
 import type { Project } from '../../../shared'
-import { rankCommands, type Command } from '../commands'
+import { canRun, rankCommands, whyNot, type Command } from '../commands'
 import { rank } from '../mentions'
 import { baseName } from '../views'
 import { errorText } from '../notices'
@@ -51,8 +51,11 @@ export function Palette(props: {
   const { chosen, setChosen, keys } = createPalette(() => rows().length, () => list, () => props.onClose())
   onMount(() => input.focus())
 
+  /** Why the command picked cannot run, said under the field. */
+  const [warning, setWarning] = createSignal<string>()
   const run = (row: Row | undefined) => {
     if (!row) return
+    if (row.kind === 'command' && !canRun(row.command)) return setWarning(whyNot(row.command))
     props.onClose()
     if (row.kind === 'file') return props.onOpen(row.path)
     recent.set([row.command.id, ...recent().filter((id) => id !== row.command.id)].slice(0, 20))
@@ -84,6 +87,7 @@ export function Palette(props: {
           onInput={(event) => {
             setQuery(event.currentTarget.value)
             setChosen(0)
+            setWarning(undefined)
           }}
           onKeyDown={(event) => {
             if (keys(event)) return
@@ -93,6 +97,11 @@ export function Palette(props: {
             }
           }}
         />
+        <Show when={warning()}>
+          <div role="alert" class="border-b border-line px-3 py-1.5 text-small text-attention">
+            {warning()}
+          </div>
+        </Show>
         <div
           ref={list}
           class={`max-h-96 overflow-y-auto p-1 text-label ${commanding() ? '' : 'font-mono'}`}
@@ -106,6 +115,7 @@ export function Palette(props: {
                   role="option"
                   aria-selected={index() === chosen()}
                   class="flex h-8 cursor-pointer items-center gap-2 rounded-ui px-2.5 aria-selected:bg-hover"
+                  aria-disabled={row.kind === 'command' && !canRun(row.command) ? 'true' : undefined}
                   onMouseMove={() => setChosen(index())}
                   onClick={() => run(row)}
                 >
@@ -125,9 +135,14 @@ export function Palette(props: {
                       <>
                         <span class="shrink-0 text-muted">{command().group}</span>
                         <ChevronRight size={12} class="-mx-1 shrink-0 text-muted/60" />
-                        <span class="min-w-0 flex-1 truncate text-text">{command().label}</span>
-                        <Show when={command().keys}>
-                          <span class="shrink-0 font-mono text-meta text-muted">{command().keys}</span>
+                        <span class={`min-w-0 flex-1 truncate ${canRun(command()) ? 'text-text' : 'text-muted/70'}`}>{command().label}</span>
+                        <Show
+                          when={canRun(command())}
+                          fallback={<span class="shrink-0 text-small text-muted/70 italic">{whyNot(command())}</span>}
+                        >
+                          <Show when={command().keys}>
+                            <span class="shrink-0 font-mono text-meta text-muted">{command().keys}</span>
+                          </Show>
                         </Show>
                       </>
                     )}

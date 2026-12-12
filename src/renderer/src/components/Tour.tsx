@@ -1,5 +1,5 @@
-import { X } from 'lucide-solid'
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { Check, X } from 'lucide-solid'
+import { createEffect, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
 import { paint } from './ui/paint'
 
 /** One step of the tour: what it points at, what it says, and when it is done (by doing it). */
@@ -31,12 +31,19 @@ const CARD = 340
 export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string | undefined) => void; onClose: () => void }) {
   const index = () => props.steps.findIndex((step) => step.id === props.at)
   const step = () => props.steps[index()]
-  /** The next step not done yet after `from` (-1: from the start); none: the end. */
-  const after = (from: number) => props.steps.slice(from + 1).find((one) => !one.done())?.id
-  // Done (by the user, now or before): the next one.
+  /** The step after the one now; none: the end. */
+  const next = () => props.steps[index() + 1]?.id
+  /** The step now was done already when the tour reached it: said so, and "Next" goes on. */
+  const [already, setAlready] = createSignal(false)
+  createEffect(
+    on(step, (now) => {
+      setAlready(!!now && untrack(now.done))
+    }),
+  )
+  // Done while on it: the next one.
   createEffect(() => {
     const now = step()
-    if (now?.done()) props.onStep(after(index()))
+    if (now?.done() && !untrack(already)) props.onStep(next())
   })
 
   const [rect, setRect] = createSignal<DOMRect>()
@@ -113,18 +120,29 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
               </button>
             </div>
             <p class="mt-1 text-label text-text">{now().text}</p>
+            <Show when={already() && now().done()}>
+              <p class="mt-2 flex items-center gap-1.5 text-label text-done">
+                <Check size={13} />
+                Already done
+              </p>
+            </Show>
             <div class="mt-3 flex items-center gap-2">
               <span class="flex flex-1 gap-1" aria-label={`Step ${index() + 1} of ${props.steps.length}`}>
                 <For each={props.steps}>
                   {(one, at) => <span class={`size-1.5 rounded-full ${at() === index() ? 'bg-accent' : one.done() ? 'bg-done/60' : 'bg-edge'}`} />}
                 </For>
               </span>
-              <Show when={now().optional}>
-                <button type="button" class="button" onClick={() => props.onStep(after(index()))}>
+              <Show when={already() && now().done()}>
+                <button type="button" class="button-primary" onClick={() => props.onStep(next())}>
+                  Next
+                </button>
+              </Show>
+              <Show when={now().optional && !(already() && now().done())}>
+                <button type="button" class="button" onClick={() => props.onStep(next())}>
                   Skip
                 </button>
               </Show>
-              <Show when={now().go && !rect()}>
+              <Show when={now().go && !rect() && !(already() && now().done())}>
                 <button type="button" class="button-primary" onClick={() => now().go!.run()}>
                   {now().go!.label}
                 </button>

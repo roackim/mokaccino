@@ -631,7 +631,9 @@ step: the window dimmed (60 %) around what it points at, an `accent`
 outline, and a card beside it (under, else above; 340 px): its title, a
 line or two, a dot per step (`accent` the one now, `done` the done
 ones), "Skip" on the optional one, and a primary button that takes you
-there when nothing of it is on screen. A step ends when you do it.
+there when nothing of it is on screen. A step ends when you do it; it
+starts from the first step, and one done already says "Already done"
+(`done`, a check) with Next in place of the other buttons.
 Last, "All set" and Close.
 
 ## Keyboard
@@ -647,7 +649,7 @@ Last, "All set" and Close.
 | Ctrl+B | show or hide the right panel (the last one opened) |
 | Ctrl+H | show or hide the sidebar |
 | Ctrl+E | open a file of the project (as a view); `>` first turns it to the commands |
-| Ctrl+P / Ctrl+Shift+P | the command palette: every command that can run now, by a few letters of its words, the last ones run first, each with its shortcut |
+| Ctrl+P / Ctrl+Shift+P | the command palette: every command, by a few letters of its words, the last ones run first, each with its shortcut; one that cannot run now comes last, dimmed, with why (Enter says it) |
 | Ctrl+S | save the file shown (its tab's dot goes) |
 | in an editor | CodeMirror's: Ctrl+F find (Ctrl+H stays the sidebar's: replace is in the find panel), Ctrl+D the next match, Ctrl+/ comment, Tab indent, Alt+click more cursors |
 | Ctrl+O | open a project: the folder picker (a folder of this machine) |

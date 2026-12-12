@@ -2838,8 +2838,10 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   of QuickOpen).
 - Commands are a table in App.tsx beside the shortcuts (`commands.ts`:
   the type and the ranking): group, label, other words, the shortcut
-  shown (bound by the shortcuts table, not here), when it can run. Only
-  those that can run are listed; the 20 run last are kept and come first.
+  shown (bound by the shortcuts table, not here), when it can run and why
+  not. Those that cannot run come after the others, dimmed, their reason
+  in place of the shortcut; Enter on one says the reason under the field
+  (the user: listed, not hidden). The 20 run last are kept and come first.
   The shortcuts' inline actions moved to named functions both use.
 - The match, word by word: a word of the command starting with it, then
   inside one, then its letters in order, but only mostly at word starts
@@ -2854,6 +2856,8 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   composer), when it is done, where "go" takes the user when nothing of
   it is on screen. The step is kept (`tour` in the window's state): the
   tour goes on after a restart.
-- Done tests: a server answers; a project exists; a session ran a turn;
+- Always from the start (2026-12-12, the user): a step done when reached
+  shows "Already done" and Next; one done while on it moves on by itself.
+- Done tests: a server answers; a project on screen (not merely listed); a session ran a turn;
   the Sandboxes panel looked at 2.5 s (or skipped); a panel opened other
   than the one open when the step began.

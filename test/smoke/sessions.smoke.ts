@@ -69,27 +69,41 @@ describe('the app', () => {
     await ui.quit()
   })
 
-  it('takes the tour from the palette: done steps passed, each ends by doing it, the sandbox skipped', async () => {
+  it('takes the tour from the palette, always from the start: done steps said so, each ends by doing it', async () => {
     run.model.script([{ text: 'hello' }])
     const ui = await run.launch()
     await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
-    const card = `document.querySelector('[role=dialog][aria-label=Tour]')?.textContent ?? ''`
-    await ui.key('p', 'KeyP', 80, CTRL)
-    await ui.call('Input.insertText', { text: 'tour' })
-    await ui.until(`document.querySelector('[aria-label=Commands]')?.textContent.includes('Take the tour')`)
-    await ui.key('Enter', 'Enter', 13)
-    // A server answers and alpha is open: the tour starts at the chat.
+    const card = `(document.querySelector('[role=dialog][aria-label=Tour]')?.textContent ?? '')`
+    const tour = '[role=dialog][aria-label=Tour] button'
+    const start = async () => {
+      await ui.key('p', 'KeyP', 80, CTRL)
+      await ui.call('Input.insertText', { text: 'tour' })
+      await ui.until(`document.querySelector('[aria-label=Commands]')?.textContent.includes('Take the tour')`)
+      await ui.key('Enter', 'Enter', 13)
+    }
+    await start()
+    // A server answers already: said so, Next goes on.
+    await ui.until(`${card}.includes('Connect a model server') && ${card}.includes('Already done')`)
+    await ui.click(tour, 'Next')
+    // alpha is in the list but not on screen: the step waits for it.
+    await ui.until(`${card}.includes('Open a project')`)
+    expect(await ui.evaluate<string>(card)).not.toContain('Already done')
+    await ui.evaluate(`document.querySelector('[aria-expanded][title$="alpha"]').click()`)
     await ui.until(`${card}.includes('Chat with the agent')`)
-    await ui.click('button', 'Start a session')
+    await ui.click(tour, 'Start a session')
     await ui.until(`document.querySelector('textarea')`)
     await ui.send('Hi')
     await ui.until(`${card}.includes('A sandbox, if you want one')`)
-    await ui.click('[role=dialog][aria-label=Tour] button', 'Skip')
+    await ui.click(tour, 'Skip')
     await ui.until(`${card}.includes("The project's panels")`)
     await ui.click('nav[aria-label="Panels"] button', 'History')
     await ui.until(`${card}.includes('All set')`)
-    await ui.click('[role=dialog][aria-label=Tour] button', 'Close')
+    await ui.click(tour, 'Close')
     await ui.until(`!document.querySelector('[role=dialog][aria-label=Tour]')`)
+    // Again: from the start.
+    await start()
+    await ui.until(`${card}.includes('Connect a model server')`)
+    await ui.click(tour, 'End the tour')
     expect(ui.errors).toEqual([])
     await ui.quit()
   })

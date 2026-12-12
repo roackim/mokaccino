@@ -27,11 +27,13 @@ describe('commands', () => {
     expect(ids('files')[0]).toBe('panel.files')
     expect(ids('tuto')).toEqual(['tour'])
     expect(ids('set serv')).toEqual(['settings.servers'])
-    expect(ids('stop')).toEqual([])
+    // One that cannot run now: still found, after those that can.
+    expect(ids('stop')).toEqual(['session.stop'])
+    expect(ids('s').at(-1)).toBe('session.stop')
   })
 
   it('lists the ones used last first when nothing is typed', () => {
-    expect(ids('')).toEqual(['panel.files', 'terminal.new', 'tour', 'settings.servers'])
-    expect(ids('', ['tour', 'settings.servers'])).toEqual(['tour', 'settings.servers', 'panel.files', 'terminal.new'])
+    expect(ids('')).toEqual(['panel.files', 'terminal.new', 'tour', 'settings.servers', 'session.stop'])
+    expect(ids('', ['tour', 'settings.servers'])).toEqual(['tour', 'settings.servers', 'panel.files', 'terminal.new', 'session.stop'])
   })
 })

@@ -937,13 +937,15 @@ export function App() {
    * The palette's commands (Ctrl+P), by group; each with its shortcut when it
    * has one (the table above binds it). Only those that can run are listed.
    */
+  /** Why a command of the project cannot run: none on screen, or the settings over it. */
+  const needsProject = () => (shown() && settingsOpen() ? 'Close the settings first' : 'Open a project first')
   const COMMANDS: Command[] = [
-    { id: 'file.open', group: 'Go', label: 'Open a file…', keys: 'Ctrl+E', when: inProject, run: () => setPalette('files') },
+    { id: 'file.open', why: needsProject, group: 'Go', label: 'Open a file…', keys: 'Ctrl+E', when: inProject, run: () => setPalette('files') },
     { id: 'home', group: 'Go', label: 'Home', keys: 'Ctrl+0', run: () => home() },
-    { id: 'session.new', group: 'Session', label: 'New session', also: 'chat', when: () => inProject() && !!shownProject(), run: () => void create(shownProject()!) },
-    { id: 'session.stop', group: 'Session', label: 'Stop the turn', keys: 'Escape', when: () => !!active() && running(), run: () => stop() },
+    { id: 'session.new', why: needsProject, group: 'Session', label: 'New session', also: 'chat', when: () => inProject() && !!shownProject(), run: () => void create(shownProject()!) },
+    { id: 'session.stop', why: 'No turn is running', group: 'Session', label: 'Stop the turn', keys: 'Escape', when: () => !!active() && running(), run: () => stop() },
     {
-      id: 'session.compact',
+      id: 'session.compact', why: 'Open a session, between turns',
       group: 'Session',
       label: 'Compact the context',
       also: 'summarize',
@@ -953,7 +955,7 @@ export function App() {
     { id: 'project.open', group: 'Project', label: 'Open a folder…', keys: 'Ctrl+O', run: () => pickFolder() },
     { id: 'project.remote', group: 'Project', label: 'Open over SSH…', also: 'remote host', keys: 'Ctrl+Shift+O', run: () => openRemote() },
     {
-      id: 'project.copy-path',
+      id: 'project.copy-path', why: needsProject,
       group: 'Project',
       label: "Copy the project's path",
       when: () => !!shownProject(),
@@ -963,24 +965,24 @@ export function App() {
       },
     },
     {
-      id: 'project.reveal',
+      id: 'project.reveal', why: 'Only for a project on this machine',
       group: 'Project',
       label: 'Show in the file manager',
       when: () => shownProject()?.host === 'local',
       run: () => void api.reveal(shownProject()!.path).catch(() => {}),
     },
-    { id: 'project.hide', group: 'Project', label: 'Hide the project', when: () => !!shownProject(), run: () => void hideProject(shownProject()!) },
-    { id: 'panel.toggle', group: 'View', label: 'Show or hide the panel', keys: 'Ctrl+B', when: inProject, run: () => togglePanel() },
+    { id: 'project.hide', why: needsProject, group: 'Project', label: 'Hide the project', when: () => !!shownProject(), run: () => void hideProject(shownProject()!) },
+    { id: 'panel.toggle', why: needsProject, group: 'View', label: 'Show or hide the panel', keys: 'Ctrl+B', when: inProject, run: () => togglePanel() },
     { id: 'sidebar.toggle', group: 'View', label: 'Show or hide the sidebar', keys: 'Ctrl+H', run: () => sidebarHidden.set(!sidebarHidden()) },
     ...PANELS.map(
-      (one): Command => ({ id: `panel.${one.kind}`, group: 'Panel', label: one.title, when: inProject, run: () => openPanel(one.kind) }),
+      (one): Command => ({ id: `panel.${one.kind}`, group: 'Panel', label: one.title, when: inProject, why: needsProject, run: () => openPanel(one.kind) }),
     ),
-    { id: 'tab.close', group: 'Tab', label: 'Close the tab', keys: 'Ctrl+W', when: () => !!focusedTab() && !settingsOpen(), run: () => closeFocused() },
-    { id: 'tab.next', group: 'Tab', label: 'Next tab', keys: 'Ctrl+Tab', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => nextTab() },
-    { id: 'tab.previous', group: 'Tab', label: 'Previous tab', keys: 'Ctrl+Shift+Tab', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => nextTab(true) },
-    { id: 'tab.split', group: 'Tab', label: 'Move the tab to the right', also: 'split', keys: 'Ctrl+\\', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => splitRight() },
+    { id: 'tab.close', why: 'No tab open', group: 'Tab', label: 'Close the tab', keys: 'Ctrl+W', when: () => !!focusedTab() && !settingsOpen(), run: () => closeFocused() },
+    { id: 'tab.next', why: 'No other tab here', group: 'Tab', label: 'Next tab', keys: 'Ctrl+Tab', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => nextTab() },
+    { id: 'tab.previous', why: 'No other tab here', group: 'Tab', label: 'Previous tab', keys: 'Ctrl+Shift+Tab', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => nextTab(true) },
+    { id: 'tab.split', why: 'No other tab here', group: 'Tab', label: 'Move the tab to the right', also: 'split', keys: 'Ctrl+\\', when: () => (focusedGroup()?.group.tabs.length ?? 0) > 1, run: () => splitRight() },
     {
-      id: 'tab.keep',
+      id: 'tab.keep', why: 'The tab shown is not a preview',
       group: 'Tab',
       label: 'Keep the preview open',
       when: () => {
@@ -990,20 +992,20 @@ export function App() {
       },
       run: () => keepTabKey(tabKey(focusedTab()!)),
     },
-    { id: 'file.save', group: 'File', label: 'Save', keys: 'Ctrl+S', when: () => focusedTab()?.kind === 'file' && !settingsOpen(), run: () => saveFocused() },
+    { id: 'file.save', why: 'No file shown', group: 'File', label: 'Save', keys: 'Ctrl+S', when: () => focusedTab()?.kind === 'file' && !settingsOpen(), run: () => saveFocused() },
     {
-      id: 'git.uncommitted',
+      id: 'git.uncommitted', why: needsProject,
       group: 'Git',
       label: 'Uncommitted changes',
       also: 'diff',
       when: inProject,
       run: () => openView({ kind: 'commit', hash: WORKTREE }),
     },
-    { id: 'git.history', group: 'Git', label: 'History', also: 'log commits', when: inProject, run: () => openPanel('history') },
-    { id: 'terminal.new', group: 'Terminal', label: 'New terminal', keys: 'Ctrl+`', when: inProject, run: () => void openTerminal() },
-    { id: 'terminal.sandbox', group: 'Terminal', label: 'New terminal in a sandbox…', keys: 'Ctrl+Shift+`', when: inProject, run: () => askTerminal() },
+    { id: 'git.history', why: needsProject, group: 'Git', label: 'History', also: 'log commits', when: inProject, run: () => openPanel('history') },
+    { id: 'terminal.new', why: needsProject, group: 'Terminal', label: 'New terminal', keys: 'Ctrl+`', when: inProject, run: () => void openTerminal() },
+    { id: 'terminal.sandbox', why: needsProject, group: 'Terminal', label: 'New terminal in a sandbox…', keys: 'Ctrl+Shift+`', when: inProject, run: () => askTerminal() },
     {
-      id: 'sandbox.agent',
+      id: 'sandbox.agent', why: needsProject,
       group: 'Sandbox',
       label: 'New sandbox with the agent',
       when: () => !!shownProject(),
@@ -1031,9 +1033,10 @@ export function App() {
     {
       id: 'project',
       title: 'Open a project',
-      text: 'A project is the folder the agent works in, on this machine or over SSH.',
+      text: 'A project is the folder the agent works in, on this machine or over SSH. Open one, or pick one of yours in the sidebar.',
       targets: ['[aria-label="Open project"]'],
-      done: () => projects().length > 0,
+      // One on screen now, not merely in the list.
+      done: () => inProject(),
       go: { label: 'Open a folder', run: () => pickFolder() },
     },
     {
@@ -1084,7 +1087,7 @@ export function App() {
     if (id === 'panels') setTourPanelFrom(panel())
     tourStep.set(id ?? 'end')
   }
-  const startTour = () => tourTo(TOUR.find((step) => !step.done())?.id)
+  const startTour = () => tourTo(TOUR[0]!.id)
 
   /** How a tab shows (tab-look.tsx), from what the app knows of it. */
   const tabLook = (tab: Tab): TabLook => {

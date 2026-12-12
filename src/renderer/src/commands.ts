@@ -14,8 +14,10 @@ export interface Command {
   also?: string
   /** Its shortcut, as written in the shortcuts table (`Ctrl+B`). */
   keys?: string
-  /** Whether it can run now; none: always. */
+  /** Whether it can run now; none: always. One that cannot is still listed, dimmed, with `why`. */
   when?: () => boolean
+  /** Why it cannot run now ("Open a project first"). */
+  why?: string | (() => string)
   run: () => void
 }
 
@@ -58,12 +60,23 @@ function lettersInOrder(haystack: string, needle: string): number | null {
   return total
 }
 
+/** Why `command` cannot run now, in a few words. */
+export const whyNot = (command: Command): string => (typeof command.why === 'function' ? command.why() : command.why) ?? 'Not now'
+
+/** Whether `command` can run now. */
+export const canRun = (command: Command): boolean => !command.when || command.when()
+
 /**
- * The commands that can run, best first for `query`; with none typed, the
- * ones used last first (`recent`, newest first), then in the table's order.
+ * The commands, best first for `query` (those that can run now before
+ * those that cannot); with none typed, the ones used last first
+ * (`recent`, newest first), then in the table's order.
  */
 export function rankCommands(commands: Command[], query: string, recent: string[] = []): Command[] {
-  const can = commands.filter((command) => !command.when || command.when())
+  const ready = commands.filter(canRun)
+  return [...rank(ready, query, recent), ...rank(commands.filter((command) => !canRun(command)), query, recent)]
+}
+
+function rank(can: Command[], query: string, recent: string[]): Command[] {
   if (!query.trim()) {
     const at = (command: Command) => {
       const index = recent.indexOf(command.id)
