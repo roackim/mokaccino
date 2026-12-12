@@ -44,6 +44,23 @@ describe('the app', () => {
     await ui.quit()
   })
 
+  it('opens the last panel used on a project with nothing open, and only if no panel is', async () => {
+    const ui = await run.launch()
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
+    const pressed = `[...document.querySelectorAll('nav[aria-label="Panels"] [aria-pressed="true"]')].map((b) => b.getAttribute('aria-label'))`
+    expect(await ui.evaluate<string[]>(pressed)).toEqual([])
+    await ui.evaluate(`document.querySelector('[aria-expanded][title$="alpha"]').click()`)
+    await ui.until(`${pressed}.join() === 'Files'`)
+    // Another panel open: showing the project again leaves it.
+    await ui.click('nav[aria-label="Panels"] button', 'History')
+    await ui.until(`${pressed}.join() === 'History'`)
+    await ui.evaluate(`document.querySelector('[aria-expanded][title$="alpha"]').click()`)
+    await ui.sleep(300)
+    expect(await ui.evaluate<string[]>(pressed)).toEqual(['History'])
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
   it("closes the tab of a chat gone while the app was closed", async () => {
     run.model.script([{ text: 'one' }], [{ text: 'two' }])
     let ui = await session()

@@ -2811,3 +2811,10 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   in place, as the roles', the arrow at the left; the form and the models
   (filtered, in columns) inside the open row; "+ Add a server" opens a
   menu of the types. The settings stay 1040 px wide.
+
+## A panel on a project with nothing open (2026-12-12)
+
+- For onboarding (the user): showing a project with no tab open also
+  opens the right panel, if none is open: the last one used (Files at
+  first). A project with tabs, or a panel already open (it is shared by
+  every project), is left as it is.

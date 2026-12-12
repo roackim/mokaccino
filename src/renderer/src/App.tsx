@@ -652,6 +652,8 @@ export function App() {
     const latest = ordered().find((session) => projectKey(session.project) === key)
     if (latest) select(latest.id)
     else setActive(undefined)
+    // Nothing was open in it: the panel last used (Files at first) helps find something, unless one is open already.
+    if (!panel()) openPanel(lastPanel())
   }
   /** Which role or sandbox a config tab unfolds (a new object each time: opened again, unfolded again). */
   const [configFocus, setConfigFocus] = createSignal<{ roles?: ConfigFocus; sandboxes?: ConfigFocus }>({})
