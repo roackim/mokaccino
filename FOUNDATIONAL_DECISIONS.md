@@ -554,3 +554,14 @@ The plan's last open pieces are small next to what was built beyond it
 
 **Next (onboarding, the user thinking about it):** the server set up on
 the home itself; a server offered when its key is in the environment.
+
+## 2026-12-12 — v1.1.0, onboarding first
+
+**Decided**
+
+1. **This is v1.1.0**: what was built since 1.0.0 is onboarding and
+   settings (the tour, the palette, the Servers page, the panels split,
+   the default sandbox shown), new features and nothing broken: a minor
+   version. moka has not changed: `vendor/moka` stays where 1.0.0 put it.
+2. What v1.1 was to hold (11e, the user's checks, the logo) moves to
+   **v1.2**.

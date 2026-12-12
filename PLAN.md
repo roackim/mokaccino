@@ -20,8 +20,10 @@ slice and builds on the previous one.
 | 9 | **Release** (postponed, 2026-12-05): electron-builder (.deb, which installs the AppArmor profile the sandbox needs on Ubuntu 24+; no AppImage: it cannot install one), fuses checked, the font licenses (OFL) shipped with the fonts, a few Playwright end-to-end tests | **v1 done** |
 
 **v1.0.0 (2026-12-12):** released without 11e (FOUNDATIONAL_DECISIONS.md,
-"v1.0.0, the rest in v1.1"). **v1.1:** 11e, the user's check of phase 12
-and of what was only seen headless, the logo.
+"v1.0.0, the rest in v1.1"). **v1.1.0 (2026-12-12):** onboarding and
+settings instead (the tour, the command palette, the Servers page,
+default-sandbox signs). **v1.2:** 11e, the user's check of phase 12 and
+of what was only seen headless, the logo.
 
 ## Why this order
 
