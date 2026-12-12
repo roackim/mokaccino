@@ -19,6 +19,8 @@ describe('the app', () => {
     expect(await ui.evaluate(`${picker}.value`)).toBe('')
     const shield = `document.querySelector('[aria-label="Projects and sessions"] [aria-label="Default sandbox: wrap"]')`
     expect(await ui.evaluate(`!!${shield}`)).toBe(false)
+    // None: slashed after the name, red as it is the project shown.
+    expect(await ui.evaluate<string>(`document.querySelector('[aria-label="Projects and sessions"] [aria-label="No default sandbox"]')?.getAttribute('class') ?? ''`)).toContain('text-failed')
     // None yet: the strip's icon red (and slashed).
     expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-failed')`)).toBe(true)
     await ui.evaluate(`(() => { const s = ${picker}; s.value = 'wrap'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)

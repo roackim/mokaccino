@@ -2880,3 +2880,5 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   slashed shield, `failed` red (the user). Plain while not read yet, so
   it does not blink red on a project that has one. The sidebar's rows
   keep no mark for "none".
+- The sidebar's rows show "none" too after all (the user): a slashed
+  shield, red only on the project shown, muted on the others.

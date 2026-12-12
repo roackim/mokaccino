@@ -626,11 +626,11 @@ means: it is on screen and the window has the focus.
 
 ## A project's default sandbox
 
-A project with a default sandbox has a shield (12 px) after its name in
-the sidebar, `done` when it is the project shown, `muted` otherwise (as
-the folder: yellow or muted); its name in the tooltip. The strip's
-Sandboxes icon is `done` too while that project is shown; on a project
-without one it is slashed and `failed` (red).
+After a project's name in the sidebar, its default sandbox: a shield
+(12 px), or a slashed one with none; on the project shown `done` or
+`failed` (red), `muted` on the others (as the folder: yellow or muted);
+the name in the tooltip. The strip's Sandboxes icon says the same for
+the project shown: a green shield, or slashed and red.
 
 ## The tour
 

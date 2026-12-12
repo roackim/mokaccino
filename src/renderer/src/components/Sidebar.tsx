@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Folder,
   Shield,
+  ShieldOff,
   FolderPlus,
   FolderInput,
   FolderSync,
@@ -13,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-solid'
 import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { defaultSandbox } from '../default-sandboxes'
 import { projectKey, type HostState, type Project, type SessionInfo } from '../../../shared'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -245,13 +247,16 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
             </Match>
           </Switch>
           <span class={`ml-1 truncate ${reach().state !== 'ready' ? 'text-muted' : current() ? 'font-semibold text-bright' : 'text-text'}`}>{name()}</span>
-          {/* It has a default sandbox: a shield, colored as the folder (the project shown's lit). */}
-          <Show when={reach().state === 'ready' && defaultSandbox(props.project)}>
-            {(sandbox) => (
-              <span class="ml-1.5 flex shrink-0" title={`Default sandbox: ${sandbox()}`}>
-                <Shield size={12} class={current() ? 'text-done' : 'text-muted'} aria-label={`Default sandbox: ${sandbox()}`} />
-              </span>
-            )}
+          {/* Its default sandbox: a shield, or slashed with none; lit on the project shown (green, or red), muted on the others. */}
+          <Show when={reach().state === 'ready' && defaultSandbox(props.project) !== undefined}>
+            <span class="ml-1.5 flex shrink-0" title={defaultSandbox(props.project) ? `Default sandbox: ${defaultSandbox(props.project)}` : 'No default sandbox'}>
+              <Dynamic
+                component={defaultSandbox(props.project) ? Shield : ShieldOff}
+                size={12}
+                class={!current() ? 'text-muted' : defaultSandbox(props.project) ? 'text-done' : 'text-failed'}
+                aria-label={defaultSandbox(props.project) ? `Default sandbox: ${defaultSandbox(props.project)}` : 'No default sandbox'}
+              />
+            </span>
           </Show>
           {/* Folded: its most urgent session's sign, so nothing waits out of sight. */}
           <Show when={collapsed() && urgent(props.sessions)}>
