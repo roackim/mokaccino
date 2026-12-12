@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-solid'
-import { createEffect, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
+import { createEffect, createSignal, For, Index, on, onCleanup, Show, untrack } from 'solid-js'
 import { paint } from './ui/paint'
 
 /** One step of the tour: what it points at, what it says, and when it is done (by doing it). */
@@ -66,12 +66,15 @@ const CARD = 340
 export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string | undefined) => void; onClose: () => void }) {
   const index = () => props.steps.findIndex((step) => step.id === props.at)
   const step = () => props.steps[index()]
+  /** When the step now was reached. */
+  let reached = 0
   /** The step after the one now; none: the end. */
   const next = () => props.steps[index() + 1]?.id
   /** The step now was done already when the tour reached it: said so, and "Next" goes on. */
   const [already, setAlready] = createSignal(false)
   createEffect(
     on(step, (now) => {
+      reached = Date.now()
       setAlready(!!now && untrack(now.done))
       untrack(() => now?.enter?.())
     }),
@@ -95,6 +98,8 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
     setCovered(!!document.querySelector('[role=dialog]:not([aria-label=Tour]), [role=menu], [aria-expanded=true][aria-haspopup]'))
     const now = step()
     const target = now?.targets.map((selector) => document.querySelector(selector)).find((element) => element && element.getClientRects().length)
+    // A step just reached, its first target not there yet (its panel opening): what is lit stays a moment, not to flicker.
+    if (now && target !== document.querySelector(now.targets[0]!) && Date.now() - reached < 500 && rect()) return
     const box = target?.getBoundingClientRect()
     setRect((before) => (same(box, before) ? before : box))
     const more = (now?.also ?? []).map((selector) => document.querySelector(selector)).filter((element) => element?.getClientRects().length).map((element) => element!.getBoundingClientRect())
@@ -157,21 +162,21 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
             <svg class="pointer-events-none fixed inset-0 z-30 size-full" aria-hidden="true">
               <path fill-rule="evenodd" fill="rgb(0 0 0 / 0.6)" d={`M0 0H${window.innerWidth}V${window.innerHeight}H0Z ${lit().map(hole).join(' ')}`} />
             </svg>
-            <For each={lit()}>
+            {/* By place, not by box: an outline moves (slides to the next icon), it is not drawn anew. */}
+            <Index each={lit()}>
               {(box) => (
                 <div
-                  class="pointer-events-none fixed z-30 rounded-ui outline-2 outline-accent"
+                  class="pointer-events-none fixed z-30 rounded-ui outline-2 outline-accent transition-[left,top,width,height] duration-150"
                   aria-hidden="true"
                   ref={(element) => {
-                    const { x, y, w, h } = frame(box)
-                    paint(element, 'left', () => `${x}px`)
-                    paint(element, 'top', () => `${y}px`)
-                    paint(element, 'width', () => `${w}px`)
-                    paint(element, 'height', () => `${h}px`)
+                    paint(element, 'left', () => `${frame(box()).x}px`)
+                    paint(element, 'top', () => `${frame(box()).y}px`)
+                    paint(element, 'width', () => `${frame(box()).w}px`)
+                    paint(element, 'height', () => `${frame(box()).h}px`)
                   }}
                 />
               )}
-            </For>
+            </Index>
           </Show>
           <div class="fixed z-30 rounded-box border border-edge bg-panel p-4 shadow-xl shadow-black" classList={{ hidden: covered() }} role="dialog" aria-label="Tour" ref={place}>
             <div class="flex items-start gap-2">
