@@ -517,3 +517,19 @@ Every kind of tab piled up: each file, diff or chat opened stayed open.
 
 **Order of work:** preview tabs; the core's git reads; the lane layout;
 the History panel; the comparison tab.
+
+## 2026-12-12 — v1.0.0, the rest in v1.1
+
+The plan's last open pieces are small next to what was built beyond it
+(the workspace: tabs, files and editing, terminals, the history).
+
+**Decided**
+
+1. **This is v1.0.0**: the `.deb` built from `main`, moka's `main` pinned
+   in `vendor/moka` (moka released first, as the plan's lockstep asks).
+2. **v1.1** holds what v1 leaves open:
+   - phase 11e, a dropped connection to a host: reconnect, resume from the
+     last save;
+   - the user's check of the sandboxes (phase 12), and of what was seen
+     only headless (the folder dialog, real notifications);
+   - the logo (the user's own task).

@@ -3,7 +3,12 @@
 Where the build stands and how to carry on. Read this first, then the docs
 it points to.
 
-## Where things stand (2026-12-08)
+## Where things stand (2026-12-12)
+
+- **v1.0.0 is released** (the `.deb`, from `main`; moka's `main` pinned).
+  Next is v1.1: 11e (a dropped connection), the user's checks, the logo
+  (`PLAN.md`). Since 0.11.0: the workspace (tabs with previews, files and
+  editing, terminals, PDFs, Changes and History panels, comparisons).
 
 - **Done:** phases 0–6 of `PLAN.md` (core, live transcript, approvals and
   questions, projects and sessions, settings bar), then a long UI pass with
@@ -28,8 +33,8 @@ it points to.
   remote hosts, "restart with it" (`FOUNDATIONAL_DECISIONS.md`, points 3–5
   to be confirmed by the user; `BUILD_DECISIONS.md`). Not seen headless
   yet (see "Seeing the app").
-- **Next:** the user's `small.todo`. The `.deb` (0.10.0) is built; a full
-  release (publishing, updates) waits until the user asks.
+- **Next:** v1.1 (above), the user's `small.todo`. Publishing the `.deb`
+  and updates wait until the user asks.
 - **Not checked yet:** the native "open project" folder dialog and real
   desktop notifications (neither can be driven headless).
 - **The user's own list:** `small.todo` (not committed): feedback gathered

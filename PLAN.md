@@ -19,6 +19,10 @@ slice and builds on the previous one.
 | 12 | **Sandboxes** (`FOUNDATIONAL_DECISIONS.md`, 2026-12-08): Settings › Sandboxes (every sandbox shown whole, a form), setup sessions on remote hosts, a changed sandbox restarts only its sessions | built; the user checks it |
 | 9 | **Release** (postponed, 2026-12-05): electron-builder (.deb, which installs the AppArmor profile the sandbox needs on Ubuntu 24+; no AppImage: it cannot install one), fuses checked, the font licenses (OFL) shipped with the fonts, a few Playwright end-to-end tests | **v1 done** |
 
+**v1.0.0 (2026-12-12):** released without 11e (FOUNDATIONAL_DECISIONS.md,
+"v1.0.0, the rest in v1.1"). **v1.1:** 11e, the user's check of phase 12
+and of what was only seen headless, the logo.
+
 ## Why this order
 
 - moka first (lockstep): mokaccino builds against the real protocol from day
