@@ -541,9 +541,11 @@ The plan's last open pieces are small next to what was built beyond it
 1. **The tour shows the real thing and ends each step by doing it**, not
    by "Next": the window dimmed around what a step points at, a card
    beside it. It always starts from the start; a step done already says
-   so ("Already done") and "Next" goes on. Nothing is blocked. Steps: connect a server,
-   open a project, chat (and the mode under the box), a sandbox
-   (optional, after the first chat: "Skip"), the panels.
+   so ("Already done") and "Next" goes on. Nothing is blocked. Only two
+   steps ask for something, the two needed: connect a server, open a
+   project (the card's button does it). Then a quick look at the panels,
+   each opened in turn, Back and Next, nothing forced: Sessions, Files,
+   Roles, Sandboxes (2026-12-12, the user).
 2. **It is a command** (Help › Take the tour), and a link on the home.
 3. **A command palette, Ctrl+P, as VS Code's**, the same popup as Ctrl+E
    (`>` first: commands). Fuzzy, word by word; the last ones run first,

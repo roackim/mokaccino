@@ -1039,49 +1039,29 @@ export function App() {
       done: () => inProject(),
       go: { label: 'Open a folder', run: () => pickFolder() },
     },
-    {
-      id: 'chat',
-      title: 'Chat with the agent',
-      text: 'Write what you want done. Under the box: the model, and the mode: careful asks before it changes anything, agent just does it.',
-      targets: ['[data-tour="composer"]'],
-      done: () => Object.values(sessions).some((session) => !!session.lastOutcome || busyStatus(session.status)),
-      go: {
-        away: true,
-        label: 'Start a session',
-        run: () => {
-          const project = shownProject() ?? projects()[0]
-          if (project) void create(project)
-        },
-      },
-    },
-    {
-      id: 'sandbox',
-      title: 'A sandbox, if you want one',
-      text: "The agent's tools run on your machine unless a sandbox confines them. Pick one for the project, or have the agent make one: it sets it up with you in a session of its own.",
-      targets: ['button[aria-label^="Sandbox:"]', 'aside[aria-label="Sandboxes"]'],
-      // A session runs in one, or one is being made with the agent.
-      done: () => Object.values(sessions).some((session) => !!session.setup || !!session.settings.sandbox),
-      optional: true,
-      go: { label: 'Make one with the agent', run: () => shownProject() && void setup(projectSession() ?? shownProject()!) },
-    },
-    {
-      id: 'panels',
-      title: "The project's panels",
-      text: 'Files, changes, history, roles and sandboxes, beside the chat; Ctrl+B shows or hides them. Drag a file into your message to point the agent at it.',
-      targets: ['nav[aria-label="Panels"]'],
-      done: () => tourStep() === 'panels' && !!panel() && panel() !== tourPanelFrom(),
-      go: { label: 'Open a panel', run: () => openPanel(panel() === 'files' ? 'changes' : 'files') },
-    },
+    ...(
+      [
+        ['sessions', 'Sessions', "The project's conversations with the agent: + starts one, a dot marks one at work or waiting for you. Each opens as a tab."],
+        ['files', 'Files', "The project's files: click one to look at it, double-click to keep it open, drag it into a message to point the agent at it. Changes and History, just below, are git's."],
+        ['roles', 'Roles', 'How the agent behaves: careful asks before changing anything, agent just does it. Pick one per session under the message box; make your own here.'],
+        ['sandboxes', 'Sandboxes', "The agent's tools run on your machine unless a sandbox confines them. Choose this project's here, or have the agent make one with you."],
+      ] as const
+    ).map(
+      ([kind, title, text]): TourStep => ({
+        id: kind,
+        title,
+        text,
+        look: true,
+        targets: [`aside[aria-label="${title}"]`, `nav[aria-label="Panels"] [aria-label="${title}"]`],
+        enter: () => shownProject() && settingsOpen() === false && openPanel(kind),
+        done: () => false,
+      }),
+    ),
   ]
   /** The tour's step, while it runs (`end`: its last card); kept, so it goes on after a restart. */
   const tourStep = persisted<string | null>('tour', null, (text) => text || undefined, { write: (step) => step ?? '' })
-  // The panels step: done once a panel is opened (another than the one open when it began).
-  const [tourPanelFrom, setTourPanelFrom] = createSignal<PanelKind | null | undefined>(untrack(() => (tourStep() === 'panels' ? panel() : undefined)))
   /** The tour to step `id` (none: its last card). */
-  const tourTo = (id: string | undefined) => {
-    if (id === 'panels') setTourPanelFrom(panel())
-    tourStep.set(id ?? 'end')
-  }
+  const tourTo = (id: string | undefined) => tourStep.set(id ?? 'end')
   const startTour = () => tourTo(TOUR[0]!.id)
 
   /** How a tab shows (tab-look.tsx), from what the app knows of it. */

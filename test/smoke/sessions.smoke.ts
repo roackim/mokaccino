@@ -69,8 +69,7 @@ describe('the app', () => {
     await ui.quit()
   })
 
-  it('takes the tour from the palette, always from the start: done steps said so, each ends by doing it', async () => {
-    run.model.script([{ text: 'hello' }])
+  it('takes the tour from the palette, always from the start: a server and a project to have, then the panels shown', async () => {
     const ui = await run.launch()
     await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
     const card = `(document.querySelector('[role=dialog][aria-label=Tour]')?.textContent ?? '')`
@@ -94,14 +93,18 @@ describe('the app', () => {
     await ui.key('Escape', 'Escape', 27)
     await ui.until(`!document.querySelector('[role=dialog][aria-label=Tour]').classList.contains('hidden')`)
     await ui.evaluate(`document.querySelector('[aria-expanded][title$="alpha"]').click()`)
-    await ui.until(`${card}.includes('Chat with the agent')`)
-    await ui.click(tour, 'Start a session')
-    await ui.until(`document.querySelector('textarea')`)
-    await ui.send('Hi')
-    await ui.until(`${card}.includes('A sandbox, if you want one')`)
-    await ui.click(tour, 'Skip')
-    await ui.until(`${card}.includes("The project's panels")`)
-    await ui.click('nav[aria-label="Panels"] button', 'History')
+    // Then the panels, each shown, Back and Next.
+    await ui.until(`${card}.includes('Sessions') && document.querySelector('aside[aria-label="Sessions"]')`)
+    await ui.click(tour, 'Next')
+    await ui.until(`${card}.includes("The project's files") && document.querySelector('aside[aria-label="Files"]')`)
+    await ui.click(tour, 'Back')
+    await ui.until(`document.querySelector('aside[aria-label="Sessions"]')`)
+    await ui.click(tour, 'Next')
+    await ui.click(tour, 'Next')
+    await ui.until(`${card}.includes('How the agent behaves') && document.querySelector('aside[aria-label="Roles"]')`)
+    await ui.click(tour, 'Next')
+    await ui.until(`document.querySelector('aside[aria-label="Sandboxes"]')`)
+    await ui.click(tour, 'Done')
     await ui.until(`${card}.includes('All set')`)
     await ui.click(tour, 'Close')
     await ui.until(`!document.querySelector('[role=dialog][aria-label=Tour]')`)

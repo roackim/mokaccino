@@ -11,8 +11,10 @@ export interface TourStep {
   targets: string[]
   /** Done once the user did it: the tour moves on by itself. */
   done: () => boolean
-  /** Can be skipped ("Skip"), and says so. */
-  optional?: boolean
+  /** Only to look at (a panel shown): "Back" and "Next", nothing to do. */
+  look?: boolean
+  /** Run when the tour reaches the step (opens the panel it shows). */
+  enter?: () => void
   /**
    * Does the step, or starts it (opens the folder picker, the Servers
    * page): a button on the card, there as long as the step is not done.
@@ -28,10 +30,11 @@ const GAP = 12
 const CARD = 340
 
 /**
- * The tour (FOUNDATIONAL_DECISIONS.md: by doing, not by "Next"): the
- * window dimmed around what the step points at, a card beside it; the
- * step ends when it is done, an optional one can be skipped. Nothing is
- * blocked: the clicks go through to the window.
+ * The tour (FOUNDATIONAL_DECISIONS.md): the window dimmed around what the
+ * step points at, a card beside it. The steps needed (a server, a
+ * project) end when done, the card's button doing them; the others only
+ * show a panel, with Back and Next. Nothing is blocked: the clicks go
+ * through to the window.
  */
 export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string | undefined) => void; onClose: () => void }) {
   const index = () => props.steps.findIndex((step) => step.id === props.at)
@@ -43,6 +46,7 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
   createEffect(
     on(step, (now) => {
       setAlready(!!now && untrack(now.done))
+      untrack(() => now?.enter?.())
     }),
   )
   // Done while on it: the next one.
@@ -82,6 +86,14 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
         return
       }
       const height = element.offsetHeight || 160
+      // Tall (a panel): beside it, on the side with room.
+      if (box.height > window.innerHeight / 2) {
+        const left = box.left - PAD - GAP - width >= GAP ? box.left - PAD - GAP - width : Math.min(box.right + PAD + GAP, window.innerWidth - width - GAP)
+        element.style.setProperty('left', `${left}px`)
+        element.style.setProperty('top', `${Math.min(box.top + 48, window.innerHeight - height - GAP)}px`)
+        element.style.setProperty('bottom', 'auto')
+        return
+      }
       const below = box.bottom + PAD + GAP
       const top = below + height < window.innerHeight ? below : Math.max(GAP, box.top - PAD - GAP - height)
       const left = Math.min(Math.max(GAP, box.left + box.width / 2 - width / 2), window.innerWidth - width - GAP)
@@ -140,17 +152,17 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
             <div class="mt-3 flex items-center gap-2">
               <span class="flex flex-1 gap-1" aria-label={`Step ${index() + 1} of ${props.steps.length}`}>
                 <For each={props.steps}>
-                  {(one, at) => <span class={`size-1.5 rounded-full ${at() === index() ? 'bg-accent' : one.done() ? 'bg-done/60' : 'bg-edge'}`} />}
+                  {(_, at) => <span class={`size-1.5 rounded-full ${at() === index() ? 'bg-accent' : at() < index() ? 'bg-done/60' : 'bg-edge'}`} />}
                 </For>
               </span>
-              <Show when={already() && now().done()}>
-                <button type="button" class="button-primary" onClick={() => props.onStep(next())}>
-                  Next
+              <Show when={now().look && index() > 0}>
+                <button type="button" class="button" onClick={() => props.onStep(props.steps[index() - 1]!.id)}>
+                  Back
                 </button>
               </Show>
-              <Show when={now().optional && !(already() && now().done())}>
-                <button type="button" class="button" onClick={() => props.onStep(next())}>
-                  Skip
+              <Show when={now().look || (already() && now().done())}>
+                <button type="button" class="button-primary" onClick={() => props.onStep(next())}>
+                  {next() ? 'Next' : 'Done'}
                 </button>
               </Show>
               <Show when={now().go && !(now().go!.away && rect()) && !now().done()}>

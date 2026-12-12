@@ -2862,7 +2862,9 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   composer's "Start a session" only then (there, the step is to write).
   The tour sits under dialogs and menus and hides while one is open:
   the folder picker a step opens was dimmed under it before.
-- Done tests: a server answers; a project on screen (not merely listed);
-  a session ran a turn; a session in a sandbox, or one being made with
-  the agent (or skipped); a panel opened other than the one open when
-  the step began.
+- Done tests: a server answers; a project on screen (not merely listed).
+- The chat, sandbox and panels steps that asked for an action gave way
+  to a look at four panels (the user: "force nothing; only the server
+  and the project are needed"): each step opens its panel on arrival
+  (`enter`), Back and Next. Changes and History are named in Files'
+  step rather than shown, to keep it short.
