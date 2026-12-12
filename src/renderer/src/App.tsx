@@ -1053,6 +1053,7 @@ export function App() {
         text,
         look: true,
         targets: [`aside[aria-label="${title}"]`, `nav[aria-label="Panels"] [aria-label="${title}"]`],
+        also: [`nav[aria-label="Panels"] [aria-label="${title}"]`],
         enter: () => shownProject() && settingsOpen() === false && openPanel(kind),
         done: () => false,
       }),

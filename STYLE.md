@@ -634,7 +634,8 @@ now, `done` the passed ones). It starts from the first step. The two
 needed steps (a server, a project) end when done: a primary button does
 them (Open Servers, Open a folder); one done already says "Already
 done" (`done`, a check) with Next. Then the panels, each opened in turn
-(Sessions, Files, Roles, Sandboxes): Back and Next, Done on the last.
+(Sessions, Files, Roles, Sandboxes), lit with its icon in the strip:
+Back and Next, Done on the last.
 The tour lies under dialogs and menus (z-30) and hides while one is
 open, so what a step opens can be used.
 Last, "All set" and Close.

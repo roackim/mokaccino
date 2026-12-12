@@ -9,6 +9,8 @@ export interface TourStep {
   text: string
   /** CSS selectors of what it points at, the first one on screen wins; none on screen: the card alone. */
   targets: string[]
+  /** More to light with it (a panel's icon beside the panel), each found on screen. */
+  also?: string[]
   /** Done once the user did it: the tour moves on by itself. */
   done: () => boolean
   /** Only to look at (a panel shown): "Back" and "Next", nothing to do. */
@@ -22,6 +24,17 @@ export interface TourStep {
    * there, the step is to write in it).
    */
   go?: { label: string; run: () => void; away?: boolean }
+}
+
+/** Two boxes are the same (the lit things did not move). */
+const same = (one: DOMRect | undefined, other: DOMRect | undefined): boolean =>
+  !!one && !!other && one.x === other.x && one.y === other.y && one.width === other.width && one.height === other.height
+
+/** An SVG path for the hole around `box`: its rounded rectangle, padded. */
+function hole(box: DOMRect): string {
+  const r = 6
+  const [x, y, w, h] = [box.left - PAD, box.top - PAD, box.width + 2 * PAD, box.height + 2 * PAD]
+  return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`
 }
 
 /** Space kept around what is pointed at, and between it and the card. */
@@ -56,6 +69,9 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
   })
 
   const [rect, setRect] = createSignal<DOMRect>()
+  const [extra, setExtra] = createSignal<DOMRect[]>([])
+  /** Everything lit, the main target first. */
+  const lit = () => (rect() ? [rect()!, ...extra().filter((box) => !same(box, rect()))] : extra())
   /**
    * A dialog or a menu is open over the window (the folder picker the
    * step opened, a picker's list): the tour steps aside, so it can be used.
@@ -66,7 +82,9 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
     const now = step()
     const target = now?.targets.map((selector) => document.querySelector(selector)).find((element) => element && element.getClientRects().length)
     const box = target?.getBoundingClientRect()
-    setRect((before) => (box && before && box.x === before.x && box.y === before.y && box.width === before.width && box.height === before.height ? before : box))
+    setRect((before) => (same(box, before) ? before : box))
+    const more = (now?.also ?? []).map((selector) => document.querySelector(selector)).filter((element) => element?.getClientRects().length).map((element) => element!.getBoundingClientRect())
+    setExtra((before) => (more.length === before.length && more.every((one, at) => same(one, before[at])) ? before : more))
   }
   // What it points at moves (a panel opens, the window is resized): followed.
   const timer = setInterval(measure, 150)
@@ -120,20 +138,25 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
     >
       {(now) => (
         <>
-          <Show when={!covered() && rect()}>
-            {(box) => (
-              <div
-                class="pointer-events-none fixed z-30 rounded-box outline-2 outline-accent transition-all duration-150"
-                aria-hidden="true"
-                ref={(element) => {
-                  paint(element, 'left', () => `${box().left - PAD}px`)
-                  paint(element, 'top', () => `${box().top - PAD}px`)
-                  paint(element, 'width', () => `${box().width + 2 * PAD}px`)
-                  paint(element, 'height', () => `${box().height + 2 * PAD}px`)
-                  paint(element, 'box-shadow', () => '0 0 0 9999px rgb(0 0 0 / 0.6)')
-                }}
-              />
-            )}
+          <Show when={!covered() && lit().length}>
+            {/* The dim, a hole over each thing lit; an outline around each. */}
+            <svg class="pointer-events-none fixed inset-0 z-30 size-full" aria-hidden="true">
+              <path fill-rule="evenodd" fill="rgb(0 0 0 / 0.6)" d={`M0 0H${window.innerWidth}V${window.innerHeight}H0Z ${lit().map(hole).join(' ')}`} />
+            </svg>
+            <For each={lit()}>
+              {(box) => (
+                <div
+                  class="pointer-events-none fixed z-30 rounded-box outline-2 outline-accent"
+                  aria-hidden="true"
+                  ref={(element) => {
+                    paint(element, 'left', () => `${box.left - PAD}px`)
+                    paint(element, 'top', () => `${box.top - PAD}px`)
+                    paint(element, 'width', () => `${box.width + 2 * PAD}px`)
+                    paint(element, 'height', () => `${box.height + 2 * PAD}px`)
+                  }}
+                />
+              )}
+            </For>
           </Show>
           <div class="fixed z-30 rounded-box border border-edge bg-panel p-4 shadow-xl shadow-black" classList={{ hidden: covered() }} role="dialog" aria-label="Tour" ref={place}>
             <div class="flex items-start gap-2">

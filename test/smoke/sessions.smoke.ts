@@ -102,6 +102,9 @@ describe('the app', () => {
     await ui.click(tour, 'Next')
     await ui.click(tour, 'Next')
     await ui.until(`${card}.includes('How the agent behaves') && document.querySelector('aside[aria-label="Roles"]')`)
+    // The panel and its icon both lit, and staying so.
+    await ui.sleep(500)
+    expect(await ui.evaluate<number>(`document.querySelectorAll('.outline-accent.pointer-events-none').length`)).toBe(2)
     await ui.click(tour, 'Next')
     await ui.until(`document.querySelector('aside[aria-label="Sandboxes"]')`)
     await ui.click(tour, 'Done')
