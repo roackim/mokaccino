@@ -619,7 +619,7 @@ export async function readSandboxes(
 /** A sandbox file written from the form. */
 function sandboxToml(sandbox: SandboxEntry): string {
   return (
-    `## moka sandbox "${sandbox.name}", written by mokaccino (Settings › moka › Sandboxes).\n` +
+    `## moka sandbox "${sandbox.name}", written by mokaccino (its tab: the Sandboxes panel).\n` +
     '## Your edits here are kept on the next save, but not your comments.\n\n' +
     stringify(sandboxData(sandbox)) +
     '\n'

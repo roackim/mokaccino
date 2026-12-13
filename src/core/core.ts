@@ -761,7 +761,7 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   /**
-   * What a machine says about the sandboxes (Settings › Sandboxes): its
+   * What a machine says about the sandboxes (a sandbox's tab): its
    * backends, and each sandbox's image, built there or not. `local`: this
    * machine (`paths`: the projects whose own sandboxes to list too); else a
    * remote host, reached first.

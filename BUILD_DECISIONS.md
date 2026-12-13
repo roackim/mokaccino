@@ -2966,3 +2966,29 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   limits) sits beside the fields it explains.
 - Narrow (the tab beside a chat): the list gives way to a select, by a
   container query, the panel listing them already.
+
+## Sandboxes, one list and one editor (2026-12-13)
+
+- `sandbox-edits.ts`: each sandbox's changes by id (its file in moka's
+  config, `new:<n>` before saved): origin, entry, busy, error, held.
+  Save composes the part from what is on disk plus this one
+  (`saveValue`); another sandbox's file changed meanwhile: read again,
+  saved once more. Dirty and stale compare the store's proxies whole
+  (an `unwrap` there read nothing reactively: the Save button never
+  showed).
+- Tab `{ kind: 'sandbox', id }`; a new one's tab is not kept over a
+  restart (its changes are not). Saved under another id (renamed, new):
+  the tab is replaced in place. The tab's callbacks get the ids, not
+  read them from props after an await: the view of a tab is handed a
+  live view of the tab shown (`Group`), so a save ending after the tab
+  changed moved the wrong tab (seen in a smoke test, fixed).
+- Build: `terminals.start` opens a terminal with no tab; the build line
+  is typed once the shell speaks, followed by `printf` of an OSC 777
+  the terminal does not draw, carrying the exit code
+  (`sandbox-builds.ts`). Revealed: a tab titled "Build <name>".
+- Run: `sandboxCommand` with a marker for the flags, split there: the
+  parts before and after shown muted around the flags' field.
+- Removed: `SandboxesPage.tsx` (the settings page, its list, Overview,
+  Machines box: the type field says what this machine lacks), the
+  config tab's sandboxes page, the panel's pencil and robot, the
+  "change with the agent" menu, `holdSave` (the per-part hold).

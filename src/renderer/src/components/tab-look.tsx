@@ -7,6 +7,7 @@ import { BookOpen, Code, FileImage, FileText, GitCommitHorizontal, GitCompareArr
 import { Show, type JSX } from 'solid-js'
 import { ACCENTS, WORKTREE, type SessionInfo } from '../../../shared'
 import type { Tab } from '../layout'
+import { sandboxDraft } from '../sandbox-edits'
 import { baseName, fileShape } from '../views'
 import type { TabLook } from './Group'
 import { sessionState } from './SessionRow'
@@ -59,17 +60,13 @@ export function tabLookOf(tab: Tab, facts: TabFacts): TabLook {
       color: facts.roleColor || TAB_COLORS.chat,
     }
   }
-  if (tab.kind === 'config') {
-    const roles = tab.page === 'roles'
-    return {
-      label: roles ? 'Roles' : 'Sandboxes',
-      title: roles ? "moka's roles" : "moka's sandboxes",
-      icon: roles ? UserCog : Shield,
-      color: roles ? TAB_COLORS.roles : TAB_COLORS.sandboxes,
-    }
+  if (tab.kind === 'config') return { label: 'Roles', title: "moka's roles", icon: UserCog, color: TAB_COLORS.roles }
+  if (tab.kind === 'sandbox') {
+    const name = sandboxDraft(tab.id)?.name || tab.id.split('/').pop()!.replace(/\.toml$/, '')
+    return { label: name, title: `The sandbox ${name}`, icon: Shield, color: TAB_COLORS.sandboxes }
   }
   if (tab.kind === 'terminal') {
-    const label = tab.n > 1 ? `Terminal ${tab.n}` : 'Terminal'
+    const label = tab.title ?? (tab.n > 1 ? `Terminal ${tab.n}` : 'Terminal')
     const where = tab.sandbox ? `the sandbox ${tab.sandbox}` : (facts.where ?? 'the project')
     return { label, title: `${label}, in ${where}`, icon: tab.sandbox ? Shield : SquareTerminal, color: tab.sandbox ? TAB_COLORS.sandboxes : TAB_COLORS.terminal }
   }

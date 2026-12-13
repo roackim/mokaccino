@@ -51,69 +51,60 @@ describe('the app', () => {
     await ui.quit()
   })
 
-  it("shows moka's config as the files are now, and never saves over a change unasked", async () => {
-    const sandboxes = join(run.root, 'xdg-config', 'mokaccino', 'moka', 'sandboxes')
-    mkdirSync(sandboxes, { recursive: true })
-    const ui = await run.launch()
-    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
-    await ui.key(',', 'Comma', 188, CTRL)
-    await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
-    await ui.click('nav[aria-label="Settings"] button', 'Sandboxes')
-    await ui.until(`document.body.innerText.includes('New sandbox')`)
-    // The agent of a setup session writes one: the page shows it.
-    writeFileSync(join(sandboxes, 'agentbox.toml'), 'type = "bubblewrap"\n')
-    await ui.until(`document.body.innerText.includes('agentbox')`)
-    // A change in the form, then another on disk: said, and Revert takes the files.
-    await ui.click('button', 'New sandbox')
-    await ui.click('[role=menuitem]', 'Empty')
-    await ui.until(`document.body.innerText.includes('Unsaved changes')`)
-    writeFileSync(join(sandboxes, 'second.toml'), 'type = "bubblewrap"\n')
-    await ui.until(`document.body.innerText.includes('The files changed on disk since')`)
-    await ui.click('button', 'Revert')
-    await ui.until(`document.body.innerText.includes('second') && !document.body.innerText.includes('The files changed on disk')`)
-    expect(readdirSync(sandboxes).sort()).toEqual(['agentbox.toml', 'second.toml'])
-    expect(ui.errors).toEqual([])
-    await ui.quit()
-  })
-
-  it('edits a sandbox as a form or as its file, the same draft; a file that does not read holds the save; the agent asked in place', async () => {
+  it('edits a sandbox in its tab: the form or its file, one draft, saved alone; a change on disk said; a new one saved', async () => {
     const sandboxes = join(run.root, 'xdg-config', 'mokaccino', 'moka', 'sandboxes')
     mkdirSync(sandboxes, { recursive: true })
     writeFileSync(join(sandboxes, 'box.toml'), '# mine\ntype = "podman"\nimage = "moka-box"\ndockerfile = "box.Containerfile"\nnetwork = false\n')
     writeFileSync(join(sandboxes, 'box.Containerfile'), 'FROM python:3.12-slim\n')
+    writeFileSync(join(sandboxes, 'other.toml'), 'type = "bubblewrap"\n')
     const ui = await session()
-    await ui.key(',', 'Comma', 188, CTRL)
-    await ui.click('nav[aria-label="Settings"] button', 'Sandboxes')
-    await ui.until(`document.querySelector('[role=listbox][aria-label=Sandboxes] [role=option]')?.textContent.includes('box')`)
+    // The panel lists them; a click opens one in its tab. Settings has no Sandboxes page any more.
+    await ui.click('nav[aria-label="Panels"] button', 'Sandboxes')
+    await ui.until(`document.querySelector('aside[aria-label="Sandboxes"]')?.innerText.includes('box')`)
+    await ui.evaluate(`document.querySelector('aside[aria-label="Sandboxes"] button[title="box"]').click()`)
     const tab = (name: string) => ui.click('[role=tablist][aria-label=View] [role=tab]', name)
-    // Its file, comments and all, as on disk.
-    await tab('box.toml')
+    await ui.until(`document.querySelector('[role=tablist][aria-label=View]')`)
     const editor = `([...document.querySelectorAll('*')].map((one) => one.shadowRoot?.querySelector('.cm-content')).find(Boolean))`
-    await ui.until(`${editor}?.textContent.includes('# mine')`)
-    // Typed there: the form follows.
     const type = async (text: string) => {
       await ui.evaluate(`${editor}.focus()`)
       await ui.key('End', 'End', 35, CTRL)
       await ui.call('Input.insertText', { text })
     }
+    const button = (label: string) => `[...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === '${label}')`
+    // Its file as on disk, comments and all; typed there, the form follows.
+    await tab('box.toml')
+    await ui.until(`${editor}?.textContent.includes('# mine')`)
     await type('description = "typed"\n')
     await tab('Settings')
     await ui.until(`document.querySelector('[aria-label=Description]')?.value === 'typed'`)
     // Not TOML: said, and Save waits.
     await tab('box.toml')
-    await ui.until(`${editor}?.textContent.includes('typed')`)
     await type('broken = = 1')
-    await ui.until(`document.body.innerText.includes('Save waits until it reads')`)
-    await ui.until(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save')?.disabled === true`)
-    // The build file, its own view.
-    await tab('box.Containerfile')
-    await ui.until(`${editor}?.textContent.includes('FROM python:3.12-slim')`)
-    // The agent asked: a setup session, the request sent.
-    await ui.click('button', 'Revert')
-    await ui.call('Input.insertText', { text: '' })
+    await ui.until(`document.body.innerText.includes('Save waits until it reads') && ${button('Save')}?.disabled === true`)
+    await ui.evaluate(`${button('Revert')}.click()`)
+    await ui.until(`!${button('Save')}`)
+    // Your flags, in the command moka runs.
+    await tab('Settings')
+    await ui.evaluate(`(() => { const f = document.querySelector('[aria-label="Your flags"]'); f.value = '--memory\\n4g'; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    await ui.until(`!!${button('Save')}`)
+    // Changed on disk meanwhile: said; Save over writes it, the other sandbox untouched.
+    writeFileSync(join(sandboxes, 'box.toml'), 'type = "podman"\nimage = "moka-box"\ndockerfile = "box.Containerfile"\nnetwork = true\n')
+    await ui.until(`document.body.innerText.includes('Changed on disk meanwhile') && !!${button('Save over')}`)
+    await ui.evaluate(`${button('Save over')}.click()`)
+    await expect.poll(() => readFileSync(join(sandboxes, 'box.toml'), 'utf8')).toContain('"--memory"')
+    expect(readFileSync(join(sandboxes, 'other.toml'), 'utf8')).toBe('type = "bubblewrap"\n')
+    // A new one, from the panel's +: its tab, saved under its name.
+    await ui.evaluate(`document.querySelector('[aria-label="New sandbox"]').click()`)
+    await ui.click('[role=menuitem]', 'Empty')
+    await ui.until(`!!${button('Save')} && document.querySelector('[aria-label="Sandbox name"]')?.value === 'box-2'`)
+    await ui.evaluate(`${button('Save')}.click()`)
+    await expect.poll(() => readdirSync(sandboxes).filter((file) => file.endsWith('.toml')).sort()).toEqual(['box-2.toml', 'box.toml', 'other.toml'])
+    // Saved: the tab is the sandbox's now (its file), no longer a new one.
+    await ui.until(`localStorage.getItem('layouts').includes('sandboxes/box-2.toml') && !${button('Save')} && !${button('Saving…')}`)
+    // The agent, asked about it: a setup session, the request sent.
     await ui.evaluate(`(() => { const input = document.querySelector('[aria-label="Ask the agent"]'); input.value = 'add ffmpeg'; input.dispatchEvent(new Event('input', { bubbles: true })) })()`)
-    await ui.click('button', 'Ask')
-    await ui.until(`document.body.innerText.includes('Change the sandbox box: add ffmpeg')`)
+    await ui.evaluate(`${button('Ask')}.click()`)
+    await ui.until(`document.body.innerText.includes('Change the sandbox box-2: add ffmpeg')`)
     expect(ui.errors).toEqual([])
     await ui.quit()
   })

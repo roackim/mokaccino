@@ -565,3 +565,26 @@ the home itself; a server offered when its key is in the environment.
    version. moka has not changed: `vendor/moka` stays where 1.0.0 put it.
 2. What v1.1 was to hold (11e, the user's checks, the logo) moves to
    **v1.2**.
+
+## 2026-12-13 — Sandboxes: one list, one editor
+
+The sandbox screens had grown apart: a panel list, a settings page with
+its own list and editor, a config tab with another, six ways to the
+agent, a command shown but not editable (the user: "why are we
+duplicating different UI for sandboxes").
+
+**Decided** (the user validated the plan; then "you are on your own")
+
+1. **The Sandboxes panel is the only list.** A row opens the sandbox.
+   No Settings › Sandboxes page (removed).
+2. **Each sandbox has its own tab**, the one place it is edited: its
+   settings, its file and its build file as text (one set of changes),
+   **saved alone** (the others as on disk), as a server on its page.
+3. **The run command is shown whole**, the sandbox's own flags editable
+   at their place in it; moka's part is moka's (changing it is a moka
+   change, asked first).
+4. **Build runs out of sight**: "building… Ns"; a click shows its
+   terminal as a tab.
+5. **One way to the agent**: the field at the bottom of the tab (a
+   setup session, the request sent). A new sandbox "described to the
+   agent" is a new tab with that field focused.

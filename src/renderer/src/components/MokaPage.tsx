@@ -3,7 +3,7 @@
  * form once moka's config is read, and the save bar while it has changes.
  */
 import { For, onMount, Show, type JSX } from 'solid-js'
-import { FILES, held, load, loaded, mokaDirty, mokaProblems, otherProblems, revert, save, stale, status, unreadable, type MokaPart } from '../moka-config'
+import { FILES, load, loaded, mokaDirty, mokaProblems, otherProblems, revert, save, stale, status, unreadable, type MokaPart } from '../moka-config'
 import { Header, Problem } from './ui/settings'
 
 /** A moka page: its header, moka's other problems, its body once loaded, then the save bar. */
@@ -86,8 +86,8 @@ function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
       >
         <div class="pop flex items-center gap-3 rounded-box border border-edge bg-bg px-4 py-2.5">
           <span class={`size-1.5 rounded-full ${stale[props.part] ? 'bg-attention' : 'bg-accent'}`} />
-          <span role={stale[props.part] || held(props.part) ? 'alert' : undefined} class={`flex-1 text-label ${held(props.part) ? 'text-failed' : 'text-text'}`}>
-            {held(props.part) ?? (stale[props.part] ? 'The files changed on disk since: Revert takes them, Save writes yours over them' : 'Unsaved changes')}
+          <span role={stale[props.part] ? 'alert' : undefined} class="flex-1 text-label text-text">
+            {stale[props.part] ? 'The files changed on disk since: Revert takes them, Save writes yours over them' : 'Unsaved changes'}
           </span>
           <button type="button" class="button" disabled={state().busy} onClick={() => revert(props.part)}>
             Revert
@@ -95,7 +95,7 @@ function SaveBar(props: { part: MokaPart; onSaved: () => void }) {
           <button
             type="button"
             class="button-primary"
-            disabled={state().busy || !!held(props.part)}
+            disabled={state().busy}
             onClick={() => void save(props.part, props.onSaved, !!stale[props.part])}
           >
             {stale[props.part] ? 'Save over' : 'Save'}

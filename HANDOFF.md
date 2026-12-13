@@ -32,7 +32,7 @@ it points to.
   host, sessions kept there, the dialog, the sidebar). Next: 11e, a dropped
   connection. Tried by the user on a real host from the window
   (2026-12-08): a remote project and a session work.
-- **Sandboxes (2026-12-08):** Settings › Sandboxes, setup sessions on
+- **Sandboxes (2026-12-08; one list and one editor, 2026-12-13: the panel and each sandbox's tab, no settings page):** setup sessions on
   remote hosts, "restart with it" (`FOUNDATIONAL_DECISIONS.md`, points 3–5
   to be confirmed by the user; `BUILD_DECISIONS.md`). Not seen headless
   yet (see "Seeing the app").

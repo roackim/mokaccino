@@ -1,13 +1,12 @@
 import type { MokaStatus } from '../../../shared'
 import { ACCENT_NAMES, isHex } from '../../../shared'
-import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
+import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, UserRoundCog } from 'lucide-solid'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, terminalColors, TEXT_MAX, TEXT_MIN, TONES, type TerminalColor, type TextPart, type Accent, type Attention, type CodeTheme, type HostState, type Prefs, type SessionInfo, type Tone } from '../../../shared'
+import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, terminalColors, TEXT_MAX, TEXT_MIN, TONES, type TerminalColor, type TextPart, type Accent, type Attention, type CodeTheme, type Prefs, type Tone } from '../../../shared'
 import { preview, TONE_NAMES } from '../chime'
 import { CodeBlock } from './CodeBlock'
 import { FontPicker } from './FontPicker'
-import { MokaSandboxesPage } from './SandboxesPage'
 import { MokaContextPage, MokaMcpPage, MokaRolesPage } from './MokaSettings'
 import { serversEdited, ServersPage } from './ServersPage'
 import { mokaDirty, type MokaPart, mokaProblems } from '../moka-config'
@@ -34,14 +33,6 @@ export function SettingsPage(props: {
   status: MokaStatus | undefined
   checking: boolean
   onCheck: () => void
-  /** Every session, and the remote hosts (Sandboxes: who uses which, and where). */
-  sessions: SessionInfo[]
-  hosts: Record<string, HostState>
-  /** A sandbox setup session can start on `host`; starts one (Sandboxes). */
-  canAgent: (host: string) => boolean
-  onAgent: (host: string, sandbox?: string, text?: string) => void
-  /** Opens a setup session on `host` and sends it `text` at once. */
-  onAsk: (host: string, sandbox: string | undefined, text: string) => void
   /** Back to where the settings were opened from. */
   onClose: () => void
 }) {
@@ -368,16 +359,6 @@ export function SettingsPage(props: {
             <Match when={page() === 'mcp'}>
               <MokaMcpPage onSaved={props.onMokaSaved} />
             </Match>
-            <Match when={page() === 'sandboxes'}>
-              <MokaSandboxesPage
-                onSaved={props.onMokaSaved}
-                sessions={props.sessions}
-                hosts={props.hosts}
-                canAgent={props.canAgent}
-                onAgent={props.onAgent}
-                onAsk={props.onAsk}
-              />
-            </Match>
           </Switch>
         </div>
       </div>
@@ -392,7 +373,8 @@ async function brew(beans: string[], strength = 2): Promise<Cup> {
   return serve(cup, \`\${beans.length} beans\`)
 }`
 
-export type PageId = 'notifications' | 'appearance' | 'sidebar' | 'files' | MokaPart
+/** The pages: moka's sandboxes are not one (each opens in its own tab, from the Sandboxes panel). */
+export type PageId = 'notifications' | 'appearance' | 'sidebar' | 'files' | Exclude<MokaPart, 'sandboxes'>
 
 const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof Bell }[] }[] = [
   {
@@ -411,7 +393,6 @@ const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof 
       { id: 'roles', label: 'Roles', icon: UserRoundCog },
       { id: 'context', label: 'Context', icon: Layers },
       { id: 'mcp', label: 'MCP servers', icon: Plug },
-      { id: 'sandboxes', label: 'Sandboxes', icon: Shield },
     ],
   },
 ]
@@ -421,13 +402,13 @@ export const SETTINGS_PAGES = GROUPS.flatMap((group) => group.pages.map(({ id, l
 
 /** The page shown; kept while the settings are closed. */
 const [page, setPage] = createSignal<PageId>('notifications')
-/** Opens the settings at a page (the sandbox picker's "Manage sandboxes…"). */
+/** Opens the settings at a page. */
 export { setPage as setSettingsPage }
 
 /** A moka page's mark in the menu: unsaved changes, or moka's problems with it. */
 function PageMark(props: { page: PageId }) {
   const part = () =>
-    (['servers', 'roles', 'context', 'mcp', 'sandboxes'].includes(props.page) ? (props.page as MokaPart) : undefined)
+    (['servers', 'roles', 'context', 'mcp'].includes(props.page) ? (props.page as MokaPart) : undefined)
   return (
     <Show when={part()}>
       {(which) => (

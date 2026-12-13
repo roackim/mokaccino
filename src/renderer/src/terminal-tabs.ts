@@ -66,6 +66,20 @@ export function createTerminalTabs(app: {
         failed('No terminal', error)
       }
     },
+    /** Opens a terminal in `project` with no tab (a build kept out of sight): its id, or why not. */
+    async start(project: Project): Promise<string> {
+      const id = await api.openTerminal(project, 120, 30)
+      opened.set(id, Date.now())
+      return id
+    },
+    /** Shows a terminal opened with `start` as a tab of `project`, named for what it does (`title`). */
+    reveal(project: Project, id: string, title?: string) {
+      const key = projectKey(project)
+      app.setLayouts((all) => {
+        const now = all[key] ?? emptyLayout()
+        return { ...all, [key]: openTab(now, { kind: 'terminal', id, n: nextTerminal(now), ...(title && { title }) }) }
+      })
+    },
     /** At start: the tabs of terminals no longer running go; those that ended meanwhile, as they ended. */
     async adopt() {
       const running = await api.terminals()

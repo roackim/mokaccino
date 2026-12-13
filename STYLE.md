@@ -473,23 +473,8 @@ while the pages change, saved with **Save**, then checked by moka.
   outline while typing. With none: a muted icon, the accent outline.
 - **Context:** grouped rows like mokaccino's: Project instructions,
   Compaction (shares as percentages), @ file picker, Images.
-- **Sandboxes:** an editor in two panes, in a bordered box 640 px high.
-  Left (224 px): the sandboxes, a row each (a `done` shield, the name in
-  mono, the type muted, a globe with network, `attention` triangle when
-  not built, a `failed` dot on a problem), the picked one `raised`; "New
-  sandbox" at the bottom (a menu: Empty, With the agent…). Narrow (the
-  tab beside a chat): the list gives way to a select and a `+` above the
-  editor. Right: a header (shield, name, chips: type, `network` `doing`
-  or `offline`, `built` `done` or `not built` `attention`, `project`;
-  Build when it is not built and the agent can; `⋯`: Duplicate, Change
-  with the agent, Remove), the description and how many sessions are on
-  it; then views as underlined tabs: Settings (the form by parts:
-  Sandbox, Network, Image with each machine's image, What the tools see
-  with the runtime flags, Told to the model), `<name>.toml` and the
-  build file (CodeMirror, the same draft as the form; a file that does
-  not read says why above it and holds Save), Command. Under them, "Ask
-  the agent" (a sparkle, a field, Ask): a setup session, sent at once.
-  The Machines box (backends per machine) under the editor.
+- **Sandboxes:** not a settings page (FOUNDATIONAL_DECISIONS.md,
+  2026-12-13): the Sandboxes panel lists them, each opens in its tab.
 - **Save bar:** while the page has changes, a bar sticks to the bottom
   (`bg`, `edge` border): an accent dot, "Unsaved changes", Revert,
   Save. After saving: "Saved. New sessions use it; an open session keeps
@@ -628,6 +613,41 @@ means: it is on screen and the window has the focus.
   runs the queued messages as the next turn at once.
 - The running input's hint says the same: "Steer: the agent reads it
   after its current step".
+
+## A sandbox's tab
+
+The one place a sandbox is edited; the Sandboxes panel lists them (a
+click on a row opens its tab; its "+": Empty, or Described to the
+agent…). The chip under the message box: its "New sandbox…" and "Edit
+“x”…" open the tab too, "All sandboxes…" the panel.
+
+- **Its line:** a `done` shield, the name (mono), chips: type, `network`
+  (`doing`) or `offline`, the image (`building… 12s` `doing` with a
+  spinner, `build failed` `failed`: both a click to the build's
+  terminal; `not built` `attention`; `built` `done`), `this project's`.
+  At the right, with changes: Revert (Discard for a new one) and Save
+  (Save over when it changed on disk meanwhile, said under the line);
+  `⋯`: Duplicate, Remove… (asked first). Under: its description (else
+  what its type is) and how many sessions are on it.
+- **Views** (underlined tabs): Settings, `<name>.toml`, its build file
+  (CodeMirror; the same changes as the form; a file that does not read
+  says why above it and holds Save).
+- **Settings,** by part, 760 px at most: Sandbox (name, type: one this
+  machine lacks is marked "not installed here", description), Network
+  (what it means, a switch), Image (image, build file; each machine's
+  image: built or not, and on this one Build/Rebuild), Run (the command
+  moka runs, moka's part muted, the sandbox's own flags an editable
+  field at their place in it; the folders the tools see, under it), Told
+  to the model.
+- **Build** runs in a terminal kept out of sight: the image's state says
+  "building… Ns", a click shows the terminal as a tab ("Build <name>"),
+  its output. Done: "built just now"; failed: "build failed" (and a
+  notice when its terminal was not looked at).
+- **The agent:** at the bottom, a sparkle, a field ("Ask the agent: add
+  ffmpeg to box, then rebuild"; for a new one, "Describe it to the
+  agent…", focused when chosen so), Ask: a setup session opens as a tab,
+  the request sent. A new one the agent saved under its name: the tab
+  becomes that sandbox's.
 
 ## A project's default sandbox
 

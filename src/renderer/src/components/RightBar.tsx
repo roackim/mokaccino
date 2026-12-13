@@ -151,14 +151,14 @@ export function RightBar(props: RightBarProps) {
 }
 
 /** A button at a panel's title's right (a new role, a new sandbox). */
-export function PanelButton(props: { label: string; onClick: () => void; children: JSX.Element }) {
+export function PanelButton(props: { label: string; onClick: (event: MouseEvent) => void; children: JSX.Element }) {
   return (
     <button
       type="button"
       class="flex size-6 shrink-0 items-center justify-center rounded-ui text-muted normal-case hover:bg-hover hover:text-text"
       title={props.label}
       aria-label={props.label}
-      onClick={() => props.onClick()}
+      onClick={(event) => props.onClick(event)}
     >
       {props.children}
     </button>

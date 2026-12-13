@@ -77,6 +77,12 @@ export interface ChatApp {
   roleColor: (session: SessionInfo) => string | undefined
   configure: (id: string, change: Change) => void
   setup: (from: string | Project, sandbox?: string, text?: string) => Promise<void>
+  /** The sandbox `name`'s tab (the project's own first). */
+  openSandboxNamed: (name: string) => void
+  /** A new sandbox's tab; `describe`: to the agent. */
+  createSandbox: (describe?: boolean) => void
+  /** The Sandboxes panel, open. */
+  showSandboxes: () => void
   useSandbox: (id: string, name: string) => Promise<void>
   openSettings: (page?: SettingsPageId) => void
   openFile: (path: string) => void
@@ -105,9 +111,10 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
     loadLists,
     roleColor,
     configure,
-    setup,
+    openSandboxNamed,
+    createSandbox,
+    showSandboxes,
     useSandbox,
-    openSettings,
     openFile,
     isFile,
     // eslint-disable-next-line solid/reactivity -- the app's state and actions, the same for the pane's life
@@ -359,8 +366,8 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
             onOpen={() => loadLists(session().project)}
             onChange={(change) => configure(session().id, change)}
             onCompact={() => void call(api.compact(session().id), 'Not compacted')}
-            onSetup={(sandbox) => void setup(session().id, sandbox)}
-            onManage={() => openSettings('sandboxes')}
+            onSetup={(sandbox) => (sandbox ? openSandboxNamed(sandbox) : createSandbox())}
+            onManage={() => showSandboxes()}
           />
         }
       />

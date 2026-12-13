@@ -1,7 +1,7 @@
 /**
  * What a sandbox does, read from its file: the command moka runs and, in
  * plain words, what the tools inside see (files, network, environment,
- * limits). For Settings › Sandboxes. Pure (no Node): the window uses it.
+ * limits). For a sandbox's tab. Pure (no Node): the window uses it.
  *
  * It mirrors moka's `sandbox.build_argv` (vendor/moka, `moka_code/sandbox.py`):
  * moka's own launcher is the truth, this is its picture. Keep them in step
@@ -324,7 +324,7 @@ function unknown(args: string[], at: number, inline?: string): string[] {
  */
 export function buildStarter(name: string): string {
   return `# The image of the sandbox ${name}. Saving it does not build the image:
-# build it with the command in Settings › Sandboxes, or ask the agent.
+# build it from its tab (Build), or ask the agent.
 FROM ${DEFAULT_IMAGE}
 # Other bases lack python3, which moka runs its worker with: install it too.
 # FROM debian:stable-slim

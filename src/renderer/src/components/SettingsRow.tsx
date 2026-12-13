@@ -26,7 +26,7 @@ export interface SettingsRowProps {
   onChange: (change: Change) => void
   /** Opens a sandbox setup session: to change `sandbox`, else to make a new one. */
   onSetup?: (sandbox?: string) => void
-  /** Opens Settings › Sandboxes. */
+  /** Opens the Sandboxes panel. */
   onManage?: () => void
   /** Compacts the conversation now (between turns). */
   onCompact?: () => void
@@ -163,12 +163,12 @@ export function SettingsRow(props: SettingsRowProps) {
               icon: Shield,
               tone: 'text-done',
             })),
-            // Set up with the agent, in a session of its own.
+            // Each opens in its own tab (the agent asked from there).
             ...(props.onSetup
               ? [
-                  { key: NEW_SANDBOX, label: 'New sandbox…', group: 'set up with the agent', selected: false, icon: Plus },
+                  { key: NEW_SANDBOX, label: 'New sandbox…', group: 'edit', selected: false, icon: Plus },
                   ...(sandbox() !== null
-                    ? [{ key: EDIT_SANDBOX, label: `Edit “${sandbox()}”…`, group: 'set up with the agent', selected: false, icon: Pencil }]
+                    ? [{ key: EDIT_SANDBOX, label: `Edit “${sandbox()}”…`, group: 'edit', selected: false, icon: Pencil }]
                     : []),
                 ]
               : []),
@@ -177,8 +177,8 @@ export function SettingsRow(props: SettingsRowProps) {
                   {
                     key: MANAGE_SANDBOXES,
                     label: 'All sandboxes…',
-                    description: 'What each one lets the tools see',
-                    group: 'settings',
+                    description: 'The Sandboxes panel',
+                    group: 'edit',
                     selected: false,
                     icon: SlidersHorizontal,
                   },

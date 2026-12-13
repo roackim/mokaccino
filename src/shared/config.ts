@@ -7,7 +7,7 @@ export type SandboxType = (typeof SANDBOX_TYPES)[number]
 /** A sandbox's name, as moka takes it (`projects.validate_name`). */
 export const SANDBOX_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 
-/** One sandbox file, as Settings › Sandboxes shows and edits it. */
+/** One sandbox file, as its tab shows and edits it. */
 export interface SandboxEntry {
   name: string
   /** `global`: `sandboxes/`, any project; `local`: one project's own (`projects/<key>/sandboxes/`). */

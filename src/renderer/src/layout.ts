@@ -19,10 +19,15 @@ export type Tab =
   | { kind: 'commit'; hash: string; path?: string }
   /** Two states compared: `base` the reference (FOUNDATIONAL_DECISIONS.md, 2026-12-12); `path`: the file shown. */
   | { kind: 'compare'; base: string; compared: string; path?: string }
-  /** moka's roles or sandboxes, edited as in the settings (one tab each). */
-  | { kind: 'config'; page: 'roles' | 'sandboxes' }
-  /** A terminal (the core's id), its number in the project ("Terminal 2"), the sandbox it runs in. */
-  | { kind: 'terminal'; id: string; n: number; sandbox?: string }
+  /** moka's roles, edited as in the settings. */
+  | { kind: 'config'; page: 'roles' }
+  /** One sandbox, edited (`sandbox-edits.ts`): its file in moka's config, or `new:<n>` before it is saved. */
+  | { kind: 'sandbox'; id: string }
+  /**
+   * A terminal (the core's id), its number in the project ("Terminal 2"),
+   * the sandbox it runs in; `title`: what it does (a sandbox's build).
+   */
+  | { kind: 'terminal'; id: string; n: number; sandbox?: string; title?: string }
 
 export interface Group {
   tabs: Tab[]
@@ -48,6 +53,8 @@ export const tabKey = (tab: Tab): string =>
     ? `${tab.kind}:${tab.id}`
     : tab.kind === 'config'
       ? `config:${tab.page}`
+      : tab.kind === 'sandbox'
+        ? `sandbox:${tab.id}`
       : tab.kind === 'commit'
         ? `commit:${tab.hash}`
         : tab.kind === 'compare'
@@ -284,7 +291,8 @@ export function readLayout(value: unknown): Layout | undefined {
           (tab?.kind === 'file' && typeof tab.path === 'string') ||
           (tab?.kind === 'commit' && typeof tab.hash === 'string' && (tab.path === undefined || typeof tab.path === 'string')) ||
           (tab?.kind === 'compare' && typeof tab.base === 'string' && typeof tab.compared === 'string' && (tab.path === undefined || typeof tab.path === 'string')) ||
-          (tab?.kind === 'config' && (tab.page === 'roles' || tab.page === 'sandboxes')) ||
+          (tab?.kind === 'config' && tab.page === 'roles') ||
+          (tab?.kind === 'sandbox' && typeof tab.id === 'string' && !tab.id.startsWith('new:')) ||
           (tab?.kind === 'terminal' && typeof tab.id === 'string' && typeof tab.n === 'number'),
       ),
       active: typeof group?.active === 'string' ? group.active : undefined,

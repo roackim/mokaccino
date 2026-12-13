@@ -1,4 +1,4 @@
-import { Bot, Plus } from 'lucide-solid'
+import { Plus } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
 import { busyStatus, accentColor, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
@@ -17,11 +17,13 @@ import { PANELS, PanelButton, RightBar, type PanelKind } from './components/Righ
 import { SessionsPanel } from './components/SessionsPanel'
 import { FilesPanel } from './components/FilesPanel'
 import { Guarded, Notices } from './components/Notices'
-import { ask, call, failed } from './notices'
+import { ask, call, failed, notify } from './notices'
 import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
 import { MokaRolesPage } from './components/MokaSettings'
-import { MokaSandboxesPage } from './components/SandboxesPage'
+import { askMachine, blankSandbox, buildLine, SandboxTab } from './components/SandboxTab'
+import { builds, buildKey, markShown, startBuild } from './sandbox-builds'
+import { newSandbox, sandboxDraft, sandboxId } from './sandbox-edits'
 import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
 import { ComparisonView } from './components/ComparisonView'
@@ -47,7 +49,7 @@ import { ChatPane, type ChatApp, type Edit, type Lists, type Pane, type View } f
 import { dragFrom } from './drag'
 import { persisted, persistedNumber } from './persisted'
 import { runShortcuts, type Shortcut } from './shortcuts'
-import { type ConfigFocus, copyToProject } from './moka-config'
+import { type ConfigFocus, copyToProject, entryFile, loaded, saved } from './moka-config'
 import { sessionState } from './components/SessionRow'
 
 export function App() {
@@ -647,16 +649,6 @@ export function App() {
   const layout = () => (shown() ? layouts()[shown()!] : undefined)
   const shownProject = () => projects().find((project) => projectKey(project) === shown())
   /**
-   * A chat of the project on screen, for what the core reads through one
-   * (files, git): the one in focus, else the project's latest.
-   */
-  const projectSession = () => {
-    const key = shown()
-    if (!key) return undefined
-    if (current() && projectKey(current()!.project) === key) return current()!.id
-    return ordered().find((session) => projectKey(session.project) === key)?.id
-  }
-  /**
    * Shows a project, as a click on one of its chats does: its tabs as they
    * were (its latest chat opened when it has none), its right panel.
    */
@@ -675,10 +667,70 @@ export function App() {
     if (!panel()) openPanel(lastPanel())
   }
   /** Which role or sandbox a config tab unfolds (a new object each time: opened again, unfolded again). */
-  const [configFocus, setConfigFocus] = createSignal<{ roles?: ConfigFocus; sandboxes?: ConfigFocus }>({})
-  const openConfig = (page: 'roles' | 'sandboxes', focus?: ConfigFocus) => {
+  const [configFocus, setConfigFocus] = createSignal<{ roles?: ConfigFocus }>({})
+  const openConfig = (page: 'roles', focus?: ConfigFocus) => {
     if (focus) setConfigFocus((now) => ({ ...now, [page]: { ...focus } }))
     openView({ kind: 'config', page }, true)
+  }
+  /**
+   * Sandboxes (FOUNDATIONAL_DECISIONS.md, 2026-12-13): the panel lists
+   * them, each opens in its own tab, the one place to edit it.
+   */
+  const openSandbox = (id: string) => openView({ kind: 'sandbox', id }, true)
+  /** A sandbox by name and, for a project's own, its project in moka's config: its tab. */
+  const openSandboxAt = (focus: ConfigFocus) =>
+    openSandbox(entryFile('sandboxes', { name: focus.name, scope: focus.project ? 'local' : 'global', project: focus.project }))
+  /** The sandbox `name` as the project on screen sees it (its own first, as moka): its tab. */
+  const openSandboxNamed = (name: string) => {
+    const all = saved.sandboxes ?? []
+    const path = shownProject()?.path
+    const own = all.find((one) => one.name === name && one.scope === 'local' && loaded()?.sandboxFiles[sandboxId(one)]?.projectPath === path)
+    const found = own ?? all.find((one) => one.name === name && one.scope === 'global')
+    if (found) openSandbox(sandboxId(found))
+  }
+  /** The panel's "+": a new sandbox, empty or described to the agent. */
+  const [newSandboxMenu, setNewSandboxMenu] = createSignal<{ x: number; y: number }>()
+  /** New sandbox tabs whose agent field takes the focus (described to the agent). */
+  const askFirst = new Set<string>()
+  /** A new sandbox, in its tab; `describe`: to the agent, its field focused. */
+  const createSandbox = (describe = false) => {
+    const id = newSandbox(blankSandbox())
+    if (describe) askFirst.add(id)
+    openSandbox(id)
+  }
+  /** Moves a sandbox's tab to its saved id (renamed, or new and saved). */
+  const moveSandboxTab = (from: string, to: string) => {
+    const key = shown()
+    if (key) updateLayout(key, (now) => replaceTab(now, `sandbox:${from}`, { kind: 'sandbox', id: to }))
+  }
+  /** Builds a sandbox's image on `host`, in a terminal out of sight (the tab shows "building…"). */
+  const buildSandbox = async (id: string, sandbox: Parameters<typeof buildLine>[0], host: string) => {
+    const project = shownProject()
+    const line = buildLine(sandbox, host)
+    if (!project || !line) return
+    let terminal: string
+    try {
+      terminal = await terminals.start(project)
+    } catch (error) {
+      failed('Could not build', error)
+      return
+    }
+    const key = buildKey(id, host)
+    startBuild(key, terminal, line, (code) => {
+      askMachine(host)
+      if (code !== 0 && !builds[key]?.shown) notify(`The build of ${sandbox.name} failed: its output is a click away, in its tab.`)
+    })
+  }
+  /** A build's terminal, as a tab. */
+  const showBuild = (key: string) => {
+    const build = builds[key]
+    const project = shownProject()
+    if (!build || !project) return
+    if (!build.shown) {
+      const id = key.slice(0, key.lastIndexOf('@'))
+      terminals.reveal(project, build.terminal, `Build ${sandboxDraft(id)?.name ?? ''}`.trim())
+      markShown(key)
+    } else showTabKey(`terminal:${build.terminal}`)
   }
   /**
    * moka's config was saved (the settings, a config tab, a copy into a
@@ -1007,13 +1059,8 @@ export function App() {
     { id: 'git.history', why: needsProject, group: 'Git', label: 'History', also: 'log commits', when: inProject, run: () => openPanel('history') },
     { id: 'terminal.new', why: needsProject, group: 'Terminal', label: 'New terminal', keys: 'Ctrl+`', when: inProject, run: () => void openTerminal() },
     { id: 'terminal.sandbox', why: needsProject, group: 'Terminal', label: 'New terminal in a sandbox…', keys: 'Ctrl+Shift+`', when: inProject, run: () => askTerminal() },
-    {
-      id: 'sandbox.agent', why: needsProject,
-      group: 'Sandbox',
-      label: 'New sandbox with the agent',
-      when: () => !!shownProject(),
-      run: () => void setup(projectSession() ?? shownProject()!),
-    },
+    { id: 'sandbox.new', why: needsProject, group: 'Sandbox', label: 'New sandbox', when: inProject, run: () => createSandbox() },
+    { id: 'sandbox.agent', why: needsProject, group: 'Sandbox', label: 'New sandbox, described to the agent', also: 'setup', when: inProject, run: () => createSandbox(true) },
     { id: 'settings.open', group: 'Settings', label: 'Open the settings', keys: 'Ctrl+,', run: () => openSettings() },
     ...SETTINGS_PAGES.map((page): Command => ({ id: `settings.${page.id}`, group: 'Settings', label: page.label, run: () => openSettings(page.id) })),
     { id: 'servers.check', group: 'Servers', label: 'Check the servers again', run: () => checkModels(true) },
@@ -1102,6 +1149,9 @@ export function App() {
     roleColor,
     configure,
     setup,
+    openSandboxNamed,
+    createSandbox,
+    showSandboxes: () => openPanel('sandboxes'),
     useSandbox,
     openSettings,
     openFile,
@@ -1139,30 +1189,34 @@ export function App() {
       return (
         <div class="min-h-0 flex-1 overflow-y-auto">
           <div class="mx-auto flex max-w-[680px] flex-col gap-6 px-8 pt-8 pb-24">
-            <Show
-              when={tab.page === 'roles'}
-              fallback={
-                <MokaSandboxesPage
-                  onSaved={mokaSaved}
-                  sessions={ordered()}
-                  hosts={hosts()}
-                  canAgent={(host) => !!setupFrom(host)}
-                  onAgent={(host, sandbox, text) => {
-                    const from = setupFrom(host)
-                    if (from) void setup(from, sandbox, text)
-                  }}
-                  onAsk={(host, sandbox, text) => {
-                    const from = setupFrom(host)
-                    if (from) void setup(from, sandbox, text, true)
-                  }}
-                  focus={configFocus().sandboxes}
-                />
-              }
-            >
-              <MokaRolesPage prefs={prefs()} onSaved={mokaSaved} focus={configFocus().roles} />
-            </Show>
+            <MokaRolesPage prefs={prefs()} onSaved={mokaSaved} focus={configFocus().roles} />
           </div>
         </div>
+      )
+    if (tab.kind === 'sandbox')
+      return (
+        <Show when={shownProject()}>
+          {(project) => (
+            <SandboxTab
+              id={tab.id}
+              project={project()}
+              hosts={['local', ...Object.keys(hosts()).sort()]}
+              sessions={ordered()}
+              canAgent={(host) => !!setupFrom(host)}
+              onAsk={(host, sandbox, text) => {
+                const from = setupFrom(host)
+                if (from) void setup(from, sandbox, text, true)
+              }}
+              onSaved={mokaSaved}
+              onMoved={moveSandboxTab}
+              onGone={(id) => void closeTabKey(`sandbox:${id}`)}
+              onOpen={openSandbox}
+              onBuild={(sandbox, host) => void buildSandbox(tab.id, sandbox, host)}
+              onShowBuild={showBuild}
+              askFirst={askFirst.has(tab.id)}
+            />
+          )}
+        </Show>
       )
     const key = tabKey(tab)
     const project = shownProject()
@@ -1269,17 +1323,6 @@ export function App() {
                   checking={checking()}
                   onCheck={() => checkModels(true)}
                   onClose={closeSettings}
-                  sessions={ordered()}
-                  hosts={hosts()}
-                  canAgent={(host) => !!setupFrom(host)}
-                  onAgent={(host, sandbox, text) => {
-                    const from = setupFrom(host)
-                    if (from) void setup(from, sandbox, text)
-                  }}
-                  onAsk={(host, sandbox, text) => {
-                    const from = setupFrom(host)
-                    if (from) void setup(from, sandbox, text, true)
-                  }}
                 />
               }
             >
@@ -1451,9 +1494,13 @@ export function App() {
                       part={kind === 'roles' ? 'roles' : 'sandboxes'}
                       project={project}
                       onOpenRole={(focus) => openConfig('roles', focus)}
-                      onOpenSandbox={(focus) => openConfig('sandboxes', focus)}
+                      onOpenSandbox={openSandboxAt}
                       onCopy={(part, entry) => {
-                        void call(copyToProject(part, entry, project, mokaSaved), 'Could not copy it').then((focus) => focus && openConfig(part, focus))
+                        void call(copyToProject(part, entry, project, mokaSaved), 'Could not copy it').then((focus) => {
+                          if (!focus) return
+                          if (part === 'roles') openConfig('roles', focus)
+                          else openSandboxAt(focus)
+                        })
                       }}
                       onTerminal={(name) => void openTerminal(name)}
                     />
@@ -1468,18 +1515,9 @@ export function App() {
                 <Plus size={14} />
               </PanelButton>
             ) : kind === 'sandboxes' ? (
-              <>
-                <Show when={shownProject()}>
-                  {(project) => (
-                    <PanelButton label="New sandbox with the agent" onClick={() => void setup(projectSession() ?? project())}>
-                      <Bot size={14} />
-                    </PanelButton>
-                  )}
-                </Show>
-                <PanelButton label="New sandbox" onClick={() => openConfig('sandboxes')}>
-                  <Plus size={14} />
-                </PanelButton>
-              </>
+              <PanelButton label="New sandbox" onClick={(event) => setNewSandboxMenu({ x: event.clientX, y: event.clientY })}>
+                <Plus size={14} />
+              </PanelButton>
             ) : undefined
           }
           projectName={shownProject() && folderName(shownProject()!.path)}
@@ -1517,6 +1555,23 @@ export function App() {
       <Lightbox />
       <Notices />
       <Show when={askingSave()}>{(ask) => <AskSave names={ask().names} onAnswer={(answer) => ask().answer(answer)} />}</Show>
+      <Show when={newSandboxMenu()}>
+        {(at) => (
+          <ContextMenu
+            x={at().x}
+            y={at().y}
+            items={[
+              { label: 'Empty', act: 'empty' },
+              { label: 'Described to the agent…', act: 'agent' },
+            ]}
+            onAct={(act) => {
+              setNewSandboxMenu(undefined)
+              createSandbox(act === 'agent')
+            }}
+            onClose={() => setNewSandboxMenu(undefined)}
+          />
+        )}
+      </Show>
       <Show when={terminalMenu()}>
         {(at) => (
           <ContextMenu
