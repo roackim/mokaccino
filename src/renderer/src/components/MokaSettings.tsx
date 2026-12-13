@@ -28,7 +28,7 @@ import { paint } from './ui/paint'
 // -- shared pieces ----------------------------------------------------------
 
 /** `NAME = value` lines (an environment, headers). */
-function Pairs(props: { value: Record<string, string> | undefined; onChange: (value: Record<string, string>) => void; placeholder: string; label: string }) {
+function Pairs(props: { value: Record<string, string> | undefined; onChange: (value: Record<string, string>) => void; label: string }) {
   const text = () =>
     Object.entries(props.value ?? {})
       .map(([key, value]) => `${key} = ${value}`)
@@ -39,7 +39,6 @@ function Pairs(props: { value: Record<string, string> | undefined; onChange: (va
       spellcheck={false}
       rows={2}
       class="field w-full resize-y py-1.5 font-mono text-small"
-      placeholder={props.placeholder}
       value={text()}
       onChange={(event) => {
         const pairs: Record<string, string> = {}
@@ -190,10 +189,10 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                 <Sub title="Command rules" note="Stricter, never looser. Globs, matched on whole words." />
                 <div class="grid grid-cols-2 gap-3">
                   <Field label="Ask first" note="One per line, even when commands run at once.">
-                    <Lines label="Commands that ask first" placeholder="git push" value={role().bash_ask} onChange={(bash_ask) => set({ bash_ask })} />
+                    <Lines label="Commands that ask first" value={role().bash_ask} onChange={(bash_ask) => set({ bash_ask })} />
                   </Field>
                   <Field label="Refuse" note="One per line.">
-                    <Lines label="Commands refused" placeholder="rm -rf /" value={role().bash_deny} onChange={(bash_deny) => set({ bash_deny })} />
+                    <Lines label="Commands refused" value={role().bash_deny} onChange={(bash_deny) => set({ bash_deny })} />
                   </Field>
                 </div>
 
@@ -499,22 +498,22 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
                     fallback={
                       <>
                         <Field label="Address" wide>
-                          <Text label="Address" mono placeholder="https://mcp.example.com/mcp" value={server().url} onInput={(url) => set({ url })} />
+                          <Text label="Address" mono value={server().url} onInput={(url) => set({ url })} />
                         </Field>
                         <Field label="Headers" note="NAME = value, one per line; $NAME reads the environment." wide>
-                          <Pairs label="Headers" placeholder="Authorization = Bearer $TOKEN" value={server().headers} onChange={(headers) => set({ headers })} />
+                          <Pairs label="Headers" value={server().headers} onChange={(headers) => set({ headers })} />
                         </Field>
                       </>
                     }
                   >
                     <Field label="Command">
-                      <Text label="Command" mono placeholder="npx" value={server().command} onInput={(command) => set({ command })} />
+                      <Text label="Command" mono value={server().command} onInput={(command) => set({ command })} />
                     </Field>
                     <Field label="Arguments" note="One per line.">
-                      <Lines label="Arguments" rows={2} placeholder="-y" value={server().args} onChange={(args) => set({ args })} />
+                      <Lines label="Arguments" rows={2} value={server().args} onChange={(args) => set({ args })} />
                     </Field>
                     <Field label="Environment" note="NAME = value, one per line; $NAME reads the environment." wide>
-                      <Pairs label="Environment" placeholder="API_TOKEN = $MCP_TOKEN" value={server().env} onChange={(env) => set({ env })} />
+                      <Pairs label="Environment" value={server().env} onChange={(env) => set({ env })} />
                     </Field>
                   </Show>
                   <Field label="Time limit" note="Seconds one tool call may take; empty: moka's default.">

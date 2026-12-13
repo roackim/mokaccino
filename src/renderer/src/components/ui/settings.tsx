@@ -179,14 +179,14 @@ export function Text(props: { value: string | undefined; onInput: (value: string
 }
 
 /** A list edited as lines of text. */
-export function Lines(props: { value: string[] | undefined; onChange: (value: string[]) => void; placeholder: string; label: string; rows?: number }) {
+/** One value per line. No placeholder: an example there reads as a value set (the user). */
+export function Lines(props: { value: string[] | undefined; onChange: (value: string[]) => void; label: string; rows?: number }) {
   return (
     <textarea
       aria-label={props.label}
       spellcheck={false}
       rows={props.rows ?? 3}
       class="field w-full resize-y py-1.5 font-mono text-small"
-      placeholder={props.placeholder}
       value={(props.value ?? []).join('\n')}
       onInput={(event) => props.onChange(event.currentTarget.value.split('\n'))}
     />

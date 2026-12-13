@@ -42,7 +42,7 @@ import {
 } from '../sandbox-edits'
 import { ContextMenu } from './ContextMenu'
 import { TextEditor } from './TextEditor'
-import { Field, Lines, Text, Toggle } from './ui/settings'
+import { Field, Text, Toggle } from './ui/settings'
 
 const TYPE_NOTES: Record<SandboxType, string> = {
   bubblewrap: "This machine's own programs, read-only; no image to build. Linux only.",
@@ -488,13 +488,12 @@ function SettingsForm(props: {
         <Section title="Image">
           <div class="grid grid-cols-2 gap-3">
             <Field label="Image" note="What runs, and what the build makes.">
-              <Text label="Image" mono placeholder="python:3.12-slim" value={props.sandbox.image} onInput={(image) => props.set({ image })} />
+              <Text label="Image" mono value={props.sandbox.image} onInput={(image) => props.set({ image })} />
             </Field>
             <Field label="Build file" note="Next to the sandbox file. Empty: pulled, never built.">
               <Text
                 label="Build file"
                 mono
-                placeholder={`${props.sandbox.name}.${BUILD_FILE_NAMES[props.sandbox.type as 'podman' | 'docker']}`}
                 value={props.sandbox.dockerfile}
                 onInput={(dockerfile) => props.set({ dockerfile })}
               />
@@ -614,20 +613,23 @@ function RunCommand(props: { sandbox: SandboxEntry; set: (change: Partial<Sandbo
     const at = argv.indexOf(FLAGS)
     return { before: shellLine(argv.slice(0, at)), after: shellLine(argv.slice(at + 1)) }
   }
-  const container = () => isContainer(props.sandbox.type)
   return (
     <div class="flex flex-col gap-1.5 rounded-ui border border-line bg-panel p-3 font-mono text-small">
       <span class="break-all text-muted">{parts().before}</span>
-      <Lines
-        label="Your flags"
-        rows={Math.max(2, props.sandbox.run_args.length + 1)}
-        placeholder={container() ? '--memory\n4g' : '--ro-bind\n/opt/tools\n/opt/tools'}
-        value={props.sandbox.run_args}
-        onChange={(run_args) => props.set({ run_args })}
-      />
+      <label class="flex flex-col gap-1">
+        <span class="font-sans text-meta text-bright">Your flags, one argument per line{props.sandbox.run_args.length ? '' : ': none yet'}</span>
+        <textarea
+          aria-label="Your flags"
+          spellcheck={false}
+          rows={Math.max(1, props.sandbox.run_args.length + 1)}
+          class="field w-full resize-y py-1.5 font-mono text-small"
+          value={props.sandbox.run_args.join('\n')}
+          onInput={(event) => props.set({ run_args: event.currentTarget.value.split('\n') })}
+        />
+      </label>
       <span class="break-all text-muted">{parts().after}</span>
       <span class="font-sans text-meta text-muted">
-        One argument per line. &lt;project&gt;: the session's project folder; &lt;moka&gt;: moka's own files.
+        &lt;project&gt;: the session's project folder; &lt;moka&gt;: moka's own files.
       </span>
     </div>
   )

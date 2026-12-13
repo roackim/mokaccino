@@ -2992,3 +2992,8 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   Machines box: the type field says what this machine lacks), the
   config tab's sandboxes page, the panel's pencil and robot, the
   "change with the agent" menu, `holdSave` (the per-part hold).
+- No example values as placeholders in the settings' fields (the user:
+  "--ro-bind /opt/tools" in the empty flags box looked set, and could
+  not be edited away): gone from every field (flags, models, providers,
+  a role's commands, MCP fields, image, build file, API key). A field
+  that is empty says so in its label ("none yet") when that matters.

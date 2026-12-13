@@ -317,14 +317,14 @@ function ServerDetail(props: {
             </Show>
           </Field>
           <Field label="API key" note={literal() ? 'Written in the file as is: $NAME keeps it out.' : undefined}>
-            <Text label="API key" mono secret={literal()} placeholder="none" value={props.server.api_key} onInput={(api_key) => props.onChange({ api_key: api_key || undefined })} />
+            <Text label="API key" mono secret={literal()} value={props.server.api_key} onInput={(api_key) => props.onChange({ api_key: api_key || undefined })} />
           </Field>
           <Show when={props.server.type === 'openrouter'}>
             <Field label="Models offered (one per line)">
-              <Lines label="Models" placeholder="deepseek/deepseek-v4-flash" value={props.server.models} onChange={(models) => props.onChange({ models })} />
+              <Lines label="Models" value={props.server.models} onChange={(models) => props.onChange({ models })} />
             </Field>
             <Field label="Providers, in order">
-              <Lines label="Providers" placeholder="deepseek" value={props.server.providers} onChange={(providers) => props.onChange({ providers })} />
+              <Lines label="Providers" value={props.server.providers} onChange={(providers) => props.onChange({ providers })} />
             </Field>
           </Show>
         </div>
