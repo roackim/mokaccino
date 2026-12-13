@@ -2941,3 +2941,6 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   do not close the panel when no tab is open).
 - A sandbox's row has a pencil, "Edit": its settings, as a click on the
   row does (seen, not guessed).
+- A project shown with no tab open opens none (the user): it used to
+  open its latest chat, so closing every tab, leaving and coming back
+  brought a chat back unasked. Its own page and its panel instead.

@@ -663,9 +663,8 @@ export function App() {
       if (!lists[key]) loadLists(project)
       return
     }
-    const latest = ordered().find((session) => projectKey(session.project) === key)
-    if (latest) select(latest.id)
-    else setActive(undefined)
+    // No tab open in it: none is opened (not its latest chat); its own page.
+    setActive(undefined)
     // Nothing was open in it: the panel last used (Files at first) helps find something, unless one is open already.
     if (!panel()) openPanel(lastPanel())
   }
