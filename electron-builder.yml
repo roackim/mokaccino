@@ -11,11 +11,11 @@ files:
   # Everything is bundled by electron-vite (the main process too): no node_modules.
   - '!node_modules/**'
 extraResources:
-  # mokaccino's own moka (`npm run moka`): the launcher, the remote door and lib/, without the console
+  # mokaccino's own moka (`npm run moka`): the launcher, the remote door, the terminal relay and lib/, without the console
   # scripts or bytecode.
   - from: build/moka
     to: moka
-    filter: ['moka', 'start', 'lib/**', '!lib/bin/**', '!**/__pycache__/**']
+    filter: ['moka', 'start', 'terminal', 'lib/**', '!lib/bin/**', '!**/__pycache__/**']
   # The licenses of what ships inside (Electron's and Chromium's come with Electron).
   - from: node_modules/@fontsource/ubuntu/LICENSE
     to: licenses/Ubuntu and Ubuntu Mono (Ubuntu Font Licence).txt
