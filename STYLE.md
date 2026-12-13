@@ -632,6 +632,12 @@ After a project's name in the sidebar, its default sandbox: a shield
 the name in the tooltip. The strip's Sandboxes icon says the same for
 the project shown: a green shield, or slashed and red.
 
+Under the Sandboxes panel's "Default sandbox": a checkbox, "Terminals in
+it" (off by default, per project; greyed with no default sandbox). On,
+Ctrl+` and the terminal icon open a terminal in that sandbox; the
+icon's menu still has "On this machine" and each sandbox, the shortcut
+shown beside the one it opens.
+
 ## The tour
 
 Help › Take the tour (the palette), or "Take the tour" on the home. A

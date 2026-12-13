@@ -33,6 +33,12 @@ describe('the app', () => {
     // Said in the sidebar, after the project's name (lit: it is the one shown), and by the strip's icon.
     await ui.until(`${shield}?.getAttribute('class').includes('text-done')`)
     expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-done')`)).toBe(true)
+    // Its terminals: on this machine unless asked; asked, Ctrl+` opens one in it.
+    const box = `[...document.querySelectorAll('aside[aria-label="Sandboxes"] label')].find((one) => one.textContent.includes('Terminals in it'))?.querySelector('input')`
+    await ui.until(`${box} && !${box}.disabled && !${box}.checked`)
+    await ui.evaluate(`${box}.click()`)
+    await ui.key('`', 'Backquote', 192, CTRL)
+    await ui.until(`[...document.querySelectorAll('[title]')].some((one) => one.title === 'Terminal, in the sandbox wrap')`)
     await ui.click('button', 'New session in alpha')
     await ui.until(`document.body.innerText.includes('Chat #2')`)
     await ui.until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'wrap')`)

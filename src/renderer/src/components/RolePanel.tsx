@@ -3,7 +3,7 @@ import { createResource, createSignal, For, onMount, Show, type JSX } from 'soli
 import { roleHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
 import { api } from '../api'
-import { defaultSandbox, readDefaultSandbox } from '../default-sandboxes'
+import { defaultSandbox, readDefaultSandbox, setTerminalsInSandbox, terminalsInSandbox } from '../default-sandboxes'
 import { load as loadMokaConfig, saved } from '../moka-config'
 import { paint } from './ui/paint'
 
@@ -90,6 +90,16 @@ export function RolePanel(props: RolePanelProps) {
                 </Show>
               </select>
             </div>
+            <label class="flex items-center gap-2 pt-1.5 pr-3 pl-4 text-small text-text" classList={{ 'opacity-50': !chosen() }}>
+              <input
+                type="checkbox"
+                class="accent-accent"
+                checked={terminalsInSandbox(props.project)}
+                disabled={!chosen()}
+                onChange={(event) => setTerminalsInSandbox(props.project, event.currentTarget.checked)}
+              />
+              Terminals in it
+            </label>
             <Show when={choosing()}>{(text) => <Hint>{text()}</Hint>}</Show>
           </Show>
           <Show when={sandboxCount()} fallback={<Hint>No sandbox: tools run on the machine itself.</Hint>}>

@@ -28,7 +28,7 @@ import { ComparisonView } from './components/ComparisonView'
 import { HistoryPanel } from './components/HistoryPanel'
 import { FolderPicker } from './components/FolderPicker'
 import { Palette } from './components/Palette'
-import { defaultSandbox } from './default-sandboxes'
+import { defaultSandbox, terminalSandbox } from './default-sandboxes'
 import { Tour, type TourStep } from './components/Tour'
 import type { Command } from './commands'
 import { ServerBanner } from './components/ServerBanner'
@@ -756,9 +756,10 @@ export function App() {
   }
   const terminals = createTerminalTabs({ layouts, setLayouts, closed: afterClose })
   /** Opens a terminal in the project on screen; in `sandbox` when given. */
-  const openTerminal = async (sandbox?: string) => {
+  /** A new terminal in the project: in `sandbox`; null: on this machine; none said: where the project's start (`terminalSandbox`). */
+  const openTerminal = async (sandbox?: string | null) => {
     const project = shownProject()
-    if (project) await terminals.open(project, sandbox)
+    if (project) await terminals.open(project, sandbox === undefined ? terminalSandbox(project) : (sandbox ?? undefined))
   }
 
   /** The file tree changed the project: open files follow a move, close with a delete; all is read again. */
@@ -1513,13 +1514,17 @@ export function App() {
             x={at().x}
             y={at().y}
             items={[
-              { label: 'New terminal', act: '', hint: 'Ctrl+`' },
+              { label: 'On this machine', act: '', hint: shownProject() && terminalSandbox(shownProject()!) ? undefined : 'Ctrl+`' },
               ...(projectSandboxes().length ? (['line'] as const) : []),
-              ...projectSandboxes().map((sandbox) => ({ label: `In ${sandbox.name}`, act: sandbox.name })),
+              ...projectSandboxes().map((sandbox) => ({
+                label: `In ${sandbox.name}`,
+                act: sandbox.name,
+                hint: shownProject() && terminalSandbox(shownProject()!) === sandbox.name ? 'Ctrl+`' : undefined,
+              })),
             ]}
             onAct={(name) => {
               setTerminalMenu(undefined)
-              void openTerminal(name || undefined)
+              void openTerminal(name || null)
             }}
             onClose={() => setTerminalMenu(undefined)}
           />
