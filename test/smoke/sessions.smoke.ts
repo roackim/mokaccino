@@ -58,7 +58,7 @@ describe('the app', () => {
     await ui.click('nav[aria-label="Panels"] button', 'Roles')
     await ui.until(`document.querySelector('aside[aria-label="Roles"]')?.innerText.includes('careful')`)
     await ui.click('nav[aria-label="Panels"] button', 'Sandboxes')
-    await ui.until(`document.querySelector('aside[aria-label="Sandboxes"] [aria-label="Default sandbox"]')`)
+    await ui.until(`document.querySelector('aside[aria-label="Sandboxes"]')?.innerText.length > 0`)
     // Another panel open: showing the project again leaves it.
     await ui.click('nav[aria-label="Panels"] button', 'History')
     await ui.until(`${pressed}.join() === 'History'`)

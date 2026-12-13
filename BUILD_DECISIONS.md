@@ -2928,3 +2928,7 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   terminal is one click away in the icon's menu. On, a new terminal
   (Ctrl+`, the icon, the palette) starts in the default sandbox; the
   menu's first row became "No sandbox".
+- The Sandboxes panel redone (the user: unclear, no hierarchy): no
+  "Default sandbox" select above the list; the default is a star on its
+  sandbox's row, as a server's default model is starred; the terminal
+  checkbox under the list, shown once there is a default.

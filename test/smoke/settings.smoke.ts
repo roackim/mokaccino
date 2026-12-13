@@ -14,28 +14,30 @@ describe('the app', () => {
     const ui = await session()
     await ui.until(`document.body.innerText.includes('no sandbox')`)
     await ui.click('nav[aria-label="Panels"] button', 'Sandboxes')
-    const picker = `document.querySelector('[aria-label="Default sandbox"]')`
-    await ui.until(`${picker} && !${picker}.disabled && [...${picker}.options].some((o) => o.value === 'wrap')`)
-    expect(await ui.evaluate(`${picker}.value`)).toBe('')
+    // The default: a star on its row, none yet; no terminal choice without one.
+    const star = `document.querySelector('aside[aria-label="Sandboxes"] [aria-label="wrap, the default sandbox"]')`
+    await ui.until(`${star} && !${star}.disabled`)
+    expect(await ui.evaluate(`${star}.getAttribute('aria-pressed')`)).toBe('false')
+    const box = `[...document.querySelectorAll('aside[aria-label="Sandboxes"] label')].find((one) => one.textContent.includes('Sandbox new terminal'))?.querySelector('input')`
+    expect(await ui.evaluate(`!!${box}`)).toBe(false)
     const shield = `document.querySelector('[aria-label="Projects and sessions"] [aria-label="Default sandbox: wrap"]')`
     expect(await ui.evaluate(`!!${shield}`)).toBe(false)
     // None: slashed after the name, red as it is the project shown.
     expect(await ui.evaluate<string>(`document.querySelector('[aria-label="Projects and sessions"] [aria-label="No default sandbox"]')?.getAttribute('class') ?? ''`)).toContain('text-failed')
     // None yet: the strip's icon red (and slashed).
     expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-failed')`)).toBe(true)
-    await ui.evaluate(`(() => { const s = ${picker}; s.value = 'wrap'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+    await ui.evaluate(`${star}.click()`)
     // moka keeps it, in the project's own file.
     const projects = join(config, 'projects')
     await expect
       .poll(() => readdirSync(projects).map((key) => readFileSync(join(projects, key, 'project.toml'), 'utf8')).join(''))
       .toContain('active = "wrap"')
-    await ui.until(`${picker}.value === 'wrap'`)
+    await ui.until(`${star}.getAttribute('aria-pressed') === 'true'`)
     // Said in the sidebar, after the project's name (lit: it is the one shown), and by the strip's icon.
     await ui.until(`${shield}?.getAttribute('class').includes('text-done')`)
     expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-done')`)).toBe(true)
     // Its terminals: on this machine unless asked; asked, Ctrl+` opens one in it.
-    const box = `[...document.querySelectorAll('aside[aria-label="Sandboxes"] label')].find((one) => one.textContent.includes('Sandbox new terminal'))?.querySelector('input')`
-    await ui.until(`${box} && !${box}.disabled && !${box}.checked`)
+    await ui.until(`${box} && !${box}.checked`)
     await ui.evaluate(`${box}.click()`)
     await ui.key('`', 'Backquote', 192, CTRL)
     await ui.until(`[...document.querySelectorAll('[title]')].some((one) => one.title === 'Terminal, in the sandbox wrap')`)

@@ -1,4 +1,4 @@
-import { CopyPlus, Globe, Shield, SquareTerminal, UserCog } from 'lucide-solid'
+import { CopyPlus, Globe, Shield, SquareTerminal, Star, UserCog } from 'lucide-solid'
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
 import { roleHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
@@ -69,39 +69,6 @@ export function RolePanel(props: RolePanelProps) {
     <div class="min-h-0 flex-1 overflow-auto pb-4">
       <Show when={props.part === 'sandboxes'}>
         <Show when={saved.sandboxes} fallback={<Hint>Reading…</Hint>}>
-          <Show when={sandboxCount()}>
-            <div class="flex flex-col gap-1 pt-1 pr-3 pl-4">
-              <label for="project-sandbox" class="text-small text-muted">
-                Default sandbox
-              </label>
-              <select
-                id="project-sandbox"
-                aria-label="Default sandbox"
-                class="field h-7 w-full min-w-0"
-                value={chosen() ?? ''}
-                disabled={chosen() === undefined || saving()}
-                onChange={(event) => void choose(event.currentTarget.value)}
-              >
-                <option value="">None</option>
-                <For each={choices()}>{(name) => <option value={name}>{name}</option>}</For>
-                {/* One the project names but that is gone: shown as it is. */}
-                <Show when={chosen() && !choices().includes(chosen()!)}>
-                  <option value={chosen()!}>{chosen()} (missing)</option>
-                </Show>
-              </select>
-            </div>
-            <label class="flex items-center gap-2 pt-1.5 pr-3 pl-4 text-small text-text" classList={{ 'opacity-50': !chosen() }}>
-              <input
-                type="checkbox"
-                class="accent-accent"
-                checked={terminalsInSandbox(props.project)}
-                disabled={!chosen()}
-                onChange={(event) => setTerminalsInSandbox(props.project, event.currentTarget.checked)}
-              />
-              Sandbox new terminal
-            </label>
-            <Show when={choosing()}>{(text) => <Hint>{text()}</Hint>}</Show>
-          </Show>
           <Show when={sandboxCount()} fallback={<Hint>No sandbox: tools run on the machine itself.</Hint>}>
             {/* The project's own first (tagged), then the global ones (dimmed where the project's replaces them). */}
             <For each={[...mine(saved.sandboxes), ...globals(saved.sandboxes)]}>
@@ -120,10 +87,32 @@ export function RolePanel(props: RolePanelProps) {
                     onClick={() => props.onOpenSandbox(own ? { name: sandbox.name, project: sandbox.project } : { name: sandbox.name })}
                     copy={!own && key() ? () => props.onCopy('sandboxes', sandbox) : undefined}
                     terminal={hidden() ? undefined : () => props.onTerminal(sandbox.name)}
+                    star={
+                      hidden() || chosen() === undefined
+                        ? undefined
+                        : { on: chosen() === sandbox.name, busy: saving(), toggle: () => void choose(chosen() === sandbox.name ? '' : sandbox.name) }
+                    }
                   />
                 )
               }}
             </For>
+            {/* One the project names but that is gone. */}
+            <Show when={chosen() && !choices().includes(chosen()!)}>
+              <Hint>{`Default sandbox ${chosen()}: missing.`}</Hint>
+            </Show>
+            <Show when={choosing()}>{(text) => <Hint>{text()}</Hint>}</Show>
+            {/* The project's terminals, once it has a default sandbox. */}
+            <Show when={chosen()}>
+              <label class="mt-1 flex h-7 items-center gap-2 border-t border-line pr-3 pl-4 text-small text-text">
+                <input
+                  type="checkbox"
+                  class="accent-accent"
+                  checked={terminalsInSandbox(props.project)}
+                  onChange={(event) => setTerminalsInSandbox(props.project, event.currentTarget.checked)}
+                />
+                Sandbox new terminal
+              </label>
+            </Show>
           </Show>
         </Show>
       </Show>
@@ -183,6 +172,8 @@ function Row(props: {
   copy?: () => void
   /** A sandbox's: opens a terminal in it. */
   terminal?: () => void
+  /** A sandbox's: the project's default (a star, always shown when it is), a click toggles it. */
+  star?: { on: boolean; busy: boolean; toggle: () => void }
 }) {
   return (
     <div class={`group/row flex h-7 items-center hover:bg-raised ${props.dim ? 'opacity-45' : ''}`}>
@@ -218,6 +209,21 @@ function Row(props: {
         >
           <CopyPlus size={14} />
         </button>
+      </Show>
+      <Show when={props.star}>
+        {(star) => (
+          <button
+            type="button"
+            class={`size-6 shrink-0 items-center justify-center rounded-ui hover:bg-hover ${star().on ? 'flex text-attention' : 'hidden text-muted group-hover/row:flex hover:text-text'}`}
+            title={star().on ? 'The default sandbox (a click: none)' : 'Make it the default sandbox'}
+            aria-label={`${props.name}, the default sandbox`}
+            aria-pressed={star().on}
+            disabled={star().busy}
+            onClick={() => star().toggle()}
+          >
+            <Star size={13} fill={star().on ? 'currentColor' : 'none'} />
+          </button>
+        )}
       </Show>
       <Show when={props.terminal}>
         <button

@@ -632,11 +632,14 @@ After a project's name in the sidebar, its default sandbox: a shield
 the name in the tooltip. The strip's Sandboxes icon says the same for
 the project shown: a green shield, or slashed and red.
 
-Under the Sandboxes panel's "Default sandbox": a checkbox, "Terminals in
-it" (off by default, per project; greyed with no default sandbox). On,
-Ctrl+` and the terminal icon open a terminal in that sandbox; the
-icon's menu still has "No sandbox" and each sandbox, the shortcut
-shown beside the one it opens.
+The Sandboxes panel: the sandboxes, a row each (shield, name, network,
+type). The project's default is a star on its row (`attention`, always
+shown); on another row the star shows on hover, a click makes it the
+default, a click on the lit one makes none. Under the list, a line
+above it, once there is a default: "Sandbox new terminal" (off by
+default, per project): on, Ctrl+` and the terminal icon open a terminal
+in that sandbox; the icon's menu still has "No sandbox" and each
+sandbox, the shortcut shown beside the one it opens.
 
 ## The tour
 
