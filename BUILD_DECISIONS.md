@@ -2920,7 +2920,7 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
 
 ## Terminals in the default sandbox (2026-12-13)
 
-- The Sandboxes panel's "Sandbox new terminal", per project, kept in the
+- The Sandboxes panel's "Sandbox new terminals", per project, kept in the
   window's state (`sandbox-terminals`), not moka's config: it is
   mokaccino's terminal, moka has no say. Off by default: the terminal
   is the user's own, on their machine (git push, their keys, their
@@ -2932,3 +2932,7 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   "Default sandbox" select above the list; the default is a star on its
   sandbox's row, as a server's default model is starred; the terminal
   checkbox under the list, shown once there is a default.
+- Again (the user: the star is not clear enough for something this
+  important): "Available" then, under a line, the project's "Default"
+  select and the "Sandbox new terminals" switch (the settings' Toggle,
+  in place of a bare checkbox).
