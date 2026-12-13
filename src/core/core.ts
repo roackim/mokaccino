@@ -48,6 +48,8 @@ const TITLE = 80
 
 /** Commits a history page has unless asked otherwise. */
 const HISTORY_PAGE = 200
+/** How many answers about fixed commits are kept (`Core.fixedGit`). */
+const FIXED_KEPT = 500
 
 export interface CoreEvents {
   event: [string, Numbered]
@@ -122,6 +124,8 @@ const BROWSED_KEPT = 2 * 60 * 1000
 
 export class Core extends EventEmitter<CoreEvents> {
   private readonly moka: Moka
+  /** git's answers about fixed commits (by hash: they never change), the last `FIXED_KEPT`. */
+  private readonly fixed = new Map<string, string | null>()
   private readonly store: Store
   private readonly prepareSetup: () => Promise<void>
   private readonly remote?: (host: string) => RemoteMoka
@@ -540,10 +544,32 @@ export class Core extends EventEmitter<CoreEvents> {
     return output === null ? null : parseHistory(output, count)
   }
 
+  /**
+   * git in a project, its answer kept when it is about fixed commits only
+   * (full hashes: what they hold never changes), so a commit seen again
+   * shows at once; in a sandbox each call costs a fraction of a second.
+   */
+  private async fixedGit(host: string, root: string, args: string[], revs: (string | null)[]): Promise<string | null> {
+    const moka = this.mokaOf(host)
+    if (!revs.every((rev) => rev === null || /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(rev))) return moka.projectGit(root, args)
+    const key = [host, root, ...args].join('\0')
+    if (this.fixed.has(key)) {
+      const kept = this.fixed.get(key)!
+      // Last used, last out.
+      this.fixed.delete(key)
+      this.fixed.set(key, kept)
+      return kept
+    }
+    const output = await moka.projectGit(root, args)
+    this.fixed.set(key, output)
+    if (this.fixed.size > FIXED_KEPT) this.fixed.delete(this.fixed.keys().next().value!)
+    return output
+  }
+
   /** One commit, its whole message; null when there is no such commit. */
   async commit(where: unknown, hash: unknown): Promise<CommitInfo | null> {
     const { host, path: root } = this.placeOf(where)
-    const output = await this.mokaOf(host).projectGit(root, commitArgs(String(hash)))
+    const output = await this.fixedGit(host, root, commitArgs(String(hash)), [String(hash)])
     return (output !== null && parseCommitInfo(output)) || null
   }
 
@@ -559,7 +585,7 @@ export class Core extends EventEmitter<CoreEvents> {
     if (from === to) return []
     const moka = this.mokaOf(host)
     const [lines, kinds] = comparisonArgs(from, to)
-    const [numstat, names] = await Promise.all([moka.projectGit(root, lines), moka.projectGit(root, kinds)])
+    const [numstat, names] = await Promise.all([this.fixedGit(host, root, lines, [from, to]), this.fixedGit(host, root, kinds, [from, to])])
     if (numstat === null || names === null) return null
     const files = parseComparison(numstat, names)
     // The files on disk on one side: the new ones git does not know, added (or, on the base's side, deleted).
@@ -575,8 +601,9 @@ export class Core extends EventEmitter<CoreEvents> {
   /** One file's diff from `base` to `compared` (`comparison`'s sides; a rename: its old path, `from`); null: none to give. */
   async compared(where: unknown, base: unknown, compared: unknown, path: unknown, from?: unknown): Promise<string | null> {
     const { host, path: root } = this.placeOf(where)
-    const args = comparedArgs(base === null ? null : checkedRev(String(base)), checkedRev(String(compared)), String(path), from === undefined ? undefined : String(from))
-    return args.length ? this.mokaOf(host).projectGit(root, args) : ''
+    const sides = [base === null ? null : checkedRev(String(base)), checkedRev(String(compared))] as const
+    const args = comparedArgs(sides[0], sides[1], String(path), from === undefined ? undefined : String(from))
+    return args.length ? this.fixedGit(host, root, args, [...sides]) : ''
   }
 
   /** The session's project's repository: its branch and changed files; null when it is not in one. */

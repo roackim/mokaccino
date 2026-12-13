@@ -1,11 +1,12 @@
 import { ArrowLeftRight, ChevronDown, ChevronRight } from 'lucide-solid'
-import { createEffect, createMemo, createResource, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, Match, on, Show, Switch, type JSX } from 'solid-js'
 import { WORKTREE, type ChangedFile, type CommitInfo, type Project } from '../../../shared'
 import { dragFrom } from '../drag'
 import { ago } from '../format'
 import { persistedNumber } from '../persisted'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { knownParents } from '../known-commits'
 import type { Tab } from '../layout'
 import { addedDiff, baseName, decodeText, diffRows } from '../views'
 import { CodeDiff } from './DiffViews'
@@ -69,8 +70,12 @@ export function ComparisonView(props: {
     if (tab.kind === 'compare') return { base: tab.base, compared: tab.compared }
     if (tab.hash === WORKTREE) return { base: 'HEAD', compared: WORKTREE }
     const commit = info()
-    return commit ? { base: commit.parents[0] ?? null, compared: commit.hash } : undefined
-  })
+    if (commit) return { base: commit.parents[0] ?? null, compared: commit.hash }
+    // Listed by the History panel: its parent known, no need to wait for its details.
+    const parents = knownParents.get(tab.hash)
+    return parents ? { base: parents[0] ?? null, compared: tab.hash } : undefined
+    // The same sides from the details as from the list: nothing read again.
+  }, undefined, { equals: (a, b) => a?.base === b?.base && a?.compared === b?.compared })
   const [files] = createResource(
     () => sides() && { project: props.project, ...sides()!, refresh: props.refresh },
     ({ project, base, compared }) => api.comparison(project, base, compared),
@@ -167,8 +172,9 @@ export function ComparisonView(props: {
                   <div class="mx-auto h-full w-0.5 transition-colors duration-150 group-hover/edge:bg-accent group-hover/edge:delay-200 group-active/edge:bg-accent group-active/edge:delay-0" />
                 </div>
               </div>
-              <Show when={picked()} keyed>
-                {(file) => <FileDiff project={props.project} sides={sides()!} file={file} refresh={props.refresh} />}
+              {/* One diff, for the file picked: the last one stays (dimmed) while the next is read. */}
+              <Show when={picked()}>
+                {(file) => <FileDiff project={props.project} sides={sides()!} file={file()} refresh={props.refresh} />}
               </Show>
             </div>
           )}
@@ -265,6 +271,8 @@ function FileRow(props: { file: ChangedFile; picked: boolean; onPick: () => void
 /** The diff of the file picked: git's, or a new file whole; a big one only when asked. */
 function FileDiff(props: { project: Project; sides: Sides; file: ChangedFile; refresh: number }) {
   const [anyway, setAnyway] = createSignal(false)
+  // Another file: a big one is asked again.
+  createEffect(on(() => props.file.path, () => setAnyway(false), { defer: true }))
   const big = () => !anyway() && props.file.added + props.file.removed > BIG
   const [diff] = createResource(
     () => !props.file.binary && !big() && { project: props.project, sides: props.sides, file: props.file, refresh: props.refresh },
@@ -279,7 +287,13 @@ function FileDiff(props: { project: Project; sides: Sides; file: ChangedFile; re
     },
   )
   return (
-    <div class="min-h-0 flex-1 overflow-auto">
+    <div
+      class="min-h-0 flex-1 overflow-auto transition-opacity duration-100"
+      classList={{ 'opacity-50': diff.loading }}
+      aria-busy={diff.loading}
+      // Another file's diff: from its top.
+      ref={(element) => createEffect(on(diff, () => element.scrollTo(0, 0), { defer: true }))}
+    >
       <Switch>
         <Match when={props.file.binary}>
           <Note>A binary file: not drawn.</Note>

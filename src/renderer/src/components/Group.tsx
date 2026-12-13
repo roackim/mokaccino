@@ -50,6 +50,20 @@ export interface GroupProps {
 /** One group: its row of tabs and the shown tab under it. A tab dragged to a side splits. */
 export function Group(props: GroupProps) {
   const shown = () => props.group.tabs.find((tab) => tabKey(tab) === props.group.active) ?? props.group.tabs[0]
+  /**
+   * The tab shown, as it is now: a tab changed in place (the file picked
+   * in a commit's list) is the same view, read anew, not one made again
+   * from nothing (which read everything again, the view blank meanwhile).
+   */
+  const live = new Proxy({} as Tab, {
+    get: (_, name) => (shown() as Record<string | symbol, unknown> | undefined)?.[name],
+    has: (_, name) => !!shown() && name in shown()!,
+    ownKeys: () => Reflect.ownKeys(shown() ?? {}),
+    getOwnPropertyDescriptor: (_, name) => {
+      const tab = shown() as Record<string | symbol, unknown> | undefined
+      return tab && name in tab ? { value: tab[name], enumerable: true, configurable: true, writable: false } : undefined
+    },
+  })
   const [side, setSide] = createSignal<'left' | 'right' | 'center'>()
   /** A tab's menu (right-click): keep it open, close it. */
   const [menu, setMenu] = createSignal<{ x: number; y: number; key: string }>()
@@ -206,8 +220,8 @@ export function Group(props: GroupProps) {
           props.onDrop(key, where)
         }}
       >
-        <Show when={shown()} keyed>
-          {(tab) => props.content(tab)}
+        <Show when={shown() && tabKey(shown()!)} keyed>
+          {(key) => key && props.content(live)}
         </Show>
         {/* Where a dragged tab would land: a half for a new group beside, the whole for this one. */}
         <Show when={dragged() && side()}>

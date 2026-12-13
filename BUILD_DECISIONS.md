@@ -2882,3 +2882,25 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   keep no mark for "none".
 - The sidebar's rows show "none" too after all (the user): a slashed
   shield, red only on the project shown, muted on the others.
+
+## 1.1.0's fixes (2026-12-13)
+
+- The .deb had no terminal: electron-builder.yml's filter on the moka
+  bundle named `moka` and `start` only, not the relay `terminal`
+  (scripts/bundle-moka.sh makes three). A test now reads both files and
+  fails when the bundle makes a file the package leaves out.
+- Slow commits and diffs in a sandboxed project (the user: 2 s, the view
+  blank, then drawn). In a sandbox each git call is a moka call into it
+  (0.2 s with bubblewrap, 0.4 s with podman, measured). Three causes:
+  - every change of a tab in place (the file picked in a commit's list)
+    made its whole view again: the tab's content was made in a tracked
+    scope and the tab object changed. A tab's view is now made once for
+    its key and project (`Group` keys on the tab's key and hands a live
+    view of the tab; `tabContent` untracked), its parts reading the tab
+    as it changes;
+  - a commit's files waited for its details (its parent): the History
+    panel's commits give their parents (`known-commits.ts`), so both are
+    read at once;
+  - nothing was kept: git's answers about full hashes are kept in the
+    core (500, last used last out), a commit seen again shows at once.
+  The diff of the file picked stays, dimmed, while the next one is read.

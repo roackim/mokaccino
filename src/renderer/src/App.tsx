@@ -1106,7 +1106,18 @@ export function App() {
     isFile,
   }
   /** A tab's body; one that throws (a host gone under a reading) shows why, the rest of the window goes on. */
-  const tabContent = (tab: Tab): JSX.Element => <Guarded what={untrack(() => tabLook(tab).label)}>{tabBody(tab)}</Guarded>
+  /**
+   * A tab's view, made once for the tab in its project: what it shows is
+   * read by its parts as it changes (the file picked in a commit), the
+   * view is not made again (which read everything again, blank meanwhile).
+   */
+  const tabContent = (tab: Tab): JSX.Element => (
+    <Guarded what={untrack(() => tabLook(tab).label)}>
+      <Show when={shownProject()} keyed>
+        {(project) => project && untrack(() => tabBody(tab))}
+      </Show>
+    </Guarded>
+  )
   const tabBody = (tab: Tab): JSX.Element => {
     if (tab.kind === 'chat') return <ChatPane id={tab.id} app={chatApp} />
     if (tab.kind === 'terminal')

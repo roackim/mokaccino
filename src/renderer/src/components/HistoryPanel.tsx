@@ -5,6 +5,7 @@ import { layoutGraph, type GraphLine, type GraphRow } from '../../../shared/grap
 import { ago } from '../format'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { knownParents } from '../known-commits'
 import { ContextMenu } from './ContextMenu'
 
 /** Commits a page of the history holds. */
@@ -61,6 +62,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
     const from = reset ? 0 : commits().length
     try {
       const page = await api.history(project, from, PAGE, all())
+      for (const commit of page?.commits ?? []) knownParents.set(commit.hash, commit.parents)
       if (project !== props.project) return
       batch(() => {
         setFailed(undefined)

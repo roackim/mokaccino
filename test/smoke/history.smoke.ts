@@ -60,9 +60,11 @@ describe('the app', () => {
     await ui.until(`document.querySelector('[aria-label="Files changed"]')?.textContent.includes('feat.ts')`)
     expect(await ui.evaluate<string>(`document.querySelector('[aria-label="Files changed"]').textContent`)).toContain('app.ts')
     expect(await ui.evaluate<string>(`${rows}[2].textContent + '|' + ${rows}[4].textContent`)).toMatch(/^base.*\|compared/)
-    // Picking another file keeps the tab.
+    // Picking another file keeps the tab, and the view: the same list, not one made again (nothing read anew, no blank).
+    await ui.evaluate(`document.querySelector('[aria-label="Files changed"]').dataset.was = 'here'`)
     await ui.click('[aria-label="Files changed"] [role=option]', 'app.ts')
     await ui.until(`${diff}.includes('export const a = 2')`)
+    expect(await ui.evaluate(`document.querySelector('[aria-label="Files changed"]').dataset.was`)).toBe('here')
     expect((await ui.evaluate<string[]>(tabs)).some((tab) => tab.includes('→') && !tab.endsWith('*'))).toBe(true)
     // The uncommitted changes: the new file whole, the change against HEAD.
     await ui.click('[aria-label=History] [role=option]', 'Uncommitted')
