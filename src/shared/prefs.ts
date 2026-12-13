@@ -25,6 +25,28 @@ export type Accent = keyof typeof ACCENTS
 /** A color as mokaccino takes it (a role's, the accent's): `#rrggbb`, nothing more. */
 export const isHex = (color: string): boolean => /^#[0-9a-f]{6}$/i.test(color)
 
+/** moka's palette names (its built-in roles' colors, the terminal's) as mokaccino draws them. */
+const PALETTE: Record<string, string> = { WARNING: ACCENTS.orange, SUCCESS: ACCENTS.green, ERROR: '#ff6464' }
+/** The colors another role gets by default, by its name: the accents but agent's and chat's. */
+const ROLE_COLORS = [ACCENTS.pink, ACCENTS.blue, ACCENTS.violet, ACCENTS.teal]
+
+/**
+ * A role's color as mokaccino shows it: its own `#rrggbb`; a moka palette
+ * name (WARNING: agent's, SUCCESS: chat's) as the accent it is close to;
+ * none, a color of its own all the same, the same each time for its name.
+ * Every role is colored (the user, 2026-12-13).
+ */
+export function roleHex(name: string, color?: string | null): string {
+  if (color && isHex(color)) return color.toLowerCase()
+  const named = color && PALETTE[color.toUpperCase()]
+  if (named) return named
+  if (name === 'agent') return ACCENTS.orange
+  if (name === 'chat') return ACCENTS.green
+  let hash = 0
+  for (const char of name) hash = (hash * 31 + char.codePointAt(0)!) >>> 0
+  return ROLE_COLORS[hash % ROLE_COLORS.length]!
+}
+
 /** Each accent's name, as the settings show it. */
 export const ACCENT_NAMES: Record<Accent, string> = {
   green: 'Green',

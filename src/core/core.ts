@@ -16,7 +16,7 @@ import { isAbsolute } from 'node:path'
 import { checkAnswers, checked, checkMessage, checkSettings, text } from './checks'
 import { logged } from './log'
 import { pullSandboxes, recordChanges, sandboxState, turnChanges, type SandboxState } from './setup-turn'
-import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, isHex, projectKey, WORKTREE, type ChangedFile, type CommitInfo, type CommitPage, type RemovedWhy } from '../shared'
+import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, roleHex, projectKey, WORKTREE, type ChangedFile, type CommitInfo, type CommitPage, type RemovedWhy } from '../shared'
 import type {
   Activity,
   HostState,
@@ -687,9 +687,9 @@ export class Core extends EventEmitter<CoreEvents> {
     if (!CHOICE_KINDS.includes(what as ChoiceKind)) throw new Error('bad choice')
     const choices = await this.mokaOf(host).list([what], root)
     const folder = this.moka.env['MOKA_CONFIG_DIR']
-    if (what !== 'roles' || !folder) return choices
+    if (what !== 'roles') return choices
     // moka does not list a role's color: read from the role files (mokaccino's own folder).
-    const { roles } = await readRoles(folder)
+    const { roles } = folder ? await readRoles(folder) : { roles: [] }
     // The global roles' colors, then this project's own (they win, as in moka).
     const key = mokaProjectKey(root)
     const colors = new Map(
@@ -698,8 +698,8 @@ export class Core extends EventEmitter<CoreEvents> {
     const items = choices.items.map((item) => {
       // A row of moka's, read: only one with a name gets a color.
       const name = (item as { name?: unknown } | null)?.name
-      const color = typeof name === 'string' ? colors.get(name) : undefined
-      return color && isHex(color) ? { ...(item as NamedChoice), color: color.toLowerCase() } : item
+      // Every role colored: its own, else one by default (`roleHex`).
+      return typeof name === 'string' ? { ...(item as NamedChoice), color: roleHex(name, colors.get(name)) } : item
     })
     return { ...choices, items }
   }

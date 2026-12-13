@@ -1,6 +1,6 @@
 import { CopyPlus, Globe, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
-import { isHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
+import { roleHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
 import { api } from '../api'
 import { defaultSandbox, readDefaultSandbox } from '../default-sandboxes'
@@ -144,9 +144,8 @@ export function RolePanel(props: RolePanelProps) {
   )
 }
 
-/** A role's color as the chats show it: `#rrggbb` only (moka's palette names are the terminal's). */
-const roleColor = (role: RoleEntry): string | undefined =>
-  isHex(role.color) ? role.color.toLowerCase() : undefined
+/** A role's color as the chats show it (`roleHex`: one by default). */
+const roleColor = (role: RoleEntry): string => roleHex(role.name, role.color)
 
 /** A sandbox's type, unless its name says it already. */
 const sandboxNote = (sandbox: SandboxEntry) => (sandbox.name === sandbox.type ? '' : sandbox.type)

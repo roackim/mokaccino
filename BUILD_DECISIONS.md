@@ -2904,3 +2904,16 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   - nothing was kept: git's answers about full hashes are kept in the
     core (500, last used last out), a commit seen again shows at once.
   The diff of the file picked stays, dimmed, while the next one is read.
+
+## Every role colored (2026-12-13)
+
+- The user: color the roles by default, as their agent is. A role's
+  color (`roleHex`, shared): its own `#rrggbb`; moka's palette names as
+  the accent they are close to (WARNING orange, SUCCESS green: moka's
+  built-in agent and chat); none: agent orange and chat green (the
+  user's), any other an accent by its name (pink, blue, violet, teal,
+  the same each time). No role is left uncolored any more: the
+  settings' first swatch is "By default", a dashed ring of that color,
+  in place of "None".
+- In mokaccino, not moka: moka's palette names follow the terminal's
+  theme there, which is right for the TUI.

@@ -98,3 +98,18 @@ describe('settings', () => {
     expect(await new PrefsStore(path).load()).toEqual(DEFAULT_PREFS)
   })
 })
+
+describe('roleHex', () => {
+  it('colors every role: its own, moka palette names, the built-ins as the user has them, the rest by name', async () => {
+    const { roleHex } = await import('../src/shared')
+    expect(roleHex('mine', '#AABBCC')).toBe('#aabbcc')
+    expect(roleHex('agent', 'WARNING')).toBe('#ffaf24')
+    expect(roleHex('chat', 'SUCCESS')).toBe('#57ff81')
+    expect(roleHex('agent')).toBe('#ffaf24')
+    expect(roleHex('chat', '')).toBe('#57ff81')
+    // Any other: an accent, the same each time.
+    expect(roleHex('careful')).toMatch(/^#[0-9a-f]{6}$/)
+    expect(['#ffaf24', '#57ff81']).not.toContain(roleHex('careful'))
+    expect(roleHex('careful')).toBe(roleHex('careful'))
+  })
+})

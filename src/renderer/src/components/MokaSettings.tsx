@@ -3,7 +3,7 @@
  * Context, MCP servers. Each part is edited as a draft, kept while the
  * pages change, saved with its Save button, then checked by moka.
  */
-import { Ban, Check, Copy, Plus } from 'lucide-solid'
+import { Check, Copy, Plus } from 'lucide-solid'
 import { createEffect, createSignal, For, Index, on, Show, untrack } from 'solid-js'
 import { unwrap } from 'solid-js/store'
 import {
@@ -19,7 +19,7 @@ import {
   type RoleEntry,
   type ToolLevel,
 } from '../../../shared'
-import { aboutServer, ACCENT_NAMES, isHex, withoutSection } from '../../../shared'
+import { aboutServer, ACCENT_NAMES, isHex, roleHex, withoutSection } from '../../../shared'
 import { clone, type ConfigFocus, drafts, entryFile, freeName, mokaProblems, setDrafts } from '../moka-config'
 import { MokaPage } from './MokaPage'
 import { AddButton, Entry, Field, Lines, List, Problem, Row, Section, Segmented, Sub, Text, Toggle } from './ui/settings'
@@ -102,7 +102,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
         <Index each={roles()}>
           {(role, index) => {
             const set = (change: Partial<RoleEntry>) => setDrafts('roles', index, change)
-            const swatch = () => (isHex(role().color) ? role().color.toLowerCase() : undefined)
+            const swatch = () => roleHex(role().name, role().color)
             return (
               <Entry
                 open={open() === index}
@@ -149,7 +149,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                     note="Its name in the Mode picker, and the message box's outline. None: the accent."
                     wide
                   >
-                    <RoleColor prefs={props.prefs} value={role().color} onChange={(color) => set({ color })} />
+                    <RoleColor prefs={props.prefs} value={role().color} default={roleHex(role().name)} onChange={(color) => set({ color })} />
                   </Field>
                   <Field label="Prompt" note="The system prompt the model gets." wide>
                     <textarea
@@ -225,11 +225,11 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
  * accent colors as Appearance has them (adjusted there only), or its own,
  * picked or typed below the swatches. The role's file keeps the hex.
  */
-function RoleColor(props: { prefs: Prefs; value: string; onChange: (color: string) => void }) {
+function RoleColor(props: { prefs: Prefs; value: string; default: string; onChange: (color: string) => void }) {
   const swatches = (Object.keys(ACCENTS) as Accent[]).filter((name) => name !== 'custom')
   const current = () => props.value.toLowerCase()
   const hex = () => (isHex(current()) ? current() : undefined)
-  /** Not `#rrggbb` (empty, or a moka palette name such as WARNING): no color in mokaccino. */
+  /** Not `#rrggbb` (empty, or a moka palette name such as WARNING): the color by default.*/
   const none = () => !hex()
   const color = (name: Accent) => accentColor(props.prefs, name).toLowerCase()
   const preset = () => swatches.some((name) => color(name) === current())
@@ -251,13 +251,12 @@ function RoleColor(props: { prefs: Prefs; value: string; onChange: (color: strin
           type="button"
           role="radio"
           aria-checked={none() && !own()}
-          aria-label="None: the accent"
-          title="None: the accent"
-          class={`${ring(none() && !own())} border border-edge`}
+          aria-label="By default"
+          title="By default: a color for its name"
+          class={`${ring(none() && !own())} border-2 border-dashed`}
+          ref={(element) => paint(element, 'border-color', () => props.default)}
           onClick={() => pick('')}
-        >
-          <Ban size={13} class="text-muted" />
-        </button>
+        />
         <For each={swatches}>
           {(name) => (
             <button
@@ -297,7 +296,7 @@ function RoleColor(props: { prefs: Prefs; value: string; onChange: (color: strin
       </div>
       <Show when={none() && !own() && props.value}>
         <span class="text-meta text-muted">
-          <span class="font-mono">{props.value}</span>: a color of moka's palette, shown by the terminal moka only.
+          <span class="font-mono">{props.value}</span>: moka's palette, drawn here as its color by default.
         </span>
       </Show>
       <Show when={own()}>
