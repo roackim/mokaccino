@@ -473,18 +473,23 @@ while the pages change, saved with **Save**, then checked by moka.
   outline while typing. With none: a muted icon, the accent outline.
 - **Context:** grouped rows like mokaccino's: Project instructions,
   Compaction (shares as percentages), @ file picker, Images.
-- **Sandboxes:** a "Machines" box first (one line per machine: a monitor
-  or server icon, its name, the backends as small mono chips, `done`
-  border when installed, muted and struck through when not, a refresh
-  button). Then the list: a `done` shield, the name, the type, the
-  description, "project" for one project's own, `network` (`doing`) or
-  `offline` (muted), `not built` (`attention`). Opened: a segmented
-  Overview / Edit / File. Overview reads as a page, not a form: one
-  sentence on where the tools run, a bordered table of the folders they
-  see (path mono, from where, access in mono: read-write `doing`,
-  read-only `done`, scratch muted), then two columns (Network,
-  Environment, Kept in, Limits), the image per machine, "Used by", and
-  the command folded. File: the paths (copy) and the files highlighted.
+- **Sandboxes:** an editor in two panes, in a bordered box 640 px high.
+  Left (224 px): the sandboxes, a row each (a `done` shield, the name in
+  mono, the type muted, a globe with network, `attention` triangle when
+  not built, a `failed` dot on a problem), the picked one `raised`; "New
+  sandbox" at the bottom (a menu: Empty, With the agent…). Narrow (the
+  tab beside a chat): the list gives way to a select and a `+` above the
+  editor. Right: a header (shield, name, chips: type, `network` `doing`
+  or `offline`, `built` `done` or `not built` `attention`, `project`;
+  Build when it is not built and the agent can; `⋯`: Duplicate, Change
+  with the agent, Remove), the description and how many sessions are on
+  it; then views as underlined tabs: Settings (the form by parts:
+  Sandbox, Network, Image with each machine's image, What the tools see
+  with the runtime flags, Told to the model), `<name>.toml` and the
+  build file (CodeMirror, the same draft as the form; a file that does
+  not read says why above it and holds Save), Command. Under them, "Ask
+  the agent" (a sparkle, a field, Ask): a setup session, sent at once.
+  The Machines box (backends per machine) under the editor.
 - **Save bar:** while the page has changes, a bar sticks to the bottom
   (`bg`, `edge` border): an accent dot, "Unsaved changes", Revert,
   Save. After saving: "Saved. New sessions use it; an open session keeps

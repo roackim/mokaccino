@@ -2944,3 +2944,25 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
 - A project shown with no tab open opens none (the user): it used to
   open its latest chat, so closing every tab, leaving and coming back
   brought a chat back unasked. Its own page and its panel instead.
+
+## The sandbox editor (2026-12-13)
+
+- The user: "a proper sandbox edition UI, with the files; it all feels
+  unpolished". Proposed and agreed: two panes (the list, the editor),
+  views Settings / the file / the build file / Command, the agent asked
+  in place. The user's picks: the same editor in Settings and as a tab;
+  the agent's request opens the setup session as a tab and is sent at
+  once (`setup(…, send)`); the raw file editable, checked as typed.
+- The raw file and the form are one draft: `shared/sandbox-toml.ts`
+  reads and writes a sandbox's keys (the core writes its files with
+  it). What is typed goes to the draft once it reads as a sandbox; until
+  then the view says why and `holdSave` keeps the save bar's Save off.
+  The file shows as on disk (comments and all) while the draft is what
+  it holds; else the draft's keys.
+- `TextEditor`: CodeMirror bound to a value (in a shadow root, as the
+  file tabs' editor, for the CSP), the language from the file name.
+- The Overview's prose went: what mattered (the network's meaning, the
+  folders the tools see, the image per machine, the environment and
+  limits) sits beside the fields it explains.
+- Narrow (the tab beside a chat): the list gives way to a select, by a
+  container query, the panel listing them already.

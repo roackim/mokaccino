@@ -29,6 +29,20 @@ const [status, setStatus] = createStore<Partial<Record<MokaPart, { busy?: boolea
 let loading: Promise<void> | undefined
 /** Per part: the files changed on disk under unsaved changes (the agent, a hand edit). */
 const [stale, setStale] = createStore<Partial<Record<MokaPart, boolean>>>({})
+/**
+ * Per part: what keeps it from being saved (a raw file being typed that is
+ * not TOML yet), by where it is typed; none: it can be saved.
+ */
+const [holds, setHolds] = createStore<Partial<Record<MokaPart, Record<string, string | undefined>>>>({})
+
+/** `reason` keeps `part` from being saved (undefined: no longer), said by `where`. */
+export function holdSave(part: MokaPart, where: string, reason: string | undefined): void {
+  setHolds(part, (now) => ({ ...now, [where]: reason }))
+}
+
+/** Why `part` cannot be saved now, if anything keeps it. */
+export const held = (part: MokaPart): string | undefined => Object.values(holds[part] ?? {}).find(Boolean)
+
 /** Why moka's config could not be read (a page says so, rather than "Reading…" for ever). */
 const [unreadable, setUnreadable] = createSignal<string>()
 

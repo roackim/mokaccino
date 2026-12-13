@@ -14,6 +14,8 @@ import {
   ROLE_DEFAULTS,
   ROLE_TOOLS,
   SANDBOX_NAME,
+  SANDBOX_SHOWN,
+  sandboxData,
   SANDBOX_TYPES,
   SERVER_TYPES,
   type ContextValues,
@@ -524,7 +526,6 @@ function isStringTable(value: unknown): value is Record<string, string> {
 
 const SANDBOXES_DIR = 'sandboxes'
 const PROJECTS_DIR = 'projects'
-const SANDBOX_SHOWN = new Set(['type', 'description', 'image', 'dockerfile', 'network', 'run_args', 'instructions'])
 /** A build file the form may write: a plain name next to the sandbox file. */
 const BUILD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 /** A project's folder in moka's config (`<name>_<hash>`): one path part. */
@@ -613,21 +614,6 @@ export async function readSandboxes(
     }
   }
   return { sandboxes, files, errors }
-}
-
-/** A sandbox's keys as its file holds them: only what applies to its type, nothing empty. */
-function sandboxData(sandbox: SandboxEntry): Record<string, unknown> {
-  const container = sandbox.type !== 'bubblewrap'
-  return {
-    type: sandbox.type,
-    ...(sandbox.description && { description: sandbox.description }),
-    ...(container && sandbox.image && { image: sandbox.image }),
-    ...(container && sandbox.dockerfile && { dockerfile: sandbox.dockerfile }),
-    network: sandbox.network,
-    ...(sandbox.run_args.length && { run_args: sandbox.run_args }),
-    ...(sandbox.instructions && { instructions: sandbox.instructions }),
-    ...sandbox.rest,
-  }
 }
 
 /** A sandbox file written from the form. */

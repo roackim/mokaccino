@@ -333,7 +333,8 @@ export function App() {
    * change `sandbox`, else a new one): opened, its input ready (`text`, else
    * a start for a change).
    */
-  const setup = async (from: string | Project, sandbox?: string, text?: string) => {
+  /** A sandbox setup session, from `from`: about `sandbox` (else a new one); `text` in its input, or sent at once (`send`). */
+  const setup = async (from: string | Project, sandbox?: string, text?: string, send = false) => {
     let info: SessionInfo
     try {
       info = await api.setup(from, sandbox)
@@ -343,6 +344,11 @@ export function App() {
       return
     }
     setSessions(info.id, info)
+    if (send && text) {
+      select(info.id, true)
+      void call(api.prompt(info.id, text, []), 'Not sent')
+      return
+    }
     const draft = text ?? (sandbox ? `Change the sandbox ${sandbox}: ` : undefined)
     if (draft) setDrafts(info.id, draft)
     select(info.id, true)
@@ -1145,6 +1151,10 @@ export function App() {
                     const from = setupFrom(host)
                     if (from) void setup(from, sandbox, text)
                   }}
+                  onAsk={(host, sandbox, text) => {
+                    const from = setupFrom(host)
+                    if (from) void setup(from, sandbox, text, true)
+                  }}
                   focus={configFocus().sandboxes}
                 />
               }
@@ -1265,6 +1275,10 @@ export function App() {
                   onAgent={(host, sandbox, text) => {
                     const from = setupFrom(host)
                     if (from) void setup(from, sandbox, text)
+                  }}
+                  onAsk={(host, sandbox, text) => {
+                    const from = setupFrom(host)
+                    if (from) void setup(from, sandbox, text, true)
                   }}
                 />
               }

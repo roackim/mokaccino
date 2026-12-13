@@ -40,6 +40,8 @@ export function SettingsPage(props: {
   /** A sandbox setup session can start on `host`; starts one (Sandboxes). */
   canAgent: (host: string) => boolean
   onAgent: (host: string, sandbox?: string, text?: string) => void
+  /** Opens a setup session on `host` and sends it `text` at once. */
+  onAsk: (host: string, sandbox: string | undefined, text: string) => void
   /** Back to where the settings were opened from. */
   onClose: () => void
 }) {
@@ -373,6 +375,7 @@ export function SettingsPage(props: {
                 hosts={props.hosts}
                 canAgent={props.canAgent}
                 onAgent={props.onAgent}
+                onAsk={props.onAsk}
               />
             </Match>
           </Switch>

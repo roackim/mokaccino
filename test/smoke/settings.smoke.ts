@@ -59,18 +59,61 @@ describe('the app', () => {
     await ui.key(',', 'Comma', 188, CTRL)
     await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
     await ui.click('nav[aria-label="Settings"] button', 'Sandboxes')
-    await ui.until(`document.body.innerText.includes('Add a sandbox')`)
+    await ui.until(`document.body.innerText.includes('New sandbox')`)
     // The agent of a setup session writes one: the page shows it.
     writeFileSync(join(sandboxes, 'agentbox.toml'), 'type = "bubblewrap"\n')
     await ui.until(`document.body.innerText.includes('agentbox')`)
     // A change in the form, then another on disk: said, and Revert takes the files.
-    await ui.click('button', 'Add a sandbox')
+    await ui.click('button', 'New sandbox')
+    await ui.click('[role=menuitem]', 'Empty')
     await ui.until(`document.body.innerText.includes('Unsaved changes')`)
     writeFileSync(join(sandboxes, 'second.toml'), 'type = "bubblewrap"\n')
     await ui.until(`document.body.innerText.includes('The files changed on disk since')`)
     await ui.click('button', 'Revert')
     await ui.until(`document.body.innerText.includes('second') && !document.body.innerText.includes('The files changed on disk')`)
     expect(readdirSync(sandboxes).sort()).toEqual(['agentbox.toml', 'second.toml'])
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it('edits a sandbox as a form or as its file, the same draft; a file that does not read holds the save; the agent asked in place', async () => {
+    const sandboxes = join(run.root, 'xdg-config', 'mokaccino', 'moka', 'sandboxes')
+    mkdirSync(sandboxes, { recursive: true })
+    writeFileSync(join(sandboxes, 'box.toml'), '# mine\ntype = "podman"\nimage = "moka-box"\ndockerfile = "box.Containerfile"\nnetwork = false\n')
+    writeFileSync(join(sandboxes, 'box.Containerfile'), 'FROM python:3.12-slim\n')
+    const ui = await session()
+    await ui.key(',', 'Comma', 188, CTRL)
+    await ui.click('nav[aria-label="Settings"] button', 'Sandboxes')
+    await ui.until(`document.querySelector('[role=listbox][aria-label=Sandboxes] [role=option]')?.textContent.includes('box')`)
+    const tab = (name: string) => ui.click('[role=tablist][aria-label=View] [role=tab]', name)
+    // Its file, comments and all, as on disk.
+    await tab('box.toml')
+    const editor = `([...document.querySelectorAll('*')].map((one) => one.shadowRoot?.querySelector('.cm-content')).find(Boolean))`
+    await ui.until(`${editor}?.textContent.includes('# mine')`)
+    // Typed there: the form follows.
+    const type = async (text: string) => {
+      await ui.evaluate(`${editor}.focus()`)
+      await ui.key('End', 'End', 35, CTRL)
+      await ui.call('Input.insertText', { text })
+    }
+    await type('description = "typed"\n')
+    await tab('Settings')
+    await ui.until(`document.querySelector('[aria-label=Description]')?.value === 'typed'`)
+    // Not TOML: said, and Save waits.
+    await tab('box.toml')
+    await ui.until(`${editor}?.textContent.includes('typed')`)
+    await type('broken = = 1')
+    await ui.until(`document.body.innerText.includes('Save waits until it reads')`)
+    await ui.until(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save')?.disabled === true`)
+    // The build file, its own view.
+    await tab('box.Containerfile')
+    await ui.until(`${editor}?.textContent.includes('FROM python:3.12-slim')`)
+    // The agent asked: a setup session, the request sent.
+    await ui.click('button', 'Revert')
+    await ui.call('Input.insertText', { text: '' })
+    await ui.evaluate(`(() => { const input = document.querySelector('[aria-label="Ask the agent"]'); input.value = 'add ffmpeg'; input.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    await ui.click('button', 'Ask')
+    await ui.until(`document.body.innerText.includes('Change the sandbox box: add ffmpeg')`)
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
