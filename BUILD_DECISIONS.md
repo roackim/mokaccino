@@ -3013,3 +3013,6 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   the window's store kept an older key order once a key was added
   (`base_args`), and every later save was refused as "changed on disk".
 - vendor/moka at 60ce524 (moka's dev): not on moka's main or GitHub yet.
+- moka's worker is at `/opt/moka_worker.py` inside a sandbox (the user:
+  a name that says whose it is, beside the user's own folders under
+  /opt); moka 43639aa, mirrored in `sandbox-view.ts`.

@@ -41,9 +41,9 @@ export function sandboxCommand(entry: Pick<SandboxEntry, 'type' | 'image' | 'net
       ...(entry.network ? [] : ['--network=none']),
       ...entry.run_args,
       '-v', `${WORKSPACE}:/workspace:Z`,
-      '-v', `${WORKER}:/opt/worker.py:ro`,
+      '-v', `${WORKER}:/opt/moka_worker.py:ro`,
       entry.image || DEFAULT_IMAGE,
-      'python3', '/opt/worker.py',
+      'python3', '/opt/moka_worker.py',
     ]
   }
   return [
@@ -51,11 +51,11 @@ export function sandboxCommand(entry: Pick<SandboxEntry, 'type' | 'image' | 'net
     ...base,
     ...(entry.network ? [] : ['--unshare-net']),
     '--dir', '/opt',
-    '--ro-bind', WORKER, '/opt/worker.py',
+    '--ro-bind', WORKER, '/opt/moka_worker.py',
     '--bind', WORKSPACE, '/workspace',
     '--chdir', '/workspace',
     ...entry.run_args,
-    '--', '/usr/bin/python3', '/opt/worker.py',
+    '--', '/usr/bin/python3', '/opt/moka_worker.py',
   ]
 }
 
@@ -113,7 +113,7 @@ function containerPicture(entry: Pick<SandboxEntry, 'type' | 'image' | 'network'
       { path: '/workspace', from: 'the project folder', access: 'read-write' },
       { path: '/', from: `the image ${image}`, access: 'read-only' },
       { path: '/tmp', from: 'memory, emptied each start', access: 'scratch' },
-      { path: '/opt/worker.py', from: "moka's worker, which runs the tools", access: 'read-only' },
+      { path: '/opt/moka_worker.py', from: "moka's worker, which runs the tools", access: 'read-only' },
     ],
     network: entry.network
       ? { on: true, how: `${entry.type}'s default network: the internet and the host's network are reachable.` }
@@ -224,7 +224,7 @@ function bubblewrapPicture(entry: Pick<SandboxEntry, 'type' | 'image' | 'network
       ...BUBBLEWRAP_SYSTEM.map((path): SeenPath => ({ path, from: `the host's ${path}`, access: 'read-only' })),
       { path: '/tmp', from: 'memory, emptied each start (also HOME)', access: 'scratch' },
       { path: '/proc, /dev', from: 'its own, minimal', access: 'scratch' },
-      { path: '/opt/worker.py', from: "moka's worker, which runs the tools", access: 'read-only' },
+      { path: '/opt/moka_worker.py', from: "moka's worker, which runs the tools", access: 'read-only' },
     ],
     network: entry.network
       ? { on: true, how: "The host's network, shared." }

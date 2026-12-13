@@ -647,7 +647,7 @@ function AccessForm(props: { sandbox: SandboxEntry; set: (change: Partial<Sandbo
             <span class="w-7 shrink-0" />
           </div>
           <FixedRow inside="/workspace" from="the session's project" access="read-write" />
-          <FixedRow inside="/opt/worker.py" from="moka's worker" access="read-only" />
+          <FixedRow inside="/opt/moka_worker.py" from="moka's worker" access="read-only" />
           <Index each={parts.paths}>
             {(path, at) => (
               <div class="flex h-9 items-center gap-2 border-t border-line px-2">
