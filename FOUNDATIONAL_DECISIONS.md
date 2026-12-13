@@ -588,3 +588,18 @@ duplicating different UI for sandboxes").
 5. **One way to the agent**: the field at the bottom of the tab (a
    setup session, the request sent). A new sandbox "described to the
    agent" is a new tab with that field focused.
+
+## 2026-12-13 — Sandboxes: what the tools see, editable
+
+The user could not change moka's own flags (the folders bubblewrap
+shows, the environment, a container's `--read-only`…): only flags added
+after them. "I need to be able to modify the sandboxes myself."
+
+**Decided**
+
+1. **moka** takes `base_args` in a sandbox file, in place of its own
+   flags; it still adds what it needs (the worker, the workspace, the
+   network switch); `"$NAME"` is the host's variable (moka 60ce524).
+2. **mokaccino** edits them as parts: the folders (read-only,
+   read-write, scratch), the environment, the other flags; moka's own
+   until the first change, "Back to moka's" after.

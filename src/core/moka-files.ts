@@ -600,6 +600,7 @@ export async function readSandboxes(
         image: typeof data['image'] === 'string' ? data['image'] : '',
         dockerfile,
         run_args: strings(data['run_args']) ? data['run_args'] : [],
+        ...(strings(data['base_args']) && { base_args: data['base_args'] }),
         instructions: typeof data['instructions'] === 'string' ? data['instructions'] : '',
         rest,
         ...(build !== undefined && { build }),
@@ -656,6 +657,8 @@ export function checkSandboxes(value: unknown): SandboxEntry[] {
     const dockerfile = text('dockerfile', 500).trim()
     const args = item['run_args'] ?? []
     if (!strings(args) || args.length > 500 || args.some((arg) => arg.length > 4000)) throw new Error(`${name}: bad run_args`)
+    const base = item['base_args']
+    if (base !== undefined && (!strings(base) || base.length > 1000 || base.some((arg) => arg.length > 4000))) throw new Error(`${name}: bad base_args`)
     if (typeof item['network'] !== 'boolean') throw new Error(`${name}: bad network`)
     const build = item['build']
     if (build !== undefined && (typeof build !== 'string' || build.length > 200_000)) throw new Error(`${name}: bad build file`)
@@ -672,6 +675,7 @@ export function checkSandboxes(value: unknown): SandboxEntry[] {
       dockerfile,
       // One argument per line: blank lines go, spaces inside an argument stay.
       run_args: args.filter((arg) => arg.trim()),
+      ...(base !== undefined && { base_args: base }),
       instructions: text('instructions', 20_000).trim(),
       rest,
       ...(typeof build === 'string' && { build }),

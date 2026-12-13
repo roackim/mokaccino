@@ -2997,3 +2997,19 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   not be edited away): gone from every field (flags, models, providers,
   a role's commands, MCP fields, image, build file, API key). A field
   that is empty says so in its label ("none yet") when that matters.
+
+## Sandbox access (2026-12-13)
+
+- `shared/sandbox-access.ts`: moka's own flags per type (mirroring
+  `sandbox.default_base_args`), read into folders, variables, `--clearenv`
+  and the rest; written back the rest first, then the variables, then
+  the folders. Written as `base_args` only when it differs from moka's
+  own (else the key goes: the file stays plain).
+- The form keeps its own parts (a row being typed, no path yet, writes
+  nothing but stays), read again only when the arguments change from
+  elsewhere. An edit is one `batch`: the copy made and the change in it
+  (seen apart, the form read the copy and lost the new row).
+- The core compares a save's base with the files as data, keys sorted:
+  the window's store kept an older key order once a key was added
+  (`base_args`), and every later save was refused as "changed on disk".
+- vendor/moka at 60ce524 (moka's dev): not on moka's main or GitHub yet.

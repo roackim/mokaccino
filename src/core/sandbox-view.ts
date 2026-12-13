@@ -7,7 +7,7 @@
  * moka's own launcher is the truth, this is its picture. Keep them in step
  * when the submodule moves.
  */
-import type { SandboxEntry, SandboxType } from '../shared'
+import { defaultBaseArgs, type SandboxEntry, type SandboxType } from '../shared'
 
 /** moka's image when a container sandbox names none (`sandbox.DEFAULT_IMAGE`). */
 export const DEFAULT_IMAGE = 'python:3.12-slim'
@@ -27,19 +27,17 @@ const WORKSPACE = '<project>'
 const WORKER = '<moka>/worker.py'
 
 /**
- * The command moka runs a session's tools with, as `build_argv` makes it.
- * bubblewrap binds each system folder only if it exists on the machine:
- * all are shown.
+ * The command moka runs a session's tools with, as `build_argv` makes it:
+ * the sandbox's `base_args` or moka's own (`defaultBaseArgs`), then what
+ * moka needs (the network switch, the worker, the workspace). bubblewrap
+ * binds each system folder only if it exists on the machine: all are shown.
  */
-export function sandboxCommand(entry: Pick<SandboxEntry, 'type' | 'image' | 'network' | 'run_args'>): string[] {
+export function sandboxCommand(entry: Pick<SandboxEntry, 'type' | 'image' | 'network' | 'run_args' | 'base_args'>): string[] {
+  const base = entry.base_args ?? defaultBaseArgs(entry.type)
   if (isContainer(entry.type)) {
     return [
       entry.type, 'run', '-i', '--rm',
-      '-w', '/workspace',
-      '--read-only',
-      '--tmpfs', '/tmp',
-      '--cap-drop=all',
-      '--security-opt', 'no-new-privileges',
+      ...base,
       ...(entry.network ? [] : ['--network=none']),
       ...entry.run_args,
       '-v', `${WORKSPACE}:/workspace:Z`,
@@ -50,21 +48,11 @@ export function sandboxCommand(entry: Pick<SandboxEntry, 'type' | 'image' | 'net
   }
   return [
     'bwrap',
-    '--die-with-parent',
-    '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-cgroup-try',
-    '--clearenv',
-    '--setenv', 'HOME', '/tmp',
-    '--setenv', 'TMPDIR', '/tmp',
-    '--setenv', 'PATH', '/usr/local/bin:/usr/bin:/bin',
-    ...BUBBLEWRAP_KEPT.flatMap((name) => ['--setenv', name, `$${name}`]),
+    ...base,
     ...(entry.network ? [] : ['--unshare-net']),
-    ...BUBBLEWRAP_SYSTEM.flatMap((path) => ['--ro-bind', path, path]),
     '--dir', '/opt',
     '--ro-bind', WORKER, '/opt/worker.py',
     '--bind', WORKSPACE, '/workspace',
-    '--tmpfs', '/tmp',
-    '--proc', '/proc',
-    '--dev', '/dev',
     '--chdir', '/workspace',
     ...entry.run_args,
     '--', '/usr/bin/python3', '/opt/worker.py',
@@ -87,7 +75,7 @@ export function buildCommand(
 }
 
 /** A folder the tools see. */
-export interface SeenPath {
+interface SeenPath {
   /** Where, inside. */
   path: string
   /** What it is, outside (a host path, or how it is made). */

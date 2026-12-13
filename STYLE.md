@@ -635,10 +635,16 @@ agent…). The chip under the message box: its "New sandbox…" and "Edit
 - **Settings,** by part, 760 px at most: Sandbox (name, type: one this
   machine lacks is marked "not installed here", description), Network
   (what it means, a switch), Image (image, build file; each machine's
-  image: built or not, and on this one Build/Rebuild), Run (the command
-  moka runs, moka's part muted, the sandbox's own flags an editable
-  field at their place in it; the folders the tools see, under it), Told
-  to the model.
+  image: built or not, and on this one Build/Rebuild), Access (what
+  the tools see and how they are kept in, moka's `base_args`): "moka's
+  own." or "Your own." with "Back to moka's"; Folders (a table: Inside,
+  From this machine, Access: read-only `done`, read-write `doing`,
+  scratch; moka's two rows first, muted, not editable: /workspace and its
+  worker; "Add a folder"; a host path typed fills Inside while they are
+  the same), Environment (name = value rows, "Add a variable", `$NAME` a
+  host variable; bubblewrap: "This machine's variables cleared first", a
+  switch), Other flags (one argument per line), Added last (only when the
+  file has `run_args`), the command folded. Told to the model.
 - **Build** runs in a terminal kept out of sight: the image's state says
   "building… Ns", a click shows the terminal as a tab ("Build <name>"),
   its output. Done: "built just now"; failed: "build failed" (and a

@@ -107,7 +107,8 @@ export class MokaSettings {
   async save(part: unknown, value: unknown, base?: unknown): Promise<{ problems: ConfigProblem[]; part: MokaParts[keyof MokaParts] }> {
     const { folder, moka } = this.options
     await moka.ready()
-    if (typeof base === 'string' && JSON.stringify(await this.part(part)) !== base) throw new Error(CHANGED_ON_DISK)
+    // Compared as data, keys in any order (the window's store may keep another order than the file's).
+    if (typeof base === 'string' && canonical(await this.part(part)) !== canonical(JSON.parse(base))) throw new Error(CHANGED_ON_DISK)
     if (part === 'servers') await writeConfigFile(folder, SERVERS_FILE, serversToml(checkServers(value)))
     else if (part === 'roles') await writeRoles(folder, checkRoles(value))
     else if (part === 'mcp') await writeConfigFile(folder, MCP_FILE, mcpToml(checkMcp(value)))
@@ -181,4 +182,13 @@ export class MokaSettings {
       ...(listed.error && !reached.length && servers.servers.length ? { failure: listed.error } : {}),
     }
   }
+}
+
+/** `value` as JSON with every object's keys sorted: the same data, the same text. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_, inner: unknown) =>
+    inner && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(Object.entries(inner as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : inner,
+  )
 }

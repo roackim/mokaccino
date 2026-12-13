@@ -6,7 +6,7 @@ import { parse, stringify } from 'smol-toml'
 import { SANDBOX_TYPES, type SandboxEntry, type SandboxType } from './config'
 
 /** The keys the form shows; any other is kept as it is (`rest`). */
-export const SANDBOX_SHOWN = new Set(['type', 'description', 'image', 'dockerfile', 'network', 'run_args', 'instructions'])
+export const SANDBOX_SHOWN = new Set(['type', 'description', 'image', 'dockerfile', 'network', 'run_args', 'base_args', 'instructions'])
 
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 
@@ -20,6 +20,7 @@ export function sandboxData(sandbox: SandboxEntry): Record<string, unknown> {
     ...(container && sandbox.dockerfile && { dockerfile: sandbox.dockerfile }),
     network: sandbox.network,
     ...(sandbox.run_args.length && { run_args: sandbox.run_args }),
+    ...(sandbox.base_args && { base_args: sandbox.base_args }),
     ...(sandbox.instructions && { instructions: sandbox.instructions }),
     ...sandbox.rest,
   }
@@ -38,6 +39,7 @@ function sandboxFromKeys(data: Record<string, unknown>, base: Pick<SandboxEntry,
   if (!SANDBOX_TYPES.includes(type as SandboxType)) throw new Error(`type is ${SANDBOX_TYPES.join(', ')}`)
   if (data['network'] !== undefined && typeof data['network'] !== 'boolean') throw new Error('network is true or false')
   if (data['run_args'] !== undefined && !strings(data['run_args'])) throw new Error('run_args is a list of strings')
+  if (data['base_args'] !== undefined && !strings(data['base_args'])) throw new Error('base_args is a list of strings')
   for (const key of ['description', 'image', 'dockerfile', 'instructions'])
     if (data[key] !== undefined && typeof data[key] !== 'string') throw new Error(`${key} is a string`)
   const rest: Record<string, unknown> = {}
@@ -52,6 +54,7 @@ function sandboxFromKeys(data: Record<string, unknown>, base: Pick<SandboxEntry,
     image: (data['image'] as string | undefined) ?? '',
     dockerfile: (data['dockerfile'] as string | undefined) ?? '',
     run_args: (data['run_args'] as string[] | undefined) ?? [],
+    ...(data['base_args'] !== undefined && { base_args: data['base_args'] as string[] }),
     instructions: (data['instructions'] as string | undefined) ?? '',
     rest,
     ...(base.build !== undefined && { build: base.build }),

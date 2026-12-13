@@ -23,6 +23,11 @@ export interface SandboxEntry {
   dockerfile: string
   /** Runtime flags, one argument each, appended last. */
   run_args: string[]
+  /**
+   * In place of moka's own flags (`sandbox-access.ts`: the folders the
+   * tools see, their environment, the rest); none: moka's own.
+   */
+  base_args?: string[]
   /** Told to the model while the sandbox is on. */
   instructions: string
   /** The keys the form does not show, kept as they are. */

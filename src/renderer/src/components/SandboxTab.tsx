@@ -5,21 +5,26 @@
  * settings or its files as text (the same unsaved changes), then the
  * agent, asked about it. Saved alone; the others stay as on disk.
  */
-import { Check, Ellipsis, Hammer, LoaderCircle, Shield, Sparkles, TriangleAlert } from 'lucide-solid'
-import { createEffect, createSignal, For, Match, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js'
-import { createStore, reconcile, unwrap } from 'solid-js/store'
+import { Check, Ellipsis, Hammer, LoaderCircle, Plus, Shield, Sparkles, TriangleAlert, X } from 'lucide-solid'
+import { createEffect, createSignal, For, Index, Match, onCleanup, onMount, Show, Switch, untrack, type JSX } from 'solid-js'
+import { createStore, produce, reconcile, unwrap } from 'solid-js/store'
 import {
   SANDBOX_TYPES,
+  accessArgs,
+  defaultBaseArgs,
+  readAccess,
   sandboxData,
   sandboxFromText,
   sandboxKeysText,
+  type Access,
+  type AccessPath,
   type Project,
   type SandboxEntry,
   type SandboxMachine,
   type SandboxType,
   type SessionInfo,
 } from '../../../shared'
-import { BUILD_FILE_NAMES, buildCommand, buildStarter, isContainer, sandboxCommand, sandboxPicture, shellLine, type SeenPath } from '../../../core/sandbox-view'
+import { BUILD_FILE_NAMES, buildCommand, buildStarter, isContainer, sandboxCommand, sandboxPicture, shellLine } from '../../../core/sandbox-view'
 import { api } from '../api'
 import { clone, entryFile, freeName, load, loaded, mokaProblems, saved } from '../moka-config'
 import { ask as confirm, errorText } from '../notices'
@@ -552,12 +557,7 @@ function SettingsForm(props: {
         </Section>
       </Show>
 
-      <Section title="Run" note="The command moka runs the tools with: your flags are yours to edit, the rest is moka's.">
-        <RunCommand sandbox={props.sandbox} set={props.set} />
-        <div class="overflow-hidden rounded-ui border border-line">
-          <For each={picture().files}>{(seen) => <SeenRow seen={seen} />}</For>
-        </div>
-      </Section>
+      <AccessForm sandbox={props.sandbox} set={props.set} />
 
       <Section title="Told to the model" note="While this sandbox is on: what is installed, what is not reachable.">
         <textarea
@@ -600,57 +600,217 @@ function BuildState(props: { build: { started: number; code: number | null }; on
   )
 }
 
-/** The marker standing for the sandbox's own flags in the command. */
-const FLAGS = '\u0000flags\u0000'
-
 /**
- * The command, as moka runs it: moka's part muted, the sandbox's own flags
- * an editable field at their place in it (one argument per line).
+ * What the tools see and how they are kept in (moka's `base_args`, in
+ * place of its own flags): the folders, the environment, the other flags,
+ * each edited as itself; the command they make, under them. Typed into,
+ * the sandbox gets its own `base_args`; back to moka's own, none.
  */
-function RunCommand(props: { sandbox: SandboxEntry; set: (change: Partial<SandboxEntry>) => void }) {
-  const parts = () => {
-    const argv = sandboxCommand({ ...props.sandbox, run_args: [FLAGS] })
-    const at = argv.indexOf(FLAGS)
-    return { before: shellLine(argv.slice(0, at)), after: shellLine(argv.slice(at + 1)) }
+function AccessForm(props: { sandbox: SandboxEntry; set: (change: Partial<SandboxEntry>) => void }) {
+  const type = () => props.sandbox.type
+  const args = () => props.sandbox.base_args ?? defaultBaseArgs(type())
+  /** The parts as edited: a row being typed (no path yet) stays, though it writes nothing yet. */
+  const [parts, setParts] = createStore<Access>(readAccess(untrack(type), untrack(args)))
+  /** The arguments last written from here: coming back, the parts are not read again. */
+  let wrote = ''
+  createEffect(() => {
+    const now = JSON.stringify([type(), args()])
+    if (now !== wrote) setParts(reconcile(readAccess(type(), args())))
+  })
+  const write = (change: (now: Access) => void) => {
+    setParts(produce(change))
+    const out = accessArgs(type(), unwrap(parts))
+    const same = JSON.stringify(out) === JSON.stringify(defaultBaseArgs(type()))
+    wrote = JSON.stringify([type(), out])
+    props.set({ base_args: same ? undefined : out })
   }
+  const container = () => isContainer(type())
+  const command = () => shellLine(sandboxCommand(props.sandbox))
   return (
-    <div class="flex flex-col gap-1.5 rounded-ui border border-line bg-panel p-3 font-mono text-small">
-      <span class="break-all text-muted">{parts().before}</span>
-      <label class="flex flex-col gap-1">
-        <span class="font-sans text-meta text-bright">Your flags, one argument per line{props.sandbox.run_args.length ? '' : ': none yet'}</span>
+    <Section title="Access" note="What the tools see, and how they are kept in. moka adds the project at /workspace and its worker.">
+      <div class="flex items-center gap-2">
+        <span class="text-small text-muted">{props.sandbox.base_args ? 'Your own.' : "moka's own."}</span>
+        <Show when={props.sandbox.base_args}>
+          <button type="button" class="button h-7" onClick={() => props.set({ base_args: undefined })}>
+            Back to moka's
+          </button>
+        </Show>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <span class="text-small text-bright">Folders</span>
+        <div class="overflow-hidden rounded-ui border border-line">
+          <div class="flex h-7 items-center gap-2 border-b border-line bg-panel px-2 text-meta text-muted">
+            <span class="w-44 shrink-0">Inside</span>
+            <span class="min-w-0 flex-1">From this machine</span>
+            <span class="w-32 shrink-0">Access</span>
+            <span class="w-7 shrink-0" />
+          </div>
+          <FixedRow inside="/workspace" from="the session's project" access="read-write" />
+          <FixedRow inside="/opt/worker.py" from="moka's worker" access="read-only" />
+          <Index each={parts.paths}>
+            {(path, at) => (
+              <div class="flex h-9 items-center gap-2 border-t border-line px-2">
+                <input
+                  aria-label="Inside"
+                  spellcheck={false}
+                  class="field h-7 w-44 shrink-0 font-mono text-small"
+                  value={path().inside}
+                  onInput={(event) => {
+                    const value = event.currentTarget.value
+                    write((now) => {
+                      // Inside follows the host path while they are the same.
+                      now.paths[at]!.inside = value
+                    })
+                  }}
+                />
+                <input
+                  aria-label="From this machine"
+                  spellcheck={false}
+                  class="field h-7 min-w-0 flex-1 font-mono text-small disabled:opacity-40"
+                  disabled={path().mode === 'scratch'}
+                  value={path().mode === 'scratch' ? 'memory, emptied each start' : path().from}
+                  onInput={(event) => {
+                    const value = event.currentTarget.value
+                    write((now) => {
+                      const row = now.paths[at]!
+                      if (row.inside === row.from) row.inside = value
+                      row.from = value
+                    })
+                  }}
+                />
+                <select
+                  aria-label="Access"
+                  class={`field h-7 w-32 shrink-0 text-small ${path().mode === 'read-write' ? 'text-doing' : path().mode === 'read-only' ? 'text-done' : ''}`}
+                  value={path().mode}
+                  onChange={(event) => {
+                    const mode = event.currentTarget.value as AccessPath['mode']
+                    write((now) => {
+                      now.paths[at]!.mode = mode
+                    })
+                  }}
+                >
+                  <option value="read-only">read-only</option>
+                  <option value="read-write">read-write</option>
+                  <option value="scratch">scratch</option>
+                </select>
+                <RemoveButton label={`Remove ${path().inside || 'this folder'}`} onClick={() => write((now) => void now.paths.splice(at, 1))} />
+              </div>
+            )}
+          </Index>
+        </div>
+        <button type="button" class="button h-7 self-start" onClick={() => write((now) => void now.paths.push({ from: '', inside: '', mode: 'read-only' }))}>
+          <Plus size={13} />
+          Add a folder
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <div class="flex items-center gap-3">
+          <span class="flex-1 text-small text-bright">Environment</span>
+          <Show when={!container()}>
+            <span class="text-small text-muted">This machine's variables cleared first</span>
+            <Toggle on={parts.clearEnv} label="This machine's variables cleared first" onChange={(on) => write((now) => void (now.clearEnv = on))} />
+          </Show>
+        </div>
+        <Show when={parts.env.length}>
+          <div class="overflow-hidden rounded-ui border border-line">
+            <Index each={parts.env}>
+              {(variable, at) => (
+                <div class="flex h-9 items-center gap-2 border-line px-2 not-first:border-t">
+                  <input
+                    aria-label="Variable"
+                    spellcheck={false}
+                    class="field h-7 w-44 shrink-0 font-mono text-small"
+                    value={variable().name}
+                    onInput={(event) => {
+                      const value = event.currentTarget.value
+                      write((now) => void (now.env[at]!.name = value))
+                    }}
+                  />
+                  <span class="text-muted">=</span>
+                  <input
+                    aria-label="Value"
+                    spellcheck={false}
+                    class="field h-7 min-w-0 flex-1 font-mono text-small"
+                    value={variable().value}
+                    onInput={(event) => {
+                      const value = event.currentTarget.value
+                      write((now) => void (now.env[at]!.value = value))
+                    }}
+                  />
+                  <RemoveButton label={`Remove ${variable().name || 'this variable'}`} onClick={() => write((now) => void now.env.splice(at, 1))} />
+                </div>
+              )}
+            </Index>
+          </div>
+        </Show>
+        <div class="flex items-center gap-3">
+          <button type="button" class="button h-7" onClick={() => write((now) => void now.env.push({ name: '', value: '' }))}>
+            <Plus size={13} />
+            Add a variable
+          </button>
+          <span class="text-meta text-muted">$NAME as a value: this machine's own.</span>
+        </div>
+      </div>
+
+      <label class="flex flex-col gap-1.5">
+        <span class="text-small text-bright">Other flags, one argument per line</span>
         <textarea
-          aria-label="Your flags"
+          aria-label="Other flags"
           spellcheck={false}
-          rows={Math.max(1, props.sandbox.run_args.length + 1)}
+          rows={Math.max(2, parts.other.length + 1)}
           class="field w-full resize-y py-1.5 font-mono text-small"
-          value={props.sandbox.run_args.join('\n')}
-          onInput={(event) => props.set({ run_args: event.currentTarget.value.split('\n') })}
+          value={parts.other.join('\n')}
+          onInput={(event) => {
+            const lines = event.currentTarget.value.split('\n')
+            write((now) => void (now.other = lines))
+          }}
         />
       </label>
-      <span class="break-all text-muted">{parts().after}</span>
-      <span class="font-sans text-meta text-muted">
-        &lt;project&gt;: the session's project folder; &lt;moka&gt;: moka's own files.
-      </span>
+      <Show when={props.sandbox.run_args.length}>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-small text-bright">Added last, after moka's (run_args)</span>
+          <textarea
+            aria-label="Added last"
+            spellcheck={false}
+            rows={props.sandbox.run_args.length + 1}
+            class="field w-full resize-y py-1.5 font-mono text-small"
+            value={props.sandbox.run_args.join('\n')}
+            onInput={(event) => props.set({ run_args: event.currentTarget.value.split('\n') })}
+          />
+        </label>
+      </Show>
+      <details class="group">
+        <summary class="cursor-pointer text-small text-muted hover:text-text">The command moka runs</summary>
+        <pre class="mt-2 rounded-ui border border-line bg-panel p-3 font-mono text-small break-all whitespace-pre-wrap text-text">{command()}</pre>
+      </details>
+    </Section>
+  )
+}
+
+function FixedRow(props: { inside: string; from: string; access: string }) {
+  return (
+    <div class="flex h-9 items-center gap-2 px-2 text-small text-muted" title="moka's: always there">
+      <span class="w-44 shrink-0 truncate pl-2 font-mono">{props.inside}</span>
+      <span class="min-w-0 flex-1 truncate pl-2">{props.from}</span>
+      <span class="w-32 shrink-0 pl-2 font-mono text-meta">{props.access}</span>
+      <span class="w-7 shrink-0" />
     </div>
   )
 }
 
-/** One folder the tools see: inside, from where, and how. */
-function SeenRow(props: { seen: SeenPath }) {
-  const tone = () => (props.seen.access === 'read-write' ? 'text-doing' : props.seen.access === 'read-only' ? 'text-done' : 'text-muted')
+function RemoveButton(props: { label: string; onClick: () => void }) {
   return (
-    <div class="flex h-8 items-center gap-3 border-line px-3 not-first:border-t">
-      <span class="w-40 shrink-0 truncate font-mono text-small text-bright" title={props.seen.path}>
-        {props.seen.path}
-      </span>
-      <span class="min-w-0 flex-1 truncate text-small text-text" title={props.seen.from}>
-        {props.seen.from}
-        <Show when={props.seen.added}>
-          <span class="text-muted"> · your flag</span>
-        </Show>
-      </span>
-      <span class={`shrink-0 font-mono text-meta ${tone()}`}>{props.seen.access}</span>
-    </div>
+    <button
+      type="button"
+      class="flex size-7 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-failed"
+      aria-label={props.label}
+      title={props.label}
+      onClick={() => props.onClick()}
+    >
+      <X size={13} />
+    </button>
   )
 }
 

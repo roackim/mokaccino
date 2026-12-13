@@ -5,10 +5,10 @@
  * others stay as on disk. Module state: a tab closed and opened again
  * finds its changes.
  */
-import { createSignal } from 'solid-js'
+import { batch, createSignal } from 'solid-js'
 import { createStore, reconcile } from 'solid-js/store'
 import type { SandboxEntry } from '../../shared'
-import { clone, entryFile, load, saved, saveValue } from './moka-config'
+import { clone, entryFile, load, revert, saved, saveValue } from './moka-config'
 
 interface Edit {
   /** The sandbox as on disk when the editing began; null: a new one. */
@@ -34,6 +34,11 @@ export const sandboxDraft = (id: string): SandboxEntry | undefined => edits[id]?
 
 /** A change to the sandbox `id`, kept until saved or reverted. */
 export function editSandbox(id: string, change: Partial<SandboxEntry> | SandboxEntry, whole = false): void {
+  // One change, seen once: the copy made and the change in it (else a view sees the copy alone, then the change).
+  batch(() => editInBatch(id, change, whole))
+}
+
+function editInBatch(id: string, change: Partial<SandboxEntry> | SandboxEntry, whole: boolean): void {
   if (!edits[id]) {
     const now = savedSandbox(id)
     if (!now) return
@@ -102,6 +107,8 @@ export async function saveSandbox(id: string, onSaved: () => void): Promise<{ id
   // Another sandbox's file changed meanwhile (a save of another tab, the agent): read again, then once more,
   // the others as they are now (this one's own change on disk is said in its tab, before Save).
   if (error && /changed on disk/.test(error)) {
+    // The part's drafts are not this page's (each sandbox has its own): as read, so that reading takes the disk's.
+    revert('sandboxes')
     await load(true)
     error = await saveValue('sandboxes', composed(), onSaved)
   }

@@ -83,15 +83,20 @@ describe('the app', () => {
     await ui.until(`document.body.innerText.includes('Save waits until it reads') && ${button('Save')}?.disabled === true`)
     await ui.evaluate(`${button('Revert')}.click()`)
     await ui.until(`!${button('Save')}`)
-    // Your flags, in the command moka runs.
+    // What the tools see, edited: a folder added (its inside follows its host path), a variable.
     await tab('Settings')
-    await ui.evaluate(`(() => { const f = document.querySelector('[aria-label="Your flags"]'); f.value = '--memory\\n4g'; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
-    await ui.until(`!!${button('Save')}`)
+    await ui.evaluate(`${button('Add a folder')}.click()`)
+    const typeIn = (selector: string, text: string) =>
+      ui.evaluate(`(() => { const all = document.querySelectorAll('${selector}'); const f = all[all.length - 1]; f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    await typeIn('[aria-label="From this machine"]', '/opt/tools')
+    await ui.until(`[...document.querySelectorAll('[aria-label="Inside"]')].at(-1).value === '/opt/tools' && !!${button('Save')}`)
     // Changed on disk meanwhile: said; Save over writes it, the other sandbox untouched.
     writeFileSync(join(sandboxes, 'box.toml'), 'type = "podman"\nimage = "moka-box"\ndockerfile = "box.Containerfile"\nnetwork = true\n')
     await ui.until(`document.body.innerText.includes('Changed on disk meanwhile') && !!${button('Save over')}`)
     await ui.evaluate(`${button('Save over')}.click()`)
-    await expect.poll(() => readFileSync(join(sandboxes, 'box.toml'), 'utf8')).toContain('"--memory"')
+    // Written as moka's base_args: its own flags and the folder.
+    await expect.poll(() => readFileSync(join(sandboxes, 'box.toml'), 'utf8')).toContain('base_args')
+    expect(readFileSync(join(sandboxes, 'box.toml'), 'utf8')).toMatch(/"-v",\s*"\/opt\/tools:\/opt\/tools:ro"/)
     expect(readFileSync(join(sandboxes, 'other.toml'), 'utf8')).toBe('type = "bubblewrap"\n')
     // A new one, from the panel's +: its tab, saved under its name.
     await ui.evaluate(`document.querySelector('[aria-label="New sandbox"]').click()`)
