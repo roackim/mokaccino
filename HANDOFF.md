@@ -5,8 +5,9 @@ it points to.
 
 ## Where things stand (2026-12-12)
 
-- **v1.1.0 is released** (the `.deb`, from `main`; moka unchanged since
-  1.0.0). Since 1.0.0: the tour, the command palette (Ctrl+P), the
+- **v1.1.1 is released** (the `.deb`, from `main`; moka unchanged since
+  1.0.0): 1.1.0 and two fixes, the terminal relay left out of the
+  package, slow commits and diffs in a sandbox. Since 1.0.0: the tour, the command palette (Ctrl+P), the
   Servers page redone, Roles and Sandboxes as two panels, the project
   shown marked, a project's default sandbox shown, new defaults. Next is
   v1.2: 11e (a dropped connection), the user's checks, the logo
