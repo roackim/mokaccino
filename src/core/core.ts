@@ -367,10 +367,12 @@ export class Core extends EventEmitter<CoreEvents> {
     if (project.host !== 'local') await this.reach(project.host)
     const chosen: Settings = { ...this.last, ...settings }
     if (!chosen.server) Object.assign(chosen, await this.defaultModel(project))
-    // A new chat starts in its project's sandbox, when it has one (not one asked for, not a setup session).
+    // A new chat starts in its project's default sandbox, or in none when the project has none: never in
+    // the one last picked elsewhere (not one asked for, not a setup session). Not read: moka's own choice.
     if (!setup && !('sandbox' in settings)) {
-      const sandbox = await this.mokaOf(project.host).projectSandbox(project.path).catch(() => null)
-      if (sandbox !== null) chosen.sandbox = sandbox
+      const sandbox = await this.mokaOf(project.host).projectSandbox(project.path).catch(() => undefined)
+      if (sandbox === undefined) delete chosen.sandbox
+      else chosen.sandbox = sandbox
     }
     const now = new Date().toISOString()
     const id = randomUUID()

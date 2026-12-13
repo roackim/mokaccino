@@ -40,6 +40,8 @@ describe("a project's sandbox", () => {
     expect(await core.projectSandbox(project)).toBe('other')
     await core.setProjectSandbox(project, null)
     expect(await core.projectSandbox(project)).toBeNull()
+    // None for the project: a new chat runs in none, not in the one picked last (wrap, other).
+    expect((await core.create(env.project, { server, model, role })).settings.sandbox).toBeNull()
     await expect(core.setProjectSandbox(project, 'nope')).rejects.toThrow('unknown sandbox "nope"')
   })
 })

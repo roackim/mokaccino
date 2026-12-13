@@ -3016,3 +3016,7 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
 - moka's worker is at `/opt/moka_worker.py` inside a sandbox (the user:
   a name that says whose it is, beside the user's own folders under
   /opt); moka 43639aa, mirrored in `sandbox-view.ts`.
+- A new chat's sandbox is its project's default, or none when the
+  project has none (the user: chats came up in bubblewrap in a project
+  with none). It used to keep the sandbox picked last, in any project,
+  when the project had none; only the project's own was put over it.
