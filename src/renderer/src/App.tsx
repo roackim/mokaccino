@@ -246,10 +246,9 @@ export function App() {
       setDraftImages(id, undefined!)
       setEditing(id, undefined!)
       setSessions(id, undefined!)
-      // Its tab closes, in every project; nothing left on screen: back home.
+      // Its tab closes, in every project; the project stays on screen, even with no tab left.
       setLayouts((all) => Object.fromEntries(Object.entries(all).map(([key, one]) => [key, closeWhere(one, (tab) => tab.kind === 'chat' && tab.id === id)])))
-      if (shown() && !layout()?.groups.some((group) => group.tabs.length)) home()
-      else if (active() === id) settleActive()
+      if (active() === id) settleActive()
     })
     // A host reached: its sessions are listed (they came before this); tabs of those gone close.
     const reached = (now: Record<string, HostState>) => {
@@ -750,12 +749,9 @@ export function App() {
   createEffect(() => void api.setUnsaved(dirtyKeys().length))
 
   /** Tabs closed: the chat in focus settles; no tab left in the project on screen, home. */
-  const afterClose = () => {
-    if (shown() && !layout()?.groups.some((group) => group.tabs.length)) return home()
-    settleActive()
-  }
+  /** A tab closed: the project stays on screen, its panel open, even with no tab left (its own page then). */
+  const afterClose = () => settleActive()
   const terminals = createTerminalTabs({ layouts, setLayouts, closed: afterClose })
-  /** Opens a terminal in the project on screen; in `sandbox` when given. */
   /** A new terminal in the project: in `sandbox`; null: on this machine; none said: where the project's start (`terminalSandbox`). */
   const openTerminal = async (sandbox?: string | null) => {
     const project = shownProject()

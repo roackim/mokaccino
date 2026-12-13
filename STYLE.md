@@ -633,7 +633,7 @@ the name in the tooltip. The strip's Sandboxes icon says the same for
 the project shown: a green shield, or slashed and red.
 
 The Sandboxes panel: "Available", the sandboxes a row each (shield,
-name, network, type, a terminal in it). Under a line, the project's:
+name, network, type; a pencil to edit it, a terminal in it). Under a line, the project's:
 "Default" (after a shield, green, or slashed and red with none, as the strip's icon), a select (None or a sandbox), and "Sandbox new terminals", a
 switch (`Toggle`, off by default, per project; dimmed with no default):
 on, Ctrl+` and the terminal icon open a terminal in the default

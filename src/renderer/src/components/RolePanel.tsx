@@ -1,4 +1,4 @@
-import { CopyPlus, Globe, Shield, ShieldOff, SquareTerminal, UserCog } from 'lucide-solid'
+import { CopyPlus, Globe, Pencil, Shield, ShieldOff, SquareTerminal, UserCog } from 'lucide-solid'
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
 import { roleHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
@@ -89,6 +89,7 @@ export function RolePanel(props: RolePanelProps) {
                     onClick={() => props.onOpenSandbox(own ? { name: sandbox.name, project: sandbox.project } : { name: sandbox.name })}
                     copy={!own && key() ? () => props.onCopy('sandboxes', sandbox) : undefined}
                     terminal={hidden() ? undefined : () => props.onTerminal(sandbox.name)}
+                    edit={() => props.onOpenSandbox(own ? { name: sandbox.name, project: sandbox.project } : { name: sandbox.name })}
                   />
                 )
               }}
@@ -186,6 +187,8 @@ function Row(props: {
   dim?: boolean
   onClick: () => void
   copy?: () => void
+  /** A sandbox's: opens its settings (as a click on the row). */
+  edit?: () => void
   /** A sandbox's: opens a terminal in it. */
   terminal?: () => void
 }) {
@@ -222,6 +225,17 @@ function Row(props: {
           onClick={() => props.copy!()}
         >
           <CopyPlus size={14} />
+        </button>
+      </Show>
+      <Show when={props.edit}>
+        <button
+          type="button"
+          class="flex size-6 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text"
+          title={`Edit ${props.name}`}
+          aria-label={`Edit ${props.name}`}
+          onClick={() => props.edit!()}
+        >
+          <Pencil size={13} />
         </button>
       </Show>
       <Show when={props.terminal}>

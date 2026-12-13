@@ -2936,3 +2936,8 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   important): "Available" then, under a line, the project's "Default"
   select and the "Sandbox new terminals" switch (the settings' Toggle,
   in place of a bare checkbox).
+- The last tab of a project closed (or its chat deleted): the project
+  stays on screen, its own page and its panel, no longer home (the user:
+  do not close the panel when no tab is open).
+- A sandbox's row has a pencil, "Edit": its settings, as a click on the
+  row does (seen, not guessed).
