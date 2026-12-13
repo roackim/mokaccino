@@ -18,6 +18,7 @@ describe('the app', () => {
     const picker = `document.querySelector('aside[aria-label="Sandboxes"] [aria-label="Default sandbox"]')`
     await ui.until(`${picker} && !${picker}.disabled && [...${picker}.options].some((o) => o.value === 'wrap')`)
     expect(await ui.evaluate(`${picker}.value`)).toBe('')
+    expect(await ui.evaluate(`!!document.querySelector('aside[aria-label="Sandboxes"] [aria-label="No default sandbox"]')`)).toBe(true)
     const box = `document.querySelector('aside[aria-label="Sandboxes"] [role=switch][aria-label="Sandbox new terminals"]')`
     expect(await ui.evaluate(`${box}.getAttribute('aria-checked')`)).toBe('false')
     const shield = `document.querySelector('[aria-label="Projects and sessions"] [aria-label="Default sandbox: wrap"]')`
@@ -33,6 +34,7 @@ describe('the app', () => {
       .poll(() => readdirSync(projects).map((key) => readFileSync(join(projects, key, 'project.toml'), 'utf8')).join(''))
       .toContain('active = "wrap"')
     await ui.until(`${picker}.value === 'wrap'`)
+    await ui.until(`!!document.querySelector('aside[aria-label="Sandboxes"] [aria-label="A default sandbox"]')`)
     // Said in the sidebar, after the project's name (lit: it is the one shown), and by the strip's icon.
     await ui.until(`${shield}?.getAttribute('class').includes('text-done')`)
     expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-done')`)).toBe(true)

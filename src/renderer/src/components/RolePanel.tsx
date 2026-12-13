@@ -1,4 +1,4 @@
-import { CopyPlus, Globe, Shield, SquareTerminal, UserCog } from 'lucide-solid'
+import { CopyPlus, Globe, Shield, ShieldOff, SquareTerminal, UserCog } from 'lucide-solid'
 import { createResource, createSignal, For, onMount, Show, type JSX } from 'solid-js'
 import { roleHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
@@ -96,7 +96,13 @@ export function RolePanel(props: RolePanelProps) {
             {/* This project's: its default sandbox, and whether its terminals start in it. */}
             <div class="mt-2 flex flex-col gap-1.5 border-t border-line pt-2 pr-3 pl-4">
               <label class="flex items-center gap-3">
-                <span class="w-16 shrink-0 text-small text-muted">Default</span>
+                <span class="flex w-16 shrink-0 items-center gap-1.5 text-small text-muted">
+                  {/* As the strip's icon: a green shield with a default, slashed and red without. */}
+                  <Show when={chosen()} fallback={<ShieldOff size={13} class="shrink-0 text-failed" aria-label="No default sandbox" />}>
+                    <Shield size={13} class="shrink-0 text-done" aria-label="A default sandbox" />
+                  </Show>
+                  Default
+                </span>
                 <select
                   aria-label="Default sandbox"
                   class="field h-7 min-w-0 flex-1"
