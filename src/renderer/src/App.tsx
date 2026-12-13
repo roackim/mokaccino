@@ -1514,7 +1514,7 @@ export function App() {
             x={at().x}
             y={at().y}
             items={[
-              { label: 'On this machine', act: '', hint: shownProject() && terminalSandbox(shownProject()!) ? undefined : 'Ctrl+`' },
+              { label: 'No sandbox', act: '', hint: shownProject() && terminalSandbox(shownProject()!) ? undefined : 'Ctrl+`' },
               ...(projectSandboxes().length ? (['line'] as const) : []),
               ...projectSandboxes().map((sandbox) => ({
                 label: `In ${sandbox.name}`,

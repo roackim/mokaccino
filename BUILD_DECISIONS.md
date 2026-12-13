@@ -2920,11 +2920,11 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
 
 ## Terminals in the default sandbox (2026-12-13)
 
-- The Sandboxes panel's "Terminals in it", per project, kept in the
+- The Sandboxes panel's "Sandbox new terminal", per project, kept in the
   window's state (`sandbox-terminals`), not moka's config: it is
   mokaccino's terminal, moka has no say. Off by default: the terminal
   is the user's own, on their machine (git push, their keys, their
   editor), and the agent's confinement is not theirs; a sandbox's
   terminal is one click away in the icon's menu. On, a new terminal
   (Ctrl+`, the icon, the palette) starts in the default sandbox; the
-  menu's first row became "On this machine".
+  menu's first row became "No sandbox".

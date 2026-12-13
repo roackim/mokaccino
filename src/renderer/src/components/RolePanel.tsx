@@ -98,7 +98,7 @@ export function RolePanel(props: RolePanelProps) {
                 disabled={!chosen()}
                 onChange={(event) => setTerminalsInSandbox(props.project, event.currentTarget.checked)}
               />
-              Terminals in it
+              Sandbox new terminal
             </label>
             <Show when={choosing()}>{(text) => <Hint>{text()}</Hint>}</Show>
           </Show>

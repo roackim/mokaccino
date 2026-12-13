@@ -635,7 +635,7 @@ the project shown: a green shield, or slashed and red.
 Under the Sandboxes panel's "Default sandbox": a checkbox, "Terminals in
 it" (off by default, per project; greyed with no default sandbox). On,
 Ctrl+` and the terminal icon open a terminal in that sandbox; the
-icon's menu still has "On this machine" and each sandbox, the shortcut
+icon's menu still has "No sandbox" and each sandbox, the shortcut
 shown beside the one it opens.
 
 ## The tour

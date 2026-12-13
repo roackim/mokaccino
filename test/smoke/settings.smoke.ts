@@ -34,7 +34,7 @@ describe('the app', () => {
     await ui.until(`${shield}?.getAttribute('class').includes('text-done')`)
     expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-done')`)).toBe(true)
     // Its terminals: on this machine unless asked; asked, Ctrl+` opens one in it.
-    const box = `[...document.querySelectorAll('aside[aria-label="Sandboxes"] label')].find((one) => one.textContent.includes('Terminals in it'))?.querySelector('input')`
+    const box = `[...document.querySelectorAll('aside[aria-label="Sandboxes"] label')].find((one) => one.textContent.includes('Sandbox new terminal'))?.querySelector('input')`
     await ui.until(`${box} && !${box}.disabled && !${box}.checked`)
     await ui.evaluate(`${box}.click()`)
     await ui.key('`', 'Backquote', 192, CTRL)
