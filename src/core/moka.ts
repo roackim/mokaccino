@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
-import type { ConfigProblem, SandboxType, SessionEvent } from '../shared'
+import type { ConfigProblem, SandboxAction, SandboxContainer, SandboxRun, SandboxType, SessionEvent } from '../shared'
 import { replayEvents } from './replay'
 import { GIT_FILES, gitFiles, localBring, localFolders, localBytes, localChange, localEntries, localFiles, localGit, localWalk, sandboxGitArgs, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
@@ -62,6 +62,34 @@ export interface MokaCheck {
 const SANDBOX_KEPT = 10_000
 /** The longest a git, or `moka project`, may take (ms): a container that starts, a big repository. */
 const GIT_TIME = 60_000
+/** How long `moka sandbox status` may take (it asks the runtime), and an action (a container started: its image may be pulled). */
+const STATUS_TIME = 30_000
+const ACT_TIME = 300_000
+/** `sandboxGit`'s answer when the sandbox's container is stopped. */
+const STOPPED = Symbol('stopped')
+
+/** `moka sandbox status --json`'s answer, checked. */
+export function readSandboxRuns(text: string): SandboxRun[] {
+  const data = JSON.parse(text) as { sandboxes?: unknown }
+  if (!Array.isArray(data.sandboxes)) throw new Error('moka sandbox status: not understood')
+  return data.sandboxes.flatMap((one: unknown): SandboxRun[] => {
+    if (typeof one !== 'object' || one === null) return []
+    const item = one as Record<string, unknown>
+    if (typeof item['name'] !== 'string' || typeof item['type'] !== 'string') return []
+    const containers = (Array.isArray(item['containers']) ? item['containers'] : []).flatMap((box: unknown): SandboxContainer[] => {
+      if (typeof box !== 'object' || box === null) return []
+      const one = box as Record<string, unknown>
+      return [{
+        name: String(one['name'] ?? ''),
+        running: one['running'] === true,
+        current: one['current'] === true,
+        started: typeof one['started'] === 'string' ? one['started'] : '',
+        ports: Array.isArray(one['ports']) ? one['ports'].filter((port): port is string => typeof port === 'string') : [],
+      }]
+    })
+    return [{ name: item['name'], type: item['type'], containers }]
+  })
+}
 
 /** The last line of what moka said on stderr, its `moka: ` left out. */
 /** `moka list models --json`'s rows, read: each model and its server (`default`: moka's default one). */
@@ -203,6 +231,7 @@ export class Moka {
     const sandbox = await this.projectSandbox(root)
     if (sandbox === null) return this.bareFiles(root)
     const listed = await this.sandboxGit(root, sandbox, GIT_FILES).catch(() => null)
+    if (listed === STOPPED) return this.bareFiles(root)
     return listed !== null ? gitFiles(listed) : this.projectWalk(root)
   }
 
@@ -242,7 +271,10 @@ export class Moka {
   async projectGit(root: string, args: string[]): Promise<string | null> {
     await this.ready()
     const sandbox = await this.projectSandbox(root)
-    return sandbox === null ? this.bareGit(root, args) : this.sandboxGit(root, sandbox, args)
+    if (sandbox === null) return this.bareGit(root, args)
+    const answer = await this.sandboxGit(root, sandbox, args)
+    // Its container stopped: git does not start it; on the machine, bare (FOUNDATIONAL_DECISIONS.md, 2026-12-14).
+    return answer === STOPPED ? this.bareGit(root, args) : answer
   }
 
   /** git on the host, with `gitSafety`. */
@@ -250,9 +282,10 @@ export class Moka {
     return localGit(root, args)
   }
 
-  private async sandboxGit(root: string, sandbox: string, args: string[]): Promise<string | null> {
+  private async sandboxGit(root: string, sandbox: string, args: string[]): Promise<string | null | typeof STOPPED> {
     const { code, stdout, stderr } = await this.runMoka(sandboxGitArgs(sandbox, args), root, GIT_TIME)
     if (code === 0) return stdout
+    if (code === 3) return STOPPED
     if (code === 127) throw new Error(`no git in the sandbox ${sandbox}`)
     if (code === 2 || code === null) throw new Error(lastLine(stderr) || `git in the sandbox ${sandbox}: no answer`)
     return null
@@ -273,6 +306,21 @@ export class Moka {
     const value = typeof sandbox === 'string' ? sandbox : null
     this.sandboxes.set(root, { sandbox: value, at: Date.now() })
     return value
+  }
+
+  /** A project's sandboxes and their containers (`moka sandbox status`): running or not, current or outdated, ports. */
+  async sandboxStatus(root: string): Promise<SandboxRun[]> {
+    await this.ready()
+    const { code, stdout, stderr } = await this.runMoka(['sandbox', 'status', '--json'], root, STATUS_TIME)
+    if (code !== 0) throw new Error(lastLine(stderr) || `moka sandbox status exited (${code})`)
+    return readSandboxRuns(stdout)
+  }
+
+  /** Starts, stops or restarts a project's sandbox (`moka sandbox`): a container's; nothing for bubblewrap. */
+  async sandboxAct(root: string, sandbox: string, action: SandboxAction): Promise<void> {
+    await this.ready()
+    const { code, stderr } = await this.runMoka(['sandbox', action, sandbox], root, ACT_TIME)
+    if (code !== 0) throw new Error(lastLine(stderr) || `moka sandbox ${action} exited (${code})`)
   }
 
   /** Makes `sandbox` the project's (`moka project --sandbox`); null: none. */

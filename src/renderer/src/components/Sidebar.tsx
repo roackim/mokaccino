@@ -23,6 +23,8 @@ import { ConfirmDelete, RowActions, RowButton, SessionIcon, SessionRow, sessionS
 import { folderName } from '../views'
 
 export interface SidebarProps {
+  /** The sandbox a project runs in, running (its shield filled); undefined: none, or not read yet. */
+  sandboxRunning?: (project: Project) => boolean | undefined
   /** In px; the inner edge drags it (double-click: back to the default). */
   width: number
   /** The window's side it is on (the setting): its border and edge on the inner side. */
@@ -54,7 +56,7 @@ export interface SidebarProps {
   shown?: string
   /** Shows a project (its tabs, its right panel), as a click on one of its sessions does. */
   onShowProject: (project: Project) => void
-  /** Shows a project with a panel of the project panel open (its menu's "Files", "Changes"). */
+  /** Shows a project with its files, or its uncommitted changes in a tab (its menu's "Files", "Uncommitted changes"). */
   onShowPanel: (project: Project, panel: 'files' | 'changes') => void
   /** What the main view shows. */
   page: 'home' | 'settings' | 'session'
@@ -142,6 +144,11 @@ export function Sidebar(props: SidebarProps) {
 type ProjectAction = 'new' | 'files' | 'changes' | 'copy-path' | 'reveal' | 'reach' | 'fold' | 'hide' | 'delete'
 
 function ProjectGroup(props: SidebarProps & { project: Project; sessions: SessionInfo[] }) {
+  const running = () => !!props.sandboxRunning?.(props.project)
+  const shieldText = () => {
+    const name = defaultSandbox(props.project)
+    return name ? `Runs in ${name}${running() ? ' (running)' : ''}` : 'No sandbox'
+  }
   const [collapsed, setCollapsed] = createSignal(false)
   const [all, setAll] = createSignal(false)
   // Deleting takes two clicks, as a session's: the trash, then "Delete 3 sessions?" (gone if the pointer leaves).
@@ -164,7 +171,7 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
     return [
       { label: 'New session', act: 'new', disabled: !ready },
       { label: 'Files', act: 'files', disabled: !ready },
-      { label: 'Changes', act: 'changes', disabled: !ready },
+      { label: 'Uncommitted changes', act: 'changes', disabled: !ready },
       'line',
       { label: 'Copy path', act: 'copy-path' },
       ...(remote()
@@ -249,12 +256,13 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
           <span class={`ml-1 truncate ${reach().state !== 'ready' ? 'text-muted' : current() ? 'font-semibold text-bright' : 'text-text'}`}>{name()}</span>
           {/* Its default sandbox: a shield, or slashed with none; lit on the project shown (green, or red), muted on the others. */}
           <Show when={reach().state === 'ready' && defaultSandbox(props.project) !== undefined}>
-            <span class="ml-1.5 flex shrink-0" title={defaultSandbox(props.project) ? `Default sandbox: ${defaultSandbox(props.project)}` : 'No default sandbox'}>
+            <span class="ml-1.5 flex shrink-0" title={shieldText()}>
+              {/* Filled while that sandbox runs. */}
               <Dynamic
                 component={defaultSandbox(props.project) ? Shield : ShieldOff}
                 size={12}
-                class={!current() ? 'text-muted' : defaultSandbox(props.project) ? 'text-done' : 'text-failed'}
-                aria-label={defaultSandbox(props.project) ? `Default sandbox: ${defaultSandbox(props.project)}` : 'No default sandbox'}
+                class={`${!current() ? 'text-muted' : defaultSandbox(props.project) ? 'text-done' : 'text-failed'} ${running() ? 'fill-current/35' : ''}`}
+                aria-label={shieldText()}
               />
             </span>
           </Show>

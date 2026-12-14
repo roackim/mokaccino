@@ -27,6 +27,11 @@ export function ToolLine(props: { tool: Tool }) {
   const open = () =>
     !(closed() ?? (!props.tool.diff || props.tool.state === 'waiting' || actions?.expandEdits?.() === false))
   const setOpen = (value: boolean) => setClosed(!value)
+  /** The image it read: shown by the settings' choice until the line is opened or folded by hand. */
+  const image = () => {
+    const shown = closed() === undefined ? actions?.previewImages?.() !== false : !closed()
+    return shown ? props.tool.image : undefined
+  }
   const result = () =>
     props.tool.outcome ? resultStatus(props.tool.outcome, props.tool.output) : { status: '', output: props.tool.output }
   const failed = () => {
@@ -134,7 +139,7 @@ export function ToolLine(props: { tool: Tool }) {
           </Switch>
         </span>
       </button>
-      <Show when={props.tool.image}>
+      <Show when={image()}>
         {(image) => (
           <div class="trail-image relative py-1 pl-6">
             <button

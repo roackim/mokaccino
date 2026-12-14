@@ -27,6 +27,7 @@ import type {
   NamedChoice,
   Project,
   SandboxMachine,
+  SandboxRun,
   SessionInfo,
   Settings,
   SetupInfo,
@@ -528,6 +529,19 @@ export class Core extends EventEmitter<CoreEvents> {
   async projectSandbox(where: unknown): Promise<string | null> {
     const project = this.knownProject(where)
     return this.mokaOf(project.host).projectSandbox(project.path)
+  }
+
+  /** A project's sandboxes and their containers (`Moka.sandboxStatus`). */
+  async sandboxStatus(where: unknown): Promise<SandboxRun[]> {
+    const project = this.knownProject(where)
+    return this.mokaOf(project.host).sandboxStatus(project.path)
+  }
+
+  /** Starts, stops or restarts a project's sandbox (`Moka.sandboxAct`). */
+  async sandboxAct(where: unknown, sandbox: unknown, action: unknown): Promise<void> {
+    const project = this.knownProject(where)
+    if (action !== 'start' && action !== 'stop' && action !== 'restart') throw new Error('bad action')
+    await this.mokaOf(project.host).sandboxAct(project.path, checked(sandbox, 'sandbox'), action)
   }
 
   /** Makes `sandbox` a project's sandbox; null: none (git then runs on its machine, bare). */

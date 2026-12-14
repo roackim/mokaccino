@@ -18,7 +18,6 @@ import { SessionsPanel } from './components/SessionsPanel'
 import { FilesPanel } from './components/FilesPanel'
 import { Guarded, Notices } from './components/Notices'
 import { ask, call, failed, notify } from './notices'
-import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
 import { MokaRolesPage } from './components/MokaSettings'
 import { askMachine, askMachinesAgain, blankSandbox, buildLine, SandboxTab } from './components/SandboxTab'
@@ -31,6 +30,8 @@ import { HistoryPanel } from './components/HistoryPanel'
 import { FolderPicker } from './components/FolderPicker'
 import { Palette } from './components/Palette'
 import { defaultSandbox, terminalSandbox } from './default-sandboxes'
+import { createSandboxControl, interrupts } from './sandbox-control'
+import { hasContainers, readSandboxRuns, sandboxRun, sandboxRuns } from './sandbox-runs'
 import { Tour, type TourStep } from './components/Tour'
 import type { Command } from './commands'
 import { ServerBanner } from './components/ServerBanner'
@@ -259,6 +260,8 @@ export function App() {
     const offSession = api.onSession((info) => {
       // A setup session's turn ended: its images may be built now.
       if (info.setup && inTurn(sessions[info.id]?.status) && !inTurn(info.status)) askMachinesAgain()
+      // Started, ended, a turn begun or done: its sandbox's container may have started.
+      if (sessions[info.id]?.status !== info.status) readRunsSoon(info.project)
       setOutOfReach(info.id, undefined!)
       setSessions(info.id, reconcile(info))
     })
@@ -309,7 +312,17 @@ export function App() {
       const tab = focusedTab()
       if (tab && !settingsOpen()) closeTabKey(picked()[0] ?? tabKey(tab))
     })
-    const offTerminalExit = api.onTerminalExit(terminals.ended)
+    const offTerminalExit = api.onTerminalExit((id, code) => {
+      terminals.ended(id, code)
+      const project = shownProject()
+      if (project) readRunsSoon(project)
+    })
+    // The project on screen's containers, now and then (one may stop by itself, idle).
+    const runsTimer = setInterval(() => {
+      const project = shownProject()
+      if (project && document.hasFocus() && sandboxRuns(project)?.some((run) => hasContainers(run.type))) void readSandboxRuns(project)
+    }, 30_000)
+    onCleanup(() => clearInterval(runsTimer))
     void terminals.adopt()
     const offChime = api.onChime(chime)
     const offPrefs = api.onPrefs(setPrefs)
@@ -318,6 +331,9 @@ export function App() {
     const offMoka = api.onMokaChanged(() => {
       refreshLists()
       askMachinesAgain()
+      // A sandbox file changed: its container may be outdated now.
+      const project = shownProject()
+      if (project) readRunsSoon(project)
     })
     onCleanup(() => {
       offMoka()
@@ -659,7 +675,9 @@ export function App() {
   const PANEL_WIDTH = 260
   const STRIP_WIDTH = 40
   // 'session' was the roles and sandboxes together (split 2026-12-12): its sandboxes now.
-  const asPanel = (text: string) => (text === 'session' ? 'sandboxes' : text ? (text as PanelKind) : undefined)
+  // Older names: 'session' (the sandboxes), 'changes' (gone: its uncommitted changes are History's top row).
+  const asPanel = (text: string) =>
+    text === 'session' ? 'sandboxes' : text === 'changes' ? 'history' : text ? (text as PanelKind) : undefined
   const panel = persisted<PanelKind | null>('panel', null, asPanel, { write: (kind) => kind ?? '' })
   const lastPanel = persisted<PanelKind>('panel-last', 'files', asPanel, { write: String })
   const openPanel = (kind: PanelKind | null) => {
@@ -849,10 +867,52 @@ export function App() {
   /** A tab closed: the project stays on screen, its panel open, even with no tab left (its own page then). */
   const afterClose = () => settleActive()
   const terminals = createTerminalTabs({ layouts, setLayouts, closed: afterClose })
+  /** The sandboxes as they run: who uses each, Start, Stop, Restart (FOUNDATIONAL_DECISIONS.md, 2026-12-14). */
+  const sandboxes = createSandboxControl({
+    sessions: ordered,
+    defaultOf: (project) => defaultSandbox(project),
+    terminalsIn: (project, name) =>
+      (layouts()[projectKey(project)]?.groups ?? []).flatMap((group) =>
+        group.tabs.flatMap((tab) => (tab.kind === 'terminal' && tab.sandbox === name && !terminals.stoppedWithSandbox(tab.id) ? [tab.id] : [])),
+      ),
+    stopping: (ids) => terminals.stopping(ids),
+    failed,
+  })
+  /** The sandbox `project` runs in, active (its container runs); undefined: none, or not read yet. */
+  const sandboxActive = (project: Project): boolean | undefined => {
+    const name = defaultSandbox(project)
+    if (!name || !sandboxRuns(project)) return undefined
+    return sandboxes.active(project, name, sandboxRun(project, name)?.type)
+  }
+  /** Git runs on the machine, not in the project's sandbox: its container is stopped (git does not start it). */
+  const gitNote = (project: Project): string | undefined => {
+    const name = defaultSandbox(project)
+    const run = name ? sandboxRun(project, name) : undefined
+    if (!run || !hasContainers(run.type) || run.containers.some((one) => one.running)) return undefined
+    return `git on this machine: ${name} is stopped`
+  }
+  /** The palette's Start, Stop, Restart: on the project's sandbox; what would be interrupted asked first. */
+  const sandboxByCommand = async (action: 'start' | 'stop' | 'restart') => {
+    const project = shownProject()
+    const name = project && defaultSandbox(project)
+    if (!project || !name) return
+    const parts = action === 'start' ? [] : interrupts(sandboxes.use(project, name), action)
+    if (action !== 'start' && parts.length && !(await ask(`${action === 'stop' ? 'Stop' : 'Restart'} ${name}? Interrupts ${parts.join(', ')}.`, `${action === 'stop' ? 'Stop' : 'Restart'} anyway`))) return
+    await sandboxes.act(project, name, sandboxRun(project, name)?.type, action)
+  }
+  /** A project's sandboxes read again soon (once for many changes together). */
+  const soon = new Map<string, ReturnType<typeof setTimeout>>()
+  const readRunsSoon = (project: Project) => {
+    const key = projectKey(project)
+    clearTimeout(soon.get(key))
+    soon.set(key, setTimeout(() => (soon.delete(key), void readSandboxRuns(project)), 800))
+  }
   /** A new terminal in the project: in `sandbox`; null: on this machine; none said: where the project's start (`terminalSandbox`). */
   const openTerminal = async (sandbox?: string | null) => {
     const project = shownProject()
-    if (project) await terminals.open(project, sandbox === undefined ? terminalSandbox(project) : (sandbox ?? undefined))
+    if (!project) return
+    await terminals.open(project, sandbox === undefined ? terminalSandbox(project) : (sandbox ?? undefined))
+    readRunsSoon(project)
   }
 
   /** The file tree changed the project: open files follow a move, close with a delete; all is read again. */
@@ -879,11 +939,6 @@ export function App() {
   const focusedTab = () => {
     const now = layout()
     return now ? shownTab(now.groups[now.focused]) : undefined
-  }
-  /** The file of the uncommitted changes shown in the focused tab, if that is what it shows (the Changes panel marks it). */
-  const uncommittedShown = () => {
-    const tab = focusedTab()
-    return tab?.kind === 'commit' && tab.hash === WORKTREE ? (tab.path ?? '') : undefined
   }
   /** What the History panel marks: the commit the focused tab shows, or the two it compares. */
   const historyMarks = () => {
@@ -1101,6 +1156,17 @@ export function App() {
     { id: 'git.history', why: needsProject, group: 'Git', label: 'History', also: 'log commits', when: inProject, run: () => openPanel('history') },
     { id: 'terminal.new', why: needsProject, group: 'Terminal', label: 'New terminal', keys: 'Ctrl+`', when: inProject, run: () => void openTerminal() },
     { id: 'terminal.sandbox', why: needsProject, group: 'Terminal', label: 'New terminal in a sandbox…', keys: 'Ctrl+Shift+`', when: inProject, run: () => askTerminal() },
+    ...(['start', 'stop', 'restart'] as const).map(
+      (action): Command => ({
+        id: `sandbox.${action}`,
+        why: () => (inProject() ? 'The project runs in no sandbox' : needsProject()),
+        group: 'Sandbox',
+        label: `${action[0]!.toUpperCase()}${action.slice(1)} the project's sandbox`,
+        also: action === 'start' ? 'run container' : 'container',
+        when: () => inProject() && !!defaultSandbox(shownProject()!),
+        run: () => void sandboxByCommand(action),
+      }),
+    ),
     { id: 'sandbox.new', why: needsProject, group: 'Sandbox', label: 'New sandbox', when: inProject, run: () => createSandbox() },
     { id: 'sandbox.agent', why: needsProject, group: 'Sandbox', label: 'New sandbox, described to the agent', also: 'setup', when: inProject, run: () => createSandbox(true) },
     { id: 'settings.open', group: 'Settings', label: 'Open the settings', keys: 'Ctrl+,', run: () => openSettings() },
@@ -1136,7 +1202,7 @@ export function App() {
         ['sessions', 'Sessions', 'Your chats with the agent in this project. Each opens as a tab.'],
         ['files', 'Files', 'Click a file to view it, double-click to keep it open, drag it into a message to mention it.'],
         ['roles', 'Roles', 'How the agent works: careful asks first, agent just acts. Pick one per chat, under the message box.'],
-        ['sandboxes', 'Sandboxes', "Confines the agent's tools. Set the project's default sandbox here, or have the agent make one."],
+        ['sandboxes', 'Sandboxes', "Confines the agent's tools. Choose the sandbox the project runs in (its chats, terminals and git), start or stop it, or have the agent make one."],
       ] as const
     ).map(
       ([kind, title, text]): TourStep => ({
@@ -1205,6 +1271,7 @@ export function App() {
     openFile,
     openOutput,
     expandEdits: () => prefs().expandEdits,
+    previewImages: () => prefs().previewImages,
     isFile,
   }
   /** A tab's body; one that throws (a host gone under a reading) shows why, the rest of the window goes on. */
@@ -1236,16 +1303,29 @@ export function App() {
       )
     if (tab.kind === 'terminal')
       return (
-        <TerminalView
-          id={tab.id}
-          fontFamily={prefs().fontMono ? `"${prefs().fontMono}", 'Ubuntu Mono', monospace` : "'Ubuntu Mono', monospace"}
-          fontSize={prefs().textSizes.terminal}
-          lineHeight={prefs().codeLineHeight / 100}
-          accent={accentColor(prefs())}
-          bold={prefs().terminalBold}
-          colors={terminalColors(prefs())}
-          focus={!settingsOpen() && !!focusedTab() && tabKey(focusedTab()!) === tabKey(tab)}
-        />
+        <div class="flex min-h-0 flex-1 flex-col">
+          {/* Its sandbox stopped (by hand): the tab stays, to open it again there. */}
+          <Show when={terminals.stoppedWithSandbox(tab.id) && shownProject()}>
+            {(project) => (
+              <div role="status" class="flex shrink-0 items-center gap-2 border-b border-line px-4 py-1.5 text-small text-muted">
+                <span class="flex-1">Sandbox {tab.sandbox} stopped</span>
+                <button type="button" class="button h-7" onClick={() => void terminals.reopen(project(), tab.id)}>
+                  Reopen
+                </button>
+              </div>
+            )}
+          </Show>
+          <TerminalView
+            id={tab.id}
+            fontFamily={prefs().fontMono ? `"${prefs().fontMono}", 'Ubuntu Mono', monospace` : "'Ubuntu Mono', monospace"}
+            fontSize={prefs().textSizes.terminal}
+            lineHeight={prefs().codeLineHeight / 100}
+            accent={accentColor(prefs())}
+            bold={prefs().terminalBold}
+            colors={terminalColors(prefs())}
+            focus={!settingsOpen() && !!focusedTab() && tabKey(focusedTab()!) === tabKey(tab)}
+          />
+        </div>
       )
     if (tab.kind === 'config')
       return (
@@ -1264,6 +1344,8 @@ export function App() {
               project={project()}
               hosts={['local', ...Object.keys(hosts()).sort()]}
               sessions={ordered()}
+              control={sandboxes}
+              onOpenPort={project().host === 'local' ? (address) => void call(api.openPort(address), 'Could not open it') : undefined}
               canAgent={(host) => !!setupFrom(host)}
               onAsk={(host, sandbox, text) => {
                 const from = setupFrom(host)
@@ -1340,6 +1422,7 @@ export function App() {
       {/* The settings cover the whole window: the sidebar is hidden (kept, with its state). */}
       <div class={settingsOpen() || !sidebarShown() ? 'hidden' : 'contents'}>
         <Sidebar
+          sandboxRunning={sandboxActive}
           side={prefs().sidebarSide}
           width={width()}
           onResize={resize}
@@ -1362,7 +1445,10 @@ export function App() {
           onShowProject={showProject}
           onShowPanel={(project, kind) => {
             showProject(project)
-            openPanel(kind)
+            if (kind === 'changes') {
+              openPanel('history')
+              openView({ kind: 'commit', hash: WORKTREE })
+            } else openPanel(kind)
           }}
           page={settingsOpen() ? 'settings' : shown() ? 'session' : 'home'}
           few={prefs().sidebarSessions}
@@ -1485,6 +1571,7 @@ export function App() {
             const name = project && defaultSandbox(project)
             return name === undefined ? undefined : !!name
           })()}
+          sandboxRunning={shownProject() ? sandboxActive(shownProject()!) : undefined}
           scale={prefs().textSizes.panel / 16}
           onSettings={openSettings}
           onTerminal={() => void openTerminal()}
@@ -1535,19 +1622,7 @@ export function App() {
                       marks={historyMarks()}
                       onOpen={(hash, keep) => openView({ kind: 'commit', hash }, keep)}
                       onCompare={(base, compared) => openView({ kind: 'compare', base, compared })}
-                    />
-                  </Guarded>
-                )}
-              </Show>
-            ) : kind === 'changes' ? (
-              <Show when={shownProject()} keyed>
-                {(project) => (
-                  <Guarded what="The changes">
-                    <ChangesPanel
-                      project={project}
-                      current={uncommittedShown()}
-                      onOpenDiff={(path, keep) => openView({ kind: 'commit', hash: WORKTREE, path }, keep)}
-                      refresh={refresh()}
+                      note={gitNote(project)}
                     />
                   </Guarded>
                 )}
@@ -1569,6 +1644,8 @@ export function App() {
                         })
                       }}
                       onTerminal={(name) => void openTerminal(name)}
+                      control={sandboxes}
+                      onOpenPort={project.host === 'local' ? (address) => void call(api.openPort(address), 'Could not open it') : undefined}
                     />
                   </Guarded>
                 )}

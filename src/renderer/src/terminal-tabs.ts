@@ -5,6 +5,7 @@
  * Terminals end with the app: tabs kept from an earlier run go.
  */
 import { createEffect } from 'solid-js'
+import { createStore } from 'solid-js/store'
 import { projectKey, type Project } from '../../shared'
 import { api } from './api'
 import { disposeTerminal } from './components/TerminalView'
@@ -19,6 +20,8 @@ export function createTerminalTabs(app: {
 }) {
   /** When each terminal of this window opened: one that ends right away stays, to show why. */
   const opened = new Map<string, number>()
+  /** Terminals whose sandbox is stopping: they end, their tabs stay, saying so (true once ended). */
+  const [stopped, setStopped] = createStore<Record<string, boolean>>({})
   const closeTabs = (gone: (id: string) => boolean) =>
     app.setLayouts((all) =>
       Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tab.kind === 'terminal' && gone(tab.id))])),
@@ -44,14 +47,52 @@ export function createTerminalTabs(app: {
   const ended = (id: string, code: number | null) => {
     const at = opened.get(id)
     opened.delete(id)
+    if (id in stopped) return void setStopped(id, true)
     if (code === null || (code >= 125 && code <= 127) || (at !== undefined && Date.now() - at < 3000)) return
     const key = `terminal:${id}`
     app.setLayouts((all) => Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tabKey(tab) === key)])))
     app.closed()
   }
 
+  /** Where `tabId`'s tab is: its project's key and the tab. */
+  const tabOf = (id: string) => {
+    for (const [key, one] of Object.entries(app.layouts()))
+      for (const group of one.groups) for (const tab of group.tabs) if (tab.kind === 'terminal' && tab.id === id) return { key, tab }
+    return undefined
+  }
+
   return {
     ended,
+    /** These terminals end with their sandbox: their tabs stay, saying "sandbox stopped". */
+    stopping(ids: string[]) {
+      for (const id of ids) setStopped(id, false)
+    },
+    /** Ended with its sandbox (its tab offers to reopen it). */
+    stoppedWithSandbox: (id: string): boolean => stopped[id] === true,
+    /** A terminal that ended with its sandbox, opened again in it, in the same tab's place. */
+    async reopen(project: Project, id: string) {
+      const where = tabOf(id)
+      if (!where || where.tab.kind !== 'terminal') return
+      const { sandbox, n } = where.tab
+      try {
+        const next = await api.openTerminal(project, 80, 24, sandbox)
+        opened.set(next, Date.now())
+        setStopped(id, undefined!)
+        app.setLayouts((all) => ({
+          ...all,
+          [where.key]: {
+            ...all[where.key]!,
+            groups: all[where.key]!.groups.map((group) => ({
+              ...group,
+              tabs: group.tabs.map((tab) => (tab.kind === 'terminal' && tab.id === id ? { ...tab, id: next, n } : tab)),
+              ...(group.active === `terminal:${id}` && { active: `terminal:${next}` }),
+            })),
+          },
+        }))
+      } catch (error) {
+        failed('No terminal', error)
+      }
+    },
     /** Opens a terminal in `project`, in its focused group; in `sandbox` when given. */
     async open(project: Project, sandbox?: string) {
       try {

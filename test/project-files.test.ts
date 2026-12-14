@@ -19,9 +19,9 @@ describe('git, kept from running what a repository names', () => {
     expect(gitSafety('', true)).toContain('protocol.allow=never')
   })
 
-  it("runs git in a sandbox through moka, kept, with git's settings", () => {
+  it("runs git in a sandbox through moka, in its container if it runs, with git's settings", () => {
     const args = sandboxGitArgs('box', ['status'])
-    expect(args.slice(0, 4)).toEqual(['shell', '--sandbox=box', '--keep', '--'])
+    expect(args.slice(0, 4)).toEqual(['shell', '--sandbox=box', '--no-start', '--'])
     expect(args.at(-1)).toBe('status')
     expect(args).toContain('core.fsmonitor=false')
     expect(args[6]).toContain('exit 127')

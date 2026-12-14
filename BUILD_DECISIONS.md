@@ -3147,3 +3147,99 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
 - Settings › Appearance › Chat › "Open edits" (`expandEdits`, on by
   default): off, an edit's diff stays folded in the chat once decided;
   a click opens it. It still shows in the approval panel while it waits.
+
+## Every shell of the chat under the input (2026-12-14, after 1.3.0)
+
+- `Shells` (was `BackgroundShells`): the chat's bash commands that ran,
+  newest first, not only background ones; a denied call is not one. The
+  button says the running ones ("2 shells running", spinner), else the
+  total ("5 shells", muted). A foreground command is stopped by moka's
+  `kill` too (`cancel_tool`: the model gets a cancelled result).
+- A tool's `started` (its ToolStarted's time) gives a foreground
+  command's running time.
+- The line's ▣ on hover checked headless (test/smoke/shells.smoke.ts):
+  it shows and opens the tab; it is small, by the ✓.
+
+## Read images shown or not (2026-12-14, after 1.3.0)
+
+- Settings › Appearance › Chat › "Show read images" (`previewImages`, on
+  by default, the user's choice): off, an image a tool read is not drawn
+  under its line; a click on the line opens it with the details. A line
+  opened or folded by hand keeps that, whatever the setting.
+
+## The shells' list redone; the Changes panel removed (2026-12-14, after 1.3.0)
+
+- The shells' list (the user: "WTF is this shit UI … AT LEAST FOLD
+  THEM"): rows drawn as bash lines (the tool's icon in its tone, the
+  command muted and mono, how it stands at the right); the running ones
+  first, then "N finished", folded while some run, open when none does
+  (else the list would be one fold). The whole row opens its terminal
+  tab; no ▣ per row. A leading `cd <folder> &&` and "(background)" are
+  left out of the row (the full command is its tooltip).
+- The Changes panel removed: it opened the same "Uncommitted" tab as
+  History's top row. That row now says how many files. The project's
+  menu "Uncommitted changes" opens History and that tab; a saved
+  "changes" panel opens History.
+- Smoke tests: chat.smoke.ts still pressed y to approve (gone since the
+  y/n removal): a click now.
+
+## One container per sandbox and project (2026-12-14, after 1.3.0)
+
+- The user: "any reason to not use the same container by default for
+  all?" then "lets do this". moka 5f775c5 (its dev): podman and docker
+  run every chat's worker and every terminal (`moka shell`, git through
+  `moka shell --keep`) in one container per sandbox and project, started
+  by the first, `exec`'d into, stopping itself 10 minutes after the last.
+  Its name hashes the flags, the image's id and moka's worker: a changed
+  file or rebuilt image gives what starts next a new container.
+- Checked live with podman (moka-box): two workers in one container
+  (same hostname, shared /tmp), the port published once, one worker
+  killed and the other going on; `moka shell -- CMD` 0.24 s once it
+  runs; an interactive shell in the same container.
+- The setup prompt's "never -p" (written an hour before) turned around:
+  `-p` publishes a port.
+- vendor/moka at 5f775c5, the bundle rebuilt.
+
+## A project runs in a sandbox (2026-12-14, after 1.3.0)
+
+- moka (its dev): ed3b3b5 — shared containers labelled
+  (`moka.workspace`, `moka.sandbox`) and named when a worker starts (a
+  rebuilt image: a new name at once, not at the chat's next start);
+  `moka sandbox status [--json] | start | stop | restart NAME`;
+  `instruction_files` in a role. f73800a — `moka shell --no-start` (exit
+  3 when the container is stopped): mokaccino's git, which then runs on
+  the machine.
+- `sandbox-runs.ts`: each project's `moka sandbox status`, read when
+  first asked (the sidebar's shields: once per project), when a chat's
+  status changes or a terminal opens or ends (800 ms after, once), when
+  moka's config changes, and every 30 s for the project on screen while
+  the window has the focus and it has a container sandbox.
+- `sandbox-control.ts`: who uses a sandbox (a chat's own sandbox, else
+  the project's; setup sessions left out), active, changed, and the
+  actions. bubblewrap: Start marks it active (in memory); Stop closes
+  its terminals and restarts the chats with background shells (their
+  bwrap processes are their moka's).
+- Restart restarts only the stale chats' moka: the others reach the new
+  container at their next command (their worker is named when it
+  starts).
+- The palette: Start, Stop, Restart the project's sandbox (asked first
+  through `ask` when something would be interrupted).
+- Published ports open in the browser through `app:openPort`, which
+  takes only a loopback or any-address host and a port.
+- Checked headless with podman (moka-box): Start, running with
+  `127.0.0.1:18934`, a terminal counted, the file changed → "Changed",
+  Restart now → the new port, Stop with a terminal → asked, its tab
+  kept with Reopen, History's note. bubblewrap in the smoke tests.
+  Remote projects go through the same `moka` calls (not tried on a
+  host).
+
+## A role's instruction files (2026-12-14, after 1.3.0)
+
+- The user: "configure the passed files like AGENTS.md in the roles";
+  "by default no instructions in ask and agent roles in mokaccino";
+  "both project local and global path". moka: `instruction_files` (its
+  default `["AGENTS.md"]`, so moka alone keeps its behaviour); a path in
+  the project, or `~/…`, `/…` outside it.
+- mokaccino: the role form's "Instruction files" (one per line); a role
+  made in mokaccino starts with none; the setup role has none.
+  The existing role files are the user's: not changed (asked).

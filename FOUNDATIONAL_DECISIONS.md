@@ -496,7 +496,9 @@ Every kind of tab piled up: each file, diff or chat opened stayed open.
    The graph's lanes are laid out in the core (testable), drawn by the
    window.
 8. **The Changes panel stays** for now; folded into History or not once
-   both have been used.
+   both have been used. *(2026-12-14: removed, the user: "useless thanks
+   to the history sidebar". History's top row says how many files; the
+   project's menu opens the uncommitted changes in a tab.)*
 
 **Why**
 
@@ -604,6 +606,39 @@ after them. "I need to be able to modify the sandboxes myself."
    read-write, scratch), the environment, the other flags; moka's own
    until the first change, "Back to moka's" after.
 
+## 2026-12-14 — A project runs in a sandbox
+
+A sandbox's chats and terminals each had their own container: a
+published port (`-p`) worked in the first only (the user's GPU sandbox:
+"Address already in use"). The user: "any reason to not use the same
+container by default for all?", then "we can rethink a bit the UI".
+
+**Decided** (the user validated the design, point by point)
+
+1. **moka: one container per sandbox and project** (podman, docker),
+   shared by its chats, terminals and mokaccino's git; started by the
+   first, stopping itself 10 minutes after the last; a changed file or
+   rebuilt image gives a new one (moka 5f775c5, ed3b3b5, f73800a).
+   `moka sandbox status|start|stop|restart`.
+2. **The project runs in a sandbox**: one choice ("Runs in"), for its
+   new chats, its terminals (the "Sandbox new terminals" switch gone)
+   and git. **A chat still picks another, or none.**
+3. **Seen and driven**: running or stopped (the shield filled), who uses
+   it, its ports; Start, Stop, Restart. bubblewrap looks the same
+   (active or inactive), though it has no container.
+4. **Stop and Restart ask first** when they interrupt: the chats
+   working (restart), and also background shells and terminals (stop).
+   Nothing to interrupt: at once.
+5. **A changed sandbox**: "When idle" (once its chats are done) or
+   "Restart now" (interrupting those working): its containers anew, its
+   chats' moka restarted.
+6. **A terminal stopped with its sandbox** stays: "sandbox stopped",
+   Reopen.
+7. **Git while the container is stopped runs on the machine** (with
+   the repository's commands off, as for a project with no sandbox), and
+   History says so; git does not start the container.
+8. The sandbox setup is to be rethought, later.
+
 ## 2026-12-14 — v1.3.0
 
 **Decided**
@@ -636,6 +671,10 @@ UI to show that").
    output as `ToolOutput` with the call's id, and `BackgroundEnded` the
    moment one ends; `kill` stops one.
 4. A chat idle with shells running shows it in its row's icon.
+5. **Changed the same day** (the user: "show below the input field also
+   the non background shells (ONLY shells from this chat)"): every bash
+   command of the chat is listed, "2 shells running" while some run,
+   else "5 shells"; each opens in a terminal tab, one that runs stops.
 
 ## 2026-12-14 — v1.2.0
 

@@ -86,6 +86,8 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
           require_sandbox: false,
           preserve_thinking: ROLE_DEFAULTS.preserve_thinking,
           tool_timeout: ROLE_DEFAULTS.tool_timeout,
+          // None by default in mokaccino (moka's own default is AGENTS.md).
+          instruction_files: [],
           tools: { read: 'yes', write: 'ask', edit: 'ask', bash: 'ask', ask: 'yes' },
           mcps: {},
           bash_ask: [],
@@ -185,6 +187,9 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                     )}
                   </For>
                 </div>
+
+                <Sub title="Instruction files" note="Added to the prompt, in order: a path in the project, or ~/… outside it." />
+                <Lines label="Instruction files" value={role().instruction_files} onChange={(instruction_files) => set({ instruction_files })} />
 
                 <Sub title="Command rules" note="Stricter, never looser. Globs, matched on whole words." />
                 <div class="grid grid-cols-2 gap-3">

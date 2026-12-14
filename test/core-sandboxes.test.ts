@@ -43,6 +43,21 @@ describe("a project's sandbox", () => {
   })
 })
 
+describe("a project's sandboxes, running", () => {
+  it('are listed with their containers; bubblewrap has none, and starting it does nothing', async () => {
+    const sandboxes = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes')
+    mkdirSync(sandboxes, { recursive: true })
+    writeFileSync(join(sandboxes, 'wrap.toml'), 'type = "bubblewrap"\n')
+    const core = await open()
+    await core.addProject(env.project)
+    const project = { host: 'local', path: env.project }
+    expect(await core.sandboxStatus(project)).toContainEqual({ name: 'wrap', type: 'bubblewrap', containers: [] })
+    await core.sandboxAct(project, 'wrap', 'start')
+    await expect(core.sandboxAct(project, 'nope', 'stop')).rejects.toThrow('unknown sandbox "nope"')
+    await expect(core.sandboxAct(project, 'wrap', 'explode')).rejects.toThrow('bad action')
+  })
+})
+
 describe('sandbox setup', () => {
   /** A core whose setup role goes in the test's moka config, as main writes it. */
   async function setupCore(): Promise<Core> {

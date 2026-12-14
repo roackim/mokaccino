@@ -15,6 +15,8 @@ export interface MessageActions {
   isFile?: (path: string) => Promise<boolean>
   /** An edit's diff shows open once decided (the settings'). */
   expandEdits?: () => boolean
+  /** An image a tool read shows in the chat (the settings'). */
+  previewImages?: () => boolean
   /** Shows a bash call's output in a terminal tab, read only. */
   openOutput?: (call: string) => void
 }

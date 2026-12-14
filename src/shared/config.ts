@@ -137,6 +137,8 @@ export interface RoleEntry {
   preserve_thinking: boolean
   /** Seconds a command may run; 0 or less: no limit. */
   tool_timeout: number
+  /** Files added to the system prompt: a path in the project, or `~/…`, `/…` outside it. */
+  instruction_files: string[]
   tools: Record<string, ToolLevel>
   /** MCP servers (from mcp.toml): every tool of a server shares its level. */
   mcps: Record<string, ToolLevel>
@@ -147,7 +149,7 @@ export interface RoleEntry {
 }
 
 /** moka's defaults for a role's technical settings. */
-export const ROLE_DEFAULTS = { preserve_thinking: true, tool_timeout: 0 } as const
+export const ROLE_DEFAULTS = { preserve_thinking: true, tool_timeout: 0, instruction_files: ['AGENTS.md'] } as const
 
 /** The `context.toml` keys mokaccino shows, with moka's defaults (its `_CONTEXT_SPEC`). */
 export const CONTEXT_KEYS = {

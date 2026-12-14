@@ -191,7 +191,7 @@ they show a state. Few icons; a text label when an icon is unclear.
   (trash). Deleting takes two clicks: the trash, then a red "Delete?"
   ("Delete 3 sessions?" for a project) in its place, gone when the
   pointer leaves or with Esc. A project's right-click menu (the file
-  tree's menu): New session, Files, Changes (with a session); Copy path
+  tree's menu): New session, Files, Uncommitted changes (a tab); Copy path
   (`host:path` for a remote one), Open in the file manager (local) or
   Reach again (unreachable); Fold or Unfold, Hide, Delete… in `failed`
   (the same red "Delete 3 sessions?" on the row). The resize edge shows a 2 px accent line only after a
@@ -240,7 +240,7 @@ they show a state. Few icons; a text label when an icon is unclear.
 - **The window** opens as it was left; the first time on 90 % of the
   widest screen (at most 2400 × 1400), centered.
 - **Right edge** (the side opposite the sidebar, a setting): a 40 px
-  strip of icons (Sessions, Files, Changes, History, Roles, Sandboxes,
+  strip of icons (Sessions, Files, History, Roles, Sandboxes,
   with a project on screen), `muted`, the open one `bright` on `hover`; the settings' gear
   at its foot, on every page. An icon opens its panel beside the strip;
   again closes it. The panel: an
@@ -255,8 +255,9 @@ they show a state. Few icons; a text label when an icon is unclear.
   when opened; git's letter at the right (M modified `attention`, U
   untracked and A added `done`, D deleted and ! conflicted `failed`), the
   name in the same color, folders holding a change `attention`, ignored
-  files dimmed. A row drags into the message as `@path`. **Changes**: the
-  uncommitted files (git), each opening its diff.
+  files dimmed. A row drags into the message as `@path`. **History**: the
+  commit graph; its top row, "Uncommitted changes" and how many files,
+  opens them in a tab.
 - **Scrollbars:** thin, `#393939`, out of sight until wanted: shown
   while the pointer is within 48 px of one (its right edge; the bottom
   for a sideways one) and while its area scrolls (0.9 s after), fading in
@@ -613,10 +614,14 @@ means: it is on screen and the window has the focus.
   runs the queued messages as the next turn at once.
 - The running input's hint says the same: "Steer: the agent reads it
   after its current step".
-- **Background shells**: under the input, after the context, "3
-  background shells" in `doing` with a spinner, while some run; a click
-  lists them above (job, command, time; ▣ its output in a terminal tab,
-  ✕ stops it at once). Their bash line ends "background · 2m 14s",
+- **Shells**: under the input, after the context, the chat's bash
+  commands (its own only): "2 shells running" in `doing` with a spinner
+  while some run (in the background or not), else "5 shells" muted; a
+  click lists them above as their bash lines (icon in the tone, the
+  command without a leading `cd … &&`, a background one's job, time
+  while it runs or how it ended): the running ones, then "250 finished",
+  folded while some run. A click on one opens its output in a terminal
+  tab; ✕ stops one that runs, at once. Their bash line ends "background · 2m 14s",
   then "background · exit 0 after …", failed or stopped.
 
 ## A sandbox's tab
@@ -660,21 +665,39 @@ agent…). The chip under the message box: its "New sandbox…" and "Edit
   the request sent. A new one the agent saved under its name: the tab
   becomes that sandbox's.
 
-## A project's default sandbox
+## The sandbox a project runs in
 
-After a project's name in the sidebar, its default sandbox: a shield
+After a project's name in the sidebar, the sandbox it runs in: a shield
 (12 px), or a slashed one with none; on the project shown `done` or
 `failed` (red), `muted` on the others (as the folder: yellow or muted);
-the name in the tooltip. The strip's Sandboxes icon says the same for
-the project shown: a green shield, or slashed and red.
+**filled (35 %) while it runs**; "Runs in gpu (running)" in the tooltip.
+The strip's Sandboxes icon says the same for the project shown.
 
 The Sandboxes panel: "Available", the sandboxes a row each (shield,
-name, network, type; a pencil to edit it, a terminal in it). Under a line, the project's:
-"Default" (after a shield, green, or slashed and red with none, as the strip's icon), a select (None or a sandbox), and "Sandbox new terminals", a
-switch (`Toggle`, off by default, per project; dimmed with no default):
-on, Ctrl+` and the terminal icon open a terminal in the default
-sandbox; the icon's menu still has "No sandbox" and each sandbox, the
-shortcut shown beside the one it opens.
+name, a `done` dot while it runs, network, type; a terminal in it).
+Under a line, the project's: "Runs in" (after the shield), a select ("No
+sandbox" or a sandbox): its new chats, its terminals (Ctrl+`, the
+terminal icon; the icon's menu still has "No sandbox" and each sandbox)
+and mokaccino's git. A chat still picks its own (or none). Under it, the
+sandbox as it runs (`SandboxControls`, also in the sandbox's tab):
+- A dot (`done` filled, or an outline) and "running" or "stopped"
+  (bubblewrap: "active" or "inactive"; active while a chat or terminal
+  uses it, or once started by hand); Start, or Restart and Stop, at its
+  right. Under it, muted: "2 chats · 1 terminal", then its published
+  ports (`127.0.0.1:8100`, mono, `accent`; a click opens it in the
+  browser, this machine's projects only).
+- Stop or Restart with nothing to interrupt: at once. Else a line in
+  `attention`: "Interrupts Chat A, 2 background shells, 1 terminal"
+  (restart: the chats working only), "Stop anyway" / "Restart anyway",
+  Cancel. The chats working are stopped first.
+- Changed (its container outdated: its file changed, its image
+  rebuilt; or chats on it running an older config): "Changed", "When
+  idle" (with chats working: restarts once they are done; then "Restarts
+  once its chats are done", Cancel) and "Restart now".
+- A terminal whose sandbox was stopped keeps its tab: "Sandbox gpu
+  stopped" over it, Reopen (a new shell in the same tab).
+- History, when git cannot run in the stopped container: "git on this
+  machine: gpu is stopped" (`attention`) at its top.
 
 ## The tour
 

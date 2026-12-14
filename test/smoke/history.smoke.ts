@@ -39,7 +39,7 @@ describe('the app', () => {
     await ui.click('nav[aria-label="Panels"] button', 'History')
     await ui.until(`${rows}.length === 5`)
     expect(await ui.evaluate<string[]>(`${rows}.map((row) => row.textContent.replace(/just now|\\d+ (min|h) ago/, '').trim())`)).toEqual([
-      'Uncommitted changes',
+      'Uncommitted changes2',
       'mainMerge feat',
       'featAdd the feature',
       'Change a',
@@ -72,12 +72,8 @@ describe('the app', () => {
     await ui.until(`${diff}.includes('a note')`)
     await ui.click('[aria-label="Files changed"] [role=option]', 'app.ts')
     await ui.until(`${diff}.includes('export const a = 3')`)
-    // The Changes panel opens the same tab, on the file clicked.
-    await ui.click('nav[aria-label="Panels"] button', 'Changes')
-    await ui.until(`document.body.innerText.includes('notes.md')`)
-    await ui.click('button', 'notes.md')
-    await ui.until(`${diff}.includes('a note')`)
-    expect((await ui.evaluate<string[]>(tabs)).filter((tab) => tab.startsWith('Uncommitted'))).toHaveLength(1)
+    // Its row says how many files.
+    expect(await ui.evaluate<string>(`[...document.querySelectorAll('[aria-label=History] [role=option]')].find((row) => row.textContent.includes('Uncommitted')).textContent`)).toMatch(/Uncommitted changes\d+$/)
     expect(ui.errors).toEqual([])
     await ui.quit()
   })

@@ -160,6 +160,8 @@ export interface Prefs {
   sidebarSide: 'left' | 'right'
   /** An edit's diff shows open in the chat once decided; off: folded, a click opens it. */
   expandEdits: boolean
+  /** An image a tool read shows in the chat, small; off: a click on its line shows it. */
+  previewImages: boolean
   /** A tab opens as a preview, replaced by the next one opened in its group until used; off: every tab is kept. */
   previewTabs: boolean
   /** The file tree's delete goes to the system's trash (this machine only: a remote host has none). */
@@ -208,6 +210,7 @@ export const DEFAULT_PREFS: Prefs = {
   dividerWidth: 3,
   sideColor: '#000000',
   expandEdits: true,
+  previewImages: true,
   previewTabs: true,
   deleteToTrash: true,
   confirmPermanentDelete: true,

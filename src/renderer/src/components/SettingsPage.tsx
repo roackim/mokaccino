@@ -232,6 +232,9 @@ export function SettingsPage(props: {
               <Row label="Open edits" description="An edit's diff shows in the chat; off: a click opens it">
                 <Toggle on={props.prefs.expandEdits} label="Open edits" onChange={(on) => set({ expandEdits: on })} />
               </Row>
+              <Row label="Show read images" description="An image the agent read shows in the chat; off: a click opens it">
+                <Toggle on={props.prefs.previewImages} label="Show read images" onChange={(on) => set({ previewImages: on })} />
+              </Row>
             </Section>
             <Section title="Code" rule>
               <Row label="Code colors" description="Syntax highlighting in code blocks">

@@ -31,6 +31,8 @@ export interface HistoryPanelProps {
   onOpen: (hash: string, keep: boolean) => void
   /** Compares `compared` with `base`, the reference. */
   onCompare: (base: string, compared: string) => void
+  /** Where git runs when not where it would (its sandbox stopped: on the machine). */
+  note?: string
 }
 
 /** A row of the panel: a commit, or the uncommitted changes above HEAD. */
@@ -123,6 +125,9 @@ export function HistoryPanel(props: HistoryPanelProps) {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
+      <Show when={props.note}>
+        <div class="shrink-0 px-3 pt-1 text-small text-attention">{props.note}</div>
+      </Show>
       <div class="flex h-7 shrink-0 items-center gap-1 px-3 text-small text-muted">
         <span class="min-w-0 flex-1 truncate">{all() ? 'All branches' : 'This branch'}</span>
         <button
@@ -166,6 +171,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
               {(line) => (
                 <Row
                   line={line}
+                  uncommitted={uncommitted() ?? 0}
                   width={width()}
                   selected={selected() === line.hash}
                   mark={props.marks.base === line.hash ? 'base' : props.marks.compared === line.hash ? 'compared' : undefined}
@@ -213,6 +219,8 @@ function Row(props: {
   line: Line
   width: number
   selected: boolean
+  /** How many files the uncommitted changes touch (their row says it). */
+  uncommitted: number
   mark?: 'base' | 'compared'
   open: boolean
   onClick: () => void
@@ -244,7 +252,17 @@ function Row(props: {
       <Show when={props.mark}>
         <span class="shrink-0 rounded-ui bg-accent/20 px-1 text-small text-accent">{props.mark}</span>
       </Show>
-      <Show when={commit()} fallback={<span class="min-w-0 flex-1 truncate text-muted italic">Uncommitted changes</span>}>
+      <Show
+        when={commit()}
+        fallback={
+          <>
+            <span class="min-w-0 flex-1 truncate text-muted italic">Uncommitted changes</span>
+            <span class="shrink-0 text-small text-muted tabular-nums" title={`${props.uncommitted} files changed`}>
+              {props.uncommitted}
+            </span>
+          </>
+        }
+      >
         {(one) => (
           <>
             <For each={one().refs}>

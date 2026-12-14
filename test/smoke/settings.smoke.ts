@@ -7,25 +7,23 @@ import { CTRL, run, session, useApp } from './smoke-env'
 useApp()
 
 describe('the app', () => {
-  it("chooses the project's sandbox: new chats start in it", async () => {
+  it("chooses the sandbox the project runs in: new chats and terminals start in it; started and stopped", async () => {
     const config = join(run.root, 'xdg-config', 'mokaccino', 'moka')
     mkdirSync(join(config, 'sandboxes'), { recursive: true })
     writeFileSync(join(config, 'sandboxes', 'wrap.toml'), 'type = "bubblewrap"\n')
     const ui = await session()
     await ui.until(`document.body.innerText.includes('no sandbox')`)
     await ui.click('nav[aria-label="Panels"] button', 'Sandboxes')
-    // The project's default: none yet; its terminals cannot follow it then.
-    const picker = `document.querySelector('aside[aria-label="Sandboxes"] [aria-label="Default sandbox"]')`
+    const panel = `document.querySelector('aside[aria-label="Sandboxes"]')`
+    // None yet.
+    const picker = `${panel}.querySelector('[aria-label="The sandbox the project runs in"]')`
     await ui.until(`${picker} && !${picker}.disabled && [...${picker}.options].some((o) => o.value === 'wrap')`)
     expect(await ui.evaluate(`${picker}.value`)).toBe('')
-    expect(await ui.evaluate(`!!document.querySelector('aside[aria-label="Sandboxes"] [aria-label="No default sandbox"]')`)).toBe(true)
-    const box = `document.querySelector('aside[aria-label="Sandboxes"] [role=switch][aria-label="Sandbox new terminals"]')`
-    expect(await ui.evaluate(`${box}.getAttribute('aria-checked')`)).toBe('false')
-    const shield = `document.querySelector('[aria-label="Projects and sessions"] [aria-label="Default sandbox: wrap"]')`
+    expect(await ui.evaluate(`!!${panel}.querySelector('[aria-label="No sandbox"]')`)).toBe(true)
+    const shield = `document.querySelector('[aria-label="Projects and sessions"] [aria-label^="Runs in wrap"]')`
     expect(await ui.evaluate(`!!${shield}`)).toBe(false)
-    // None: slashed after the name, red as it is the project shown.
-    expect(await ui.evaluate<string>(`document.querySelector('[aria-label="Projects and sessions"] [aria-label="No default sandbox"]')?.getAttribute('class') ?? ''`)).toContain('text-failed')
-    // None yet: the strip's icon red (and slashed).
+    // None: slashed after the name, red as it is the project shown; the strip's icon too.
+    expect(await ui.evaluate<string>(`document.querySelector('[aria-label="Projects and sessions"] [aria-label="No sandbox"]')?.getAttribute('class') ?? ''`)).toContain('text-failed')
     expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-failed')`)).toBe(true)
     await ui.evaluate(`(() => { const s = ${picker}; s.value = 'wrap'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
     // moka keeps it, in the project's own file.
@@ -34,16 +32,29 @@ describe('the app', () => {
       .poll(() => readdirSync(projects).map((key) => readFileSync(join(projects, key, 'project.toml'), 'utf8')).join(''))
       .toContain('active = "wrap"')
     await ui.until(`${picker}.value === 'wrap'`)
-    await ui.until(`!!document.querySelector('aside[aria-label="Sandboxes"] [aria-label="A default sandbox"]')`)
+    await ui.until(`!!${panel}.querySelector('[aria-label="A sandbox"]')`)
     // Said in the sidebar, after the project's name (lit: it is the one shown), and by the strip's icon.
     await ui.until(`${shield}?.getAttribute('class').includes('text-done')`)
     expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-done')`)).toBe(true)
-    // Its terminals: on this machine unless asked; asked, Ctrl+` opens one in it.
-    expect(await ui.evaluate(`${box}.getAttribute('aria-checked')`)).toBe('false')
-    await ui.evaluate(`${box}.click()`)
-    await ui.until(`${box}.getAttribute('aria-checked') === 'true'`)
+    // bubblewrap: inactive until started by hand or used; Start, then Stop.
+    const button = (label: string) => `[...${panel}.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}')`
+    await ui.until(`${panel}.innerText.includes('inactive') && ${button('Start')}`)
+    await ui.evaluate(`${button('Start')}.click()`)
+    await ui.until(`!${panel}.innerText.includes('inactive') && ${panel}.innerText.includes('active') && ${button('Stop')}`)
+    await ui.until(`${shield}?.getAttribute('class').includes('fill-current')`)
+    await ui.evaluate(`${button('Stop')}.click()`)
+    await ui.until(`${panel}.innerText.includes('inactive')`)
+    // Its terminals start in it: Ctrl+` opens one there, and it is in use.
     await ui.key('`', 'Backquote', 192, CTRL)
     await ui.until(`[...document.querySelectorAll('[title]')].some((one) => one.title === 'Terminal, in the sandbox wrap')`)
+    await ui.until(`${panel}.innerText.includes('1 terminal')`)
+    // Stopped with a terminal in it: asked first, then its tab stays, saying so.
+    await ui.evaluate(`${button('Stop')}.click()`)
+    await ui.until(`${panel}.innerText.includes('Interrupts 1 terminal')`)
+    await ui.evaluate(`${button('Stop anyway')}.click()`)
+    await ui.until(`document.body.innerText.includes('Sandbox wrap stopped')`)
+    await ui.click('button', 'Reopen')
+    await ui.until(`!document.body.innerText.includes('Sandbox wrap stopped')`)
     await ui.click('button', 'New session in alpha')
     await ui.until(`document.body.innerText.includes('Chat #2')`)
     await ui.until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'wrap')`)

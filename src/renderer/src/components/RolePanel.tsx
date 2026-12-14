@@ -3,10 +3,12 @@ import { createResource, createSignal, For, onMount, Show, type JSX } from 'soli
 import { roleHex, type Project, type RoleEntry, type SandboxEntry } from '../../../shared'
 import { errorText } from '../notices'
 import { api } from '../api'
-import { defaultSandbox, readDefaultSandbox, setTerminalsInSandbox, terminalsInSandbox } from '../default-sandboxes'
+import { defaultSandbox, readDefaultSandbox } from '../default-sandboxes'
 import { load as loadMokaConfig, saved } from '../moka-config'
 import { paint } from './ui/paint'
-import { Toggle } from './ui/settings'
+import type { SandboxControl } from '../sandbox-control'
+import { sandboxRun } from '../sandbox-runs'
+import { SandboxControls } from './SandboxControls'
 
 export interface RolePanelProps {
   /** Which list: the Roles panel's or the Sandboxes panel's. */
@@ -19,6 +21,10 @@ export interface RolePanelProps {
   onCopy: (part: 'roles' | 'sandboxes', entry: RoleEntry | SandboxEntry) => void
   /** Opens a terminal in sandbox `name`. */
   onTerminal: (name: string) => void
+  /** The sandboxes as they run, and what can be done to them. */
+  control: SandboxControl
+  /** Opens a published port in the browser (a project on this machine). */
+  onOpenPort?: (address: string) => void
 }
 
 /**
@@ -42,7 +48,7 @@ export function RolePanel(props: RolePanelProps) {
   /** A global one the project has its own of: replaced here. */
   const replaced = (name: string, own: { name: string }[]) => own.some((one) => one.name === name)
   const sandboxCount = () => mine(saved.sandboxes).length + globals(saved.sandboxes).length
-  // The project's default sandbox: where its new chats start, and mokaccino's git runs.
+  // The sandbox the project runs in: its new chats, its terminals, mokaccino's git.
   const chosen = () => defaultSandbox(props.project)
   const [saving, setSaving] = createSignal(false)
   const [choosing, setChoosing] = createSignal<string>()
@@ -86,6 +92,7 @@ export function RolePanel(props: RolePanelProps) {
                     network={sandbox.network}
                     tag={own ? 'project' : undefined}
                     dim={hidden()}
+                    active={props.control.active(props.project, sandbox.name, sandbox.type)}
                     onClick={() => props.onOpenSandbox(own ? { name: sandbox.name, project: sandbox.project } : { name: sandbox.name })}
                     copy={!own && key() ? () => props.onCopy('sandboxes', sandbox) : undefined}
                     terminal={hidden() ? undefined : () => props.onTerminal(sandbox.name)}
@@ -93,24 +100,24 @@ export function RolePanel(props: RolePanelProps) {
                 )
               }}
             </For>
-            {/* This project's: its default sandbox, and whether its terminals start in it. */}
+            {/* This project's: the sandbox it runs in, and that sandbox as it runs. */}
             <div class="mt-2 flex flex-col gap-1.5 border-t border-line pt-2 pr-3 pl-4">
               <label class="flex items-center gap-3">
-                <span class="flex w-16 shrink-0 items-center gap-1.5 text-small text-muted">
-                  {/* As the strip's icon: a green shield with a default, slashed and red without. */}
-                  <Show when={chosen()} fallback={<ShieldOff size={13} class="shrink-0 text-failed" aria-label="No default sandbox" />}>
-                    <Shield size={13} class="shrink-0 text-done" aria-label="A default sandbox" />
+                <span class="flex shrink-0 items-center gap-1.5 text-small whitespace-nowrap text-muted">
+                  {/* As the strip's icon: a green shield with one, slashed and red without. */}
+                  <Show when={chosen()} fallback={<ShieldOff size={13} class="shrink-0 text-failed" aria-label="No sandbox" />}>
+                    <Shield size={13} class="shrink-0 text-done" aria-label="A sandbox" />
                   </Show>
-                  Default
+                  Runs in
                 </span>
                 <select
-                  aria-label="Default sandbox"
+                  aria-label="The sandbox the project runs in"
                   class="field h-7 min-w-0 flex-1"
                   value={chosen() ?? ''}
                   disabled={chosen() === undefined || saving()}
                   onChange={(event) => void choose(event.currentTarget.value)}
                 >
-                  <option value="">None</option>
+                  <option value="">No sandbox</option>
                   <For each={choices()}>{(name) => <option value={name}>{name}</option>}</For>
                   {/* One the project names but that is gone: shown as it is. */}
                   <Show when={chosen() && !choices().includes(chosen()!)}>
@@ -119,10 +126,17 @@ export function RolePanel(props: RolePanelProps) {
                 </select>
               </label>
               <Show when={choosing()}>{(text) => <div class="text-small text-failed">{text()}</div>}</Show>
-              <div class="flex h-7 items-center gap-3" classList={{ 'opacity-45': !chosen() }}>
-                <span class="min-w-0 flex-1 truncate text-small text-text">Sandbox new terminals</span>
-                <Toggle on={!!chosen() && terminalsInSandbox(props.project)} label="Sandbox new terminals" onChange={(on) => chosen() && setTerminalsInSandbox(props.project, on)} />
-              </div>
+              <Show when={chosen()}>
+                {(name) => (
+                  <SandboxControls
+                    project={props.project}
+                    name={name()}
+                    type={sandboxRun(props.project, name())?.type ?? saved.sandboxes?.find((one) => one.name === name())?.type}
+                    control={props.control}
+                    onOpenPort={props.onOpenPort}
+                  />
+                )}
+              </Show>
             </div>
           </Show>
         </Show>
@@ -184,6 +198,8 @@ function Row(props: {
   network?: boolean
   tag?: string
   dim?: boolean
+  /** A sandbox's: it runs (its container; bubblewrap, something uses it). */
+  active?: boolean
   onClick: () => void
   copy?: () => void
   /** A sandbox's: opens a terminal in it. */
@@ -203,6 +219,9 @@ function Row(props: {
         <span class="min-w-0 shrink-0 truncate text-text" ref={(element) => paint(element, 'color', () => props.color)}>
           {props.name}
         </span>
+        <Show when={props.active}>
+          <span class="size-1.5 shrink-0 rounded-full bg-done" title="Running" aria-label="running" />
+        </Show>
         <Show when={props.network}>
           <span class="flex shrink-0 text-muted" title="Network on">
             <Globe size={12} />

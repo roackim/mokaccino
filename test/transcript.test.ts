@@ -1,7 +1,7 @@
 /** The transcript folded from events: live and replayed alike. */
 import { describe, expect, it } from 'vitest'
 import type { Numbered, SessionEvent } from '../src/shared'
-import { emptyTranscript, fold, runningShells, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
+import { emptyTranscript, fold, runningShells, shells, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
 import { ago, short } from '../src/renderer/src/format'
 import { callSummary, resultStatus, streams } from '../src/renderer/src/tools'
 
@@ -47,6 +47,24 @@ describe('the transcript', () => {
     })
     expect(runningShells(transcript)).toEqual([])
     expect(shell?.background?.ended).toEqual({ outcome: 'done', how: 'exited with code 2 after 3s', code: 2, seconds: 3 })
+  })
+
+  it("the chat's shells: those that ran, newest first, the running ones known", () => {
+    const transcript = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'ToolCall', id: 'c1', name: 'bash', args: '{"command": "make"}' },
+      { type: 'ToolStarted', id: 'c1', name: 'bash' },
+      { type: 'ToolResult', id: 'c1', name: 'bash', outcome: 'completed', output: 'ok' },
+      { type: 'ToolCall', id: 'c2', name: 'bash', args: '{"command": "rm -rf /"}' },
+      { type: 'ToolResult', id: 'c2', name: 'bash', outcome: 'denied', output: 'denied' },
+      { type: 'ToolCall', id: 'c3', name: 'read', args: '{"path": "a"}' },
+      { type: 'ToolStarted', id: 'c3', name: 'read' },
+      { type: 'ToolCall', id: 'c4', name: 'bash', args: '{"command": "sleep 9"}' },
+      { type: 'ToolStarted', id: 'c4', name: 'bash' },
+    )
+    expect(shells(transcript).map((tool) => tool.id)).toEqual(['c4', 'c1'])
+    expect(runningShells(transcript).map((tool) => tool.id)).toEqual(['c4'])
+    expect(shells(transcript)[0]?.started).toBe(9000)
   })
 
   it('a background command read back ends with its note, or is gone with its moka', () => {

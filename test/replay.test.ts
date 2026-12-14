@@ -36,7 +36,8 @@ function drawn(items: Item[]): unknown[] {
       // An ask call is drawn by its questions, not as a part of its own.
       parts: item.parts.filter((part) => !(part.kind === 'tool' && part.name === 'ask')).map((part) => {
         if (part.kind === 'thinking') return { kind: 'thinking', text: part.text }
-        if (part.kind === 'tool') return { ...part, auto: undefined }
+        // When it started is the live run's only: a replay has no ToolStarted.
+        if (part.kind === 'tool') return { ...part, auto: undefined, started: undefined }
         return part
       }),
     }

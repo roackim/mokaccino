@@ -169,7 +169,7 @@ function strings(value: unknown): value is string[] {
 
 const ROLES_DIR = 'roles'
 const ROLE_SHOWN = new Set([
-  'description', 'prompt', 'color', 'require_sandbox', 'preserve_thinking', 'tool_timeout', 'tools', 'mcps', 'bash',
+  'description', 'prompt', 'color', 'require_sandbox', 'preserve_thinking', 'tool_timeout', 'instruction_files', 'tools', 'mcps', 'bash',
 ])
 const LEVELS: readonly ToolLevel[] = ['no', 'ask', 'yes']
 
@@ -248,6 +248,7 @@ async function readRole(folder: string, relative: string, file: string, errors: 
     require_sandbox: data['require_sandbox'] === true,
     preserve_thinking: typeof data['preserve_thinking'] === 'boolean' ? data['preserve_thinking'] : ROLE_DEFAULTS.preserve_thinking,
     tool_timeout: typeof data['tool_timeout'] === 'number' ? data['tool_timeout'] : ROLE_DEFAULTS.tool_timeout,
+    instruction_files: strings(data['instruction_files']) ? data['instruction_files'] : [...ROLE_DEFAULTS.instruction_files],
     tools,
     mcps,
     bash_ask: strings(bash['ask']) ? bash['ask'] : [],
@@ -272,6 +273,7 @@ export function roleToml(role: RoleEntry): string {
     ...(role.require_sandbox && { require_sandbox: true }),
     ...(role.preserve_thinking !== ROLE_DEFAULTS.preserve_thinking && { preserve_thinking: role.preserve_thinking }),
     ...(role.tool_timeout !== ROLE_DEFAULTS.tool_timeout && { tool_timeout: role.tool_timeout }),
+    ...(role.instruction_files.join('\0') !== ROLE_DEFAULTS.instruction_files.join('\0') && { instruction_files: role.instruction_files }),
     ...rest,
     tools: role.tools,
     ...(Object.keys(role.mcps).length && { mcps: role.mcps }),
@@ -327,6 +329,7 @@ export function checkRoles(value: unknown): RoleEntry[] {
       require_sandbox: item['require_sandbox'] === true,
       preserve_thinking: item['preserve_thinking'] !== false,
       tool_timeout: timeout,
+      instruction_files: lines('instruction_files'),
       tools: levels('tools'),
       mcps: levels('mcps'),
       bash_ask: lines('bash_ask'),

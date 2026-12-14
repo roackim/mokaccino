@@ -32,6 +32,8 @@ import type {
   RemovedWhy,
   Reply,
   SandboxMachine,
+  SandboxAction,
+  SandboxRun,
   SessionInfo,
   SettingsChange,
   TerminalInfo,
@@ -104,6 +106,8 @@ const api = {
   /** A project's sandbox: where mokaccino's git runs and its new chats start; null: none. */
   projectSandbox: (where: Place): Promise<string | null> => invoke('core:projectSandbox', where),
   setProjectSandbox: (where: Place, sandbox: string | null): Promise<void> => invoke('core:setProjectSandbox', where, sandbox),
+  sandboxStatus: (where: Place): Promise<SandboxRun[]> => invoke('core:sandboxStatus', where),
+  sandboxAct: (where: Place, sandbox: string, action: SandboxAction): Promise<void> => invoke('core:sandboxAct', where, sandbox, action),
   /** A page of the history, newest first: every local branch and tag (`all`), else HEAD's line; null: no repository or commit. */
   history: (where: Place, skip: number, limit: number, all: boolean): Promise<CommitPage | null> => invoke('core:history', where, skip, limit, all),
   /** One commit, its whole message; null: no such commit. */
@@ -141,6 +145,7 @@ const api = {
     invoke('moka:save', part, value, base) as Promise<{ problems: ConfigProblem[]; part: MokaParts[Part] }>,
   /** A failure of the window's own, to mokaccino's log (`where`: which part). */
   log: (where: string, what: string): Promise<void> => invoke('app:log', where, what),
+  openPort: (address: string): Promise<void> => invoke('app:openPort', address),
   /** moka's config changed on disk (a save, an agent, a hand edit). */
   onMokaChanged: (listener: () => void): Unsubscribe => subscribe('moka:changed', listener),
   /** What a machine (`local`, or a remote host: reached first) says about the sandboxes: backends, images. */

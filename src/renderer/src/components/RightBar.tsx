@@ -1,14 +1,13 @@
-import { FolderTree, GitCompareArrows, GitGraph, MessagesSquare, Settings as Gear, Shield, ShieldOff, SquareTerminal, UserCog } from 'lucide-solid'
+import { FolderTree, GitGraph, MessagesSquare, Settings as Gear, Shield, ShieldOff, SquareTerminal, UserCog } from 'lucide-solid'
 import { For, Show, createEffect, type Component, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 
 /** The panels the strip of icons opens, at the window's edge opposite the sidebar. */
-export type PanelKind = 'sessions' | 'files' | 'changes' | 'history' | 'roles' | 'sandboxes'
+export type PanelKind = 'sessions' | 'files' | 'history' | 'roles' | 'sandboxes'
 
 export const PANELS: { kind: PanelKind; title: string; icon: Component<{ size?: number }>; empty: string }[] = [
   { kind: 'sessions', title: 'Sessions', icon: MessagesSquare, empty: "The project's sessions." },
   { kind: 'files', title: 'Files', icon: FolderTree, empty: "The project's files and the repository's state." },
-  { kind: 'changes', title: 'Changes', icon: GitCompareArrows, empty: 'What changed since the last commit.' },
   { kind: 'history', title: 'History', icon: GitGraph, empty: "The repository's commits." },
   { kind: 'roles', title: 'Roles', icon: UserCog, empty: "moka's roles, the project's and the global ones." },
   { kind: 'sandboxes', title: 'Sandboxes', icon: Shield, empty: "moka's sandboxes, the project's and the global ones." },
@@ -19,6 +18,8 @@ export interface RightBarProps {
   project: boolean
   /** The project shown has a default sandbox (undefined: not read yet, or none shown): the Sandboxes icon says so. */
   sandboxed?: boolean
+  /** The project's sandbox runs (its container; bubblewrap, in use): its icon is filled. */
+  sandboxRunning?: boolean
   /** The panel shown, or none. */
   open: PanelKind | null
   /** Shows a panel, or hides it (null). */
@@ -111,8 +112,9 @@ export function RightBar(props: RightBarProps) {
                 when={panel.kind === 'sandboxes' && props.sandboxed !== undefined}
                 fallback={<panel.icon size={16} />}
               >
-                <span class={props.sandboxed ? 'text-done' : 'text-failed'}>
-                  <Dynamic component={props.sandboxed ? Shield : ShieldOff} size={16} />
+                <span class={props.sandboxed ? 'text-done' : 'text-failed'} title={props.sandboxRunning ? 'Sandboxes (running)' : undefined}>
+                  {/* Filled while the project's sandbox runs. */}
+                  <Dynamic component={props.sandboxed ? Shield : ShieldOff} size={16} class={props.sandboxRunning ? 'fill-current/35' : ''} />
                 </span>
               </Show>
             </button>

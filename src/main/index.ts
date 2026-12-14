@@ -295,6 +295,13 @@ function serve(): void {
   // The page's zoom, in percent (shown as it changes).
   handle('app:zoom', () => Math.round((window?.webContents.getZoomFactor() ?? 1) * 100))
   handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))
+  // A sandbox's published port, in the browser: this machine's loopback or any address, a port; nothing else.
+  handle('app:openPort', async (address) => {
+    const match = /^(127\.0\.0\.1|0\.0\.0\.0|localhost|\[::1?\]):(\d{1,5})$/.exec(String(address))
+    if (!match || Number(match[2]) > 65535) throw new Error('not a published port')
+    const host = match[1] === '0.0.0.0' || match[1] === '[::]' ? '127.0.0.1' : match[1]
+    await shell.openExternal(`http://${host}:${match[2]}/`)
+  })
   // The file tree's paste (Ctrl+V, its menu): the browser's own, so the page gets a paste event with
   // the clipboard's files (a screenshot, files copied in a file manager) as a paste in a field does.
   handle('app:paste', () => window?.webContents.paste())
@@ -325,6 +332,8 @@ function serve(): void {
   handle('core:git', (where) => core.git(where))
   handle('core:projectSandbox', (where) => core.projectSandbox(where))
   handle('core:setProjectSandbox', (where, sandbox) => core.setProjectSandbox(where, sandbox))
+  handle('core:sandboxStatus', (where) => core.sandboxStatus(where))
+  handle('core:sandboxAct', (where, sandbox, action) => core.sandboxAct(where, sandbox, action))
   handle('core:history', (where, skip, limit, all) => core.history(where, skip, limit, all))
   handle('core:commit', (where, hash) => core.commit(where, hash))
   handle('core:comparison', (where, base, compared) => core.comparison(where, base, compared))

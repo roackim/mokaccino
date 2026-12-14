@@ -12,9 +12,9 @@ import { api } from '../api'
 import { refusal } from '../images'
 import { unmention } from '../mentions'
 import { ask, call, errorText } from '../notices'
-import { emptyTranscript, runningShells, waiting, type Transcript as Model } from '../transcript'
-import { BackgroundShells } from './BackgroundShells'
+import { emptyTranscript, shells, waiting, type Transcript as Model } from '../transcript'
 import { ActionsProvider } from './Actions'
+import { Shells } from './Shells'
 import { Input } from './Input'
 import { MessageMap } from './MessageMap'
 import { Pending, type AnswerBinding } from './Pending'
@@ -91,6 +91,8 @@ export interface ChatApp {
   openOutput: (session: string, call: string) => void
   /** An edit's diff shows open once decided (the settings'). */
   expandEdits: () => boolean
+  /** An image a tool read shows in the chat (the settings'). */
+  previewImages: () => boolean
   isFile: (path: string) => Promise<boolean>
 }
 
@@ -124,6 +126,7 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
     isFile,
     openOutput,
     expandEdits,
+    previewImages,
     // eslint-disable-next-line solid/reactivity -- the app's state and actions, the same for the pane's life
   } = p.app
   const session = () => sessions[p.id]!
@@ -215,6 +218,7 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
                   isFile,
                   openOutput: (call) => openOutput(session().id, call),
                   expandEdits,
+                  previewImages,
                 }}
               >
                 <Transcript transcript={chat()!.transcript} running={busy()} cut={editing[session().id]?.id} />
@@ -388,8 +392,8 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
             onSetup={(sandbox) => (sandbox ? openSandboxNamed(sandbox) : createSandbox())}
             onManage={() => showSandboxes()}
             extra={
-              <BackgroundShells
-                running={runningShells(chat()?.transcript ?? emptyTranscript())}
+              <Shells
+                shells={shells(chat()?.transcript ?? emptyTranscript())}
                 onOpen={(tool) => openOutput(session().id, tool)}
                 onStop={(tool) => void call(api.kill(session().id, tool), 'Not stopped')}
               />

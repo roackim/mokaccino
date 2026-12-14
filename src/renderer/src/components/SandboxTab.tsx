@@ -46,6 +46,8 @@ import {
   saveSandbox,
   savedSandbox,
 } from '../sandbox-edits'
+import type { SandboxControl } from '../sandbox-control'
+import { SandboxControls } from './SandboxControls'
 import { ContextMenu } from './ContextMenu'
 import { TextEditor } from './TextEditor'
 import { Field, Text, Toggle } from './ui/settings'
@@ -149,6 +151,10 @@ export function SandboxTab(props: {
   id: string
   /** The project on screen: its machine builds, its sessions start the agent. */
   project: Project
+  /** The sandboxes as they run in the project: this one's state, Start, Stop, Restart. */
+  control?: SandboxControl
+  /** Opens a published port in the browser (a project on this machine). */
+  onOpenPort?: (address: string) => void
   /** Every machine of the projects (`local` first). */
   hosts: string[]
   sessions: SessionInfo[]
@@ -207,7 +213,6 @@ export function SandboxTab(props: {
       {(now) => {
         const container = () => isContainer(now().type)
         const images = () => imagesOf(now(), props.hosts)
-        const users = () => props.sessions.filter((session) => session.settings.sandbox === now().name)
         const problems = () => mokaProblems('sandboxes').filter((problem) => problem.file === entryFile('sandboxes', now()))
         /** Its build file sits next to its file: edited here as text. */
         const buildHere = () => container() && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(now().dockerfile)
@@ -265,13 +270,13 @@ export function SandboxTab(props: {
               <div class="flex min-w-0 items-center gap-3 pl-6 text-small text-muted">
                 <span class="min-w-0 truncate">{now().description || TYPE_NOTES[now().type]}</span>
                 <span class="flex-1" />
-                <span class="shrink-0" title={users().map((session) => session.title || 'New session').join('\n')}>
-                  {users().length ? `${users().length} ${users().length === 1 ? 'session' : 'sessions'} on it` : 'No session on it'}
-                  <Show when={users().some((session) => session.stale)}>
-                    <span class="text-attention"> · restart to apply</span>
-                  </Show>
-                </span>
               </div>
+              {/* In the project on screen: as it runs, and Start, Stop, Restart. */}
+              <Show when={props.control && !isNew()}>
+                <div class="pl-6">
+                  <SandboxControls project={props.project} name={now().name} type={now().type} control={props.control!} onOpenPort={props.onOpenPort} />
+                </div>
+              </Show>
               <Show when={sandboxStale(props.id)}>
                 <p role="alert" class="pl-6 text-small text-attention">Changed on disk meanwhile: Revert takes it, Save over writes yours.</p>
               </Show>

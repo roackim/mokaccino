@@ -71,10 +71,10 @@ describe('the app', () => {
     }
     expect(await ui.evaluate(`document.querySelector('textarea').value`)).toBe('still typing yn')
     expect(await ui.evaluate(`!!document.querySelector('[data-pending]')`)).toBe(true)
-    // Tab: the panel has the keys; y approves.
+    // Tab: the panel has the keys (no y/n: a click approves).
     await ui.key('Tab', 'Tab', 9)
     await ui.until(`document.querySelector('[data-pending]')?.contains(document.activeElement)`)
-    await ui.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'y', code: 'KeyY', text: 'y' })
+    await ui.click('button', 'Approve')
     await ui.until(`!document.querySelector('[data-pending]')`)
     await ui.until(`document.body.innerText.includes('done')`)
     // The draft is still there.

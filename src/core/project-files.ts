@@ -219,16 +219,17 @@ export function gitSafety(listed: string, scoped: boolean): string[] | null {
 const GIT_SETTINGS = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never', '-c', 'log.showSignature=false']
 
 /**
- * `moka shell`'s arguments for git in the project's sandbox, in a container
- * kept for it (podman, docker): whatever the repository makes git run stays
- * there, with the agent's own limits. `GIT_SETTINGS` still, for git to
- * answer as on the host; filters are not listed (it would take another
- * run), and run in there. Exit 127: no git in the sandbox.
+ * `moka shell`'s arguments for git in the project's sandbox, in the
+ * container its chats share (podman, docker): whatever the repository makes
+ * git run stays there, with the agent's own limits. `GIT_SETTINGS` still,
+ * for git to answer as on the host; filters are not listed (it would take
+ * another run), and run in there. Exit 127: no git in the sandbox; 3: the
+ * container is stopped (`--no-start`: git does not start it).
  */
 export function sandboxGitArgs(sandbox: string, args: string[]): string[] {
   const env = Object.entries(GIT_ENV).map(([name, value]) => `${name}=${value}`).join(' ')
   const script = `command -v git >/dev/null 2>&1 || exit 127; ${env} exec git "$@"`
-  return ['shell', `--sandbox=${sandbox}`, '--keep', '--', 'sh', '-c', script, 'sh', ...GIT_SETTINGS, ...args]
+  return ['shell', `--sandbox=${sandbox}`, '--no-start', '--', 'sh', '-c', script, 'sh', ...GIT_SETTINGS, ...args]
 }
 
 /** git's environment: no lock taken, nothing fetched (a partial clone), no prompt. */

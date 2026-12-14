@@ -126,3 +126,24 @@ export interface GitState {
   /** What `.gitignore` leaves out: files, and folders ending with `/`. */
   ignored: string[]
 }
+
+/** A sandbox's container in a project (podman, docker; `moka sandbox status`). */
+export interface SandboxContainer {
+  name: string
+  running: boolean
+  /** Made from the sandbox as it is now; false: outdated (its file changed, its image was rebuilt). */
+  current: boolean
+  /** ISO date. */
+  started: string
+  /** As `127.0.0.1:8100->8100/tcp`. */
+  ports: string[]
+}
+
+/** A project's sandbox and its containers (none for bubblewrap: a process each). */
+export interface SandboxRun {
+  name: string
+  type: string
+  containers: SandboxContainer[]
+}
+
+export type SandboxAction = 'start' | 'stop' | 'restart'

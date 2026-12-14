@@ -38,6 +38,8 @@ export interface Tool {
   diff: string
   /** The image it gave the model (a `read` of an image file). */
   image?: ImageShown
+  /** When it started running (ms). */
+  started?: number
   /** A bash call sent to the background: its job, its output as it comes, how it ended (none: it runs). */
   background?: Background
 }
@@ -162,9 +164,12 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       if (!event.auto && tool.state !== 'done') tool.state = 'waiting'
       return
     }
-    case 'ToolStarted':
-      toolPart(transcript, seq, at, event.id).state = 'running'
+    case 'ToolStarted': {
+      const tool = toolPart(transcript, seq, at, event.id)
+      tool.state = 'running'
+      tool.started = at
       return
+    }
     case 'ToolOutput': {
       // A background command's, between turns too: to its call, wherever it is.
       const running = runningBackground(transcript, event.id)
@@ -272,12 +277,25 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
 
 /** The bash calls running in the background, oldest first. */
 export function runningShells(transcript: Transcript): Tool[] {
+  return shells(transcript).filter(shellRuns)
+}
+
+/** The chat's bash commands that ran or run (in the background too), newest first. */
+export function shells(transcript: Transcript): Tool[] {
   const found: Tool[] = []
   for (const item of transcript.items) {
     if (item.kind !== 'assistant') continue
-    for (const part of item.parts) if (part.kind === 'tool' && part.background && !part.background.ended) found.push(part)
+    for (const part of item.parts) {
+      if (part.kind === 'tool' && part.name === 'bash' && (part.background || part.state === 'running' || part.started !== undefined || (part.state === 'done' && part.outcome === 'completed')))
+        found.push(part)
+    }
   }
-  return found
+  return found.reverse()
+}
+
+/** A bash command still running: in the background, or the turn waits on it. */
+export function shellRuns(tool: Tool): boolean {
+  return tool.background ? !tool.background.ended : tool.state === 'running'
 }
 
 /** The background commands of the transcript, oldest first. */

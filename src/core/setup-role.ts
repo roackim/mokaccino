@@ -64,7 +64,7 @@ Allowed keys, and no others:
 - \`dockerfile\` (containers): what \`image\` is built from, next to the file: \`"<name>.Containerfile"\` for podman, \`"<name>.Dockerfile"\` for docker.
 - \`description\`: one line, shown in the sandbox picker.
 - \`network\`: true or false (default false).
-- \`run_args\`: runtime flags appended last, as a list of strings. Mounts: \`"-v", "/host/path:/path:ro"\` (containers) or \`"--ro-bind", "/host/path", "/path"\` (bubblewrap); a mount's host path must already exist. Environment: \`"--env", "NAME=value"\`. Limits: \`"--memory", "4g"\`, \`"--pids-limit", "4096"\`. Rootless podman: \`"--userns=keep-id"\` makes files written in /workspace the user's.
+- \`run_args\`: runtime flags appended last, as a list of strings. Mounts: \`"-v", "/host/path:/path:ro"\` (containers) or \`"--ro-bind", "/host/path", "/path"\` (bubblewrap); a mount's host path must already exist. Environment: \`"--env", "NAME=value"\`. Limits: \`"--memory", "4g"\`, \`"--pids-limit", "4096"\`. Rootless podman: \`"--userns=keep-id"\` makes files written in /workspace the user's. Ports: \`"-p", "127.0.0.1:8100:8100"\` publishes one to the host (the sandbox's chats and terminals share one container per project).
 - \`instructions\`: told to the model while the sandbox is active (what is installed, what is not reachable).
 
 For example:
@@ -114,6 +114,8 @@ export function setupRoleToml(folder: string, host?: string): string {
     description: 'Sets up sandboxes (mokaccino)',
     prompt: setupPrompt(folder, host),
     tool_timeout: 1800,
+    // Not the project's AGENTS.md: its job is the sandbox, not the project's code.
+    instruction_files: [],
     tools: { read: 'yes', write: 'ask', edit: 'ask', bash: 'ask', ask: 'yes' },
   }
   return `## Managed by mokaccino: rewritten whenever a sandbox setup starts. Copy it under another name to make your own.\n\n${stringify(role)}\n`

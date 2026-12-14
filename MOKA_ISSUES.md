@@ -3,6 +3,24 @@
 moka bugs and rough edges found while building mokaccino. Not fixed here:
 moka is changed in its own repo.
 
+## A published port takes one container only (2026-12-14) — fixed
+
+- **Fixed on moka's dev (5f775c5):** a sandbox's chats and terminals share
+  one container per sandbox and project (exec'd in it; it stops itself 10
+  minutes after the last). `-p` works; `--network=host` is not needed.
+
+- Each chat and each terminal of a sandbox is its own container, started
+  from the same `run_args`. A `-p 127.0.0.1:8100:8100` there binds the
+  host port in the first; the next (a terminal: `moka shell`, another
+  chat) fails at once: "pasta failed … Listen failed for HOST TCP port
+  127.0.0.1/8100: Address already in use", the terminal "[ended with
+  126]".
+- Worked around in the sandbox file: `--network=host` instead of `-p`
+  (every container on the host's network; a port is the host's).
+- In moka: publish flags kept to one container, or one container per
+  sandbox and project shared by its chats and terminals (as
+  `kept_container` does for `moka shell -- CMD`).
+
 ## A tool's command reads moka's own input (2026-12-14)
 
 `bash` commands get moka's stdin. Under `moka serve` that is the
