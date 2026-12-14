@@ -5,8 +5,15 @@ it points to.
 
 ## Where things stand (2026-12-14)
 
-- **v1.3.0 is released** (the `.deb`, from `main`; moka at dcd901c, on
-  moka's dev, not on GitHub yet: a command's input is /dev/null,
+- **v1.4.0 is released** (the `.deb`, from `main`; moka at f73800a, on
+  moka's dev, not on GitHub yet: one container per sandbox and project,
+  `moka sandbox status|start|stop|restart`, `moka shell --no-start`, a
+  role's `instruction_files`). In 1.4: a project runs in a sandbox
+  ("Runs in": its chats, terminals and git), seen running or stopped,
+  started, stopped and restarted from the app; this chat's shells under
+  the input; the Changes panel gone (History has it); a role's
+  instruction files; settings for edits opened and read images shown.
+- **v1.3.0** (moka dcd901c: a command's input is /dev/null,
   background commands told as they go, the model's own time limit, none
   by default). In 1.3: background shells under the input, a bash call's
   output in a terminal tab, chats' right-click menus, the transcript
@@ -20,8 +27,8 @@ it points to.
   sandbox or none (set by hand only), no tab reopened by itself. Before:
   1.1 (the tour, the command palette, the Servers page, the panels) and
   1.1.1 (the terminal relay in the package, sandboxed diffs fast). Next
-  is v1.4: 11e (a dropped connection), the user's checks, the logo
-  (`PLAN.md`).
+  is v1.5: 11e (a dropped connection), the user's checks, the logo, the
+  sandbox setup rethought (`PLAN.md`).
 
 - **Done:** phases 0–6 of `PLAN.md` (core, live transcript, approvals and
   questions, projects and sessions, settings bar), then a long UI pass with

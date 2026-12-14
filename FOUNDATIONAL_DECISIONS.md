@@ -606,6 +606,18 @@ after them. "I need to be able to modify the sandboxes myself."
    read-write, scratch), the environment, the other flags; moka's own
    until the first change, "Back to moka's" after.
 
+## 2026-12-14 — v1.4.0
+
+**Decided**
+
+1. **This is v1.4.0** (the user: "lets make it 1.4.0"): since 1.3.0, a
+   project runs in a sandbox (one container, seen and driven from the
+   app), this chat's shells under the input, the Changes panel gone, a
+   role's instruction files, settings for edits and read images. moka
+   changed (5f775c5, ed3b3b5, f73800a, on its dev).
+2. What v1.4 was to hold (11e, the user's checks, the logo) moves to
+   **v1.5**, with the sandbox setup rethought.
+
 ## 2026-12-14 — A project runs in a sandbox
 
 A sandbox's chats and terminals each had their own container: a
