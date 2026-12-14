@@ -22,8 +22,10 @@ slice and builds on the previous one.
 **v1.0.0 (2026-12-12):** released without 11e (FOUNDATIONAL_DECISIONS.md,
 "v1.0.0, the rest in v1.1"). **v1.1.0 (2026-12-12):** onboarding and
 settings instead (the tour, the command palette, the Servers page,
-default-sandbox signs). **v1.2:** 11e, the user's check of phase 12 and
-of what was only seen headless, the logo.
+default-sandbox signs). **v1.2.0 (2026-12-14):** sandboxes redone
+instead (one list, one editor, what the tools see editable). **v1.3:**
+11e, the user's check of phase 12 and of what was only seen headless, the
+logo.
 
 ## Why this order
 

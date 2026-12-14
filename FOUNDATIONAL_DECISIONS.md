@@ -603,3 +603,15 @@ after them. "I need to be able to modify the sandboxes myself."
 2. **mokaccino** edits them as parts: the folders (read-only,
    read-write, scratch), the environment, the other flags; moka's own
    until the first change, "Back to moka's" after.
+
+## 2026-12-14 — v1.2.0
+
+**Decided**
+
+1. **This is v1.2.0**: since 1.1.1, sandboxes redone (one list, one
+   editor, what the tools see editable), terminals in a project's
+   sandbox, roles colored, and fixes to where new chats run: new
+   features, and moka changed (43639aa: `base_args`, the worker at
+   `/opt/moka_worker.py`). A minor version.
+2. What v1.2 was to hold (11e, the user's checks, the logo) moves to
+   **v1.3**.

@@ -3,14 +3,18 @@
 Where the build stands and how to carry on. Read this first, then the docs
 it points to.
 
-## Where things stand (2026-12-12)
+## Where things stand (2026-12-14)
 
-- **v1.1.1 is released** (the `.deb`, from `main`; moka unchanged since
-  1.0.0): 1.1.0 and two fixes, the terminal relay left out of the
-  package, slow commits and diffs in a sandbox. Since 1.0.0: the tour, the command palette (Ctrl+P), the
-  Servers page redone, Roles and Sandboxes as two panels, the project
-  shown marked, a project's default sandbox shown, new defaults. Next is
-  v1.2: 11e (a dropped connection), the user's checks, the logo
+- **v1.2.0 is released** (the `.deb`, from `main`; moka at 43639aa, its
+  first change since 1.0.0: `base_args`, the worker at
+  `/opt/moka_worker.py`). In 1.2: sandboxes as one list and one editor
+  (a tab each, built out of sight, the agent asked from it), what the
+  tools see editable (folders, environment, flags), a project's terminals
+  in its sandbox, every role colored, a new chat in the project's default
+  sandbox or none (set by hand only), no tab reopened by itself. Before:
+  1.1 (the tour, the command palette, the Servers page, the panels) and
+  1.1.1 (the terminal relay in the package, sandboxed diffs fast). Next
+  is v1.3: 11e (a dropped connection), the user's checks, the logo
   (`PLAN.md`).
 
 - **Done:** phases 0–6 of `PLAN.md` (core, live transcript, approvals and
