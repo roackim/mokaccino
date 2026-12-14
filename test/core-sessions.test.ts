@@ -59,6 +59,7 @@ describe('sessions', () => {
       'Token',
       'TurnEnded',
       'ContextEstimate',
+      'Restored', // what ran in the background then is gone
     ])
     expect(past[1]?.event).toMatchObject({ type: 'Start', role: 'user' })
     expect(past[4]?.event).toMatchObject({ type: 'Token', text: 'The answer is 42.' })

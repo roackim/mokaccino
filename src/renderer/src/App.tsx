@@ -38,8 +38,10 @@ import type { MokaStatus } from '../../shared'
 import { baseName, projectRelative, folderName } from './views'
 import { closeWhere, emptyLayout, focusGroup, keepTab, MAX_GROUPS, movePaths, moveTab, openChats, openTab, readLayout, replaceTab, resizeGroups, showTab, shownTab, tabKey, within, type Layout, type Opening, type Tab } from './layout'
 import { terminalHasFocus, TerminalView } from './components/TerminalView'
+import { OutputView } from './components/OutputView'
 import { Sidebar } from './components/Sidebar'
-import { emptyTranscript, fold } from './transcript'
+import { callSummary } from './tools'
+import { emptyTranscript, findTool, fold } from './transcript'
 import { chime } from './chime'
 import { setCodeTheme } from './highlight'
 import { api } from './api'
@@ -51,6 +53,29 @@ import { persisted, persistedNumber } from './persisted'
 import { runShortcuts, type Shortcut } from './shortcuts'
 import { type ConfigFocus, copyToProject, entryFile, loaded, saved } from './moka-config'
 import { sessionState } from './components/SessionRow'
+
+/**
+ * Ctrl+W in the focused text field (a textarea or a text input), as in a
+ * shell: the selection, else the word before the cursor and the spaces
+ * after it, go (undoable). False when no such field has the focus, or it
+ * is empty: the tab closes then.
+ */
+function deleteWordBefore(): boolean {
+  const field = document.activeElement
+  const typed =
+    field instanceof HTMLTextAreaElement ||
+    (field instanceof HTMLInputElement && ['text', 'search'].includes(field.type))
+  if (!typed || field.readOnly || field.disabled || !field.value) return false
+  const end = field.selectionEnd ?? field.value.length
+  let start = field.selectionStart ?? end
+  if (start === end) start = field.value.slice(0, end).replace(/\S*\s*$/, '').length
+  // The cursor at the start: nothing before it to delete (the tab stays: the field has text).
+  if (start === end) return true
+  field.setSelectionRange(start, end)
+  // A delete as typed: the input event fires, and Ctrl+Z brings it back.
+  document.execCommand('delete')
+  return true
+}
 
 export function App() {
   const [projects, setProjects] = createSignal<Project[]>([])
@@ -252,7 +277,7 @@ export function App() {
       setEditing(id, undefined!)
       setSessions(id, undefined!)
       // Its tab closes, in every project; the project stays on screen, even with no tab left.
-      setLayouts((all) => Object.fromEntries(Object.entries(all).map(([key, one]) => [key, closeWhere(one, (tab) => tab.kind === 'chat' && tab.id === id)])))
+      setLayouts((all) => Object.fromEntries(Object.entries(all).map(([key, one]) => [key, closeWhere(one, (tab) => (tab.kind === 'chat' && tab.id === id) || (tab.kind === 'output' && tab.session === id))])))
       if (active() === id) settleActive()
     })
     // A host reached: its sessions are listed (they came before this); tabs of those gone close.
@@ -279,6 +304,8 @@ export function App() {
       // In a terminal, Ctrl+W is the shell's (delete a word).
       const terminal = terminalHasFocus()
       if (terminal) return void api.writeTerminal(terminal, '\x17')
+      // In a text field with text (the message input), as in a shell: the word before the cursor goes.
+      if (deleteWordBefore()) return
       const tab = focusedTab()
       if (tab && !settingsOpen()) closeTabKey(picked()[0] ?? tabKey(tab))
     })
@@ -327,7 +354,7 @@ export function App() {
         Object.entries(all).map(([key, one]) => [
           key,
           // A hidden project's sessions are not listed, not gone: its tabs wait for it to be shown again.
-          hostOfKey(key) === host && listed.has(key) ? closeWhere(one, (tab) => tab.kind === 'chat' && gone(tab.id)) : one,
+          hostOfKey(key) === host && listed.has(key) ? closeWhere(one, (tab) => (tab.kind === 'chat' && gone(tab.id)) || (tab.kind === 'output' && gone(tab.session))) : one,
         ]),
       ),
     )
@@ -978,6 +1005,8 @@ export function App() {
   /** Per tab: markdown shown as its source, and a count that reads it again. */
   const [tabState, setTabState] = createStore<Record<string, { source?: boolean; again: number }>>({})
 
+  /** Chat `session`'s bash call `call`, in a terminal tab beside (kept: asked for on purpose). */
+  const openOutput = (session: string, call: string) => openView({ kind: 'output', session, call }, true)
   /** A path as the agent wrote it (relative or absolute), opened as a view when it is in the project. */
   const openFile = (path: string) => {
     const project = shownProject()
@@ -1129,6 +1158,11 @@ export function App() {
   const startTour = () => tourTo(TOUR[0]!.id)
 
   /** How a tab shows (tab-look.tsx), from what the app knows of it. */
+  /** A bash call's tab: its command, and whether it runs. */
+  const outputFacts = (session: string, call: string) => {
+    const tool = sessions[session] ? findTool(viewOf(session).transcript, call) : undefined
+    return tool && { command: callSummary('bash', tool.args), running: tool.background ? !tool.background.ended : tool.state !== 'done' }
+  }
   const tabLook = (tab: Tab): TabLook => {
     const session = tab.kind === 'chat' ? sessions[tab.id] : undefined
     const project = shown()
@@ -1138,6 +1172,7 @@ export function App() {
       roleColor: session && roleColor(session),
       where: shownProject()?.path,
       dirty: tab.kind === 'file' && !!project && isDirty(editorKey(project, tab.path)),
+      ...(tab.kind === 'output' && outputFacts(tab.session, tab.call)),
     })
   }
   /** What each chat pane takes from the app. */
@@ -1168,6 +1203,8 @@ export function App() {
     useSandbox,
     openSettings,
     openFile,
+    openOutput,
+    expandEdits: () => prefs().expandEdits,
     isFile,
   }
   /** A tab's body; one that throws (a host gone under a reading) shows why, the rest of the window goes on. */
@@ -1185,6 +1222,18 @@ export function App() {
   )
   const tabBody = (tab: Tab): JSX.Element => {
     if (tab.kind === 'chat') return <ChatPane id={tab.id} app={chatApp} />
+    if (tab.kind === 'output')
+      return (
+        <OutputView
+          tool={findTool(viewOf(tab.session).transcript, tab.call)}
+          fontFamily={prefs().fontMono ? `"${prefs().fontMono}", 'Ubuntu Mono', monospace` : "'Ubuntu Mono', monospace"}
+          fontSize={prefs().textSizes.terminal}
+          lineHeight={prefs().codeLineHeight / 100}
+          accent={accentColor(prefs())}
+          bold={prefs().terminalBold}
+          colors={terminalColors(prefs())}
+        />
+      )
     if (tab.kind === 'terminal')
       return (
         <TerminalView
@@ -1415,6 +1464,10 @@ export function App() {
                       pickTab(tabs, key, group().active ?? tabs[0], range)
                     }}
                     onDrop={(key, side, at) => dropTab(key, index, side, at)}
+                    rename={(tab) => {
+                      const session = tab.kind === 'chat' ? sessions[tab.id] : undefined
+                      return session && { value: session.title, set: (title) => void call(api.rename(session.id, title), 'Not renamed') }
+                    }}
                   />
                 </div>
               )}

@@ -28,6 +28,8 @@ export type Tab =
    * the sandbox it runs in; `title`: what it does (a sandbox's build).
    */
   | { kind: 'terminal'; id: string; n: number; sandbox?: string; title?: string }
+  /** A bash call's output, read only (`session`'s call `call`); not kept across restarts. */
+  | { kind: 'output'; session: string; call: string }
 
 export interface Group {
   tabs: Tab[]
@@ -59,7 +61,9 @@ export const tabKey = (tab: Tab): string =>
         ? `commit:${tab.hash}`
         : tab.kind === 'compare'
           ? `compare:${tab.base}..${tab.compared}`
-          : `file:${tab.path}`
+          : tab.kind === 'output'
+            ? `output:${tab.session}:${tab.call}`
+            : `file:${tab.path}`
 
 export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], size: 1 }], focused: 0 })
 

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitBranch, RefreshCw, X } from 'lucide-solid'
+import { ChevronDown, ChevronRight, FileImage, FileText, Folder, FolderOpen, GitBranch, RefreshCw, X } from 'lucide-solid'
 import { errorText } from '../notices'
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
@@ -8,7 +8,7 @@ import { PATH_DRAG } from '../mentions'
 import { ContextMenu, type MenuItem as Item } from './ContextMenu'
 import { api } from '../api'
 import { gitLetter, GIT_MARKS } from '../git-marks'
-import { baseName, sizeText } from '../views'
+import { baseName, fileShape, sizeText } from '../views'
 import { Modal } from './ui/Modal'
 import { NameInput } from './ui/NameInput'
 
@@ -578,7 +578,7 @@ export function FilesPanel(props: FilesPanelProps) {
               <Show when={entry.dir}>{tree.open[path] ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</Show>
             </span>
             <span class={`shrink-0 ${color() || 'text-muted'}`}>
-              {entry.dir ? tree.open[path] ? <FolderOpen size={14} /> : <Folder size={14} /> : <File size={14} />}
+              {entry.dir ? tree.open[path] ? <FolderOpen size={14} /> : <Folder size={14} /> : fileShape(entry.name) === 'image' ? <FileImage size={14} /> : <FileText size={14} />}
             </span>
             <span class={`min-w-0 flex-1 truncate ${color()}`}>{entry.name}</span>
             <Show when={status()}>
@@ -629,7 +629,7 @@ function NameField(props: { depth: number; dir: boolean; value: string; onDone: 
   return (
     <div class="flex h-6 w-full items-center gap-1.5 pr-2" ref={(element) => element.style.setProperty('padding-left', `${8 + props.depth * 12}px`)}>
       <span class="w-3 shrink-0" />
-      <span class="shrink-0 text-muted">{props.dir ? <Folder size={14} /> : <File size={14} />}</span>
+      <span class="shrink-0 text-muted">{props.dir ? <Folder size={14} /> : <FileText size={14} />}</span>
       <NameInput
         class="field h-5 min-w-0 flex-1 py-0"
         value={props.value}

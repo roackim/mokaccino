@@ -60,6 +60,7 @@ export interface Invokes {
   'core:since': (id: string, after: number) => Numbered[]
   'core:prompt': (id: string, text: string, images: PastedImage[]) => void
   'core:stop': (id: string) => void
+  'core:kill': (id: string, call: string) => void
   'core:approve': (id: string, call: string) => void
   'core:deny': (id: string, call: string, reason: string) => void
   'core:answer': (id: string, answers: Answers | null) => void

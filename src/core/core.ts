@@ -16,7 +16,7 @@ import { isAbsolute } from 'node:path'
 import { checkAnswers, checked, checkMessage, checkSettings, text } from './checks'
 import { logged } from './log'
 import { pullSandboxes, recordChanges, sandboxState, turnChanges, type SandboxState } from './setup-turn'
-import { betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, roleHex, projectKey, WORKTREE, type ChangedFile, type CommitInfo, type CommitPage, type RemovedWhy } from '../shared'
+import { backgroundJob, betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, roleHex, projectKey, WORKTREE, type ChangedFile, type CommitInfo, type CommitPage, type RemovedWhy } from '../shared'
 import type {
   Activity,
   HostState,
@@ -82,6 +82,8 @@ interface Entry {
   writing?: Promise<void>
   /** What the running turn is doing (sent with the session's info). */
   activity: Activity | null
+  /** Its background commands running (their call ids). */
+  background: Set<string>
   /** The config version its moka started with (`Core.config`). */
   config?: number
   /** The status last told, to see what changed. */
@@ -805,6 +807,11 @@ export class Core extends EventEmitter<CoreEvents> {
     if (inTurn(session.status)) await session.stop()
   }
 
+  /** Stops the session's command `call` (a background one); the turn, if any, goes on. */
+  async kill(id: string, call: string): Promise<void> {
+    await this.entry(id).session.kill(text(call, 'tool call id'))
+  }
+
   /** Approves a tool call that waits for approval. */
   async approve(id: string, call: string): Promise<void> {
     await this.entry(id).session.approve(text(call, 'tool call id'))
@@ -871,7 +878,7 @@ export class Core extends EventEmitter<CoreEvents> {
     // Saved before the seen date existed: as seen (no wall of news).
     meta.seen ??= meta.ended ?? meta.updated
     if (meta.setup && !Array.isArray(meta.setup.changes)) meta.setup.changes = []
-    const entry: Entry = { id, host, session, meta, activity: null, status: session.status }
+    const entry: Entry = { id, host, session, meta, activity: null, status: session.status, background: new Set() }
     this.entries.set(id, entry)
     session.on('event', (numbered) => {
       this.emit('event', id, numbered)
@@ -879,6 +886,7 @@ export class Core extends EventEmitter<CoreEvents> {
       if (entry.replaying) return
       const { event } = numbered
       if (session.status !== 'stopped') this.track(entry, activityAfter(entry.activity, event))
+      this.trackBackground(entry, event)
       if (event.type === 'Ready') {
         // A restart keeps what moka chose, even if moka's defaults change since.
         Object.assign(meta.settings, {
@@ -928,6 +936,15 @@ export class Core extends EventEmitter<CoreEvents> {
     entry.meta.ended = now
     if (entry.id === this.viewing) entry.meta.seen = now
     this.call(entry, why)
+  }
+
+  /** Its background commands, as they start and end (a new moka: none). */
+  private trackBackground(entry: Entry, event: SessionEvent): void {
+    const before = entry.background.size
+    if (event.type === 'ToolResult' && backgroundJob(event.name, event.output)) entry.background.add(event.id)
+    else if (event.type === 'BackgroundEnded') entry.background.delete(event.id)
+    else if (event.type === 'Ready' || event.type === 'Failure') entry.background.clear()
+    if (entry.background.size !== before) this.emit('session', this.info(entry))
   }
 
   /** Tells the window when what a turn is doing changes. */
@@ -1082,6 +1099,7 @@ export class Core extends EventEmitter<CoreEvents> {
       lastOutcome: session.lastOutcome ?? meta.lastOutcome,
       settings: { ...meta.settings },
       activity: entry.activity,
+      background: ['stopped', 'crashed'].includes(session.status) ? 0 : entry.background.size,
       unseen: unseen(entry.meta),
       stale:
         !['stopped', 'crashed'].includes(session.status) &&

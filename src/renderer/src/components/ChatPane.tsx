@@ -12,7 +12,8 @@ import { api } from '../api'
 import { refusal } from '../images'
 import { unmention } from '../mentions'
 import { ask, call, errorText } from '../notices'
-import { waiting, type Transcript as Model } from '../transcript'
+import { emptyTranscript, runningShells, waiting, type Transcript as Model } from '../transcript'
+import { BackgroundShells } from './BackgroundShells'
 import { ActionsProvider } from './Actions'
 import { Input } from './Input'
 import { MessageMap } from './MessageMap'
@@ -86,6 +87,10 @@ export interface ChatApp {
   useSandbox: (id: string, name: string) => Promise<void>
   openSettings: (page?: SettingsPageId) => void
   openFile: (path: string) => void
+  /** Shows chat `session`'s bash call `call` in a terminal tab, read only. */
+  openOutput: (session: string, call: string) => void
+  /** An edit's diff shows open once decided (the settings'). */
+  expandEdits: () => boolean
   isFile: (path: string) => Promise<boolean>
 }
 
@@ -117,6 +122,8 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
     useSandbox,
     openFile,
     isFile,
+    openOutput,
+    expandEdits,
     // eslint-disable-next-line solid/reactivity -- the app's state and actions, the same for the pane's life
   } = p.app
   const session = () => sessions[p.id]!
@@ -130,6 +137,8 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
   /** The transcript is scrolled to its end (else "Jump to the latest"). */
   const [atEnd, setAtEnd] = createSignal(true)
   const [scroller, setScroller] = createSignal<HTMLDivElement>()
+  /** The transcript's scroll position at its last scroll event. */
+  let lastTop = 0
   /** The messages you sent, as shown (an edit hides those after the one edited). */
   const sent = createMemo(() => {
     const items = chat()?.transcript.items ?? []
@@ -159,16 +168,24 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
           ref={(element) => {
             pane.scroller = element
             setScroller(element)
+            // The content grew, or the view shrank (a panel above the input): kept at the end.
             const observer = new ResizeObserver(() => {
               if (pane.stick) element.scrollTop = element.scrollHeight
             })
+            observer.observe(element)
             queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
             onCleanup(() => observer.disconnect())
           }}
           class="mr-1.5 flex-1 overflow-y-auto"
           onScroll={() => {
-            if (!pane.scroller) return
-            pane.stick = pane.scroller.scrollHeight - pane.scroller.scrollTop - pane.scroller.clientHeight < 40
+            const element = pane.scroller
+            if (!element) return
+            // Let go only when the view moved up (the user): content that grew since the
+            // last scroll leaves it far from the end without anyone scrolling away.
+            const top = element.scrollTop
+            const near = element.scrollHeight - top - element.clientHeight < 40
+            pane.stick = near || (pane.stick && top >= lastTop - 1)
+            lastTop = top
             setAtEnd(pane.stick)
           }}
         >
@@ -196,6 +213,8 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
                   redo: (tool) => void call(api.redo(session().id, tool), 'Could not run it again'),
                   openFile,
                   isFile,
+                  openOutput: (call) => openOutput(session().id, call),
+                  expandEdits,
                 }}
               >
                 <Transcript transcript={chat()!.transcript} running={busy()} cut={editing[session().id]?.id} />
@@ -368,6 +387,13 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
             onCompact={() => void call(api.compact(session().id), 'Not compacted')}
             onSetup={(sandbox) => (sandbox ? openSandboxNamed(sandbox) : createSandbox())}
             onManage={() => showSandboxes()}
+            extra={
+              <BackgroundShells
+                running={runningShells(chat()?.transcript ?? emptyTranscript())}
+                onOpen={(tool) => openOutput(session().id, tool)}
+                onStop={(tool) => void call(api.kill(session().id, tool), 'Not stopped')}
+              />
+            }
           />
         }
       />

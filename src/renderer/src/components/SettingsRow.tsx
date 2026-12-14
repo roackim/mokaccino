@@ -30,6 +30,8 @@ export interface SettingsRowProps {
   onManage?: () => void
   /** Compacts the conversation now (between turns). */
   onCompact?: () => void
+  /** After the context: the chat's background shells. */
+  extra?: JSX.Element
 }
 
 /** The sandbox picker's setup rows: their keys can be no sandbox's name. */
@@ -67,6 +69,7 @@ export function SettingsRow(props: SettingsRowProps) {
         busy={props.busy}
         onCompact={props.onCompact}
       />
+      {props.extra}
       <span class="flex-1" />
       <Picker
         label="Model"

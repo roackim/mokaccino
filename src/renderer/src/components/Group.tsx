@@ -3,6 +3,7 @@ import { createEffect, createSignal, For, Show, type Component, type JSX } from 
 import { Dynamic } from 'solid-js/web'
 import { tabKey, type Group as GroupModel, type Tab } from '../layout'
 import { ContextMenu } from './ContextMenu'
+import { NameInput } from './ui/NameInput'
 
 /** The MIME type of a tab being dragged (its key). */
 const TAB_DRAG = 'application/x-mokaccino-tab'
@@ -45,6 +46,8 @@ export interface GroupProps {
   onPick: (key: string, range: boolean) => void
   /** A tab dropped here: into this group (at `index`), or beside it. */
   onDrop: (key: string, side: 'left' | 'right' | 'center', index?: number) => void
+  /** A tab that can be renamed (a chat): its name now, and how to set it. */
+  rename?: (tab: Tab) => { value: string; set: (name: string) => void } | undefined
 }
 
 /** One group: its row of tabs and the shown tab under it. A tab dragged to a side splits. */
@@ -67,6 +70,12 @@ export function Group(props: GroupProps) {
   const [side, setSide] = createSignal<'left' | 'right' | 'center'>()
   /** A tab's menu (right-click): keep it open, close it. */
   const [menu, setMenu] = createSignal<{ x: number; y: number; key: string }>()
+  /** The tab whose name is being typed. */
+  const [renaming, setRenaming] = createSignal<string>()
+  const renamable = (key: string) => {
+    const tab = props.group.tabs.find((one) => tabKey(one) === key)
+    return !!tab && !!props.rename?.(tab)
+  }
 
   const sideAt = (event: DragEvent, element: HTMLElement) => {
     const box = element.getBoundingClientRect()
@@ -147,7 +156,22 @@ export function Group(props: GroupProps) {
                     <Dynamic component={look().icon} size={14} />
                   </span>
                   {/* A preview: in italics, until it is used (FOUNDATIONAL_DECISIONS.md, 2026-12-12). */}
-                  <span class={`max-w-52 truncate ${isPreview() ? 'italic' : ''}`}>{look().label}</span>
+                  <Show
+                    when={renaming() === key && props.rename?.(tab)}
+                    fallback={<span class={`max-w-52 truncate ${isPreview() ? 'italic' : ''}`}>{look().label}</span>}
+                  >
+                    {(named) => (
+                      <NameInput
+                        class="field h-6 w-44 py-0 text-ui"
+                        value={named().value}
+                        label="Chat title"
+                        onDone={(name) => {
+                          setRenaming(undefined)
+                          if (name !== undefined && name.trim() !== named().value) named().set(name.trim())
+                        }}
+                      />
+                    )}
+                  </Show>
                   <button
                     type="button"
                     class={`flex h-5 w-5 items-center justify-center rounded-ui hover:bg-edge/60 ${
@@ -184,13 +208,15 @@ export function Group(props: GroupProps) {
               x={at().x}
               y={at().y}
               items={[
+                ...(renamable(at().key) ? [{ label: 'Rename', act: 'rename' as const }, 'line' as const] : []),
                 { label: 'Keep open', act: 'keep' as const, disabled: props.group.preview !== at().key },
                 { label: 'Close', hint: 'Ctrl+W', act: 'close' as const },
               ]}
               onAct={(act) => {
                 const key = at().key
                 setMenu(undefined)
-                if (act === 'keep') props.onKeep(key)
+                if (act === 'rename') setRenaming(key)
+                else if (act === 'keep') props.onKeep(key)
                 else props.onClose(key)
               }}
               onClose={() => setMenu(undefined)}

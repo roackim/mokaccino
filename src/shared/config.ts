@@ -147,7 +147,7 @@ export interface RoleEntry {
 }
 
 /** moka's defaults for a role's technical settings. */
-export const ROLE_DEFAULTS = { preserve_thinking: true, tool_timeout: 300 } as const
+export const ROLE_DEFAULTS = { preserve_thinking: true, tool_timeout: 0 } as const
 
 /** The `context.toml` keys mokaccino shows, with moka's defaults (its `_CONTEXT_SPEC`). */
 export const CONTEXT_KEYS = {

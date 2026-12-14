@@ -1,7 +1,7 @@
 /** The transcript folded from events: live and replayed alike. */
 import { describe, expect, it } from 'vitest'
 import type { Numbered, SessionEvent } from '../src/shared'
-import { emptyTranscript, fold, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
+import { emptyTranscript, fold, runningShells, thoughtFor, waiting, type Transcript } from '../src/renderer/src/transcript'
 import { ago, short } from '../src/renderer/src/format'
 import { callSummary, resultStatus, streams } from '../src/renderer/src/tools'
 
@@ -17,6 +17,53 @@ function transcriptOf(...events: Without<SessionEvent>[]): Transcript {
 }
 
 describe('the transcript', () => {
+  const started = (id: string, job: string) =>
+    ({
+      type: 'ToolResult',
+      id,
+      name: 'bash',
+      outcome: 'completed',
+      output: `Started in the background as ${job}. Its output comes in a later message when it ends.`,
+      answer: null,
+      rule: '',
+      message: '',
+    }) as const
+
+  it('follows a background command: its output between turns, then its end', () => {
+    const transcript = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'ToolCall', id: 'c1', name: 'bash', args: '{"command": "make", "background": true}' },
+      started('c1', 'bg1'),
+      { type: 'TurnEnded', outcome: 'done' },
+      { type: 'ToolOutput', id: 'c1', name: 'bash', stream: 'stdout', data: 'building\n' },
+    )
+    const [shell] = runningShells(transcript)
+    expect(shell?.background).toMatchObject({ job: 'bg1', output: 'building\n' })
+    expect(shell?.output).toMatch(/^Started in the background/)
+    fold(transcript, {
+      seq: 99,
+      at: 0,
+      event: { v: 1, type: 'BackgroundEnded', id: 'c1', job: 'bg1', outcome: 'done', how: 'exited with code 2 after 3s', seconds: 3, code: 2 },
+    })
+    expect(runningShells(transcript)).toEqual([])
+    expect(shell?.background?.ended).toEqual({ outcome: 'done', how: 'exited with code 2 after 3s', code: 2, seconds: 3 })
+  })
+
+  it('a background command read back ends with its note, or is gone with its moka', () => {
+    const transcript = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'ToolCall', id: 'c1', name: 'bash', args: '{"command": "a", "background": true}' },
+      started('c1', 'bg1'),
+      { type: 'ToolCall', id: 'c2', name: 'bash', args: '{"command": "b", "background": true}' },
+      started('c2', 'bg2'),
+      { type: 'BackgroundDone', message_id: 'n1', label: 'bg1 was killed by the user after 4s · a' },
+      { type: 'Restored' },
+    )
+    const tools = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts : []
+    expect(tools.map((tool) => (tool.kind === 'tool' ? tool.background?.ended?.outcome : undefined))).toEqual(['killed', 'gone'])
+    expect(runningShells(transcript)).toEqual([])
+  })
+
   it('draws a turn: the message, the thinking, the reply', () => {
     const { items } = transcriptOf(
       { type: 'User', text: 'hi' },

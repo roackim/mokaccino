@@ -136,6 +136,8 @@ export interface SessionInfo {
   settings: Settings
   /** What a running turn is doing right now (null between turns). */
   activity: Activity | null
+  /** Its background commands still running. */
+  background: number
   /** Its last turn ended (done or failed) while the user was not looking at it. */
   unseen: boolean
   /** Its moka runs with moka's config as it was before a save in the settings: a restart applies it. */

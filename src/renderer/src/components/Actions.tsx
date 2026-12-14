@@ -13,6 +13,10 @@ export interface MessageActions {
   openFile?: (path: string) => void
   /** Whether `path` (as the agent wrote it) names a file of the project. */
   isFile?: (path: string) => Promise<boolean>
+  /** An edit's diff shows open once decided (the settings'). */
+  expandEdits?: () => boolean
+  /** Shows a bash call's output in a terminal tab, read only. */
+  openOutput?: (call: string) => void
 }
 
 const Context = createContext<MessageActions>()

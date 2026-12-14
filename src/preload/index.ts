@@ -160,6 +160,8 @@ const api = {
   prompt: (id: string, text: string, images: PastedImage[] = []): Promise<void> =>
     invoke('core:prompt', id, text, images),
   stop: (id: string): Promise<void> => invoke('core:stop', id),
+  /** Stops one running command of the session (a background one), the turn going on. */
+  kill: (id: string, call: string): Promise<void> => invoke('core:kill', id, call),
   /** Approves the tool call `call`, which waits for approval. */
   approve: (id: string, call: string): Promise<void> => invoke('core:approve', id, call),
   /** Denies it; `reason` reaches the model. */

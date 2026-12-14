@@ -4,7 +4,7 @@
  * same ones). `fold` mutates: the window runs it inside a Solid store's
  * `produce`, tests on a plain object.
  */
-import type { Answer, ImageShown, Numbered, Question, Status, ToolOutcome } from '../../shared'
+import { backgroundJob, type Answer, type ImageShown, type Numbered, type Question, type Status, type ToolOutcome } from '../../shared'
 
 export interface Thinking {
   kind: 'thinking'
@@ -38,6 +38,16 @@ export interface Tool {
   diff: string
   /** The image it gave the model (a `read` of an image file). */
   image?: ImageShown
+  /** A bash call sent to the background: its job, its output as it comes, how it ended (none: it runs). */
+  background?: Background
+}
+
+export interface Background {
+  job: string
+  /** When it started (ms). */
+  started: number
+  output: string
+  ended?: { outcome: 'done' | 'failed' | 'killed' | 'gone'; how: string; code: number | null; seconds: number | null }
 }
 
 /** The agent's questions (one form for adjacent `ask` calls), and their answers. */
@@ -155,12 +165,28 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     case 'ToolStarted':
       toolPart(transcript, seq, at, event.id).state = 'running'
       return
-    case 'ToolOutput':
-      toolPart(transcript, seq, at, event.id).output += event.data
+    case 'ToolOutput': {
+      // A background command's, between turns too: to its call, wherever it is.
+      const running = runningBackground(transcript, event.id)
+      if (running) running.output += event.data
+      else toolPart(transcript, seq, at, event.id).output += event.data
+      return
+    }
+    case 'BackgroundEnded': {
+      const running = runningBackground(transcript, event.id)
+      if (running) running.ended = { outcome: event.outcome, how: event.how, code: event.code, seconds: event.seconds }
+      return
+    }
+    case 'Ready':
+    case 'Restored':
+      // A new moka (or a conversation read back): the background commands of before are gone.
+      for (const one of backgrounds(transcript)) one.ended ??= { outcome: 'gone', how: 'stopped: moka restarted', code: null, seconds: null }
       return
     case 'ToolResult': {
       const tool = toolPart(transcript, seq, at, event.id)
       Object.assign(tool, { state: 'done', outcome: event.outcome, output: event.output })
+      const job = event.outcome === 'completed' ? backgroundJob(event.name, event.output) : undefined
+      if (job) tool.background = { job, started: at, output: '' }
       if (event.image?.data) {
         tool.image = { n: 0, name: event.image.name, url: `data:${event.image.mime};base64,${event.image.data}` }
       }
@@ -182,9 +208,24 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     case 'Notice':
       items.push({ kind: 'notice', seq, level: event.level, text: event.message })
       return
-    case 'BackgroundDone':
+    case 'BackgroundDone': {
       items.push({ kind: 'background', seq, label: event.label })
+      // Read back (no BackgroundEnded then): its note says how it ended.
+      const [job, ...rest] = event.label.split(' ')
+      const one = backgrounds(transcript).findLast((tool) => tool.job === job && !tool.ended)
+      if (one) {
+        const how = rest.join(' ').split(' · ')[0]!
+        const code = /^exited with code (-?\d+)/.exec(how)
+        const after = /after (\d+)s/.exec(how)
+        one.ended = {
+          outcome: how.startsWith('was killed') ? 'killed' : code ? 'done' : 'failed',
+          how,
+          code: code ? Number(code[1]) : null,
+          seconds: after ? Number(after[1]) : null,
+        }
+      }
       return
+    }
     case 'CompactionStarted':
       items.push({ kind: 'compaction', seq, state: 'running', text: '' })
       return
@@ -227,6 +268,37 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     default:
       return
   }
+}
+
+/** The bash calls running in the background, oldest first. */
+export function runningShells(transcript: Transcript): Tool[] {
+  const found: Tool[] = []
+  for (const item of transcript.items) {
+    if (item.kind !== 'assistant') continue
+    for (const part of item.parts) if (part.kind === 'tool' && part.background && !part.background.ended) found.push(part)
+  }
+  return found
+}
+
+/** The background commands of the transcript, oldest first. */
+export function backgrounds(transcript: Transcript): Background[] {
+  const found: Background[] = []
+  for (const item of transcript.items) {
+    if (item.kind !== 'assistant') continue
+    for (const part of item.parts) if (part.kind === 'tool' && part.background) found.push(part.background)
+  }
+  return found
+}
+
+/** The background command of call `id`, still running (the latest first). */
+function runningBackground(transcript: Transcript, id: string): Background | undefined {
+  for (let at = transcript.items.length - 1; at >= 0; at--) {
+    const item = transcript.items[at]!
+    if (item.kind !== 'assistant') continue
+    const tool = item.parts.find((part): part is Tool => part.kind === 'tool' && part.id === id)
+    if (tool) return tool.background && !tool.background.ended ? tool.background : undefined
+  }
+  return undefined
 }
 
 /** The first message held joins the conversation, as moka's entry `id`. */
@@ -317,6 +389,16 @@ export function waiting(transcript: Transcript, status: Status | undefined): Wai
   for (const part of last.parts) {
     if (status === 'question' && part.kind === 'questions' && part.state === 'waiting') return { kind: 'questions', form: part }
     if (status === 'approval' && part.kind === 'tool' && part.state === 'waiting') return { kind: 'approval', tool: part }
+  }
+  return undefined
+}
+
+/** The tool call `id` in the transcript, if there. */
+export function findTool(transcript: Transcript, id: string): Tool | undefined {
+  for (const item of transcript.items) {
+    if (item.kind !== 'assistant') continue
+    const found = item.parts.find((part): part is Tool => part.kind === 'tool' && part.id === id)
+    if (found) return found
   }
   return undefined
 }

@@ -31,10 +31,20 @@ export interface Question {
 export type ToolOutcome = 'completed' | 'denied' | 'cancelled' | 'stopped' | 'error' | 'unknown'
 export type TurnOutcome = 'done' | 'failed' | 'stopped'
 
+/** A bash call's result when it went to the background: its job (`bg2`), else undefined. */
+export const backgroundJob = (name: string, output: string): string | undefined =>
+  name === 'bash' ? /^Started in the background as (bg\d+)\./.exec(output)?.[1] : undefined
+
 export type MokaEvent =
   | (Base<'Start'> & { message_id: string; role: 'user' | 'assistant' })
   | (Base<'Steered'> & { key: unknown; message_id: string })
   | (Base<'BackgroundDone'> & { message_id: string; label: string })
+  /**
+   * A background command (the call `id`, `job` bg1…) ended, told at once,
+   * between turns too (its note joins later, as `BackgroundDone`). While it
+   * runs, its output comes as `ToolOutput` with its call's id.
+   */
+  | (Base<'BackgroundEnded'> & { id: string; job: string; outcome: 'done' | 'failed' | 'killed'; how: string; seconds: number; code: number | null })
   | (Base<'Token'> & { text: string })
   | (Base<'Reasoning'> & { text: string; seconds: number | null })
   | (Base<'ToolCallDraft'> & { id: string; name: string; args: string })
@@ -127,6 +137,11 @@ type CoreEvent =
    * follow, read back from its file, replace the transcript.
    */
   | Base<'Reset'>
+  /**
+   * The events before it were read back from the conversation's file: a
+   * background command started then no longer runs (its moka is gone).
+   */
+  | Base<'Restored'>
 
 export type SessionEvent = MokaEvent | CoreEvent
 

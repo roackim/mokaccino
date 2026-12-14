@@ -613,6 +613,11 @@ means: it is on screen and the window has the focus.
   runs the queued messages as the next turn at once.
 - The running input's hint says the same: "Steer: the agent reads it
   after its current step".
+- **Background shells**: under the input, after the context, "3
+  background shells" in `doing` with a spinner, while some run; a click
+  lists them above (job, command, time; ▣ its output in a terminal tab,
+  ✕ stops it at once). Their bash line ends "background · 2m 14s",
+  then "background · exit 0 after …", failed or stopped.
 
 ## A sandbox's tab
 
@@ -717,6 +722,10 @@ In a terminal every other key is the shell's: Ctrl+W deletes a word,
 Ctrl+E, Ctrl+B, Ctrl+H, Ctrl+O, Esc are its own. The app keeps only
 Ctrl+` (and Ctrl+Shift+`), Ctrl+,, Ctrl+0…9, Ctrl+Tab, Ctrl+\\ (not the
 shell's quit), Ctrl+Shift+O and Ctrl+Shift+P there (Ctrl+P is the shell's).
+
+In a text field with text (the message input, a name being typed),
+Ctrl+W deletes the word before the cursor (or the selection), as in a
+shell; in an empty one it closes the tab.
 
 An approval or question panel takes focus when it appears, unless the input
 holds a draft: then focus stays in the input and Tab moves it to the panel.

@@ -604,6 +604,25 @@ after them. "I need to be able to modify the sandboxes myself."
    read-write, scratch), the environment, the other flags; moka's own
    until the first change, "Back to moka's" after.
 
+## 2026-12-14 — Background shells, shown
+
+The agent's background commands (`bash` with `background: true`) showed
+nowhere: their call looked done at once (the user: "we have NO WHERE in
+UI to show that").
+
+**Decided** (the user validated the design)
+
+1. **Under the input, "3 background shells"** while some run (as Claude
+   Code's); a click lists them: job, command, how long, its output in a
+   terminal tab, stop (one click, no confirmation). Background ones only:
+   the command a turn runs already spins in the transcript.
+2. **The bash line says what it is**: "background · 2m 14s" while it
+   runs, then "background · exit 0 after 3m 02s", failed, or stopped.
+3. **moka tells them as they go** (moka ebdf72f, on its dev): their
+   output as `ToolOutput` with the call's id, and `BackgroundEnded` the
+   moment one ends; `kill` stops one.
+4. A chat idle with shells running shows it in its row's icon.
+
 ## 2026-12-14 — v1.2.0
 
 **Decided**

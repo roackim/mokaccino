@@ -66,6 +66,7 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     dividerWidth: oneOf<Prefs['dividerWidth']>(given['dividerWidth'], [1, 2, 3], base.dividerWidth),
     sideColor: hex(given['sideColor'], base.sideColor),
     sidebarSide: oneOf<Prefs['sidebarSide']>(given['sidebarSide'], ['left', 'right'], base.sidebarSide),
+    expandEdits: bool(given['expandEdits'], base.expandEdits),
     previewTabs: bool(given['previewTabs'], base.previewTabs),
     deleteToTrash: bool(given['deleteToTrash'], base.deleteToTrash),
     confirmPermanentDelete: bool(given['confirmPermanentDelete'], base.confirmPermanentDelete),

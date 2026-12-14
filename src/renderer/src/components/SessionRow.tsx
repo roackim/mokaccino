@@ -1,7 +1,7 @@
 /**
  * A session as a row (the sidebar's, the project panel's Sessions): its
- * state icon and title, rename and delete on hover; and its state at a
- * glance (`sessionState`).
+ * state icon and title, rename and delete on hover and on a right click;
+ * and its state at a glance (`sessionState`).
  */
 import {
   Brain,
@@ -11,10 +11,12 @@ import {
   Pencil,
   PenLine,
   Shrink,
+  SquareTerminal,
   Trash2,
 } from 'lucide-solid'
 import { createSignal, Match, Show, Switch, type JSX } from 'solid-js'
 import { type SessionInfo } from '../../../shared'
+import { ContextMenu } from './ContextMenu'
 import { ToolIcon } from './ui/ToolIcon'
 import { NameInput } from './ui/NameInput'
 
@@ -35,6 +37,7 @@ export function SessionRow(props: SessionRowProps) {
   const [editing, setEditing] = createSignal(false)
   // Deleting takes two clicks: the trash, then "Delete?" (gone if the pointer leaves).
   const [confirming, setConfirming] = createSignal(false)
+  const [menu, setMenu] = createSignal<{ x: number; y: number }>()
   const active = () => props.active === props.session.id
   /** Bright while it does something, waits for you, has news, or is on screen; else dimmed. */
   const tone = () => {
@@ -49,9 +52,35 @@ export function SessionRow(props: SessionRowProps) {
 
   return (
     <div
-      class={`group relative flex h-7 items-center gap-1.5 rounded-ui pr-1 pl-1.5 ${active() ? 'bg-hover' : 'hover:bg-raised'}`}
-      onMouseLeave={() => setConfirming(false)}
+      class={`group relative flex h-7 items-center gap-1.5 rounded-ui pr-1 pl-1.5 ${active() ? 'bg-hover' : menu() ? 'bg-raised' : 'hover:bg-raised'}`}
+      onMouseLeave={() => !menu() && setConfirming(false)}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        setConfirming(false)
+        setMenu({ x: event.clientX, y: event.clientY })
+      }}
     >
+      <Show when={menu()}>
+        {(at) => (
+          <ContextMenu
+            x={at().x}
+            y={at().y}
+            items={[
+              { label: 'Open', act: 'open' as const },
+              { label: 'Rename', act: 'rename' as const },
+              'line',
+              { label: 'Delete', act: 'delete' as const, danger: true },
+            ]}
+            onAct={(act) => {
+              setMenu(undefined)
+              if (act === 'open') props.onSelect(props.session.id)
+              else if (act === 'rename') setEditing(true)
+              else setConfirming(true)
+            }}
+            onClose={() => setMenu(undefined)}
+          />
+        )}
+      </Show>
       <SessionIcon session={props.session} drafted={props.drafted(props.session.id)} />
       <Show
         when={editing()}
@@ -143,6 +172,10 @@ export function SessionIcon(props: { session: SessionInfo; drafted: boolean }) {
         <Match when={props.session.unseen && state() === 'done'}>
           <Dot class="bg-done" />
         </Match>
+        {/* Between turns, commands still running in the background. */}
+        <Match when={props.session.background}>
+          <SquareTerminal size={12} class="text-doing" />
+        </Match>
         <Match when={props.drafted}>
           <Pencil size={12} class="text-muted" />
         </Match>
@@ -164,6 +197,8 @@ function describe(session: SessionInfo, drafted: boolean): string {
     if (activity.doing === 'tool') return `Running ${activity.tool}`
     return activity.doing === 'thinking' ? 'Thinking' : activity.doing === 'writing' ? 'Writing' : 'Compacting'
   }
+  const shells = session.background === 1 ? '1 background shell running' : `${session.background} background shells running`
+  if (session.background) return drafted ? `${shells} · draft not sent` : shells
   if (drafted) return 'Draft not sent'
   const state = sessionState(session)
   const unseen = session.unseen ? ', not seen yet' : ''

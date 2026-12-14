@@ -124,12 +124,12 @@ describe('roles', () => {
 
   it('are read from their files, written back the same, and removed aside', async () => {
     const folder = temp()
-    const roles = checkRoles([role('careful'), role('loose', { tool_timeout: 0, color: '#ff8800', require_sandbox: true })])
+    const roles = checkRoles([role('careful'), role('loose', { tool_timeout: 600, color: '#ff8800', require_sandbox: true })])
     await writeRoles(folder, roles)
     expect((await readRoles(folder)).roles).toEqual(roles)
     await writeRoles(folder, roles.slice(0, 1))
     expect((await readRoles(folder)).roles.map((r) => r.name)).toEqual(['careful'])
-    expect(readFileSync(join(folder, 'roles', 'loose.toml.removed'), 'utf8')).toContain('tool_timeout = 0')
+    expect(readFileSync(join(folder, 'roles', 'loose.toml.removed'), 'utf8')).toContain('tool_timeout = 600')
   })
 
   it('keep what the form does not show, and say which file is not TOML', async () => {

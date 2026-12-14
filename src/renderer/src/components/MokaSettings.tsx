@@ -204,7 +204,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                   <Row label="Keep thinking" description="Send the model's earlier reasoning back with each request">
                     <Toggle on={role().preserve_thinking} label="Keep thinking" onChange={(preserve_thinking) => set({ preserve_thinking })} />
                   </Row>
-                  <Row label="Command time limit" description="Seconds a command may run; 0: none">
+                  <Row label="Command time limit" description="Seconds, when the model sets none; 0: no limit">
                     <NumberInput label="Command time limit" value={role().tool_timeout} onChange={(tool_timeout) => set({ tool_timeout })} />
                     <span class="text-small text-muted">s</span>
                   </Row>

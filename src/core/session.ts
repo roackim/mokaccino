@@ -108,6 +108,7 @@ export class Session extends EventEmitter<SessionEvents> {
   restore(events: SessionEvent[]): void {
     if (this.seq) throw new Error('the session already has events')
     for (const event of events) this.push(event)
+    if (events.length) this.push({ v: EVENT_SCHEMA, type: 'Restored' })
   }
 
   /**
@@ -216,6 +217,11 @@ export class Session extends EventEmitter<SessionEvents> {
   /** Stops the running turn. `stopped` is false when none ran. */
   async stop(): Promise<{ stopped: boolean }> {
     return this.connection().request('stop')
+  }
+
+  /** Stops one running command (a background one), the turn going on. */
+  async kill(id: string): Promise<void> {
+    await this.connection().request('kill', { id })
   }
 
   /** Approves a tool call that waits for approval. */

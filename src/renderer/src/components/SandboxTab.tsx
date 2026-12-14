@@ -25,6 +25,7 @@ import {
   type SessionInfo,
 } from '../../../shared'
 import { BUILD_FILE_NAMES, buildCommand, buildStarter, isContainer, sandboxCommand, sandboxPicture, shellLine } from '../../../core/sandbox-view'
+import { useSeconds } from '../clock'
 import { api } from '../api'
 import { clone, entryFile, freeName, load, loaded, mokaProblems, saved } from '../moka-config'
 import { ask as confirm, errorText } from '../notices'
@@ -387,13 +388,6 @@ function Chip(props: { children: JSX.Element; tone?: string; title?: string; onC
 }
 
 /** Seconds since `from`, ticking. */
-function useSeconds(from: () => number | undefined): () => number {
-  const [now, setNow] = createSignal(Date.now())
-  const timer = setInterval(() => setNow(Date.now()), 1000)
-  onCleanup(() => clearInterval(timer))
-  return () => Math.max(0, Math.round((now() - (from() ?? now())) / 1000))
-}
-
 /** The image, in the line: building (a click: its terminal), failed (likewise), built, or not built. */
 function ImageState(props: {
   sandbox: SandboxEntry

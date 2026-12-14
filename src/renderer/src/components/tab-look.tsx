@@ -43,6 +43,9 @@ export interface TabFacts {
   where?: string
   /** A file with unsaved changes. */
   dirty?: boolean
+  /** A bash call's command, and whether it still runs. */
+  command?: string
+  running?: boolean
 }
 
 /** How a tab shows: a chat by its title and state, a file or a diff by its name. */
@@ -69,6 +72,16 @@ export function tabLookOf(tab: Tab, facts: TabFacts): TabLook {
     const label = tab.title ?? (tab.n > 1 ? `Terminal ${tab.n}` : 'Terminal')
     const where = tab.sandbox ? `the sandbox ${tab.sandbox}` : (facts.where ?? 'the project')
     return { label, title: `${label}, in ${where}`, icon: tab.sandbox ? Shield : SquareTerminal, color: tab.sandbox ? TAB_COLORS.sandboxes : TAB_COLORS.terminal }
+  }
+  if (tab.kind === 'output') {
+    const command = facts.command ?? 'bash'
+    return {
+      label: command.length > 40 ? `${command.slice(0, 40)}…` : command,
+      title: `$ ${command}`,
+      icon: SquareTerminal,
+      tone: facts.running ? 'text-doing' : undefined,
+      color: TAB_COLORS.terminal,
+    }
   }
   if (tab.kind === 'commit') {
     const label = tab.hash === WORKTREE ? 'Uncommitted' : shortHash(tab.hash)

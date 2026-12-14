@@ -228,6 +228,11 @@ export function SettingsPage(props: {
                 />
               </Row>
             </Section>
+            <Section title="Chat" rule>
+              <Row label="Open edits" description="An edit's diff shows in the chat; off: a click opens it">
+                <Toggle on={props.prefs.expandEdits} label="Open edits" onChange={(on) => set({ expandEdits: on })} />
+              </Row>
+            </Section>
             <Section title="Code" rule>
               <Row label="Code colors" description="Syntax highlighting in code blocks">
                 <select

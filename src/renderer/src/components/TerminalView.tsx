@@ -37,7 +37,7 @@ api.onTerminalExit((id, code) => {
 const ended = (code: number | null) => `\r\n\x1b[2m[ended${code === null ? '' : ` with ${code}`}]\x1b[0m\r\n`
 
 /** xterm's theme: the terminal's colors (the settings'), the cursor in the accent. */
-const theme = (colors: Record<TerminalColor, string>, accent: string) => {
+export const theme = (colors: Record<TerminalColor, string>, accent: string) => {
   const { selection, ...rest } = colors
   // A selection in negative: its color behind, the background's for the text.
   return { ...rest, cursor: accent, cursorAccent: colors.background, selectionBackground: selection, selectionForeground: colors.background }
@@ -106,8 +106,26 @@ function make(id: string, look: Look): Live {
  * and a canvas does not count, so xterm would measure and draw with a
  * fallback (bold in another font, cells of the wrong width).
  */
-const fontsReady = (family: string, size: number): Promise<unknown> =>
+export const fontsReady = (family: string, size: number): Promise<unknown> =>
   Promise.all(['', 'bold ', 'italic ', 'italic bold '].map((face) => document.fonts.load(`${face}${size}px ${family}`))).catch(() => {})
+
+/**
+ * WebGL, loaded before opening: xterm's DOM renderer would add <style>
+ * elements, which the CSP refuses. Its context lost (a GPU reset): a new
+ * one while `alive()`, three times at most, then xterm's own.
+ */
+export function loadWebgl(term: Terminal, alive: () => boolean, left = 3): void {
+  try {
+    const addon = new WebglAddon()
+    addon.onContextLoss(() => {
+      addon.dispose()
+      if (left > 1 && alive()) loadWebgl(term, alive, left - 1)
+    })
+    term.loadAddon(addon)
+  } catch {
+    // No WebGL: xterm's own renderer.
+  }
+}
 
 /** Forgets terminal `id`'s xterm (its tab closed). */
 export function disposeTerminal(id: string): void {
@@ -141,23 +159,8 @@ export function TerminalView(props: {
     const one = existing ?? make(props.id, { family: props.fontFamily, size: props.fontSize, line: props.lineHeight, accent: props.accent, bold: props.bold, colors: props.colors })
     pane.append(one.host)
     if (!existing) {
-      // WebGL before opening: xterm's DOM renderer would add <style> elements, which the CSP refuses.
-      // Its context lost (a GPU reset): a new one, so the terminal never falls back to that renderer
-      // (xterm 6 has no canvas renderer); three times at most, then xterm's own.
       const id = props.id
-      const webgl = (left: number) => {
-        try {
-          const addon = new WebglAddon()
-          addon.onContextLoss(() => {
-            addon.dispose()
-            if (left > 1 && live.get(id) === one) webgl(left - 1)
-          })
-          one.term.loadAddon(addon)
-        } catch {
-          // No WebGL: xterm's own renderer.
-        }
-      }
-      webgl(3)
+      loadWebgl(one.term, () => live.get(id) === one)
       const opened = fontsReady(props.fontFamily, props.fontSize).then(() => {
         if (live.get(props.id) !== one) return
         one.term.open(one.host)

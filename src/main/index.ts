@@ -338,6 +338,7 @@ function serve(): void {
     return core.prompt(String(id), text, images ?? [])
   })
   handle('core:stop', (id) => core.stop(String(id)))
+  handle('core:kill', (id, call) => core.kill(String(id), String(call)))
   handle('core:approve', (id, call) => core.approve(String(id), String(call)))
   handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
   handle('core:answer', (id, answers) => core.answer(String(id), answers))

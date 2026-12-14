@@ -3063,3 +3063,87 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   moka's stdin, the JSON-RPC pipe, and ate the approvals
   (MOKA_ISSUES.md). vendor/moka at b8b9379 (moka's dev): commands get
   `/dev/null` as input.
+
+## Following the conversation (2026-12-14)
+
+- The transcript let go of its end whenever a scroll event came after
+  the content had grown again (a fast stream): far from the end, though
+  nobody scrolled. It now lets go only when the view moved up (the
+  user), and takes it again near the end, as before.
+- The view shrinking (the approval panel, a taller input) keeps it at
+  the end too: the scroller itself is observed, not only its content.
+
+## The setup agent kept minimal (2026-12-14)
+
+- The setup role's prompt gains "Keep it minimal" (the user: a podman
+  sandbox with GPUs took 75k tokens and ~100 tool calls): one `ask`
+  with the questions first, a short plan agreed, only what was asked,
+  the host checked once, one test once built (never the user's
+  project), stop and ask after two failed attempts at the same thing,
+  checks batched.
+- And the GPU flags (AMD: /dev/kfd, /dev/dri, the video and render
+  groups; NVIDIA: CDI or `--gpus all`), so the agent does not find
+  them by trial.
+
+## Chats: a right-click menu (2026-12-14)
+
+- A chat's row (sidebar, project panel): Open, Rename, Delete (Delete
+  asks as the trash does, "Delete?" on the row).
+- A chat's tab: Rename (the name typed in the tab), then Keep open and
+  Close as other tabs.
+
+## A reply's copy button (2026-12-14)
+
+- At the reply's end, right, on hover, no frame (it was a framed bar
+  over the top right corner, on a code block's own copy when the reply
+  began with one). Sticky at the bottom of the view: a long reply is
+  copied without scrolling back up.
+
+## A bash call in a terminal tab (2026-12-14)
+
+- A bash call's line has, on hover, "Open in a terminal tab": a tab
+  (`output`, kept, not across restarts) shows the command, then its
+  output in xterm (colors and escapes as a terminal draws them), live
+  while it runs, then `[exit N]` (red when it failed). Read only: no
+  input, no cursor; copy and select all on a right click.
+- Opened while it runs, the output stays as it streamed (stdout and
+  stderr as they came); opened after, moka's result is drawn (stderr
+  in red). The tab closes with its chat.
+
+## Ctrl+W in a text field (2026-12-14)
+
+- Ctrl+W in a text field with text deletes the word before the cursor
+  and the spaces after it (the selection, if any), as a shell's
+  unix-word-rubout; undoable (a delete as typed). An empty field: the
+  tab closes, as before.
+
+## Background shells (2026-12-14)
+
+- The transcript keeps a background command on its call (`background`:
+  job, start, output, how it ended), found by call id wherever it is
+  (its output and end come between turns). A new moka (`Ready`) or a
+  conversation read back (`Restored`, a core event pushed after the
+  replay) ends those still running as "stopped: moka restarted"; read
+  back, a `BackgroundDone` note ends its job by its label.
+- The core counts them per session (`SessionInfo.background`), for the
+  row's icon (a terminal in `doing`, between turns).
+- The output tab (`OutputView`) streams a background command's own
+  output, then `[exit N]`, `[failed: …]` or `[stopped]`.
+- vendor/moka at ebdf72f (moka's dev).
+
+## A command's time limit: the model's (2026-12-14)
+
+- moka dcd901c (its dev): a bash call may carry `timeout` (seconds);
+  without it the role's `tool_timeout` applies, now 0 (no limit) by
+  default (the user: "the llm can set timeout on its own, if not set
+  then no timeout"). Background commands too: a long build goes to the
+  background rather than being detached and polled with `sleep`.
+- mokaccino mirrors moka's role default (`ROLE_DEFAULTS.tool_timeout`
+  0); the role form's "Command time limit" applies when the model sets
+  none. vendor/moka at dcd901c; the bundle rebuilt.
+
+## Edits open or folded (2026-12-14)
+
+- Settings › Appearance › Chat › "Open edits" (`expandEdits`, on by
+  default): off, an edit's diff stays folded in the chat once decided;
+  a click opens it. It still shows in the approval panel while it waits.

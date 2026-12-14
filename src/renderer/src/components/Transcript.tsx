@@ -103,11 +103,17 @@ function Reply(props: { parts: Part[]; streaming: boolean }) {
               {(text) => (
                 <div class="group/reply relative my-3 text-chat">
                   <Markdown text={text().text} streaming={props.streaming && part === lastPart()} />
-                  {/* Over its top right corner, on hover. */}
+                  {/*
+                    Copy, on hover, at its end's right (clear of a code block's own copy, at the top):
+                    past the screen's bottom, it stays at the bottom of the view, so a long reply never
+                    needs scrolling back to copy.
+                  */}
                   <Show when={!(props.streaming && part === lastPart())}>
-                    <ActionBar class="-top-3.5 right-0 hidden group-hover/reply:flex">
-                      <CopyAction text={() => text().text} label="Copy the reply (markdown)" />
-                    </ActionBar>
+                    <div class="pointer-events-none sticky bottom-10 flex h-0 justify-end">
+                      <div class="pointer-events-auto hidden -translate-y-full rounded-ui bg-bg group-hover/reply:flex">
+                        <CopyAction text={() => text().text} label="Copy the reply (markdown)" />
+                      </div>
+                    </div>
                   </Show>
                 </div>
               )}

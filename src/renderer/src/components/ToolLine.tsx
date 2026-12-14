@@ -1,11 +1,13 @@
 import {
   Check,
   LoaderCircle,
+  SquareTerminal,
   X,
 } from 'lucide-solid'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { callSummary, prettyArgs, resultStatus, streams } from '../tools'
-import type { Tool } from '../transcript'
+import type { Background, Tool } from '../transcript'
+import { durationText, useSeconds } from '../clock'
 import { useActions } from './Actions'
 import { Diff } from './Diff'
 import { showImage } from './Lightbox'
@@ -20,8 +22,10 @@ import { Fold } from './ui/Fold'
  */
 export function ToolLine(props: { tool: Tool }) {
   const [closed, setClosed] = createSignal<boolean>()
-  // While it waits, its diff is in the approval panel: no need to show it twice.
-  const open = () => !(closed() ?? (!props.tool.diff || props.tool.state === 'waiting'))
+  const actions = useActions()
+  // While it waits, its diff is in the approval panel: no need to show it twice. Folded by the settings' choice too.
+  const open = () =>
+    !(closed() ?? (!props.tool.diff || props.tool.state === 'waiting' || actions?.expandEdits?.() === false))
   const setOpen = (value: boolean) => setClosed(!value)
   const result = () =>
     props.tool.outcome ? resultStatus(props.tool.outcome, props.tool.output) : { status: '', output: props.tool.output }
@@ -33,6 +37,13 @@ export function ToolLine(props: { tool: Tool }) {
 
   /** moka's rule: doing is orange, done ok green, done not ok red; queued (not started yet) is muted. */
   const tone = () => {
+    const background = props.tool.background
+    if (background) {
+      const ended = background.ended
+      if (!ended) return 'text-doing'
+      if (ended.outcome === 'done' && ended.code === 0) return 'text-done'
+      return ended.outcome === 'killed' || ended.outcome === 'gone' ? 'text-muted' : 'text-failed'
+    }
     if (props.tool.state === 'draft' || props.tool.state === 'called') return 'text-muted'
     if (props.tool.state !== 'done') return 'text-doing'
     if (failed()) return 'text-failed'
@@ -40,7 +51,6 @@ export function ToolLine(props: { tool: Tool }) {
     return 'text-done'
   }
 
-  const actions = useActions()
   /** The file a read, write or edit names: openable as a view. */
   const file = () => {
     if (!actions?.openFile || !['read', 'write', 'edit'].includes(props.tool.name)) return undefined
@@ -56,7 +66,7 @@ export function ToolLine(props: { tool: Tool }) {
     <div class="trail font-mono text-trail">
       <button
         type="button"
-        class="-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"
+        class="group/tool -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
@@ -79,8 +89,32 @@ export function ToolLine(props: { tool: Tool }) {
             </span>
           )}
         </Show>
-        <span class="ml-auto flex shrink-0 items-center gap-1 pl-2 font-ui text-small">
+        <span class="min-w-0 flex-1" />
+        {/* A bash call: its output in a terminal tab (on hover). */}
+        <Show when={props.tool.name === 'bash' && props.tool.id && actions?.openOutput}>
+          <span
+            role="button"
+            tabIndex={0}
+            class="hidden size-5 shrink-0 items-center justify-center rounded-ui text-muted group-hover/tool:flex hover:bg-hover hover:text-bright focus-visible:flex"
+            title="Open in a terminal tab"
+            aria-label="Open the output in a terminal tab"
+            onClick={(event) => {
+              event.stopPropagation()
+              actions!.openOutput!(props.tool.id)
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              event.stopPropagation()
+              actions!.openOutput!(props.tool.id)
+            }}
+          >
+            <SquareTerminal size={13} />
+          </span>
+        </Show>
+        <span class="flex shrink-0 items-center gap-1 pl-2 font-ui text-small">
           <Switch>
+            <Match when={props.tool.background}>{(background) => <BackgroundState background={background()} />}</Match>
             <Match when={props.tool.state === 'waiting'}>
               <span class="text-attention">waiting for you</span>
             </Match>
@@ -121,7 +155,7 @@ export function ToolLine(props: { tool: Tool }) {
       </Show>
       <Show when={open()}>
         <Fold onFold={() => setOpen(false)} />
-        <Show when={props.tool.diff} fallback={<ToolDetails tool={props.tool} output={result().output} />}>
+        <Show when={props.tool.diff} fallback={<ToolDetails tool={props.tool} output={props.tool.background?.output || result().output} />}>
           {(diff) => <EditDetails diff={diff()} output={result().output} ok={result().status === 'ok'} />}
         </Show>
       </Show>
@@ -210,6 +244,36 @@ function ToolDetails(props: { tool: Tool; output: string }) {
         </div>
       </Show>
     </div>
+  )
+}
+
+/** A background command's end of line: running and for how long, or how it ended. */
+function BackgroundState(props: { background: Background }) {
+  const seconds = useSeconds(() => (props.background.ended ? undefined : props.background.started))
+  const ended = () => props.background.ended
+  const took = () => (ended()?.seconds != null ? ` after ${durationText(ended()!.seconds!)}` : '')
+  return (
+    <Switch>
+      <Match when={!ended()}>
+        <LoaderCircle size={13} class="animate-spin text-doing" />
+        <span class="text-doing">background · {durationText(seconds())}</span>
+      </Match>
+      <Match when={ended()?.outcome === 'done' && ended()?.code === 0}>
+        <Check size={13} class="text-done" />
+        <span class="text-muted">background · exit 0{took()}</span>
+      </Match>
+      <Match when={ended()?.outcome === 'done'}>
+        <X size={13} class="text-failed" />
+        <span class="text-failed">background · exit {ended()!.code}{took()}</span>
+      </Match>
+      <Match when={ended()?.outcome === 'failed'}>
+        <X size={13} class="text-failed" />
+        <span class="text-failed" title={ended()!.how}>background · failed{took()}</span>
+      </Match>
+      <Match when={ended()}>
+        <span class="text-muted" title={ended()!.how}>background · stopped</span>
+      </Match>
+    </Switch>
   )
 }
 
