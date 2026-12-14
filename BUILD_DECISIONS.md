@@ -2302,7 +2302,7 @@ dropped, never reproduced).
   parts that throw (`app:log`); main's unhandled rejections and uncaught
   exceptions (a monitor: Electron's own handling is kept); the core's
   swallowed failures: a session's save, the end of a setup turn, `moka
-  check`, the default model, a sandbox adopted, a file set aside.
+  check`, the default model, a file set aside.
 - **The window's page crashed: loaded again** (`render-process-gone`),
   traced; at most three times a minute, so a page that crashes at once
   stays down rather than looping. `unresponsive` / `responsive` traced.
@@ -3020,3 +3020,8 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   project has none (the user: chats came up in bubblewrap in a project
   with none). It used to keep the sandbox picked last, in any project,
   when the project had none; only the project's own was put over it.
+- A chat run in a sandbox no longer makes it the project's default when
+  the project has none (the user: the default changes only when set).
+  mokaccino's git then runs on the host for such a project, with
+  `gitSafety` (no fsmonitor, hooks, repository filters, external diff or
+  textconv), as for a project whose agent runs on the host.

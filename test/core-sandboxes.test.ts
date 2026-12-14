@@ -10,7 +10,7 @@ import { env, open, settings, turnEnded, useCore } from './core-env'
 useCore()
 
 describe("a project's sandbox", () => {
-  it('is the first one a session of it runs in, never changed after', async () => {
+  it('is set in the window only, and new chats start in it', async () => {
     const sandboxes = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes')
     mkdirSync(sandboxes, { recursive: true })
     for (const name of ['wrap', 'other']) writeFileSync(join(sandboxes, `${name}.toml`), 'type = "bubblewrap"\n')
@@ -23,21 +23,18 @@ describe("a project's sandbox", () => {
       await core.prompt(id, 'hi')
       await ended
     }
-    // On the host: the project keeps none (git runs bare, as the agent).
+    // A chat run in a sandbox leaves the project's default alone: only the window sets it.
     await run(null)
     expect(await env.moka.projectSandbox(env.project)).toBeNull()
     await run('wrap')
-    expect(await env.moka.projectSandbox(env.project)).toBe('wrap')
-    await run('other')
-    expect(await env.moka.projectSandbox(env.project)).toBe('wrap')
-    // A new chat starts in it, unless told otherwise.
+    expect(await env.moka.projectSandbox(env.project)).toBeNull()
     const project = { host: 'local', path: env.project }
     const { server, model, role } = settings
-    expect((await core.create(env.project, { server, model, role })).settings.sandbox).toBe('wrap')
-    expect((await core.create(env.project, settings)).settings.sandbox).toBeNull()
-    // Chosen in the window.
+    // Chosen in the window: a new chat starts in it, unless told otherwise.
     await core.setProjectSandbox(project, 'other')
     expect(await core.projectSandbox(project)).toBe('other')
+    expect((await core.create(env.project, { server, model, role })).settings.sandbox).toBe('other')
+    expect((await core.create(env.project, settings)).settings.sandbox).toBeNull()
     await core.setProjectSandbox(project, null)
     expect(await core.projectSandbox(project)).toBeNull()
     // None for the project: a new chat runs in none, not in the one picked last (wrap, other).
