@@ -61,15 +61,20 @@ const TYPE_NOTES: Record<SandboxType, string> = {
 type Asked = SandboxMachine | { loading: true }
 const [machines, setMachines] = createStore<Record<string, Asked>>({})
 
-/** Asks `host` which backends it has and which images are built. */
-export function askMachine(host: string): void {
-  setMachines(host, { loading: true })
+/** Asks `host` which backends it has and which images are built; `quiet`: what it said stays shown meanwhile. */
+export function askMachine(host: string, quiet = false): void {
+  if (!quiet || !machines[host]) setMachines(host, { loading: true })
   api
     .sandboxMachine(host)
     .then((machine) => setMachines(host, reconcile(machine)))
     .catch((failure: Error) =>
       setMachines(host, { backends: { bubblewrap: false, podman: false, docker: false }, images: {}, error: errorText(failure) }),
     )
+}
+
+/** Asks again every machine already asked (an image may have been built: the agent of a setup session). */
+export function askMachinesAgain(): void {
+  for (const host of Object.keys(machines)) askMachine(host, true)
 }
 
 const machineOf = (host: string): SandboxMachine | undefined => {

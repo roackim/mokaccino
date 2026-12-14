@@ -34,9 +34,8 @@ export interface AnswerBinding extends Answering {
  * What waits for the user, pinned above the input: a tool call to approve,
  * or the agent's questions. It takes the focus when it appears, and the
  * input becomes its own (a draft is set aside, back after); unless a draft
- * is being typed: then the keys stay the draft's (a `y` must not approve,
- * Enter must not answer), until Tab or a click moves the focus here, or the
- * draft is sent or cleared.
+ * is being typed: then the keys stay the draft's (Enter must not answer),
+ * until Tab or a click moves the focus here, or the draft is sent or cleared.
  */
 export function Pending(props: PendingProps) {
   let panel: HTMLDivElement | undefined
@@ -58,6 +57,25 @@ export function Pending(props: PendingProps) {
     if (engaged()) return
     setEngaged(true)
     props.onAnswering(held)
+  }
+  /**
+   * Focus come by a press (a button's mousedown): engaged only once the
+   * press is over. Engaging swaps the input's draft for the panel's own
+   * text, which may change its height and so move the panel: the release
+   * then lands off the button, and the click never happens.
+   */
+  let pressing = false
+  const engageAfterPress = () => {
+    if (!pressing) return engage()
+    window.addEventListener(
+      'pointerup',
+      () => {
+        pressing = false
+        // After the click the release makes.
+        setTimeout(engage)
+      },
+      { once: true },
+    )
   }
   createEffect(
     on(key, () => {
@@ -86,7 +104,8 @@ export function Pending(props: PendingProps) {
         ref={panel}
         data-pending
         tabIndex={-1}
-        onFocusIn={engage}
+        onPointerDown={() => (pressing = !engaged())}
+        onFocusIn={engageAfterPress}
         class={`mx-auto chat-column border border-attention/70 bg-bg px-3.5 py-3 ${
           // The panel and the input below are one frame.
           joined() ? 'rounded-t-box border-b-0' : 'rounded-box'
@@ -125,7 +144,7 @@ function focusFirst(panel: HTMLElement, input?: () => void): void {
 /**
  * A tool call to approve. The panel and the message input are one frame, as
  * for the questions: the input is "what to do instead", sent with a deny.
- * Keys: y approves, n denies; ← → ↑ move between the two; ↓ to the input.
+ * Keys: ← → ↑ move between the two; ↓ to the input.
  */
 function Approval(props: PendingProps & { tool: Tool }) {
   const [instead, setInstead] = createSignal('')
@@ -162,9 +181,7 @@ function Approval(props: PendingProps & { tool: Tool }) {
       onKeyDown={(event) => {
         if (event.target instanceof HTMLTextAreaElement || event.ctrlKey || event.altKey || event.metaKey) return
         const on = document.activeElement
-        if (event.key === 'y') approve()
-        else if (event.key === 'n') deny()
-        else if (['ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(event.key)) {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(event.key)) {
           ;(on === approveButton ? denyButton : approveButton).focus()
         } else if (event.key === 'ArrowDown') props.focusInput()
         else return
@@ -192,12 +209,10 @@ function Approval(props: PendingProps & { tool: Tool }) {
       </Show>
       <div class="mt-3 flex items-center gap-2">
         <button ref={approveButton} type="button" data-autofocus class="button-approve" onClick={approve}>
-          <Check size={14} />
-          Approve <kbd>y</kbd>
+          Approve
         </button>
         <button ref={denyButton} type="button" class="button-deny" onClick={deny}>
-          <X size={14} />
-          Deny <kbd>n</kbd>
+          Deny
         </button>
         <span class="ml-auto text-small text-muted">← → to move · ↓ to say what to do instead</span>
       </div>

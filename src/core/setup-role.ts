@@ -71,7 +71,7 @@ run_args    = ["--userns=keep-id"]
 - The image must have \`python3\`: moka runs its worker with it. \`python:3.12-slim\` has it; for other bases (debian, ubuntu, node…) install it.
 - End the file with \`WORKDIR /workspace\`.
 - Build it yourself: \`podman build -t <image> -f <folder>/sandboxes/<dockerfile> <folder>/sandboxes\` (docker the same). The build context is the sandboxes folder, not the project. The user approves the command; read the output, fix the file and build again until it works.
-- A sandbox whose image is missing does not start: always build after changing the file.
+- A sandbox whose image is missing does not start: always build after changing the build file.
 
 ## Changing a sandbox
 
@@ -84,7 +84,7 @@ run_args    = ["--userns=keep-id"]
 
 - Read a file before changing it; change only what was asked; keep its comments.
 - Ask before overwriting or deleting a file.
-- Write the sandbox file last, once its image is built, so a half-done sandbox is never offered.
+- Write the sandbox file first, as soon as its backend and name are agreed (with \`image\` and \`dockerfile\` for a container): the user then sees it in mokaccino at once, marked not built until its image is. Then the build file, then build it.
 - At the end, say in a few lines what the sandbox has. mokaccino then shows the user a card to use it in the session they came from; there are no slash commands to run.
 - A change to a sandbox applies when a session starts with it: sessions already using it are restarted by the user.
 `

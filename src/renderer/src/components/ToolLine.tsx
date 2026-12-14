@@ -121,14 +121,32 @@ export function ToolLine(props: { tool: Tool }) {
       </Show>
       <Show when={open()}>
         <Fold onFold={() => setOpen(false)} />
-        <ToolDetails tool={props.tool} output={result().output} />
+        <Show when={props.tool.diff} fallback={<ToolDetails tool={props.tool} output={result().output} />}>
+          {(diff) => <EditDetails diff={diff()} output={result().output} ok={result().status === 'ok'} />}
+        </Show>
       </Show>
     </div>
   )
 }
 
 /**
- * An expanded call: what was asked (the command, the diff, or the arguments
+ * An expanded edit: its diff, one box; under it what the tool said, unless
+ * it is only moka's `[OK] Wrote …` (the line's mark says it already).
+ */
+function EditDetails(props: { diff: string; output: string; ok: boolean }) {
+  const said = () => (props.ok && /^\[OK\]/.test(props.output.trim()) ? '' : props.output.trim())
+  return (
+    <div class="mt-1 mb-2 ml-6">
+      <Diff diff={props.diff} />
+      <Show when={said()}>
+        <pre class={`mt-1.5 px-1 text-small whitespace-pre-wrap ${props.ok ? 'text-muted' : 'text-failed/90'}`}>{said()}</pre>
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * An expanded call: what was asked (the command, or the arguments
  * as name and value), then the output, each copyable.
  */
 function ToolDetails(props: { tool: Tool; output: string }) {
@@ -139,12 +157,7 @@ function ToolDetails(props: { tool: Tool; output: string }) {
 
   return (
     <div class="mt-1 mb-2 ml-6 overflow-hidden rounded-box border border-line bg-panel">
-      <Show when={props.tool.diff}>
-        <div class="p-2">
-          <Diff diff={props.tool.diff} />
-        </div>
-      </Show>
-      <Show when={!props.tool.diff && (command() || rest().length)}>
+      <Show when={command() || rest().length}>
         <div class="group/ask relative flex flex-col gap-1 border-b border-line px-3 py-2.5">
           <Show when={command()}>
             <div class="pr-8 break-all whitespace-pre-wrap text-bright">

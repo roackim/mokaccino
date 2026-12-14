@@ -219,7 +219,7 @@ Decisions made while building, phase by phase, that `design_base.md`,
 - **The panel:**
   - It is pinned above the input, with an `attention` border.
   - An approval shows: the command for `bash`, the diff for an edit, the
-    arguments otherwise. Then Approve (`y`), Deny (`n`), and an optional
+    arguments otherwise. Then Approve, Deny, and an optional
     reason the agent reads (Enter denies with it).
   - A question form shows each question's options as toggle buttons (radio,
     or checkboxes when `multiple`), plus a free-text field. Then Send and
@@ -3025,3 +3025,41 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
   mokaccino's git then runs on the host for such a project, with
   `gitSafety` (no fsmonitor, hooks, repository filters, external diff or
   textconv), as for a project whose agent runs on the host.
+
+## Approval buttons (2026-12-14)
+
+- Approve and Deny are text only: no ✓ / ✕ icons, no `y` / `n` keys
+  (the user: the keys did not work, the icons were clunky). The focus
+  is often in the input ("what to do instead"), where y and n must
+  type; Enter on the focused button, or a click, answers.
+
+## Seeing a sandbox while the agent makes it (2026-12-14)
+
+- The setup role writes the sandbox file first (once backend and name
+  are agreed), then the build file, then builds: it was written last,
+  so a sandbox being built showed nowhere (the user: "I can't see the
+  sandbox the agent is building"). It shows as "not built" meanwhile.
+- moka's config changed on disk (the watcher) also drops the pickers'
+  lists and asks them again, and asks the machines for their images
+  again (quietly: what they said stays shown); so does a setup
+  session's turn ending (an image built changes no file).
+
+## An edit's expanded line (2026-12-14)
+
+- An edit or write, expanded, is its diff alone, one box (it was the
+  diff's box inside the details' box: a double wall). moka's
+  `[OK] Wrote …` is not shown (the line's mark says it); any other
+  output goes under the diff, muted (red when the call failed).
+
+## A click on the approval panel lost (2026-12-14)
+
+- A panel that came while a draft was typed takes the input once
+  focused; a click's mousedown focused it, the input swapped the draft
+  for the panel's text (a new height), the panel moved, and the release
+  landed off the button: no click (the user: "approve / deny sometimes
+  stalls, clicking does nothing"). Focus from a press now engages the
+  panel once the press is over (after its click).
+- The stall seen live was moka's: a background `podman run -i` read
+  moka's stdin, the JSON-RPC pipe, and ate the approvals
+  (MOKA_ISSUES.md). vendor/moka at b8b9379 (moka's dev): commands get
+  `/dev/null` as input.

@@ -3,6 +3,22 @@
 moka bugs and rough edges found while building mokaccino. Not fixed here:
 moka is changed in its own repo.
 
+## A tool's command reads moka's own input (2026-12-14)
+
+`bash` commands get moka's stdin. Under `moka serve` that is the
+JSON-RPC pipe: a command that reads its input (`podman run -i`, `cat`,
+`read`, `python -`…) eats the lines mokaccino sends, so `approve`,
+`deny`, `stop` and the rest never reach moka. Seen live: a background
+`podman run -i` (bg4 of a setup session) held fd 0 with moka, and
+Approve did nothing.
+
+- Where: `moka_code/worker.py`, `run_shell`'s `create_subprocess_shell`
+  (no `stdin=`); likewise the image build in `sandbox.py`
+  (`create_subprocess_exec`, ~line 386). In a sandbox the worker's stdin
+  is its own protocol pipe: same risk there.
+- Fixed on moka's `dev` (b8b9379): `/dev/null` as the input of `bash`
+  (async and sync) and of the image build; tested in `test_worker.py`.
+
 ## `retry_attempts = 0` sends nothing
 
 `servers.toml` `retry_attempts = 0` makes `Endpoint.stream` loop over

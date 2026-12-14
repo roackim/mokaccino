@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { busyStatus, accentColor, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
+import { busyStatus, inTurn, accentColor, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
 import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
 import { dirtyKeys, disposeEditor, editorKey, isDirty, moveEditor, saveEditor } from './components/Editor'
@@ -21,7 +21,7 @@ import { ask, call, failed, notify } from './notices'
 import { ChangesPanel } from './components/ChangesPanel'
 import { RolePanel } from './components/RolePanel'
 import { MokaRolesPage } from './components/MokaSettings'
-import { askMachine, blankSandbox, buildLine, SandboxTab } from './components/SandboxTab'
+import { askMachine, askMachinesAgain, blankSandbox, buildLine, SandboxTab } from './components/SandboxTab'
 import { builds, buildKey, markShown, startBuild } from './sandbox-builds'
 import { newSandbox, sandboxDraft, sandboxId } from './sandbox-edits'
 import { Group, type TabLook } from './components/Group'
@@ -230,7 +230,10 @@ export function App() {
       if (known.held) known.held.push(numbered)
       else known.apply(numbered)
     })
+    // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each update
     const offSession = api.onSession((info) => {
+      // A setup session's turn ended: its images may be built now.
+      if (info.setup && inTurn(sessions[info.id]?.status) && !inTurn(info.status)) askMachinesAgain()
       setOutOfReach(info.id, undefined!)
       setSessions(info.id, reconcile(info))
     })
@@ -284,7 +287,13 @@ export function App() {
     const offChime = api.onChime(chime)
     const offPrefs = api.onPrefs(setPrefs)
     void api.prefs().then(setPrefs)
+    // moka's config changed on disk (the agent of a setup session, a hand edit): the pickers' lists and the images, asked again.
+    const offMoka = api.onMokaChanged(() => {
+      refreshLists()
+      askMachinesAgain()
+    })
     onCleanup(() => {
+      offMoka()
       offChime()
       offPrefs()
       offShow()
@@ -738,10 +747,14 @@ export function App() {
    * screen and the open chat's, and the servers are checked again.
    */
   const mokaSaved = () => {
+    refreshLists()
+    checkModels(true)
+  }
+  /** The lists dropped, asked again for the project on screen and the open chat's. */
+  const refreshLists = () => {
     setLists(reconcile({}))
     const open = [shownProject(), active() ? sessions[active()!]?.project : undefined].filter((one): one is Project => !!one)
     for (const project of new Map(open.map((one) => [projectKey(one), one])).values()) loadLists(project)
-    checkModels(true)
   }
   // The project on screen: its lists (roles, sandboxes) asked for once.
   createEffect(() => {

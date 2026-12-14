@@ -600,8 +600,8 @@ means: it is on screen and the window has the focus.
 - **An approval** is one frame with the message input, as the questions
   are: the input below is "tell the agent what to do instead"; Enter (or
   the red Deny in the bar) denies with that text as the reason. Approve
-  is outlined green (✓), Deny outlined red (✕), both filled softly on
-  hover and focus. Keys: y / n; ← → ↑ move between the two; ↓ goes to the
+  is outlined green, Deny outlined red, text only, both filled softly on
+  hover and focus. Keys: ← → ↑ move between the two; ↓ goes to the
   input, ↑ at its start comes back. The panel always takes the focus; a
   draft set aside comes back once it is answered.
 - **A message sent while a turn runs** is not in the conversation yet: it
