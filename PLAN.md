@@ -23,9 +23,11 @@ slice and builds on the previous one.
 "v1.0.0, the rest in v1.1"). **v1.1.0 (2026-12-12):** onboarding and
 settings instead (the tour, the command palette, the Servers page,
 default-sandbox signs). **v1.2.0 (2026-12-14):** sandboxes redone
-instead (one list, one editor, what the tools see editable). **v1.3:**
-11e, the user's check of phase 12 and of what was only seen headless, the
-logo.
+instead (one list, one editor, what the tools see editable).
+**v1.3.0 (2026-12-14):** the user's workflow instead (background shells,
+a command's output in a tab, chats' menus, the transcript kept at its
+end). **v1.4:** 11e, the user's check of phase 12 and of what was only
+seen headless, the logo.
 
 ## Why this order
 

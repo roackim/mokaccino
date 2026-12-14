@@ -5,8 +5,14 @@ it points to.
 
 ## Where things stand (2026-12-14)
 
-- **v1.2.0 is released** (the `.deb`, from `main`; moka at 43639aa, its
-  first change since 1.0.0: `base_args`, the worker at
+- **v1.3.0 is released** (the `.deb`, from `main`; moka at dcd901c, on
+  moka's dev, not on GitHub yet: a command's input is /dev/null,
+  background commands told as they go, the model's own time limit, none
+  by default). In 1.3: background shells under the input, a bash call's
+  output in a terminal tab, chats' right-click menus, the transcript
+  keeping to its end, the setup agent kept minimal, approvals that answer
+  a click, a reply's copy at its end, edits foldable, Ctrl+W in text.
+- **v1.2.0** (moka 43639aa: `base_args`, the worker at
   `/opt/moka_worker.py`). In 1.2: sandboxes as one list and one editor
   (a tab each, built out of sight, the agent asked from it), what the
   tools see editable (folders, environment, flags), a project's terminals
@@ -14,7 +20,7 @@ it points to.
   sandbox or none (set by hand only), no tab reopened by itself. Before:
   1.1 (the tour, the command palette, the Servers page, the panels) and
   1.1.1 (the terminal relay in the package, sandboxed diffs fast). Next
-  is v1.3: 11e (a dropped connection), the user's checks, the logo
+  is v1.4: 11e (a dropped connection), the user's checks, the logo
   (`PLAN.md`).
 
 - **Done:** phases 0–6 of `PLAN.md` (core, live transcript, approvals and

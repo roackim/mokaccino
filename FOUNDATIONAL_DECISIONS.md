@@ -604,6 +604,20 @@ after them. "I need to be able to modify the sandboxes myself."
    read-write, scratch), the environment, the other flags; moka's own
    until the first change, "Back to moka's" after.
 
+## 2026-12-14 — v1.3.0
+
+**Decided**
+
+1. **This is v1.3.0** (the user: "lets make all of this a release"):
+   since 1.2.0, background shells shown, a bash call's output in a
+   terminal tab, the model's own time limit on a command (none by
+   default), chats' right-click menus, the transcript kept at its end,
+   the setup agent kept minimal, and fixes (approvals that lost a click,
+   a command eating moka's input). New features, and moka changed
+   (dcd901c, on its dev): a minor version.
+2. What v1.3 was to hold (11e, the user's checks, the logo) moves to
+   **v1.4**.
+
 ## 2026-12-14 — Background shells, shown
 
 The agent's background commands (`bash` with `background: true`) showed
