@@ -28,10 +28,10 @@ instead (one list, one editor, what the tools see editable).
 a command's output in a tab, chats' menus, the transcript kept at its
 end). **v1.4.0 (2026-12-14):** a project runs in a sandbox instead (one
 container, started, stopped, restarted from the app; instruction files
-per role). **v1.5:** 11e, the user's check of phase 12 and of what was
-only seen headless, the logo; the sandbox setup rethought (the
-user, 2026-12-14: "maybe we need to rethink the sandbox setup"; its
-agent tests a sandbox in use, its container shared now).
+per role). **v1.5.0 (2026-12-16):** the sandbox setup rethought instead
+(no sandbox tab: the panel, the files in the editor, agents as chats),
+git on the project's machine. **v1.6:** 11e, the user's check of phase
+12 and of what was only seen headless, the logo.
 
 ## Why this order
 

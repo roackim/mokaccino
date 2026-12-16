@@ -610,6 +610,18 @@ after them. "I need to be able to modify the sandboxes myself."
    read-write, scratch), the environment, the other flags; moka's own
    until the first change, "Back to moka's" after.
 
+## 2026-12-16 — v1.5.0
+
+**Decided**
+
+1. **This is v1.5.0** (the user: "maybe version 1.5 ?"): since 1.4.0, the
+   sandboxes reworked (no sandbox tab: the panel, the files in the
+   editor, agents as chats), git on the project's machine, the window
+   faster, compaction at a number of tokens too (moka 4ddf698, on its
+   dev).
+2. What v1.5 was to hold (11e, the user's checks, the logo) moves to
+   **v1.6**.
+
 ## 2026-12-16 — No sandbox tab
 
 The sandbox's tab (its header, strip, overview, the new-sandbox screen)

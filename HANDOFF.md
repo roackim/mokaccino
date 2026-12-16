@@ -5,23 +5,19 @@ it points to.
 
 ## Where things stand (2026-12-16)
 
-- **Since 1.4.0, not committed yet** (the user reviews first): projects
-  start folded, and **the sandboxes redesigned** (FOUNDATIONAL_DECISIONS.md,
-  2026-12-15; design/sandboxes.md): a sandbox's life as one strip (files →
-  image → container), its tab an overview with its agent inside (the
-  agent's chats out of every list), its files as file tabs, the panel and
-  the sidebar's popover, Settings › Sandboxes, sandboxes stopped on quit,
-  old images pruned, and a reset for every chat. moka at **4ddf698** (its
-  dev): image size and build time in its list, builds labelled,
-  `moka sandbox prune`. Then (2026-12-16) the user's feedback: shields
-  green only while their sandbox runs, with its menu on a right-click;
-  the container line redone; a long chat opens in 0.5 s, not ~2 s; the
-  commit message shown. And git runs on the project's machine, never
-  through moka (FOUNDATIONAL_DECISIONS.md, 2026-12-16): its answers kept
-  in the window and shown at once, the commits next to the open one read
-  ahead, a spinner in the middle of whatever is being read. All of it
-  uncommitted: the user reviews first.
-- **v1.4.0 is released** (the `.deb`, from `main`; moka at f73800a, on
+- **v1.5.0 is released** (the `.deb`, from `main`; moka at 4ddf698, on
+  moka's dev, not on GitHub yet: image size and build time in its list,
+  builds labelled, `moka sandbox prune`, compaction at a number of tokens
+  too). In 1.5: no sandbox tab (a sandbox is its files in the editor; its
+  state and actions in the Sandboxes panel, the popover and the menus; a
+  new one or a change asked of an agent in a chat tab), shields green
+  only while their sandbox runs, with its menu on a right-click; git on
+  the project's machine, never through moka, its answers kept and read
+  ahead; a long chat opens in 0.5 s, not ~2 s; a commit's message
+  folded; Containerfiles highlighted; the shells bar counting the running
+  ones. Next is v1.6: 11e (a dropped connection), the user's checks, the
+  logo (`PLAN.md`).
+- **v1.4.0** (moka at f73800a, on
   moka's dev, not on GitHub yet: one container per sandbox and project,
   `moka sandbox status|start|stop|restart`, `moka shell --no-start`, a
   role's `instruction_files`). In 1.4: a project runs in a sandbox
@@ -42,9 +38,7 @@ it points to.
   in its sandbox, every role colored, a new chat in the project's default
   sandbox or none (set by hand only), no tab reopened by itself. Before:
   1.1 (the tour, the command palette, the Servers page, the panels) and
-  1.1.1 (the terminal relay in the package, sandboxed diffs fast). Next
-  is v1.5: 11e (a dropped connection), the user's checks, the logo, the
-  sandbox setup rethought (`PLAN.md`).
+  1.1.1 (the terminal relay in the package, sandboxed diffs fast).
 
 - **Done:** phases 0–6 of `PLAN.md` (core, live transcript, approvals and
   questions, projects and sessions, settings bar), then a long UI pass with
