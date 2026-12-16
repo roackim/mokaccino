@@ -11,9 +11,9 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { access, constants, readdir, readFile, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
-import type { ConfigProblem, SandboxAction, SandboxContainer, SandboxRun, SandboxType, SessionEvent } from '../shared'
+import type { ConfigProblem, OldImage, SandboxAction, SandboxContainer, SandboxRun, SandboxType, SessionEvent } from '../shared'
 import { replayEvents } from './replay'
-import { GIT_FILES, gitFiles, localBring, localFolders, localBytes, localChange, localEntries, localFiles, localGit, localWalk, sandboxGitArgs, type DirEntry, type FileBytes, type FileChange } from './project-files'
+import { localBring, localFolders, localBytes, localChange, localEntries, localFiles, localGit, type DirEntry, type FileBytes, type FileChange } from './project-files'
 
 /** Each sandbox backend's program. */
 export const BACKEND_PROGRAMS: Record<SandboxType, string> = { bubblewrap: 'bwrap', podman: 'podman', docker: 'docker' }
@@ -60,16 +60,14 @@ export interface MokaCheck {
 
 /** How long a project's sandbox is taken as read (ms): one change is seen within it. */
 const SANDBOX_KEPT = 10_000
-/** The longest a git, or `moka project`, may take (ms): a container that starts, a big repository. */
-const GIT_TIME = 60_000
+/** The longest `moka project` may take (ms). */
+const PROJECT_TIME = 60_000
 /** How long `moka sandbox status` may take (it asks the runtime), and an action (a container started: its image may be pulled). */
 const STATUS_TIME = 30_000
 const ACT_TIME = 300_000
-/** `sandboxGit`'s answer when the sandbox's container is stopped. */
-const STOPPED = Symbol('stopped')
 
 /** `moka sandbox status --json`'s answer, checked. */
-export function readSandboxRuns(text: string): SandboxRun[] {
+function readSandboxRuns(text: string): SandboxRun[] {
   const data = JSON.parse(text) as { sandboxes?: unknown }
   if (!Array.isArray(data.sandboxes)) throw new Error('moka sandbox status: not understood')
   return data.sandboxes.flatMap((one: unknown): SandboxRun[] => {
@@ -89,6 +87,24 @@ export function readSandboxRuns(text: string): SandboxRun[] {
     })
     return [{ name: item['name'], type: item['type'], containers }]
   })
+}
+
+/** `moka sandbox prune --json`'s answer, checked (times in ms). */
+export function readPrune(text: string): { images: OldImage[]; removed: string[] } {
+  const data = JSON.parse(text) as { images?: unknown; removed?: unknown }
+  const images = (Array.isArray(data.images) ? data.images : []).flatMap((one: unknown): OldImage[] => {
+    const item = one as Record<string, unknown> | null
+    if (!item || typeof item['id'] !== 'string') return []
+    return [{
+      id: item['id'],
+      sandbox: String(item['sandbox'] ?? ''),
+      runtime: String(item['runtime'] ?? ''),
+      ...(typeof item['size'] === 'number' && { size: item['size'] }),
+      ...(typeof item['created'] === 'number' && { created: Math.round(item['created'] * 1000) }),
+    }]
+  })
+  const removed = Array.isArray(data.removed) ? data.removed.filter((one): one is string => typeof one === 'string') : []
+  return { images, removed }
 }
 
 /** The last line of what moka said on stderr, its `moka: ` left out. */
@@ -223,26 +239,16 @@ export class Moka {
 
   /**
    * A project's files where moka runs, relative (quick open; at most
-   * `FILES_LIMIT`): git's, in the project's sandbox when it has one (see
-   * `projectGit`), else a walk.
+   * `FILES_LIMIT`): git's (as `projectGit`), else a walk.
    */
   async projectFiles(root: string): Promise<string[]> {
     await this.ready()
-    const sandbox = await this.projectSandbox(root)
-    if (sandbox === null) return this.bareFiles(root)
-    const listed = await this.sandboxGit(root, sandbox, GIT_FILES).catch(() => null)
-    if (listed === STOPPED) return this.bareFiles(root)
-    return listed !== null ? gitFiles(listed) : this.projectWalk(root)
+    return this.bareFiles(root)
   }
 
   /** The files with git on the host (with `gitSafety`), else a walk. */
   protected bareFiles(root: string): Promise<string[]> {
     return localFiles(root)
-  }
-
-  /** The files by a walk, no git. */
-  protected projectWalk(root: string): Promise<string[]> {
-    return localWalk(root)
   }
 
   /** A file of a project where moka runs: its bytes, unless too big (never outside `root`). */
@@ -262,33 +268,21 @@ export class Moka {
 
   /**
    * git in a project where moka runs (status, diff, show): its output; null
-   * when not a repository. git gets the agent's limits (the agent can write
-   * `.git/config`, which names commands git runs): in the project's sandbox
-   * when it has one, through moka (`sandboxGitArgs`); bare, with
-   * `gitSafety`, when it has none (its agent runs on the host anyway).
-   * Throws when the sandbox cannot run git (not ready, no git in it).
+   * when not a repository. On the project's machine, with `gitSafety`,
+   * whether the project has a sandbox or not (FOUNDATIONAL_DECISIONS.md,
+   * 2026-12-16): nothing its config names runs (a sandboxed agent can write
+   * `.git/config`), and a call costs git's own few ms. Through moka, in the
+   * sandbox's container, it cost 0.15 to 0.3 s each, and protected nothing
+   * more: a stopped container already fell back to this.
    */
   async projectGit(root: string, args: string[]): Promise<string | null> {
     await this.ready()
-    const sandbox = await this.projectSandbox(root)
-    if (sandbox === null) return this.bareGit(root, args)
-    const answer = await this.sandboxGit(root, sandbox, args)
-    // Its container stopped: git does not start it; on the machine, bare (FOUNDATIONAL_DECISIONS.md, 2026-12-14).
-    return answer === STOPPED ? this.bareGit(root, args) : answer
+    return this.bareGit(root, args)
   }
 
-  /** git on the host, with `gitSafety`. */
+  /** git on the machine, with `gitSafety`. */
   protected bareGit(root: string, args: string[]): Promise<string | null> {
     return localGit(root, args)
-  }
-
-  private async sandboxGit(root: string, sandbox: string, args: string[]): Promise<string | null | typeof STOPPED> {
-    const { code, stdout, stderr } = await this.runMoka(sandboxGitArgs(sandbox, args), root, GIT_TIME)
-    if (code === 0) return stdout
-    if (code === 3) return STOPPED
-    if (code === 127) throw new Error(`no git in the sandbox ${sandbox}`)
-    if (code === 2 || code === null) throw new Error(lastLine(stderr) || `git in the sandbox ${sandbox}: no answer`)
-    return null
   }
 
   /**
@@ -300,7 +294,7 @@ export class Moka {
     await this.ready()
     const known = this.sandboxes.get(root)
     if (known && Date.now() - known.at < SANDBOX_KEPT) return known.sandbox
-    const { code, stdout, stderr } = await this.runMoka(['project', '--json'], root, GIT_TIME)
+    const { code, stdout, stderr } = await this.runMoka(['project', '--json'], root, PROJECT_TIME)
     if (code !== 0) throw new Error(lastLine(stderr) || `moka project exited (${code})`)
     const sandbox = (JSON.parse(stdout) as { sandbox?: unknown }).sandbox
     const value = typeof sandbox === 'string' ? sandbox : null
@@ -323,11 +317,24 @@ export class Moka {
     if (code !== 0) throw new Error(lastLine(stderr) || `moka sandbox ${action} exited (${code})`)
   }
 
+  /**
+   * The images rebuilds left behind (`moka sandbox prune --json`), of
+   * `sandbox` or of every one (null), removed unless `dry`; `cwd`: the
+   * project whose own sandbox it is (else the home folder: the global ones).
+   */
+  async pruneImages(sandbox: string | null, dry: boolean, cwd?: string): Promise<{ images: OldImage[]; removed: string[] }> {
+    await this.ready()
+    const args = ['sandbox', 'prune', ...(sandbox === null ? [] : [sandbox]), ...(dry ? ['--dry-run'] : []), '--json']
+    const { code, stdout, stderr } = await this.runMoka(args, cwd ?? this.homeFolder(), ACT_TIME)
+    if (code !== 0) throw new Error(lastLine(stderr) || `moka sandbox prune exited (${code})`)
+    return readPrune(stdout)
+  }
+
   /** Makes `sandbox` the project's (`moka project --sandbox`); null: none. */
   async setProjectSandbox(root: string, sandbox: string | null): Promise<void> {
     await this.ready()
     this.sandboxes.delete(root)
-    const { code, stderr } = await this.runMoka(['project', ...(sandbox === null ? ['--no-sandbox'] : ['--sandbox', sandbox])], root, GIT_TIME)
+    const { code, stderr } = await this.runMoka(['project', ...(sandbox === null ? ['--no-sandbox'] : ['--sandbox', sandbox])], root, PROJECT_TIME)
     if (code !== 0) throw new Error(lastLine(stderr) || `moka project exited (${code})`)
   }
 

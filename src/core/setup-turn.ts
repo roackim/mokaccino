@@ -1,7 +1,7 @@
 /**
  * A sandbox setup turn, followed (core.ts begins and ends it): the
  * sandboxes as the turn starts and as it ends, what it added, changed or
- * removed (the setup card's rows), and on a remote host the files it
+ * removed (the sandboxes it is about), and on a remote host the files it
  * changed there, brought back to this machine's config.
  */
 import { rename } from 'node:fs/promises'

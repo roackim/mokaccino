@@ -173,10 +173,6 @@ export class RemoteMoka extends Moka {
     return this.read(await this.must({ op: 'files', root, limit: FILES_LIMIT, skipped: WALK_SKIPPED, env: this.hello?.env }), isTexts, 'files')
   }
 
-  protected override async projectWalk(root: string): Promise<string[]> {
-    return this.read(await this.must({ op: 'files', root, limit: FILES_LIMIT, skipped: WALK_SKIPPED, git: false }), isTexts, 'files')
-  }
-
   override async projectEntries(root: string, path: string): Promise<DirEntry[]> {
     return sortEntries(this.read(await this.must({ op: 'entries', root, path: relativeInside(path) }), isEntries, 'entries'))
   }

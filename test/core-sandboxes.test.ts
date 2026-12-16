@@ -101,7 +101,7 @@ describe('sandbox setup', () => {
     await expect(core.createSetup({ host: 'local', path: '/elsewhere' })).rejects.toThrow('no such project')
   })
 
-  it('shows what a turn made, and uses it in the session it came from', async () => {
+  it('shows what a turn made, and stays about it once reset', async () => {
     const core = await setupCore()
     const from = await core.create(env.project, settings)
     const setup = await core.createSetup(from.id)
@@ -122,7 +122,7 @@ describe('sandbox setup', () => {
       { timeout: 10000 },
     )
 
-    // A turn that changes nothing keeps the card.
+    // A turn that changes nothing keeps what it changed before.
     env.model.script([{ text: 'Nothing to do.' }])
     const quiet = turnEnded(core, setup.id)
     await core.prompt(setup.id, 'thanks')
@@ -131,10 +131,12 @@ describe('sandbox setup', () => {
     await new Promise((resolve) => setTimeout(resolve, 500))
     expect(core.list().find((one) => one.id === setup.id)?.setup?.changes).toHaveLength(1)
 
-    expect(await core.useSandbox(setup.id, 'box')).toBe(from.id)
-    expect(core.list().find((one) => one.id === from.id)?.settings.sandbox).toBe('box')
     // Kept across a restart of the app.
-    expect((await open()).list().find((one) => one.id === setup.id)?.setup?.changes[0]?.name).toBe('box')
+    const again = await open()
+    expect(again.list().find((one) => one.id === setup.id)?.setup?.changes[0]?.name).toBe('box')
+    // Started over: what it changed forgotten, what it is about kept (its sandbox's tab finds it).
+    await again.reset(setup.id)
+    expect(again.list().find((one) => one.id === setup.id)?.setup).toMatchObject({ sandbox: 'box', changes: [] })
   })
 
   it('marks the session using a sandbox it changed, and restarts it with the change', async () => {
@@ -170,8 +172,8 @@ describe('sandbox setup', () => {
       { name: 'box', type: 'bubblewrap', description: null, built: null, host: 'local', problems: [] },
     ])
 
-    // "Restart it with it": the same sandbox, a new moka.
-    expect(await core.useSandbox(setup.id, 'box')).toBe(from.id)
+    // Restarted: the same sandbox, a new moka.
+    await core.restart(from.id)
     await vi.waitFor(() => {
       const info = core.list().find((one) => one.id === from.id)
       expect(info?.status).toBe('idle')

@@ -15,10 +15,11 @@ import {
   Trash2,
 } from 'lucide-solid'
 import { createSignal, Match, Show, Switch, type JSX } from 'solid-js'
-import { type SessionInfo } from '../../../shared'
+import { betweenTurns, type SessionInfo } from '../../../shared'
 import { ContextMenu } from './ContextMenu'
 import { ToolIcon } from './ui/ToolIcon'
 import { NameInput } from './ui/NameInput'
+import { chatTitle } from '../sandbox-agents'
 
 /** What a session's row needs (the sidebar's, the project panel's Sessions). */
 export interface SessionRowProps {
@@ -28,6 +29,8 @@ export interface SessionRowProps {
   onSelect: (id: string) => void
   onRename: (id: string, title: string) => void
   onDelete: (id: string) => void
+  /** Starts its conversation over (asked first). */
+  onReset?: (id: string) => void
   /** Whether the session's input holds a draft. */
   drafted: (id: string) => boolean
 }
@@ -68,6 +71,7 @@ export function SessionRow(props: SessionRowProps) {
             items={[
               { label: 'Open', act: 'open' as const },
               { label: 'Rename', act: 'rename' as const },
+              ...(props.onReset ? [{ label: 'Reset the conversation…', act: 'reset' as const, disabled: !betweenTurns(props.session.status) }] : []),
               'line',
               { label: 'Delete', act: 'delete' as const, danger: true },
             ]}
@@ -75,6 +79,7 @@ export function SessionRow(props: SessionRowProps) {
               setMenu(undefined)
               if (act === 'open') props.onSelect(props.session.id)
               else if (act === 'rename') setEditing(true)
+              else if (act === 'reset') props.onReset?.(props.session.id)
               else setConfirming(true)
             }}
             onClose={() => setMenu(undefined)}
@@ -89,12 +94,12 @@ export function SessionRow(props: SessionRowProps) {
             <button
               type="button"
               class={`min-w-0 flex-1 truncate text-left ${tone()}`}
-              title={props.session.title || 'New session'}
+              title={chatTitle(props.session)}
               aria-current={active() ? 'page' : undefined}
               onClick={() => props.onSelect(props.session.id)}
               onDblClick={() => setEditing(true)}
             >
-              {props.session.title || <span class="text-muted">New session</span>}
+              {props.session.title || props.session.setup ? chatTitle(props.session) : <span class="text-muted">New session</span>}
             </button>
             <Show
               when={confirming()}

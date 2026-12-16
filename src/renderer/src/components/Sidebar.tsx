@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-solid'
-import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { createEffect, createSignal, For, Match, on, Show, Switch } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { defaultSandbox } from '../default-sandboxes'
 import { projectKey, type HostState, type Project, type SessionInfo } from '../../../shared'
@@ -23,8 +23,12 @@ import { ConfirmDelete, RowActions, RowButton, SessionIcon, SessionRow, sessionS
 import { folderName } from '../views'
 
 export interface SidebarProps {
-  /** The sandbox a project runs in, running (its shield filled); undefined: none, or not read yet. */
-  sandboxRunning?: (project: Project) => boolean | undefined
+  /** The sandbox a project runs in, as its shield shows it (green only while it runs): its classes and words; undefined: none, or unknown. */
+  sandboxShield?: (project: Project) => { look: string; says: string } | undefined
+  /** A click on a project's shield: its sandbox, in a popover at `x`, `y`. */
+  onShield?: (project: Project, x: number, y: number) => void
+  /** A right-click on it: everything that can be done to its sandbox (start, stop…), at the pointer. */
+  onShieldMenu?: (project: Project, x: number, y: number) => void
   /** In px; the inner edge drags it (double-click: back to the default). */
   width: number
   /** The window's side it is on (the setting): its border and edge on the inner side. */
@@ -50,6 +54,8 @@ export interface SidebarProps {
   onDeleteProject: (project: Project) => void
   onRename: (id: string, title: string) => void
   onDelete: (id: string) => void
+  /** Starts a chat's conversation over (asked first). */
+  onReset?: (id: string) => void
   /** Shows the home page. */
   onHome: () => void
   /** The project on screen (its key), if any. */
@@ -70,6 +76,10 @@ export interface SidebarProps {
 
 /** Projects, each with its sessions, newest first; opening a project is in the header. */
 export function Sidebar(props: SidebarProps) {
+  // Set after the first projects are drawn folded (an effect runs once its render is done).
+  createEffect(() => {
+    if (props.projects.length) listed = true
+  })
   return (
     <aside
       class={`scaled relative flex shrink-0 flex-col bg-side text-ui ${props.side === 'right' ? 'divide-l' : 'divide-r'}`}
@@ -140,16 +150,20 @@ export function Sidebar(props: SidebarProps) {
   )
 }
 
+/** Whether the first list of projects is shown: those after it start unfolded. */
+let listed = false
+
 /** What a project's right-click menu does. */
 type ProjectAction = 'new' | 'files' | 'changes' | 'copy-path' | 'reveal' | 'reach' | 'fold' | 'hide' | 'delete'
 
 function ProjectGroup(props: SidebarProps & { project: Project; sessions: SessionInfo[] }) {
-  const running = () => !!props.sandboxRunning?.(props.project)
+  const shield = () => props.sandboxShield?.(props.project)
   const shieldText = () => {
     const name = defaultSandbox(props.project)
-    return name ? `Runs in ${name}${running() ? ' (running)' : ''}` : 'No sandbox'
+    return name ? `Sandbox ${shield()?.says ?? name}` : 'No sandbox'
   }
-  const [collapsed, setCollapsed] = createSignal(false)
+  // Folded when the window opens; a project added later starts unfolded.
+  const [collapsed, setCollapsed] = createSignal(!listed)
   const [all, setAll] = createSignal(false)
   // Deleting takes two clicks, as a session's: the trash, then "Delete 3 sessions?" (gone if the pointer leaves).
   const [confirming, setConfirming] = createSignal(false)
@@ -160,6 +174,8 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
   const remote = () => props.project.host !== 'local'
   /** The project on screen (a session of it, or itself with none open): its folder in yellow. */
   const current = () => props.page === 'session' && props.shown === projectKey(props.project)
+  // Unfolded when it comes on screen (a session opened from the home page or the palette).
+  createEffect(on(current, (now) => now && setCollapsed(false), { defer: true }))
   const folderTone = () => `shrink-0 ${current() ? 'text-attention' : 'text-muted'}`
   /** A remote project's host, as it is reached (`ready` once its sessions are listed). */
   const reach = (): HostState =>
@@ -254,14 +270,29 @@ function ProjectGroup(props: SidebarProps & { project: Project; sessions: Sessio
             </Match>
           </Switch>
           <span class={`ml-1 truncate ${reach().state !== 'ready' ? 'text-muted' : current() ? 'font-semibold text-bright' : 'text-text'}`}>{name()}</span>
-          {/* Its default sandbox: a shield, or slashed with none; lit on the project shown (green, or red), muted on the others. */}
+          {/* Its default sandbox: a shield in its state's tone (green, filled, only while it runs), or slashed with none (red on the project shown). */}
           <Show when={reach().state === 'ready' && defaultSandbox(props.project) !== undefined}>
-            <span class="ml-1.5 flex shrink-0" title={shieldText()}>
-              {/* Filled while that sandbox runs. */}
+            {/* A click: the sandbox in a popover (the project is not shown for it). */}
+            <span
+              class="-my-1 ml-1 flex shrink-0 items-center self-stretch rounded-ui px-0.5 hover:bg-hover"
+              title={shieldText()}
+              data-shield
+              onClick={(event) => {
+                event.stopPropagation()
+                const box = event.currentTarget.getBoundingClientRect()
+                props.onShield?.(props.project, box.left, box.bottom + 4)
+              }}
+              onContextMenu={(event) => {
+                if (!defaultSandbox(props.project) || !props.onShieldMenu) return
+                event.preventDefault()
+                event.stopPropagation()
+                props.onShieldMenu(props.project, event.clientX, event.clientY)
+              }}
+            >
               <Dynamic
                 component={defaultSandbox(props.project) ? Shield : ShieldOff}
                 size={12}
-                class={`${!current() ? 'text-muted' : defaultSandbox(props.project) ? 'text-done' : 'text-failed'} ${running() ? 'fill-current/35' : ''}`}
+                class={defaultSandbox(props.project) ? (shield()?.look ?? 'text-muted') : current() ? 'text-failed' : 'text-muted'}
                 aria-label={shieldText()}
               />
             </span>

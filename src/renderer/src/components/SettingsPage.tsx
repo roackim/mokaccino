@@ -1,6 +1,6 @@
 import type { MokaStatus } from '../../../shared'
 import { ACCENT_NAMES, isHex } from '../../../shared'
-import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, UserRoundCog } from 'lucide-solid'
+import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, terminalColors, TEXT_MAX, TEXT_MIN, TONES, type TerminalColor, type TextPart, type Accent, type Attention, type CodeTheme, type Prefs, type Tone } from '../../../shared'
@@ -10,6 +10,8 @@ import { FontPicker } from './FontPicker'
 import { MokaContextPage, MokaMcpPage, MokaRolesPage } from './MokaSettings'
 import { serversEdited, ServersPage } from './ServersPage'
 import { mokaDirty, type MokaPart, mokaProblems } from '../moka-config'
+import type { SandboxApp } from '../sandbox-app'
+import { SandboxesSettings } from './SandboxPanel'
 import { Header, Row, Section, Segmented, Toggle } from './ui/settings'
 import { paint } from './ui/paint'
 
@@ -35,6 +37,8 @@ export function SettingsPage(props: {
   onCheck: () => void
   /** Back to where the settings were opened from. */
   onClose: () => void
+  /** The sandboxes' list acts through it (a row opens its tab). */
+  sandboxes: SandboxApp
 }) {
   const set = (change: Partial<Prefs>) => props.onChange(change)
   const calling = () => props.prefs.notifications || props.prefs.sound
@@ -361,6 +365,9 @@ export function SettingsPage(props: {
             <Match when={page() === 'roles'}>
               <MokaRolesPage prefs={props.prefs} onSaved={props.onMokaSaved} />
             </Match>
+            <Match when={page() === 'sandboxes'}>
+              <SandboxesSettings app={props.sandboxes} prefs={props.prefs} onChange={set} />
+            </Match>
             <Match when={page() === 'context'}>
               <MokaContextPage onSaved={props.onMokaSaved} />
             </Match>
@@ -381,8 +388,8 @@ async function brew(beans: string[], strength = 2): Promise<Cup> {
   return serve(cup, \`\${beans.length} beans\`)
 }`
 
-/** The pages: moka's sandboxes are not one (each opens in its own tab, from the Sandboxes panel). */
-export type PageId = 'notifications' | 'appearance' | 'sidebar' | 'files' | Exclude<MokaPart, 'sandboxes'>
+/** The pages: mokaccino's, then moka's (Sandboxes: what is the same for all, and the list; each opens in its tab). */
+export type PageId = 'notifications' | 'appearance' | 'sidebar' | 'files' | MokaPart
 
 const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof Bell }[] }[] = [
   {
@@ -399,6 +406,7 @@ const GROUPS: { title: string; pages: { id: PageId; label: string; icon: typeof 
     pages: [
       { id: 'servers', label: 'Servers', icon: Server },
       { id: 'roles', label: 'Roles', icon: UserRoundCog },
+      { id: 'sandboxes', label: 'Sandboxes', icon: Shield },
       { id: 'context', label: 'Context', icon: Layers },
       { id: 'mcp', label: 'MCP servers', icon: Plug },
     ],
@@ -416,7 +424,7 @@ export { setPage as setSettingsPage }
 /** A moka page's mark in the menu: unsaved changes, or moka's problems with it. */
 function PageMark(props: { page: PageId }) {
   const part = () =>
-    (['servers', 'roles', 'context', 'mcp'].includes(props.page) ? (props.page as MokaPart) : undefined)
+    (['servers', 'roles', 'sandboxes', 'context', 'mcp'].includes(props.page) ? (props.page as MokaPart) : undefined)
   return (
     <Show when={part()}>
       {(which) => (

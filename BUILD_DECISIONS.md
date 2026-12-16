@@ -3243,3 +3243,244 @@ moka `b6a9e37` (dev, `~/Projects/moka-chat`; `vendor/moka` points to it).
 - mokaccino: the role form's "Instruction files" (one per line); a role
   made in mokaccino starts with none; the setup role has none.
   The existing role files are the user's: not changed (asked).
+
+## Projects folded at startup (2026-12-15, after 1.4.0)
+
+- small.todo: "on startup collapse all project in project pane". The
+  projects of the first list start folded; one added later starts
+  unfolded (it was just opened). A project that comes on screen (a
+  session opened from the home page or the palette) unfolds. Folding
+  is still not kept between launches.
+
+## Sandboxes, redesigned (2026-12-15, after 1.4.0)
+
+FOUNDATIONAL_DECISIONS.md, 2026-12-15. design/sandboxes.md (and its
+mockup, design/sandboxes.html) is the proposal; what changed on the way:
+
+- **moka** 7518430 (its dev, asked and agreed): `list sandboxes --json`
+  rows carry `image_present`, `image_size`, `image_created` (seconds)
+  and `build_stale` (the build file newer than the image); builds get
+  `--label moka.sandbox=NAME`; `moka sandbox prune [NAME] [--dry-run]
+  --json` lists and removes a sandbox's images that are not its current
+  one. vendor/moka at 7518430, the bundle rebuilt. mokaccino's own build
+  line has the same label.
+- **Files**: the core has a `moka:config` place (`MOKA_FILES`, the whole
+  config folder) for reading and writing files only; a file tab with
+  `place: 'moka'` (key `moka:<path>`) uses the file viewer and editor as
+  is, with `SandboxFileBar` on top. A project's file watcher, git and
+  History never see it.
+- **Saving a sandbox** patches its toml in place (`toml-patch.ts`: each
+  changed key replaced where it is, a new one appended, a removed one
+  dropped), so comments and order stay; the header says so. The
+  build file is out of the tab's draft (edited in its file tab only):
+  a save never writes it, except a new sandbox's first.
+- **Access rows** (`sandbox-access.ts`): the flags of `base_args` (or
+  moka's own, when none) and `run_args`, read per runtime into groups.
+  A removal or change writes back to where the flag came from (a
+  moka flag: `base_args` written out, then dropped again if it equals
+  moka's); an addition goes to `run_args` (moka's own stay untouched,
+  "Back to moka's" when `base_args` is set). A port typed alone
+  (`8100`) publishes on 127.0.0.1 only.
+- **The strip** (`SandboxLife.tsx`): one step lit at most, the first
+  that needs the user. Image: building (mokaccino's, read from its
+  hidden terminal; or the agent's last `build -t <image>` bash call, read
+  from its conversation), failed (the error's own line, `E:`/`Error:`,
+  before the runtime's "building at STEP"), not built, older than its
+  build file (moka's `build_stale`), built. Container: as before, "Runs
+  the old one" when changed. The panel's lines offer Start/Stop when
+  nothing is lit, and say what uses it.
+- **Old images**: after a successful build by mokaccino, or a turn of
+  the agent, `moka sandbox prune NAME` (the setting, on by default);
+  Settings shows what is left and removes it. Only labelled images are
+  seen: those built before 7518430 are not.
+- **The agent**: a setup session made when a sandbox's tab is first
+  shown (from the project's latest chat, for its model; else the
+  project), one at a time per tab, kept and reused (the most recent
+  about that sandbox and machine). The first message is prefixed
+  ("Change the sandbox X: …", "Make a sandbox named X (podman): …"), so
+  the agent knows which. A new sandbox's tab closed before anything was
+  asked removes its agent. A setup session's chat tab (from before) is
+  closed at startup; selecting one (a notification) shows its sandbox's
+  tab.
+- **Narrow tabs**: under 48rem, the agent's conversation takes the tab
+  (hidden: the sandbox shows); under 42rem the overview's parts stack.
+- **Reset** (`core.reset`): between turns, the moka session closed, its
+  conversation file removed, the session started anew with the same
+  settings; a setup session keeps the sandbox it is about.
+- **Quit**: the core stops each sandbox it started or saw used this
+  run (`moka sandbox stop`, 8 s at most in all), unless the setting says
+  to leave them.
+- **A new sandbox's backend**: the setting, else podman, docker,
+  bubblewrap, the first this machine has (a container first: its own
+  tools).
+- A failed build is notified only when its tab is not the one looked at.
+- Removed: SetupCard, SandboxControls, TextEditor (the tab's raw view),
+  `useSandbox`, the "New sandbox, described to the agent" command (the
+  new tab does both), `sandboxKeysText`/`sandboxFromText`.
+- Checked headless (podman, busybox images built and removed after):
+  build → built, size; the project switched to it, started, a change
+  saved → "Runs the old one", Restart now; a failing build → its step
+  and error, "Ask the agent to fix"; the agent asked, its column, Reset;
+  the popover; a Containerfile tab; a new sandbox; Settings. No
+  container left after quitting. In the headless runs a `RUN` step fails
+  (the D-Bus session is off there, podman's cgroups need it): the test
+  images have none.
+
+## Shields, the container line, chats that open fast (2026-12-16)
+
+The user's feedback after the redesign: the container line, the shields
+green while stopped, a chat of mesher taking ~2 s to open, the git views
+slow, the commit message hard to see. The git views' speed was
+discussed first, then changed (the next section).
+
+- **Shields** (FOUNDATIONAL_DECISIONS.md, 2026-12-16): `shieldState` in
+  SandboxList.tsx (running, outdated, building, failed, todo, stopped),
+  `SHIELD_LOOK` its classes (the fill only while it runs),
+  `shieldWords` the tooltip (bubblewrap: active, inactive). The row's tag
+  still says the config's state (failed, building, not built, to apply).
+  `MARK_TONE` is gone.
+- **Run state kept fresh**: every 30 s while the window has the focus,
+  and when it gets it back, each project whose sandbox has a container is
+  read again (`moka sandbox status`, ~0.2 s): a container stopping by
+  itself, idle, turns its shield muted. Remote projects only when
+  reached.
+- **The right-click menus** are `SandboxMenu`, as the panel's rows;
+  `quick` for a shield's (sidebar, strip, chat picker): Start (or Stop,
+  Restart) first, New terminal, Build the image, Use for <project>,
+  Settings, nothing else. Then the user ("WTF does 'Open' do", "remove
+  impossible actions like new terminal", "remove duplicate copy remove"):
+  "Open" is "Settings"; Start shows only with no container or its image
+  built (unknown yet: shown), New terminal only while it runs and for the
+  project on screen (the terminal opens there: for another project it
+  opened in the wrong one); "New terminal in it" is "New terminal", "Run
+  mesher in it" "Use for mesher", "Ask an agent to modify it…" "Edit with
+  an agent…", a file's name "Edit gpu.toml". The smoke test checks the
+  shield's items, stopped and in use.
+- **The shield's menu did nothing** (the user: "the 'setting' DOES
+  NOTHING"): none of its items did, Start and Stop too. Its action closed
+  the menu first, then read the sandbox it was given; closed, the `Show`
+  that gave it had gone, and the read threw (a stale read), silently.
+  The action now reads everything before closing, and the menu's `Show`s
+  are keyed (plain values). The other menus read theirs before closing
+  already. The smoke test now clicks Settings (its tab opens), Start and
+  Stop from the shield's menu: it failed before the fix.
+- **The sandbox's files under "Runs in"** (the user, from the panel:
+  "below this add the container and toml clickable"): its own file and
+  its build file as chips under the strip, in the panel and the
+  sidebar's popover; a click opens the file's editor.
+- **The container line** (the panel, the popover): its state in its tone
+  (Running green), Start or Stop as an icon button at its end; under it,
+  muted, what uses it and its ports as chips (`:8100` for a port of this
+  machine; a click opens it). Ports went off the state's line: the state
+  was cut to nothing and Stop overflowed. The lit box's text wraps on two
+  lines rather than being cut.
+- **The commit's header**: the subject whole (it wraps), the hash (a
+  click copies it), author and age at its right; the body folded, a
+  chevron before the subject (it, or the subject, unfolds it; it scrolls
+  past 40 % of the height). First its first three lines showed, with
+  "The whole message"; the user: collapsed by default, and a long
+  subject on one line, cut with "…". Folded: the subject `truncate`; the
+  chevron shows when there is a body or the subject is cut (measured
+  folded, again when its width changes). Folded again for each commit (a
+  choice kept would leave it open).
+- **A chat's past folded at once**: its events were folded into the
+  store one at a time (one update each, every view reading the
+  transcript run again: 1401 events in "blip 3D", 1.7 s in a build, 2.4 s
+  in dev). Folded outside the store, then set once: 0.5 s (of which
+  0.17 s is `moka replay`). The chat's bash commands (the bar's "224
+  shells") are now a memo, read once per change instead of a whole scan
+  at each read.
+- **Fixes seen on the way**: the "Runs in" select showed "No sandbox"
+  when its options came after its value (each option now says whether it
+  is chosen); a right-click menu near the window's edge wrapped its rows
+  (it is as wide as its rows, `w-max`).
+
+## git on the project's machine, kept, read ahead (2026-12-16)
+
+The user: git through moka is "utterly retarded"; local, and a spinner in
+the middle instead of "Reading…" at the top left (FOUNDATIONAL_DECISIONS.md,
+2026-12-16).
+
+- **Measured first**, on a copy of the user's state (mesher, its gpu
+  sandbox): a git call on the machine ~5 ms; through `moka shell
+  --no-start` ~160 ms with the container stopped, ~300 ms running
+  (Python moka's import ~90 ms, 70 of them model providers'; `podman
+  exec` 50 to 110 ms). Opening a commit made three in a row, History two.
+- **`Moka.projectGit` and `projectFiles` run bare** (`bareGit`,
+  `bareFiles`): the local one runs git with its switches, the remote one
+  asks the host's relay as before. `sandboxGit`, `sandboxGitArgs`, the
+  "container stopped" exit code (3), `projectWalk` and the History note
+  ("git on this machine") are gone. `GIT_TIME` is `PROJECT_TIME` (it
+  bounds `moka project` only).
+- **`GIT_ALLOW_PROTOCOL` empty** in git's environment (here and in the
+  relay): no transport at all, even one a repository's config allows
+  (`protocol.file.allow=always`); `protocol.allow=never` alone yields to
+  that. Checked by hand: "transport 'file' not allowed".
+- **The proof**: a test makes a repository whose config names a trap
+  script as fsmonitor, clean and smudge filters, external diff, textconv,
+  pager and hooks folder, with a `.gitattributes` that uses them, runs
+  every read the views make (status, history, a commit, its files, a
+  diff, against the files on disk too) and checks no trap ran; a plain
+  `git diff` on it runs them (the traps work).
+- **Kept in the window** (`git-cache.ts`): status by project, the
+  history shown by project and branch choice (every page read), a
+  commit's message, a comparison's files, a file's diff; the last 300 of
+  each. `keptRead` is a resource that shows the answer kept under its
+  key while it reads, and keeps the new one; one about commits by their
+  full hash (`fixedRev`) is not read again. The Files panel, History and
+  a commit's or comparison's tab use it.
+- **Read ahead**: History reads the commits above and below the one open
+  (message, files, the first file's diff; `readAhead` in `git-reads.ts`).
+  The core, asked a comparison of two commits, reads its first file's
+  diff at once (kept); two asks of the same commit answer share one git
+  call (`fixedGit` keeps the promise; a failed one is dropped).
+- **Arrows through a commit's files**: the last diff stays, dimmed, until
+  the next one is read, instead of flashing empty.
+- **`Loading`** (`ui/Loading.tsx`): a spinner in the middle of the room it
+  is given, after 150 ms, `role="status"`. In a chat's tab while its past
+  is read, a file's tab, a commit's files and diff, History's first read,
+  the Files panel's root (an opened folder: a small spinner on its line),
+  the Roles and Sandboxes panels, Settings' moka pages, a sandbox's tab.
+  Content already shown is kept while read again; History's ↻ spins.
+- **Measured after** (a production build, the copied state, headless):
+  the History panel 190 ms → 26 ms, a commit 400–550 ms → 57 ms, the
+  next commit (read ahead) 34 ms, History again 4 ms.
+- **The panel redone again** (the user: "Runs in" sucks; the files as the
+  file tree's rows, not buttons; the container line first; a label like
+  Global for the project's part): a "Project" heading over the picker
+  (the "Runs in" label gone, the sidebar shield's tooltip "Sandbox gpu:
+  running"), Container first in the strip (`LifeLines` orders it; the
+  file bar's marks keep Files → Image → Container, a chain), the files
+  as rows (lit when shown), the project's own sandboxes under "Local".
+- **Selects' text cut** (g, p): `.field`'s vertical padding on a fixed height (h-7); `select.field` has none (its text centres itself), for every select.
+- **The shield's menu at startup did nothing**: the sandboxes are read when first asked (the panel did it); right-clicking a shield before opening the panel found none. Asking the menu reads them; it shows once read.
+- **The shield's menu at startup did nothing**: the sandboxes are read when first asked (the panel did it); right-clicking a shield before opening the panel found none. Asking the menu reads them; it shows once read.
+- **"Edit with an agent" under the sandbox's files** (the panel, the popover): a muted row with a chat icon; it opens the sandbox's tab with its agent's input focused.
+- **Containerfiles highlighted in the editor** (the user: "the RUN etc keywords + shell"): `dockerfile.ts`, a stream language of our own. Instructions as keywords, comments, strings, `${VARS}`, `--flags`, `KEY=` names; a RUN, CMD, ENTRYPOINT (and HEALTHCHECK's CMD) in shell form is handed to CodeMirror's legacy shell mode, `\`-continued lines and the comment lines among them included. Matched by name: `Containerfile`, `Dockerfile`, `gpu.Containerfile`, `Dockerfile.dev`. language-data's own Dockerfile mode knew `Dockerfile` alone and no shell. `@codemirror/legacy-modes` (already installed, through language-data) is now a declared dependency.
+- **The panel's sizes made one** (the user: "homogenize the fonts size, this looks horrible"): every row (the strip's lines, the files, "Edit with an agent", the sandboxes' names and files) at `text-label`, 28 px high, 14 px icons; only tags, sizes and "bwrap" smaller (`text-meta`). The Files line shows only when something waits on the files (unsaved, refused); saved, it goes unsaid. A built image says "Up to date" (was "Built").
+
+## Compaction at a number of tokens too (2026-12-16)
+
+The user: "absolute size trigger: 80% or 400k ctx, whichever triggers first". The trigger is moka's, so moka first (the user agreed): 4ddf698 on its dev.
+
+- **moka**: `context.compact_at_tokens` and `compact_stop_at_tokens` (0: off, the default): with `compact_at` / `compact_stop_at`, the lower limit wins. A token limit works without a known window (the share needs one; the "context size unknown" warning is not said when a token limit is set). The "still full after compacting" check uses the same limit. When the window is unknown, the kept share (`compact_keep`) is of the token limit. Tests: the token limit first, the share first, under both, an unknown window.
+- **mokaccino**: Settings › Context › Compaction: each of the two lines "80 % or 0 k" (thousands of tokens; saved as tokens, `compact_at_tokens = 400000`). `checkContext` takes the token keys as whole numbers. vendor/moka at 4ddf698, the bundle rebuilt (`npm run moka`). A smoke test sets 400 k, saves, and reads `context.toml`.
+
+## Shells counted as they run; a sandbox's agent as a chat (2026-12-16)
+
+- **The shells bar** counts the running ones only ("0 shells" when none; it showed every command, "224 shells"); the tooltip says running and finished. The finished ones are folded each time the list opens (they unfolded when none ran). The smoke test checks "0 shells", "1 finished" folded, then its output.
+- **A sandbox's agent is a chat tab** (FOUNDATIONAL_DECISIONS.md, 2026-12-16): `askAgent` picks the project's latest setup session about the sandbox, else makes one, and opens it as any chat (`select`), its draft "Change the sandbox <name>: " when new (the agent learns the sandbox from the message, as the embedded input's prefix did). `select` no longer routes agents to their sandbox's tab (`showAgent` gone), their chat tabs are no longer closed at start, and `chats` lists them. Their name everywhere is "Sandbox <name>" (`chatTitle`; moka's own title for them said "sandbox"). A saved sandbox's tab lost its agent column, input and hide button; a new sandbox's tab keeps its agent. The smoke test asks from the tab's ⋯ menu, sends, and finds "Sandbox box" in the tab bar and the sidebar.
+
+## No sandbox tab (2026-12-16)
+
+FOUNDATIONAL_DECISIONS.md, 2026-12-16, "No sandbox tab".
+
+- **Gone**: `SandboxTab.tsx`, `SandboxOverview.tsx`, `SandboxFileBar.tsx` (the "gpu › gpu.Containerfile ✓ Files → Image → Container" bar), the strip's boxes (`SandboxLife`, `LifeMarks`), the tab kind `sandbox` (a saved layout's sandbox tabs are dropped on reading), the tab-only edits (`editSandbox`, `withType`, `renamed`, `blankSandbox`, stale/busy/error), the tab pins of agents, ChatPane's embedded mode. `sandbox-access.ts` stays: core reads moka's default flags from it.
+- **A new sandbox** (the panel's +, the palette, a chat's picker): `createSandbox` starts a setup session about none (`api.setup(from, undefined)`, from the project's latest chat for its model) and opens it as a chat, its draft "Make a sandbox for <project> (<backend>): ", focused; the backend is the setting's, else the first installed. `makeAgent` keys on what the agent is about and the machine, so a double click makes one.
+- **A sandbox named from a chat** (its picker's "Edit"): its agent's chat, as "Edit with an agent".
+- **Rows**: a click unfolds the files (it opened the tab). The marks: "runs here" and "project" gone; "to apply" said as what it waits on (`todoWords`: unsaved, not built, outdated, needs a restart), also in the shield's tooltip ("gpu: stopped, outdated"; running the old one: "running, needs a restart"). The size shows only with no mark, and the name is cut before a mark (the narrow panel clipped "needs a rebuild" to "eeds a rebuild"). The image line says "Outdated" (was "Older than its build file", cut).
+- **The panel asks the machine** for its images when it opens: the rows' marks came from the tab or the project's sandbox asking before.
+- **Menus**: no Settings item. Duplicate saves the copy at once and opens its toml; Copy to this project opens the copy's toml.
+- **Builds** failing out of sight say "the Sandboxes panel shows its log".
+- **The agent's role** says the user sees the sandbox in the Sandboxes panel (it said "this conversation sits in the sandbox's tab").
+- **Smoke**: the shield's menu is ['Start'] stopped, ['Stop', 'Restart', 'New terminal'] in use. The panel test: a row click unfolds, the Containerfile opens with no bar and saves, the menu has no Settings, Duplicate writes `box-copy.toml` and opens it, Edit with an agent, the + opens "Make a sandbox for alpha (…): " focused.

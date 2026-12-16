@@ -1,7 +1,7 @@
 /**
  * What a sandbox does, read from its file: the command moka runs and, in
  * plain words, what the tools inside see (files, network, environment,
- * limits). For a sandbox's tab. Pure (no Node): the window uses it.
+ * limits). Pure (no Node): the window uses it.
  *
  * It mirrors moka's `sandbox.build_argv` (vendor/moka, `moka_code/sandbox.py`):
  * moka's own launcher is the truth, this is its picture. Keep them in step
@@ -64,14 +64,18 @@ export function shellLine(argv: string[]): string {
   return argv.map((arg) => (/^[\w@%+=:,./<>$-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`)).join(' ')
 }
 
-/** The command that builds a container sandbox's image (`build_command`); none without one. */
+/**
+ * The command that builds a container sandbox's image (`build_command`),
+ * labelled with the sandbox (its old images are found by it); none
+ * without one.
+ */
 export function buildCommand(
-  entry: Pick<SandboxEntry, 'type' | 'image' | 'dockerfile'>,
+  entry: Pick<SandboxEntry, 'name' | 'type' | 'image' | 'dockerfile'>,
   folder: string,
 ): string[] | undefined {
   if (!isContainer(entry.type) || !entry.image || !entry.dockerfile) return undefined
   const file = entry.dockerfile.startsWith('/') ? entry.dockerfile : `${folder}/${entry.dockerfile}`
-  return [entry.type, 'build', '-t', entry.image, '-f', file, file.slice(0, file.lastIndexOf('/')) || '/']
+  return [entry.type, 'build', '-t', entry.image, '--label', `moka.sandbox=${entry.name}`, '-f', file, file.slice(0, file.lastIndexOf('/')) || '/']
 }
 
 /** A folder the tools see. */

@@ -5,10 +5,11 @@
  */
 import { createHash } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import { logged } from './log'
+import { patchToml } from './toml-patch'
 import {
   CONTEXT_KEYS,
   ROLE_DEFAULTS,
@@ -408,8 +409,9 @@ export function checkContext(value: unknown): ContextValues {
     if (typeof setting !== typeof wanted) throw new Error(`bad ${key}`)
     if (typeof setting === 'number') {
       if (!Number.isFinite(setting) || setting < 0) throw new Error(`${key} is a number, 0 or more`)
-      if (key.startsWith('compact_') && setting > 1) throw new Error(`${key} is a share of the context window, 0 to 1`)
-      if ((key === 'max_files' || key === 'max_depth') && !Number.isInteger(setting)) throw new Error(`${key} is a whole number`)
+      const tokens = key.endsWith('_tokens')
+      if (key.startsWith('compact_') && !tokens && setting > 1) throw new Error(`${key} is a share of the context window, 0 to 1`)
+      if ((key === 'max_files' || key === 'max_depth' || tokens) && !Number.isInteger(setting)) throw new Error(`${key} is a whole number`)
     }
     ;(values as Record<string, unknown>)[key] = setting
   }
@@ -609,11 +611,15 @@ export async function readSandboxes(
         ...(build !== undefined && { build }),
       })
       const buildFile = !container || !dockerfile ? undefined : dockerfile.startsWith('/') ? dockerfile : `${relative}/${dockerfile}`
+      const modified = await stat(join(folder, file)).then((info) => info.mtimeMs, () => undefined)
+      const buildModified = buildFile ? await stat(buildFile.startsWith('/') ? buildFile : join(folder, buildFile)).then((info) => info.mtimeMs, () => undefined) : undefined
       files[file] = {
         file,
         text,
         ...(place.projectPath && { projectPath: place.projectPath }),
         ...(buildFile && { buildFile }),
+        ...(modified !== undefined && { modified }),
+        ...(buildModified !== undefined && { buildModified }),
       }
     }
   }
@@ -624,7 +630,7 @@ export async function readSandboxes(
 function sandboxToml(sandbox: SandboxEntry): string {
   return (
     `## moka sandbox "${sandbox.name}", written by mokaccino (its tab: the Sandboxes panel).\n` +
-    '## Your edits here are kept on the next save, but not your comments.\n\n' +
+    '## Your edits and comments here are kept when its tab saves a change.\n\n' +
     stringify(sandboxData(sandbox)) +
     '\n'
   )
@@ -706,7 +712,9 @@ export async function writeSandboxes(folder: string, sandboxes: SandboxEntry[]):
     const file = `${relative}/${sandbox.name}.toml`
     const old = before.find((one) => `${sandboxDir(one.scope, one.project)}/${one.name}.toml` === file)
     if (!old || JSON.stringify(sandboxData(old)) !== JSON.stringify(sandboxData(sandbox))) {
-      await writeConfigFile(folder, file, sandboxToml(sandbox))
+      // A file there: its keys changed in place, its comments kept; else (or when that cannot be done) written anew.
+      const there = old && files[file]?.text
+      await writeConfigFile(folder, file, (there && patchToml(there, sandboxData(sandbox))) || sandboxToml(sandbox))
       changed.add(sandbox.name)
     }
     const container = sandbox.type !== 'bubblewrap'

@@ -1,26 +1,24 @@
 import { ArrowLeftRight, ChevronDown, ChevronRight } from 'lucide-solid'
-import { createEffect, createMemo, createResource, createSignal, For, Match, on, Show, Switch, type JSX } from 'solid-js'
-import { WORKTREE, type ChangedFile, type CommitInfo, type Project } from '../../../shared'
+import { createEffect, createMemo, createResource, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js'
+import { projectKey, WORKTREE, type ChangedFile, type CommitInfo, type Project } from '../../../shared'
 import { dragFrom } from '../drag'
 import { ago } from '../format'
 import { persistedNumber } from '../persisted'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { commits, comparisons, diffs, fixedRev, keptRead } from '../git-cache'
+import { BIG, readCommit, readDiff, type Sides } from '../git-reads'
 import { knownParents } from '../known-commits'
 import type { Tab } from '../layout'
-import { addedDiff, baseName, decodeText, diffRows } from '../views'
+import { baseName, diffRows } from '../views'
 import { CodeDiff } from './DiffViews'
+import { Loading } from './ui/Loading'
 import { shortHash } from './HistoryPanel'
 
 /** The files' list beside the diff: its width, kept across tabs and runs, and its bounds. */
 const listWidth = persistedNumber('comparison-list-width', 260)
 const MIN_LIST = 140
 const MAX_LIST = 640
-
-/** Lines changed past which a file's diff waits to be asked for (a generated file, most likely). */
-const BIG = 5000
-
-type Sides = { base: string | null; compared: string }
 
 const STATUS: Record<ChangedFile['status'], { color: string; title: string }> = {
   A: { color: 'text-done', title: 'Added' },
@@ -29,12 +27,6 @@ const STATUS: Record<ChangedFile['status'], { color: string; title: string }> = 
   R: { color: 'text-attention', title: 'Renamed' },
   C: { color: 'text-done', title: 'Copied' },
   T: { color: 'text-attention', title: 'Type changed' },
-}
-
-/** A file's whole text as a unified diff, every line removed (a new file, seen from the other side). */
-function removedDiff(path: string, text: string): string {
-  const lines = text.endsWith('\n') ? text.slice(0, -1).split('\n') : text.split('\n')
-  return `--- a/${path}\n+++ /dev/null\n@@ -1,${lines.length} +0,0 @@\n${lines.map((line) => `-${line}`).join('\n')}\n`
 }
 
 /**
@@ -53,17 +45,17 @@ export function ComparisonView(props: {
   /** Swaps the reference and the compared. */
   onSwap: () => void
 }) {
-  // A commit's message, and its parent: the side it is compared with.
-  const [info] = createResource(
-    () => props.tab.kind === 'commit' && props.tab.hash !== WORKTREE && { project: props.project, hash: props.tab.hash, refresh: props.refresh },
-    ({ project, hash }) => api.commit(project, hash),
-  )
+  // A commit's message, and its parent: the side it is compared with (kept by hash: seen again, at once).
+  // eslint-disable-next-line solid/reactivity -- keptRead tracks it: a resource's source
+  const info = keptRead(commits, () => {
+    const tab = props.tab
+    if (tab.kind !== 'commit' || tab.hash === WORKTREE) return false
+    const project = props.project
+    return { key: `${projectKey(project)}\0${tab.hash}`, read: () => api.commit(project, tab.hash), fixed: fixedRev(tab.hash) }
+  })
   const [infos] = createResource(
     () => props.tab.kind === 'compare' && { project: props.project, base: props.tab.base, compared: props.tab.compared },
-    async ({ project, base, compared }) => {
-      const read = (hash: string) => (hash === WORKTREE ? Promise.resolve(null) : api.commit(project, hash).catch(() => null))
-      return Promise.all([read(base), read(compared)])
-    },
+    async ({ project, base, compared }) => Promise.all([readCommit(project, base), readCommit(project, compared)]),
   )
   const sides = createMemo<Sides | undefined>(() => {
     const tab = props.tab
@@ -76,10 +68,20 @@ export function ComparisonView(props: {
     return parents ? { base: parents[0] ?? null, compared: tab.hash } : undefined
     // The same sides from the details as from the list: nothing read again.
   }, undefined, { equals: (a, b) => a?.base === b?.base && a?.compared === b?.compared })
-  const [files] = createResource(
-    () => sides() && { project: props.project, ...sides()!, refresh: props.refresh },
-    ({ project, base, compared }) => api.comparison(project, base, compared),
-  )
+  // The files changed: kept (two commits: never read again; the files on disk: shown while read again).
+  // eslint-disable-next-line solid/reactivity -- keptRead tracks it: a resource's source
+  const files = keptRead(comparisons, () => {
+    const now = sides()
+    if (!now) return false
+    const project = props.project
+    const { base, compared } = now
+    return {
+      key: `${projectKey(project)}\0${base}\0${compared}`,
+      read: () => api.comparison(project, base, compared),
+      fixed: fixedRev(base) && fixedRev(compared),
+      again: props.refresh,
+    }
+  })
   const picked = createMemo(() => {
     const all = files() ?? []
     return all.find((file) => file.path === props.tab.path) ?? all[0]
@@ -123,11 +125,11 @@ export function ComparisonView(props: {
             <div class="text-text">Uncommitted changes</div>
           </Match>
           <Match when={info()}>{(commit) => <CommitLine commit={commit()} />}</Match>
-          <Match when={info.error as Error | undefined}>{(error) => <div class="text-failed">Cannot read it: {errorText(error())}</div>}</Match>
+          <Match when={info.error() as Error | undefined}>{(error) => <div class="text-failed">Cannot read it: {errorText(error())}</div>}</Match>
         </Switch>
       </div>
       <Switch>
-        <Match when={files.error as Error | undefined}>{(error) => <Note>Cannot compare: {errorText(error())}</Note>}</Match>
+        <Match when={files.error() as Error | undefined}>{(error) => <Note>Cannot compare: {errorText(error())}</Note>}</Match>
         <Match when={files() === null}>
           <Note>No repository here, or not a commit.</Note>
         </Match>
@@ -180,50 +182,73 @@ export function ComparisonView(props: {
           )}
         </Match>
         <Match when={true}>
-          <Note>Reading…</Note>
+          <Loading label="Reading the changes" class="min-h-0" />
         </Match>
       </Switch>
     </div>
   )
 }
 
-/** A commit's line: its subject, hash (a click copies it), author and age; the rest of its message unfolds. */
+/**
+ * A commit's header: its subject, hash (a click copies it), author and age.
+ * Folded: the subject on one line (cut with "…"), no body; the chevron (or
+ * the subject) unfolds both. Folded again for each commit.
+ */
 function CommitLine(props: { commit: CommitInfo }) {
-  const [body, setBody] = createSignal(false)
+  const [open, setOpen] = createSignal(false)
+  // The subject longer than its line (folded): there is more to unfold.
+  const [cut, setCut] = createSignal(false)
+  let subject: HTMLSpanElement | undefined
+  // Measured folded only: unfolded it wraps, and is never wider than its line.
+  const measure = () => subject && !open() && setCut(subject.scrollWidth > subject.clientWidth + 1)
+  onMount(() => {
+    const observer = new ResizeObserver(measure)
+    observer.observe(subject!)
+    onCleanup(() => observer.disconnect())
+  })
+  createEffect(
+    on(
+      () => props.commit.hash,
+      () => {
+        setOpen(false)
+        queueMicrotask(measure)
+      },
+    ),
+  )
+  const more = () => !!props.commit.body || cut()
+  const toggle = () => more() && setOpen(!open())
   return (
-    <>
-      <div class="flex min-w-0 items-center gap-1.5">
-        <Show when={props.commit.body}>
+    <div class="flex min-w-0 flex-col gap-1">
+      <div class="flex min-w-0 items-baseline gap-1">
+        <Show when={more()} fallback={<span class="w-4 shrink-0" />}>
           <button
             type="button"
-            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-text"
-            aria-label={body() ? 'Fold the message' : 'The whole message'}
-            aria-expanded={body()}
-            onClick={() => setBody(!body())}
+            class="mt-1 flex size-4 shrink-0 items-center justify-center self-start rounded-ui text-muted hover:bg-hover hover:text-text"
+            aria-label={open() ? 'Fold the message' : 'The whole message'}
+            aria-expanded={open()}
+            onClick={toggle}
           >
-            {body() ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            {open() ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
         </Show>
-        <span class="min-w-0 truncate text-bright" title={props.commit.subject}>
+        <span
+          ref={subject}
+          class={`min-w-0 flex-1 text-bright ${open() ? '[overflow-wrap:anywhere]' : 'truncate'} ${more() ? 'cursor-pointer' : ''}`}
+          onClick={toggle}
+        >
           {props.commit.subject}
         </span>
-        <span class="shrink-0 text-muted">·</span>
-        <button
-          type="button"
-          class="shrink-0 font-mono text-small text-muted hover:text-text"
-          title="Copy the hash"
-          onClick={() => void api.copy(props.commit.hash)}
-        >
-          {shortHash(props.commit.hash)}
-        </button>
-        <span class="shrink-0 truncate text-small text-muted">
+        <span class="flex shrink-0 items-baseline gap-1 text-small text-muted">
+          <button type="button" class="font-mono hover:text-text" title="Copy the hash" onClick={() => void api.copy(props.commit.hash)}>
+            {shortHash(props.commit.hash)}
+          </button>
           · {props.commit.author} · {ago(new Date(props.commit.time * 1000).toISOString())}
         </span>
       </div>
-      <Show when={body()}>
-        <div class="mt-1 text-small whitespace-pre-wrap text-muted">{props.commit.body}</div>
+      <Show when={open() && props.commit.body}>
+        <div class="max-h-[40vh] overflow-y-auto pl-5 text-small whitespace-pre-wrap text-text/80">{props.commit.body}</div>
       </Show>
-    </>
+    </div>
   )
 }
 
@@ -274,23 +299,33 @@ function FileDiff(props: { project: Project; sides: Sides; file: ChangedFile; re
   // Another file: a big one is asked again.
   createEffect(on(() => props.file.path, () => setAnyway(false), { defer: true }))
   const big = () => !anyway() && props.file.added + props.file.removed > BIG
-  const [diff] = createResource(
-    () => !props.file.binary && !big() && { project: props.project, sides: props.sides, file: props.file, refresh: props.refresh },
-    async ({ project, sides, file }) => {
-      if (file.untracked) {
-        const read = await api.bytes(project, file.path)
-        const text = read.data === undefined ? null : decodeText(read.data)
-        if (text === null) return ''
-        return sides.compared === WORKTREE ? addedDiff(file.path, text) : removedDiff(file.path, text)
-      }
-      return (await api.compared(project, sides.base, sides.compared, file.path, file.from)) ?? ''
-    },
-  )
+  // Kept: between two commits never read again; against the files on disk, shown while read again.
+  // eslint-disable-next-line solid/reactivity -- keptRead tracks it: a resource's source
+  const diff = keptRead(diffs, () => {
+    if (props.file.binary || big()) return false
+    const project = props.project
+    const { base, compared } = props.sides
+    const file = props.file
+    return {
+      key: `${projectKey(project)}\0${base}\0${compared}\0${file.from ?? ''}\0${file.path}`,
+      read: () => readDiff(project, { base, compared }, file),
+      fixed: !file.untracked && fixedRev(base) && fixedRev(compared),
+      again: props.refresh,
+    }
+  })
+  // None kept for this file yet: the last one shown stays, dimmed, while it is read (arrows through files flash nothing).
+  let last: string | undefined
+  const text = createMemo(() => {
+    const now = diff()
+    if (now !== undefined) last = now
+    return now ?? (diff.reading() ? last : undefined)
+  })
+  const stale = () => diff() === undefined && text() !== undefined
   return (
     <div
       class="min-h-0 flex-1 overflow-auto transition-opacity duration-100"
-      classList={{ 'opacity-50': diff.loading }}
-      aria-busy={diff.loading}
+      classList={{ 'opacity-50': stale() }}
+      aria-busy={diff.reading()}
       // Another file's diff: from its top.
       ref={(element) => createEffect(on(diff, () => element.scrollTo(0, 0), { defer: true }))}
     >
@@ -306,14 +341,14 @@ function FileDiff(props: { project: Project; sides: Sides; file: ChangedFile; re
             </button>
           </div>
         </Match>
-        <Match when={diff.error as Error | undefined}>{(error) => <Note>Cannot read it: {errorText(error())}</Note>}</Match>
-        <Match when={diff.loading && !diff.latest}>
-          <Note>Reading…</Note>
+        <Match when={diff.error() as Error | undefined}>{(error) => <Note>Cannot read it: {errorText(error())}</Note>}</Match>
+        <Match when={text() === undefined}>
+          <Loading label="Reading the diff" />
         </Match>
-        <Match when={diff() === ''}>
+        <Match when={text() === ''}>
           <Note>{props.file.status === 'R' ? 'Renamed, its content unchanged.' : 'Nothing to show.'}</Note>
         </Match>
-        <Match when={diff()}>{(text) => <CodeDiff path={props.file.path} rows={diffRows(text())} />}</Match>
+        <Match when={text()}>{(shown) => <CodeDiff path={props.file.path} rows={diffRows(shown())} />}</Match>
       </Switch>
     </div>
   )

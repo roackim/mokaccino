@@ -3,8 +3,24 @@
 Where the build stands and how to carry on. Read this first, then the docs
 it points to.
 
-## Where things stand (2026-12-14)
+## Where things stand (2026-12-16)
 
+- **Since 1.4.0, not committed yet** (the user reviews first): projects
+  start folded, and **the sandboxes redesigned** (FOUNDATIONAL_DECISIONS.md,
+  2026-12-15; design/sandboxes.md): a sandbox's life as one strip (files →
+  image → container), its tab an overview with its agent inside (the
+  agent's chats out of every list), its files as file tabs, the panel and
+  the sidebar's popover, Settings › Sandboxes, sandboxes stopped on quit,
+  old images pruned, and a reset for every chat. moka at **4ddf698** (its
+  dev): image size and build time in its list, builds labelled,
+  `moka sandbox prune`. Then (2026-12-16) the user's feedback: shields
+  green only while their sandbox runs, with its menu on a right-click;
+  the container line redone; a long chat opens in 0.5 s, not ~2 s; the
+  commit message shown. And git runs on the project's machine, never
+  through moka (FOUNDATIONAL_DECISIONS.md, 2026-12-16): its answers kept
+  in the window and shown at once, the commits next to the open one read
+  ahead, a spinner in the middle of whatever is being read. All of it
+  uncommitted: the user reviews first.
 - **v1.4.0 is released** (the `.deb`, from `main`; moka at f73800a, on
   moka's dev, not on GitHub yet: one container per sandbox and project,
   `moka sandbox status|start|stop|restart`, `moka shell --no-start`, a
@@ -49,7 +65,7 @@ it points to.
   host, sessions kept there, the dialog, the sidebar). Next: 11e, a dropped
   connection. Tried by the user on a real host from the window
   (2026-12-08): a remote project and a session work.
-- **Sandboxes (2026-12-08; one list and one editor, 2026-12-13: the panel and each sandbox's tab, no settings page):** setup sessions on
+- **Sandboxes (2026-12-08; one list, 2026-12-13; no sandbox tab, 2026-12-16: the panel, the files in the editor, agents as chats):** setup sessions on
   remote hosts, "restart with it" (`FOUNDATIONAL_DECISIONS.md`, points 3–5
   to be confirmed by the user; `BUILD_DECISIONS.md`). Not seen headless
   yet (see "Seeing the app").

@@ -1,14 +1,13 @@
 /**
- * Each sandbox's unsaved changes, by sandbox (FOUNDATIONAL_DECISIONS.md,
- * 2026-12-13, "Sandboxes: one list, one editor"): a sandbox's tab edits
- * its own copy and saves it alone, as a server on the Servers page; the
- * others stay as on disk. Module state: a tab closed and opened again
- * finds its changes.
+ * A sandbox saved alone (its file's comments kept), the others as on
+ * disk: a copy (Duplicate) made as a draft, then saved; a removal. Its
+ * files are edited as files, in their tabs.
  */
-import { batch, createSignal } from 'solid-js'
-import { createStore, reconcile } from 'solid-js/store'
+import { createSignal } from 'solid-js'
+import { createStore, unwrap } from 'solid-js/store'
 import type { SandboxEntry } from '../../shared'
-import { clone, entryFile, load, revert, saved, saveValue } from './moka-config'
+import { BUILD_FILE_NAMES, buildStarter, isContainer } from '../../core/sandbox-view'
+import { clone, entryFile, freeName, load, revert, saved, saveValue } from './moka-config'
 
 interface Edit {
   /** The sandbox as on disk when the editing began; null: a new one. */
@@ -16,8 +15,6 @@ interface Edit {
   entry: SandboxEntry
   busy?: boolean
   error?: string
-  /** Why it cannot be saved now (its file, typed, does not read). */
-  held?: string
 }
 
 const [edits, setEdits] = createStore<Record<string, Edit>>({})
@@ -27,50 +24,19 @@ const [count, setCount] = createSignal(0)
 export const sandboxId = (entry: SandboxEntry): string => entryFile('sandboxes', entry)
 
 /** The sandbox as on disk, by id; none: gone, or a new one. */
-export const savedSandbox = (id: string): SandboxEntry | undefined => saved.sandboxes?.find((one) => sandboxId(one) === id)
+const savedSandbox = (id: string): SandboxEntry | undefined => saved.sandboxes?.find((one) => sandboxId(one) === id)
 
-/** What the tab shows: its changes, else the sandbox as on disk. */
+/** A sandbox by id: its draft (a copy being saved), else as on disk. */
 export const sandboxDraft = (id: string): SandboxEntry | undefined => edits[id]?.entry ?? savedSandbox(id)
 
-/** A change to the sandbox `id`, kept until saved or reverted. */
-export function editSandbox(id: string, change: Partial<SandboxEntry> | SandboxEntry, whole = false): void {
-  // One change, seen once: the copy made and the change in it (else a view sees the copy alone, then the change).
-  batch(() => editInBatch(id, change, whole))
-}
-
-function editInBatch(id: string, change: Partial<SandboxEntry> | SandboxEntry, whole: boolean): void {
-  if (!edits[id]) {
-    const now = savedSandbox(id)
-    if (!now) return
-    setEdits(id, { origin: clone(now), entry: clone(now) })
-  }
-  if (whole) setEdits(id, 'entry', reconcile(clone(change as SandboxEntry)))
-  else setEdits(id, 'entry', change)
-  setEdits(id, 'error', undefined)
-}
+/** A sandbox as its file says, its build file aside (edited in its own tab). */
+const keys = (entry: SandboxEntry): string => JSON.stringify({ ...entry, build: undefined })
 
 /** Its changes differ from what it was. */
 export const sandboxDirty = (id: string): boolean => {
   const edit = edits[id]
   // Read whole (not unwrapped): any field changed, this is asked again.
-  return !!edit && (!edit.origin || JSON.stringify(edit.entry) !== JSON.stringify(edit.origin))
-}
-
-/** Changed on disk under its changes (the agent, a hand edit). */
-export const sandboxStale = (id: string): boolean => {
-  const edit = edits[id]
-  if (!edit?.origin || !sandboxDirty(id)) return false
-  const now = savedSandbox(id)
-  return !now || JSON.stringify(now) !== JSON.stringify(edit.origin)
-}
-
-export const sandboxBusy = (id: string): boolean => !!edits[id]?.busy
-export const sandboxError = (id: string): string | undefined => edits[id]?.error
-export const sandboxHeld = (id: string): string | undefined => edits[id]?.held
-
-/** `reason` keeps it from being saved (its file, typed, does not read); undefined: no longer. */
-export function holdSandbox(id: string, reason: string | undefined): void {
-  if (edits[id]) setEdits(id, 'held', reason)
+  return !!edit && (!edit.origin || keys(edit.entry) !== keys(edit.origin) || (edit.origin.build === undefined && edit.entry.build !== undefined))
 }
 
 /** A new sandbox, not saved yet: its id (`new:<n>`). */
@@ -79,11 +45,6 @@ export function newSandbox(entry: SandboxEntry): string {
   setCount(count() + 1)
   setEdits(id, { origin: null, entry: clone(entry) })
   return id
-}
-
-/** Its changes dropped: as on disk again. */
-export function revertSandbox(id: string): void {
-  setEdits(id, undefined!)
 }
 
 /**
@@ -95,11 +56,11 @@ export async function saveSandbox(id: string, onSaved: () => void): Promise<{ id
   if (!edit) return { id }
   setEdits(id, { busy: true, error: undefined })
   const entry = clone(edit.entry)
-  /** The sandboxes as on disk, this one as edited. */
+  /** The sandboxes as on disk, this one as edited (its build file as on disk, unless it had none). */
   const composed = () => {
     const list = clone(saved.sandboxes ?? [])
     const at = edit.origin ? list.findIndex((one) => sandboxId(one) === sandboxId(edit.origin!)) : -1
-    if (at >= 0) list[at] = entry
+    if (at >= 0) list[at] = { ...entry, build: edit.origin?.build === undefined ? entry.build : list[at]!.build }
     else list.push(entry)
     return list
   }
@@ -126,4 +87,19 @@ export async function removeSandbox(id: string, onSaved: () => void): Promise<st
   const error = await saveValue('sandboxes', list, onSaved)
   if (!error) setEdits(id, undefined!)
   return error
+}
+
+// -- new ones and copies ----------------------------------------------------
+
+/** A copy under a free name (`name`, else `<name>-copy`); a container gets its own image and build file (the same text). */
+export function duplicate(sandbox: SandboxEntry, name?: string): SandboxEntry {
+  const free = name ?? freeName(`${sandbox.name}-copy`, (saved.sandboxes ?? []).map((one) => one.name))
+  const copy: SandboxEntry = { ...clone(unwrap(sandbox)), name: free, scope: 'global' }
+  delete copy.project
+  if (isContainer(copy.type) && copy.dockerfile) {
+    copy.image = `moka-${free}`
+    copy.dockerfile = `${free}.${BUILD_FILE_NAMES[copy.type]}`
+    copy.build ??= buildStarter(free)
+  }
+  return copy
 }

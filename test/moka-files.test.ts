@@ -232,6 +232,8 @@ describe('context.toml', () => {
 
   it('is checked as the window sends it', () => {
     expect(() => checkContext({ compact_at: 1.5 })).toThrow(/share/)
+    expect(checkContext({ compact_at_tokens: 400_000 }).compact_at_tokens).toBe(400_000)
+    expect(() => checkContext({ compact_at_tokens: 1.5 })).toThrow(/whole/)
     expect(() => checkContext({ max_files: 2.5 })).toThrow(/whole/)
     expect(() => checkContext({ agents_md: 'yes' })).toThrow(/agents_md/)
     expect(() => checkContext({ theme: 'x' })).toThrow(/unknown/)

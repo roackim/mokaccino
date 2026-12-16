@@ -520,6 +520,10 @@ body {
     padding: 0.25rem 0.6rem;
     font-size: var(--text-label);
   }
+  /* A select's text is centred by itself: padding on a fixed height cut its descenders (g, p). */
+  select.field {
+    padding-block: 0;
+  }
   .field::placeholder {
     color: var(--color-muted);
   }

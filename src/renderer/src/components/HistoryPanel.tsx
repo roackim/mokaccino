@@ -1,12 +1,15 @@
 import { GitBranch, RefreshCw } from 'lucide-solid'
-import { batch, createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
-import { ACCENTS, WORKTREE, type Commit, type Project } from '../../../shared'
+import { batch, createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { ACCENTS, projectKey, WORKTREE, type Commit, type Project } from '../../../shared'
 import { layoutGraph, type GraphLine, type GraphRow } from '../../../shared/graph'
 import { ago } from '../format'
 import { errorText } from '../notices'
 import { api } from '../api'
+import { histories, keptRead, statuses } from '../git-cache'
+import { readAhead } from '../git-reads'
 import { knownParents } from '../known-commits'
 import { ContextMenu } from './ContextMenu'
+import { Loading } from './ui/Loading'
 
 /** Commits a page of the history holds. */
 const PAGE = 200
@@ -31,8 +34,6 @@ export interface HistoryPanelProps {
   onOpen: (hash: string, keep: boolean) => void
   /** Compares `compared` with `base`, the reference. */
   onCompare: (base: string, compared: string) => void
-  /** Where git runs when not where it would (its sandbox stopped: on the machine). */
-  note?: string
 }
 
 /** A row of the panel: a commit, or the uncommitted changes above HEAD. */
@@ -52,33 +53,53 @@ export function HistoryPanel(props: HistoryPanelProps) {
   const [loading, setLoading] = createSignal(false)
   /** No repository, or no commit yet. */
   const [none, setNone] = createSignal(false)
-  const [uncommitted, { refetch: recount }] = createResource(
-    () => props.project,
-    (project) => api.git(project).then((state) => state?.files.length ?? 0, () => 0),
-  )
+  // The project's status as last read (the count of the top row), then read again.
+  // eslint-disable-next-line solid/reactivity -- keptRead tracks it: a resource's source
+  const status = keptRead(statuses, () => {
+    const project = props.project
+    return { key: projectKey(project), read: () => api.git(project).catch(() => null) }
+  })
+  const uncommitted = () => status()?.files.length ?? 0
+  const recount = status.refetch
+  /** Where the history shown is kept: the project, all branches or HEAD's. */
+  const keptKey = () => `${projectKey(props.project)}\0${all() ? 'all' : 'head'}`
   /** Reads the history again from its start (`reset`), or its next page. */
   const load = async (reset: boolean) => {
     if (loading() && !reset) return
     setLoading(true)
     const project = props.project
+    const wide = all()
     const from = reset ? 0 : commits().length
     try {
-      const page = await api.history(project, from, PAGE, all())
+      const page = await api.history(project, from, PAGE, wide)
       for (const commit of page?.commits ?? []) knownParents.set(commit.hash, commit.parents)
-      if (project !== props.project) return
+      if (project !== props.project || wide !== all()) return
       batch(() => {
         setFailed(undefined)
         setNone(page === null)
         setCommits(reset ? (page?.commits ?? []) : [...commits(), ...(page?.commits ?? [])])
         setMore(!!page?.more)
       })
+      histories.set(keptKey(), { commits: commits(), more: more(), none: none() })
     } catch (error) {
       setFailed(errorText(error))
     } finally {
       setLoading(false)
     }
   }
-  createEffect(on([() => props.project, all], () => void load(true)))
+  // Another project, or the other branches' choice: what was shown last at once, then read again.
+  createEffect(
+    on([() => props.project, all], () => {
+      const kept = histories.get(keptKey())
+      batch(() => {
+        setFailed(undefined)
+        setCommits(kept?.commits ?? [])
+        setMore(kept?.more ?? false)
+        setNone(kept?.none ?? false)
+      })
+      void load(true)
+    }),
+  )
   createEffect(
     on(
       () => props.refresh,
@@ -92,7 +113,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
 
   const lines = createMemo<Line[]>(() => {
     const head = commits().find((commit) => commit.head)?.hash
-    const top = (uncommitted() ?? 0) > 0 ? [{ hash: WORKTREE, parents: head ? [head] : [] }] : []
+    const top = uncommitted() > 0 ? [{ hash: WORKTREE, parents: head ? [head] : [] }] : []
     const graph = layoutGraph([...top, ...commits()])
     return [...top.map((node, index) => ({ hash: node.hash, graph: graph[index]! })), ...commits().map((commit, index) => ({ commit, hash: commit.hash, graph: graph[index + top.length]! }))]
   })
@@ -105,6 +126,18 @@ export function HistoryPanel(props: HistoryPanelProps) {
     setSelected(hash)
     props.onOpen(hash, keep)
   }
+  // The commits next to the one open, read ahead: the arrows open them at once.
+  createEffect(
+    on(
+      () => props.marks.commit,
+      (hash) => {
+        const all = lines()
+        const at = hash ? all.findIndex((line) => line.hash === hash) : -1
+        if (at < 0) return
+        for (const line of [all[at + 1], all[at - 1]]) if (line?.commit) void readAhead(props.project, line.commit.hash, line.commit.parents[0] ?? null)
+      },
+    ),
+  )
   const [menu, setMenu] = createSignal<{ x: number; y: number; hash: string }>()
   let list!: HTMLDivElement
 
@@ -125,9 +158,6 @@ export function HistoryPanel(props: HistoryPanelProps) {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <Show when={props.note}>
-        <div class="shrink-0 px-3 pt-1 text-small text-attention">{props.note}</div>
-      </Show>
       <div class="flex h-7 shrink-0 items-center gap-1 px-3 text-small text-muted">
         <span class="min-w-0 flex-1 truncate">{all() ? 'All branches' : 'This branch'}</span>
         <button
@@ -150,7 +180,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
             void recount()
           }}
         >
-          <RefreshCw size={12} />
+          <RefreshCw size={12} class={loading() ? 'animate-spin' : ''} />
         </button>
       </div>
       <div
@@ -167,11 +197,13 @@ export function HistoryPanel(props: HistoryPanelProps) {
       >
         <Show when={!failed()} fallback={<Hint>{failed()}</Hint>}>
           <Show when={!none()} fallback={<Hint>Not a git repository, or no commit yet.</Hint>}>
+            {/* Nothing read yet: a spinner in the list's middle (a history kept shows at once instead). */}
+            <Show when={commits().length || !loading()} fallback={<Loading label="Reading the history" />}>
             <For each={lines()}>
               {(line) => (
                 <Row
                   line={line}
-                  uncommitted={uncommitted() ?? 0}
+                  uncommitted={uncommitted()}
                   width={width()}
                   selected={selected() === line.hash}
                   mark={props.marks.base === line.hash ? 'base' : props.marks.compared === line.hash ? 'compared' : undefined}
@@ -182,6 +214,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
                 />
               )}
             </For>
+            </Show>
           </Show>
         </Show>
       </div>

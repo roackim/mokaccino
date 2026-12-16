@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, Shrink, SlidersHorizontal, UserRoundCog, Wrench } from 'lucide-solid'
+import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, Shrink, SlidersHorizontal, UserRoundCog } from 'lucide-solid'
 import { Index, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../shared'
@@ -28,6 +28,10 @@ export interface SettingsRowProps {
   onSetup?: (sandbox?: string) => void
   /** Opens the Sandboxes panel. */
   onManage?: () => void
+  /** A sandbox's shield in the project (green, filled, only while it runs): its classes. */
+  sandboxLook?: (name: string) => string | undefined
+  /** The sandbox picker's right-click: what can be done to the chat's sandbox (start, stop…), at the pointer. */
+  onSandboxMenu?: (name: string, x: number, y: number) => void
   /** Compacts the conversation now (between turns). */
   onCompact?: () => void
   /** After the context: the chat's background shells. */
@@ -110,13 +114,12 @@ export function SettingsRow(props: SettingsRowProps) {
           onPick={(key) => props.onChange({ effort: key || null })}
         />
       </Show>
-      {/* A setup session: its role and sandbox are fixed (mokaccino's setup role, on the host). */}
+      {/* A sandbox's agent (in its tab): its role and sandbox are fixed (mokaccino's setup role, on the host). */}
       <Show when={props.session.setup}>
-        <span class="flex h-7 items-center gap-1 px-2 text-text" title="This session sets up sandboxes: its mode and sandbox are fixed">
-          <Wrench size={13} class="shrink-0 text-muted" />
-          Sandbox setup
-        </span>
-        <span class="flex h-7 items-center gap-1 px-2 text-doing" title="It writes moka's config: tools run on this machine, each command and write asked first">
+        <span
+          class="flex h-7 shrink-0 items-center gap-1 px-2 whitespace-nowrap text-doing"
+          title="It writes moka's config: tools run on this machine, each command and write asked first"
+        >
           <ShieldOff size={13} class="shrink-0" />
           no sandbox
         </span>
@@ -145,7 +148,7 @@ export function SettingsRow(props: SettingsRowProps) {
           label="Sandbox"
           title="Sandbox"
           icon={sandbox() === null ? ShieldOff : Shield}
-          tone={sandbox() === null ? 'text-doing' : 'text-done'}
+          tone={sandbox() === null ? 'text-doing' : (props.sandboxLook?.(sandbox()!) ?? 'text-muted')}
           disabled={disabled()}
           onOpen={props.onOpen}
           value={sandbox() ?? 'no sandbox'}
@@ -164,7 +167,7 @@ export function SettingsRow(props: SettingsRowProps) {
               description: item.description ?? 'Tools run inside the sandbox',
               selected: item.name === sandbox(),
               icon: Shield,
-              tone: 'text-done',
+              tone: props.sandboxLook?.(item.name) ?? 'text-muted',
             })),
             // Each opens in its own tab (the agent asked from there).
             ...(props.onSetup
@@ -188,6 +191,7 @@ export function SettingsRow(props: SettingsRowProps) {
                 ]
               : []),
           ]}
+          onMenu={sandbox() === null || !props.onSandboxMenu ? undefined : (x, y) => props.onSandboxMenu!(sandbox()!, x, y)}
           onPick={(key) => {
             if (key === NEW_SANDBOX) props.onSetup?.()
             else if (key === EDIT_SANDBOX) props.onSetup?.(sandbox()!)
@@ -328,6 +332,8 @@ function Picker(props: {
   error?: string
   onOpen?: () => void
   onPick: (key: string) => void
+  /** Its right-click, at the pointer (the sandbox's: what can be done to it). */
+  onMenu?: (x: number, y: number) => void
 }) {
   let root!: HTMLDivElement
   let list: HTMLDivElement | undefined
@@ -367,6 +373,12 @@ function Picker(props: {
       class="relative min-w-0"
       onKeyDown={(event) => open() && move(event)}
       onFocusOut={focusOut}
+      onContextMenu={(event) => {
+        if (!props.onMenu) return
+        event.preventDefault()
+        close()
+        props.onMenu(event.clientX, event.clientY)
+      }}
     >
       <button
         type="button"

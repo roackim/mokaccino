@@ -1,11 +1,11 @@
 /**
- * The chat's shells (its bash commands), under the input: "2 shells running"
- * while some run, else "5 shells". A click lists them above as their bash lines:
- * the running ones, then "250 finished", folded while some run; a click on one
+ * The chat's shells (its bash commands), under the input: how many run ("2
+ * shells", "0 shells"). A click lists them above as their bash lines: the
+ * running ones, then "250 finished", folded until unfolded; a click on one
  * opens its output in a terminal tab, ✕ stops one that runs. Only this chat's.
  */
 import { Check, ChevronDown, ChevronRight, LoaderCircle, SquareTerminal, X } from 'lucide-solid'
-import { createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { durationText, useSeconds } from '../clock'
 import { callSummary, resultStatus } from '../tools'
 import { shellRuns, type Tool } from '../transcript'
@@ -33,16 +33,13 @@ export function Shells(props: {
       document.removeEventListener('keydown', key, true)
     })
   })
-  const runningOnes = () => props.shells.filter(shellRuns)
-  const ended = () => props.shells.filter((tool) => !shellRuns(tool))
+  const runningOnes = createMemo(() => props.shells.filter(shellRuns))
+  const ended = createMemo(() => props.shells.filter((tool) => !shellRuns(tool)))
   const running = () => runningOnes().length
-  // The finished ones folded while some run; your click decides after.
-  const [foldedByHand, setFolded] = createSignal<boolean>()
-  const folded = () => foldedByHand() ?? running() > 0
-  const label = () => {
-    const count = running() || props.shells.length
-    return `${count} ${count === 1 ? 'shell' : 'shells'}${running() ? ' running' : ''}`
-  }
+  // The finished ones folded each time the list opens; a click unfolds them.
+  const [folded, setFolded] = createSignal(true)
+  /** The active ones only: those that run. */
+  const label = () => `${running()} ${running() === 1 ? 'shell' : 'shells'}`
   return (
     <Show when={props.shells.length}>
       <div ref={root} class="relative flex shrink-0">
@@ -50,7 +47,11 @@ export function Shells(props: {
           type="button"
           class={`flex h-7 items-center gap-1.5 rounded-ui px-1.5 text-label hover:bg-hover hover:text-bright ${open() ? 'bg-hover text-bright' : running() ? 'text-doing' : 'text-muted'}`}
           aria-expanded={open()}
-          onClick={() => setOpen(!open())}
+          title={`${running()} running, ${ended().length} finished`}
+          onClick={() => {
+            setFolded(true)
+            setOpen(!open())
+          }}
         >
           <Show when={running()} fallback={<SquareTerminal size={13} />}>
             <LoaderCircle size={13} class="animate-spin" />

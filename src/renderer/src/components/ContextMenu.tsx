@@ -63,7 +63,7 @@ export function ContextMenu<Action extends string>(props: {
     <div
       ref={box}
       role="menu"
-      class="pop fixed z-50 min-w-52 rounded-box border border-edge bg-panel p-1 text-label shadow-2xl shadow-black"
+      class="pop fixed z-50 w-max max-w-[calc(100vw-8px)] min-w-52 rounded-box border border-edge bg-panel p-1 text-label shadow-2xl shadow-black"
       style={{ left: `${props.x}px`, top: `${props.y}px` }}
       onContextMenu={(event) => event.preventDefault()}
     >

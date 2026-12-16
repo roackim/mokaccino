@@ -383,8 +383,9 @@ GIT_COMMANDS = ("status", "diff", "show", "log")
 GIT_REFUSED = ("--output", "--ext-diff", "--textconv", "-c", "--exec-path", "--git-dir", "--work-tree")
 
 
-#: git's environment: no lock taken, nothing fetched (a partial clone), no prompt. As GIT_ENV in project-files.ts.
-GIT_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+#: git's environment: no lock taken, nothing fetched (a partial clone), no prompt, no transport at all
+#: (an empty GIT_ALLOW_PROTOCOL wins over the repository's protocol.<name>.allow). As GIT_ENV in project-files.ts.
+GIT_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": ""}
 
 
 def run_git(base, args, env):

@@ -18,8 +18,10 @@ export interface RightBarProps {
   project: boolean
   /** The project shown has a default sandbox (undefined: not read yet, or none shown): the Sandboxes icon says so. */
   sandboxed?: boolean
-  /** The project's sandbox runs (its container; bubblewrap, in use): its icon is filled. */
-  sandboxRunning?: boolean
+  /** The project's sandbox, as its shield shows it (green, filled, only while it runs): its classes and words. */
+  sandboxShield?: { look: string; says: string }
+  /** The Sandboxes icon's right-click: everything that can be done to the project's sandbox, at the pointer. */
+  onSandboxMenu?: (x: number, y: number) => void
   /** The panel shown, or none. */
   open: PanelKind | null
   /** Shows a panel, or hides it (null). */
@@ -106,15 +108,23 @@ export function RightBar(props: RightBarProps) {
               aria-label={panel.title}
               aria-pressed={props.open === panel.kind}
               onClick={() => props.onOpen(props.open === panel.kind ? null : panel.kind)}
+              onContextMenu={(event) => {
+                if (panel.kind !== 'sandboxes' || !props.sandboxed || !props.onSandboxMenu) return
+                event.preventDefault()
+                props.onSandboxMenu(event.clientX, event.clientY)
+              }}
             >
-              {/* Sandboxes: green with a default sandbox for the project, red and slashed without (read: unknown yet, as is). */}
+              {/* Sandboxes: the project's sandbox's shield (green, filled, only while it runs), red and slashed without (unknown yet: as is). */}
               <Show
                 when={panel.kind === 'sandboxes' && props.sandboxed !== undefined}
                 fallback={<panel.icon size={16} />}
               >
-                <span class={props.sandboxed ? 'text-done' : 'text-failed'} title={props.sandboxRunning ? 'Sandboxes (running)' : undefined}>
-                  {/* Filled while the project's sandbox runs. */}
-                  <Dynamic component={props.sandboxed ? Shield : ShieldOff} size={16} class={props.sandboxRunning ? 'fill-current/35' : ''} />
+                <span title={props.sandboxShield ? `Sandboxes (${props.sandboxShield.says})` : undefined}>
+                  <Dynamic
+                    component={props.sandboxed ? Shield : ShieldOff}
+                    size={16}
+                    class={props.sandboxed ? (props.sandboxShield?.look ?? 'text-muted') : 'text-failed'}
+                  />
                 </span>
               </Show>
             </button>

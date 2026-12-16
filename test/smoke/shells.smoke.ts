@@ -31,9 +31,12 @@ describe('the app', () => {
     await ui.click('button', 'Close echo from-the-shell')
     await ui.until(`!(${tabOpen})`)
 
-    // Under the input: "1 shell", its list, its output.
-    await ui.until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '1 shell')`)
-    await ui.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '1 shell').click()`)
+    // Under the input: how many run ("0 shells"); its list, the finished ones folded; its output.
+    await ui.until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '0 shells')`)
+    await ui.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '0 shells').click()`)
+    await ui.until(`[...document.querySelectorAll('button[aria-expanded="false"]')].some((b) => b.textContent.trim() === '1 finished')`)
+    expect(await ui.evaluate(`!!document.querySelector('[aria-label="Open the output of echo from-the-shell"]')`)).toBe(false)
+    await ui.click('button', '1 finished')
     await ui.click('button', 'Open the output of echo from-the-shell')
     await ui.until(tabOpen)
     expect(ui.errors).toEqual([])

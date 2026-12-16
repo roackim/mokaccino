@@ -289,7 +289,7 @@ function serve(): void {
   handle('core:addRemote', (host, path) => core.addProject(String(path), String(host)))
   handle('core:reach', (host) => core.reach(String(host)))
   handle('core:setup', (from, sandbox) => core.createSetup(from, typeof sandbox === 'string' ? sandbox : undefined))
-  handle('core:useSandbox', (id, name) => core.useSandbox(String(id), String(name)))
+  handle('core:reset', (id) => core.reset(String(id)))
   handle('core:rename', (id, title) => core.rename(String(id), String(title)))
   handle('core:delete', (id) => core.delete(String(id)))
   // The page's zoom, in percent (shown as it changes).
@@ -370,6 +370,8 @@ function serve(): void {
     return where === 'local' ? core.sandboxMachine('local', await mokaSettings.sandboxProjects()) : core.sandboxMachine(where)
   })
   handle('moka:project', (path, host, make) => mokaSettings.project(path, host, make))
+  // The images sandboxes' rebuilds left behind: listed (`dry`) or removed.
+  handle('moka:prune', (host, sandbox, dry) => core.pruneImages(String(host), sandbox, dry === true))
   handle('moka:save', (part, value, base) => mokaSettings.save(part, value, base))
   // moka's config changed on disk (a save, the agent of a setup session, a hand edit): the window reads it again.
   watchConfig(mokaFolder, () => push('moka:changed'))
@@ -495,5 +497,5 @@ app.on('before-quit', (event) => {
   if (closing) return
   closing = true
   event.preventDefault()
-  void core.close().finally(() => app.quit())
+  void core.close(prefs.get().stopSandboxesOnQuit).finally(() => app.quit())
 })

@@ -49,18 +49,44 @@ export interface SandboxFile {
   projectPath?: string
   /** The build file, relative to moka's config folder (or absolute, outside it). */
   buildFile?: string
+  /** When the file, and its build file, were last changed (ms since the epoch). */
+  modified?: number
+  buildModified?: number
+}
+
+/** A sandbox's image on one machine, as moka lists it (`moka list sandboxes --json`). */
+export interface SandboxImage {
+  /** Built (or pulled): the runtime has it. */
+  present: boolean
+  /** In bytes (layers shared with other images included). */
+  size?: number
+  /** When it was built (ms since the epoch). */
+  created?: number
+  /** Its build file changed since it was built: a build applies it. */
+  stale?: boolean
 }
 
 /** What one machine (this one, or a remote host) says about the sandboxes. */
 export interface SandboxMachine {
   /** The backends installed there. */
   backends: Record<SandboxType, boolean>
-  /** Each sandbox's image, by name: built (true), missing (false), none to build (null). */
-  images: Record<string, boolean | null>
+  /** Each sandbox's image, by name; null: none to build (bubblewrap). */
+  images: Record<string, SandboxImage | null>
   /** Where moka's config is there. */
   folder?: string
   /** It could not be asked. */
   error?: string
+}
+
+/** An image a sandbox's rebuild left behind (`moka sandbox prune --json`). */
+export interface OldImage {
+  id: string
+  sandbox: string
+  runtime: string
+  /** In bytes; shared layers counted in each. */
+  size?: number
+  /** ms since the epoch. */
+  created?: number
 }
 
 /** moka's server types (its `providers.REGISTRY`), as the form offers them. */
@@ -161,6 +187,8 @@ export const CONTEXT_KEYS = {
   max_image_mb: 5,
   compact_at: 0.8,
   compact_stop_at: 0.85,
+  compact_at_tokens: 0,
+  compact_stop_at_tokens: 0,
   compact_keep: 0.1,
   compact_filter_thoughts: true,
   compact_filter_tool_calls: true,

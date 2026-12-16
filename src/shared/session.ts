@@ -151,7 +151,7 @@ export interface SessionInfo {
 
 /** A sandbox setup session (FOUNDATIONAL_DECISIONS.md): where it came from, and what its turns changed. */
 export interface SetupInfo {
-  /** The session it was started from: "Use it" sets the sandbox there. */
+  /** The session it was started from (its model). */
   origin?: string
   /** Started to change this sandbox (else to make a new one). */
   sandbox?: string

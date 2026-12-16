@@ -74,6 +74,29 @@ describe('sessions', () => {
     expect(second.list()[0]?.title).toBe('The answer')
   })
 
+  it('start over on a reset: the conversation gone, the settings and title kept', async () => {
+    env.model.script([{ text: 'The answer is 42.' }], [{ text: 'Hello again.' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    let ended = turnEnded(core, id)
+    await core.prompt(id, 'What is the answer?')
+    await ended
+    await core.rename(id, 'Mine')
+    await core.reset(id)
+    expect(existsSync(core.conversation(id))).toBe(false)
+    expect((await core.since(id, 0)).at(-1)?.event.type).toBe('Reset')
+    expect(core.list()).toMatchObject([{ id, title: 'Mine', status: 'stopped' }])
+    // The next message starts moka afresh: it knows nothing of the first.
+    ended = turnEnded(core, id)
+    await core.prompt(id, 'Hi')
+    await ended
+    const after = (await core.since(id, 0)).map(({ event }) => event)
+    const users = after.slice(after.findLastIndex((event) => event.type === 'Reset')).filter((event) => event.type === 'User')
+    expect(users.map((event) => event.type === 'User' && event.text)).toEqual(['Hi'])
+    expect(env.model.requests.at(-1)!.messages.map((message) => message.content)).not.toContain('What is the answer?')
+  })
+
   it('run in parallel, in different projects', async () => {
     const other = join(env.root, 'other')
     ;(await import('node:fs')).mkdirSync(other)

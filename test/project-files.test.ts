@@ -1,9 +1,11 @@
 /** A project's files, the parts that need no machine: git's safety and status, paths, sizes, saving. */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { ADD_LIMIT, freeName, saveFile, gitSafety, parseGitStatus, readChange, relativeInside, sandboxGitArgs, sizeUpTo } from '../src/core/project-files'
+import { ADD_LIMIT, commitArgs, comparedArgs, comparisonArgs, freeName, GIT_STATUS, gitSafety, historyArgs, localGit, parseGitStatus, readChange, relativeInside, saveFile, sizeUpTo } from '../src/core/project-files'
+import { WORKTREE } from '../src/shared'
 
 describe('git, kept from running what a repository names', () => {
   it("empties the repository's filters, not the user's", () => {
@@ -19,12 +21,56 @@ describe('git, kept from running what a repository names', () => {
     expect(gitSafety('', true)).toContain('protocol.allow=never')
   })
 
-  it("runs git in a sandbox through moka, in its container if it runs, with git's settings", () => {
-    const args = sandboxGitArgs('box', ['status'])
-    expect(args.slice(0, 4)).toEqual(['shell', '--sandbox=box', '--no-start', '--'])
-    expect(args.at(-1)).toBe('status')
-    expect(args).toContain('core.fsmonitor=false')
-    expect(args[6]).toContain('exit 127')
+  it("reads a repository whose config names commands without running one (a sandboxed agent can write it)", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mokaccino-git-'))
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+    const repo = join(root, 'repo')
+    const ran = join(root, 'ran')
+    // Each trap leaves its name in `ran` when git runs it.
+    const trap = (name: string) => {
+      const script = join(root, `${name}.sh`)
+      writeFileSync(script, `#!/bin/sh\necho ${name} >> '${ran}'\ncat\n`, { mode: 0o755 })
+      return script
+    }
+    const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } })
+    mkdirSync(repo)
+    git('init', '-q')
+    git('config', 'user.name', 'a')
+    git('config', 'user.email', 'a@b')
+    writeFileSync(join(repo, 'a.txt'), 'one\n')
+    git('add', '.')
+    git('commit', '-q', '-m', 'first', '-m', 'its body')
+    writeFileSync(join(repo, 'a.txt'), 'two\n')
+    git('commit', '-q', '-am', 'second')
+    // Then the traps, as an agent would set them.
+    writeFileSync(join(repo, '.gitattributes'), '*.txt filter=evil diff=evil\n')
+    for (const [key, value] of [
+      ['core.fsmonitor', trap('fsmonitor')],
+      ['filter.evil.clean', trap('clean')],
+      ['filter.evil.smudge', trap('smudge')],
+      ['diff.external', trap('external')],
+      ['diff.evil.textconv', trap('textconv')],
+      ['core.pager', trap('pager')],
+      ['core.hooksPath', join(root, 'hooks')],
+    ]) git('config', key!, value!)
+    writeFileSync(join(repo, 'a.txt'), 'three\n')
+    // What the workspace runs: status, the history, a commit, its files and a diff, against the files on disk too.
+    const [head, first] = (await localGit(repo, ['rev-parse', 'HEAD', 'HEAD~1']))!.trim().split('\n') as [string, string]
+    const outputs = [
+      await localGit(repo, GIT_STATUS),
+      await localGit(repo, historyArgs(0, 10, true)),
+      await localGit(repo, commitArgs(head)),
+      ...(await Promise.all(comparisonArgs(first, head).map((args) => localGit(repo, args)))),
+      ...(await Promise.all(comparisonArgs(head, WORKTREE).map((args) => localGit(repo, args)))),
+      await localGit(repo, comparedArgs(first, head, 'a.txt')),
+      await localGit(repo, comparedArgs(head, WORKTREE, 'a.txt')),
+    ]
+    expect(outputs.every((output) => output !== null)).toBe(true)
+    expect(outputs.at(-1)).toContain('+three')
+    expect(existsSync(ran) ? readFileSync(ran, 'utf8') : '').toBe('')
+    // The traps are real: git as it is runs them.
+    execFileSync('git', ['-C', repo, 'diff'], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' }, stdio: 'pipe' })
+    expect(readFileSync(ran, 'utf8')).toMatch(/clean|external|textconv|fsmonitor/)
   })
 
   it('runs no git when a filter cannot be named', () => {

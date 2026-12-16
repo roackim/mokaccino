@@ -299,7 +299,7 @@ export function shellRuns(tool: Tool): boolean {
 }
 
 /** The background commands of the transcript, oldest first. */
-export function backgrounds(transcript: Transcript): Background[] {
+function backgrounds(transcript: Transcript): Background[] {
   const found: Background[] = []
   for (const item of transcript.items) {
     if (item.kind !== 'assistant') continue

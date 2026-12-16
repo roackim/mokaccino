@@ -420,14 +420,33 @@ export function MokaContextPage(props: { onSaved: () => void }) {
       <span class="w-6 text-small text-muted">%</span>
     </Row>
   )
+  /** A limit as a share of the window or a count of tokens (in thousands), whichever comes first; 0: that one off. */
+  const limit = (key: keyof ContextValues, tokens: keyof ContextValues, label: string, description: string) => (
+    <Row label={label} description={description}>
+      <NumberInput
+        label={`${label}, share of the window`}
+        width="w-16"
+        value={Math.round((values()[key] as number) * 100)}
+        onChange={(n) => set({ [key]: Math.min(100, Math.max(0, n)) / 100 })}
+      />
+      <span class="text-small text-muted">% or</span>
+      <NumberInput
+        label={`${label}, thousands of tokens`}
+        width="w-20"
+        value={Math.round((values()[tokens] as number) / 1000)}
+        onChange={(n) => set({ [tokens]: Math.max(0, Math.round(n)) * 1000 })}
+      />
+      <span class="w-6 text-small text-muted">k</span>
+    </Row>
+  )
   return (
     <MokaPage part="context" title="Context" note="What moka gives the model, and when it compacts the conversation." file="context.toml" onSaved={props.onSaved}>
       <Section title="Project instructions">
         {flag('agents_md', 'AGENTS.md', "Add the project's AGENTS.md to the system prompt")}
       </Section>
-      <Section title="Compaction" note="Shares of the model's context window; 0: off.">
-        {share('compact_at', 'Compact after a turn', 'When a turn ends above this')}
-        {share('compact_stop_at', 'Compact during a turn', 'Pause a running turn above this, compact, carry on')}
+      <Section title="Compaction" note="A share of the context window or thousands of tokens, whichever comes first; 0: off.">
+        {limit('compact_at', 'compact_at_tokens', 'Compact after a turn', 'When a turn ends above this')}
+        {limit('compact_stop_at', 'compact_stop_at_tokens', 'Compact during a turn', 'Pause a running turn above this, compact, carry on')}
         {share('compact_keep', 'Kept word for word', 'The newest turns, not summarized')}
         {flag('compact_filter_thoughts', 'Leave thinking out', "The summary does not read the model's reasoning")}
         {flag('compact_filter_tool_calls', 'Tool calls in one line', 'The summary reads each call, not its output')}

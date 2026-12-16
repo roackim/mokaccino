@@ -17,7 +17,7 @@ const asked = new Set<string>()
 const reading = new Map<string, Promise<void>>()
 
 /** `project`'s sandboxes as they run; read once, when first asked (undefined until then). */
-export function sandboxRuns(project: Project): SandboxRun[] | undefined {
+function sandboxRuns(project: Project): SandboxRun[] | undefined {
   const key = projectKey(project)
   if (!asked.has(key)) {
     asked.add(key)

@@ -174,6 +174,12 @@ export interface Prefs {
   bringWarnMb: number
   /** Code's line height (a file in a tab, diffs, code blocks), in % of its text size. */
   codeLineHeight: number
+  /** When mokaccino quits, the sandboxes' containers it used stop (else each stops 10 minutes after its last use). */
+  stopSandboxesOnQuit: boolean
+  /** A sandbox's previous image is removed once it is rebuilt (moka sandbox prune). */
+  pruneOldImages: boolean
+  /** What a new sandbox runs with; empty: the first installed (podman, docker, then bubblewrap). */
+  newSandboxType: '' | 'bubblewrap' | 'podman' | 'docker'
 }
 
 /** The parts of the window whose text has its own size. */
@@ -217,4 +223,7 @@ export const DEFAULT_PREFS: Prefs = {
   bringWarn: true,
   bringWarnMb: 100,
   codeLineHeight: 115,
+  stopSandboxesOnQuit: true,
+  pruneOldImages: true,
+  newSandboxType: '',
 }

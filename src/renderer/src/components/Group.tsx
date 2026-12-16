@@ -48,6 +48,8 @@ export interface GroupProps {
   onDrop: (key: string, side: 'left' | 'right' | 'center', index?: number) => void
   /** A tab that can be renamed (a chat): its name now, and how to set it. */
   rename?: (tab: Tab) => { value: string; set: (name: string) => void } | undefined
+  /** A tab whose conversation can start over (a chat between turns): how. */
+  reset?: (tab: Tab) => (() => void) | undefined
 }
 
 /** One group: its row of tabs and the shown tab under it. A tab dragged to a side splits. */
@@ -75,7 +77,12 @@ export function Group(props: GroupProps) {
   const renamable = (key: string) => {
     const tab = props.group.tabs.find((one) => tabKey(one) === key)
     return !!tab && !!props.rename?.(tab)
+  }  /** How the tab `key`'s conversation starts over, if it can. */
+  const resetOf = (key: string) => {
+    const tab = props.group.tabs.find((one) => tabKey(one) === key)
+    return tab && props.reset?.(tab)
   }
+
 
   const sideAt = (event: DragEvent, element: HTMLElement) => {
     const box = element.getBoundingClientRect()
@@ -208,7 +215,9 @@ export function Group(props: GroupProps) {
               x={at().x}
               y={at().y}
               items={[
-                ...(renamable(at().key) ? [{ label: 'Rename', act: 'rename' as const }, 'line' as const] : []),
+                ...(renamable(at().key) ? [{ label: 'Rename', act: 'rename' as const }] : []),
+                ...(resetOf(at().key) ? [{ label: 'Reset the conversation…', act: 'reset' as const }] : []),
+                ...(renamable(at().key) || resetOf(at().key) ? ['line' as const] : []),
                 { label: 'Keep open', act: 'keep' as const, disabled: props.group.preview !== at().key },
                 { label: 'Close', hint: 'Ctrl+W', act: 'close' as const },
               ]}
@@ -216,6 +225,7 @@ export function Group(props: GroupProps) {
                 const key = at().key
                 setMenu(undefined)
                 if (act === 'rename') setRenaming(key)
+                else if (act === 'reset') resetOf(key)?.()
                 else if (act === 'keep') props.onKeep(key)
                 else props.onClose(key)
               }}

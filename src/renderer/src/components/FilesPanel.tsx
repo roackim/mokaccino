@@ -1,14 +1,16 @@
-import { ChevronDown, ChevronRight, FileImage, FileText, Folder, FolderOpen, GitBranch, RefreshCw, X } from 'lucide-solid'
+import { ChevronDown, ChevronRight, FileImage, FileText, Folder, FolderOpen, GitBranch, LoaderCircle, RefreshCw, X } from 'lucide-solid'
 import { errorText } from '../notices'
-import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type JSX } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import type { DirEntry, FileChange, GitState, Project } from '../../../shared'
+import { projectKey, type DirEntry, type FileChange, type GitState, type Project } from '../../../shared'
 import { within } from '../layout'
 import { PATH_DRAG } from '../mentions'
 import { ContextMenu, type MenuItem as Item } from './ContextMenu'
 import { api } from '../api'
+import { keptRead, statuses } from '../git-cache'
 import { gitLetter, GIT_MARKS } from '../git-marks'
 import { baseName, fileShape, sizeText } from '../views'
+import { Loading } from './ui/Loading'
 import { Modal } from './ui/Modal'
 import { NameInput } from './ui/NameInput'
 
@@ -93,7 +95,13 @@ export function FilesPanel(props: FilesPanelProps) {
     const entries = await api.entries(props.project, folder).catch((error: Error) => error)
     setTree('folders', folder, entries)
   }
-  const [git, { refetch }] = createResource(() => props.project, (project) => api.git(project).catch(() => null))
+  // Its status as last read, at once (the panel comes back), then read again.
+  // eslint-disable-next-line solid/reactivity -- keptRead tracks it: a resource's source
+  const git = keptRead(statuses, () => {
+    const project = props.project
+    return { key: projectKey(project), read: () => api.git(project).catch(() => null) }
+  })
+  const refetch = git.refetch
 
   // Each change of the project: the open folders and git, read again.
   const again = () => {
@@ -471,7 +479,19 @@ export function FilesPanel(props: FilesPanelProps) {
         <Show when={adding()} keyed>
           {(now) => <NameField depth={inner.depth} dir={now.dir} value="" onDone={(name) => void named(name)} />}
         </Show>
-        <Show when={entries()} fallback={<Hint depth={inner.depth}>Reading…</Hint>}>
+        {/* Read: the root in the panel's middle; a folder opened, a spinner on its first line. */}
+        <Show
+          when={entries()}
+          fallback={
+            inner.depth ? (
+              <Hint depth={inner.depth}>
+                <LoaderCircle size={12} class="inline animate-spin align-[-2px]" aria-label="Reading" />
+              </Hint>
+            ) : (
+              <Loading class="h-48" />
+            )
+          }
+        >
           {(listed) => (
             <Show when={Array.isArray(listed())} fallback={<Hint depth={inner.depth}>{(listed() as Error).message}</Hint>}>
               <Show when={(listed() as DirEntry[]).length || inner.depth || adding()} fallback={<Hint depth={0}>Empty folder.</Hint>}>
@@ -644,7 +664,7 @@ function NameField(props: { depth: number; dir: boolean; value: string; onDone: 
 type Action = 'new-file' | 'new-folder' | 'cut' | 'copy' | 'paste' | 'duplicate' | 'copy-path' | 'copy-relative' | 'rename' | 'delete'
 type MenuItem = Item<Action>
 
-function Hint(props: { depth: number; children: string }) {
+function Hint(props: { depth: number; children: JSX.Element }) {
   return (
     <div class="h-6 truncate text-small leading-6 text-muted" ref={(element) => element.style.setProperty('padding-left', `${26 + props.depth * 12}px`)}>
       {props.children}

@@ -3,15 +3,15 @@
  * buttons of the shown one: a chat by its title and state, a file or a
  * diff by its name, each kind in its color.
  */
-import { BookOpen, Code, FileImage, FileText, GitCommitHorizontal, GitCompareArrows, MessageSquare, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
+import { BookOpen, Code, FileCode, FileImage, FileText, GitCommitHorizontal, GitCompareArrows, MessageSquare, RefreshCw, Shield, SquareTerminal, UserCog } from 'lucide-solid'
 import { Show, type JSX } from 'solid-js'
 import { ACCENTS, WORKTREE, type SessionInfo } from '../../../shared'
 import type { Tab } from '../layout'
-import { sandboxDraft } from '../sandbox-edits'
 import { baseName, fileShape } from '../views'
 import type { TabLook } from './Group'
 import { sessionState } from './SessionRow'
 import { shortHash } from './HistoryPanel'
+import { chatTitle } from '../sandbox-agents'
 
 /**
  * The tabs' icons, by kind (a chat in its role's color first): the
@@ -53,7 +53,7 @@ export function tabLookOf(tab: Tab, facts: TabFacts): TabLook {
   if (tab.kind === 'chat') {
     const session = facts.session
     const state = session ? sessionState(session) : 'none'
-    const label = session?.setup ? 'Sandbox setup' : session?.title || facts.awayTitle || 'New session'
+    const label = session ? chatTitle(session) : facts.awayTitle || 'New session'
     return {
       label,
       title: label,
@@ -64,10 +64,6 @@ export function tabLookOf(tab: Tab, facts: TabFacts): TabLook {
     }
   }
   if (tab.kind === 'config') return { label: 'Roles', title: "moka's roles", icon: UserCog, color: TAB_COLORS.roles }
-  if (tab.kind === 'sandbox') {
-    const name = sandboxDraft(tab.id)?.name || tab.id.split('/').pop()!.replace(/\.toml$/, '')
-    return { label: name, title: `The sandbox ${name}`, icon: Shield, color: TAB_COLORS.sandboxes }
-  }
   if (tab.kind === 'terminal') {
     const label = tab.title ?? (tab.n > 1 ? `Terminal ${tab.n}` : 'Terminal')
     const where = tab.sandbox ? `the sandbox ${tab.sandbox}` : (facts.where ?? 'the project')
@@ -94,9 +90,10 @@ export function tabLookOf(tab: Tab, facts: TabFacts): TabLook {
   const shape = fileShape(tab.path)
   return {
     label: baseName(tab.path),
-    title: tab.path,
-    icon: shape === 'image' ? FileImage : FileText,
-    color: TAB_COLORS[shape],
+    title: tab.place === 'moka' ? `${tab.path}, in moka's config` : tab.path,
+    // A sandbox's file: in the sandboxes' color.
+    icon: tab.place === 'moka' ? FileCode : shape === 'image' ? FileImage : FileText,
+    color: tab.place === 'moka' ? TAB_COLORS.sandboxes : TAB_COLORS[shape],
     dirty: !!facts.dirty,
   }
 }

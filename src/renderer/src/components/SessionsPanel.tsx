@@ -15,6 +15,7 @@ export interface SessionsPanelProps {
   onCreate: () => void
   onRename: (id: string, title: string) => void
   onDelete: (id: string) => void
+  onReset?: (id: string) => void
   drafted: (id: string) => boolean
 }
 
@@ -48,6 +49,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
                 onSelect={props.onSelect}
                 onRename={props.onRename}
                 onDelete={props.onDelete}
+                onReset={props.onReset}
                 drafted={props.drafted}
               />
             )}

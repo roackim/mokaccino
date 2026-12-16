@@ -88,7 +88,7 @@ describe('sandbox files', () => {
     expect(existsSync(join(folder, 'sandboxes', 'gone.toml'))).toBe(false)
     expect(existsSync(join(folder, 'sandboxes', 'gone.toml.removed'))).toBe(true)
     expect(readFileSync(join(folder, 'sandboxes', 'broken.toml'), 'utf8')).toBe('type = \n')
-    expect(readFileSync(join(folder, 'sandboxes', 'py.toml'), 'utf8')).toContain('network = true')
+    expect(readFileSync(join(folder, 'sandboxes', 'py.toml'), 'utf8')).toBe('type = "podman"\nimage = "moka-py"\ndockerfile = "py.Containerfile"\nnetwork = true\n')
     expect(existsSync(join(folder, 'sandboxes', 'py.toml.bak'))).toBe(true)
     expect(readFileSync(join(folder, 'sandboxes', 'py.Containerfile'), 'utf8')).toBe('FROM debian\n')
     const fresh = readFileSync(join(folder, 'sandboxes', 'new.toml'), 'utf8')
@@ -100,6 +100,24 @@ describe('sandbox files', () => {
     const moka = new Moka({ command: MOKA_COMMAND, env: { ...process.env, MOKA_CONFIG_DIR: folder } })
     const { items } = await moka.list(['sandboxes'], folder)
     expect(items.map((item) => (item as { name: string }).name).sort()).toEqual(['kept', 'new', 'py'])
+  })
+
+  it("keep the file's comments when a key changes", async () => {
+    const folder = temp()
+    mkdirSync(join(folder, 'sandboxes'))
+    const text = '# GPU box\ntype = "podman" # the runtime\nimage = "moka-gpu"\nnetwork = false\nrun_args = [\n  "--device", "/dev/kfd",\n  # "-p", "127.0.0.1:8100:8100",\n]\n'
+    writeFileSync(join(folder, 'sandboxes', 'gpu.toml'), text)
+    const [gpu] = (await readSandboxes(folder)).sandboxes
+    await writeSandboxes(folder, checkSandboxes([{ ...gpu!, network: true, description: 'ROCm', run_args: [...gpu!.run_args, '-p', '127.0.0.1:8100:8100'] }]))
+    const now = readFileSync(join(folder, 'sandboxes', 'gpu.toml'), 'utf8')
+    expect(now).toContain('# GPU box\ntype = "podman" # the runtime\n')
+    expect(now).toContain('network = true\n')
+    expect(now).toContain('description = "ROCm"\n')
+    expect(now).toContain('  "--device", "/dev/kfd",\n  "-p", "127.0.0.1:8100:8100",\n')
+    // The description cleared: its line goes, the rest stays.
+    const [again] = (await readSandboxes(folder)).sandboxes
+    await writeSandboxes(folder, checkSandboxes([{ ...again!, description: '' }]))
+    expect(readFileSync(join(folder, 'sandboxes', 'gpu.toml'), 'utf8')).not.toContain('description')
   })
 
   it('refuse what moka would not take', () => {
@@ -141,7 +159,7 @@ describe('what a sandbox means', () => {
 
   it('builds from the file next to it', () => {
     expect(buildCommand(sandbox({ type: 'podman', image: 'moka-py', dockerfile: 'py.Containerfile' }), '/c/sandboxes')).toEqual([
-      'podman', 'build', '-t', 'moka-py', '-f', '/c/sandboxes/py.Containerfile', '/c/sandboxes',
+      'podman', 'build', '-t', 'moka-py', '--label', 'moka.sandbox=box', '-f', '/c/sandboxes/py.Containerfile', '/c/sandboxes',
     ])
     expect(buildCommand(sandbox({ type: 'podman', image: 'moka-py' }), '/c')).toBeUndefined()
     expect(buildCommand(sandbox(), '/c')).toBeUndefined()

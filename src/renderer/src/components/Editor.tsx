@@ -9,6 +9,7 @@ import { autocompletion, closeBrackets, closeBracketsKeymap } from '@codemirror/
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, LanguageDescription } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
+import { dockerfile, isDockerfile } from '../dockerfile'
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, type Text } from '@codemirror/state'
 import {
@@ -25,7 +26,7 @@ import {
 } from '@codemirror/view'
 import { createEffect, onCleanup, onMount, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import { CHANGED_ON_DISK, projectKey, type Project } from '../../../shared'
+import { CHANGED_ON_DISK, placeKey, type Place } from '../../../shared'
 import { frameLook, syntaxLook } from '../editor-look'
 import { codeTheme } from '../highlight'
 import { errorText, notify } from '../notices'
@@ -38,7 +39,7 @@ interface Live {
   view: EditorView
   /** What goes in the tab: the editor in a shadow root (see `make`). */
   host: HTMLDivElement
-  project: Project
+  place: Place
   path: string
   /** The SHA-256 of the bytes on disk the text was read from or last saved as. */
   base: string
@@ -59,7 +60,7 @@ const [dirty, setDirty] = createStore<Record<string, boolean>>({})
 /** Per editor with unsaved text: the file changed on disk meanwhile (its new bytes), to take or not. */
 const [clash, setClash] = createStore<Record<string, { base: string; text: string } | undefined>>({})
 
-/** The editor of `path` in a project (its `projectKey`): one per file. */
+/** The editor of `path` in a place (its `placeKey`: a project's `projectKey`, `MOKA_FILES`): one per file. */
 export const editorKey = (project: string, path: string): string => `${project}\n${path}`
 
 /** The editor of that key holds unsaved text. */
@@ -127,11 +128,11 @@ export async function saveEditor(key: string): Promise<boolean> {
   const doc = one.view.state.doc
   const bytes = bytesToSave(one)
   try {
-    await api.change(one.project, { op: 'save', path: one.path, data: base64Of(bytes), ...(!one.force && { base: one.base }) })
+    await api.change(one.place, { op: 'save', path: one.path, data: base64Of(bytes), ...(!one.force && { base: one.base }) })
   } catch (error) {
     const message = errorText(error)
     if (message.includes(CHANGED_ON_DISK)) {
-      const now = await api.bytes(one.project, one.path).catch(() => undefined)
+      const now = await api.bytes(one.place, one.path).catch(() => undefined)
       if (now?.data !== undefined) {
         const read = bytesOf(now.data)
         setClash(key, { base: await sha256(read), text: textOf(read) })
@@ -162,7 +163,7 @@ function takeText(one: Live, key: string, text: string, base: string) {
 /** The line separator of `text`: CRLF when its first line ends so, else LF (the editor joins lines with it on save). */
 const separatorOf = (text: string) => (/^[^\n]*\r\n/.test(text) ? '\r\n' : '\n')
 
-function make(key: string, project: Project, path: string, text: string, base: string, bom: boolean, onSaved: () => void): Live {
+function make(key: string, place: Place, path: string, text: string, base: string, bom: boolean, onSaved: () => void): Live {
   const look = new Compartment()
   const language = new Compartment()
   const one = {} as Live
@@ -215,10 +216,13 @@ function make(key: string, project: Project, path: string, text: string, base: s
       ],
     }),
   })
-  Object.assign(one, { view, host, project, path, base, saved: view.state.doc, bom, force: false, look, language })
+  Object.assign(one, { view, host, place, path, base, saved: view.state.doc, bom, force: false, look, language })
   live.set(key, one)
   // Its language, once loaded (each one is its own chunk, fetched the first time).
-  const found = text.length > LANGUAGE_LIMIT ? null : LanguageDescription.matchFilename(languages, path.split('/').pop() ?? path)
+  const name = path.split('/').pop() ?? path
+  // A Containerfile: ours (its RUN lines as shell); language-data knows `Dockerfile` alone, and no shell in it.
+  if (text.length <= LANGUAGE_LIMIT && isDockerfile(name)) view.dispatch({ effects: language.reconfigure(dockerfile()) })
+  const found = text.length > LANGUAGE_LIMIT || isDockerfile(name) ? null : LanguageDescription.matchFilename(languages, name)
   if (found) void found.load().then((support) => live.get(key) === one && view.dispatch({ effects: language.reconfigure(support) }))
   return one
 }
@@ -228,9 +232,9 @@ function make(key: string, project: Project, path: string, text: string, base: s
  * read again that differ from what it was opened with replace the text
  * when nothing is unsaved; else the tab asks.
  */
-export function Editor(props: { project: Project; path: string; data: string; focus: boolean; onSaved: () => void }) {
+export function Editor(props: { place: Place; path: string; data: string; focus: boolean; onSaved: () => void }) {
   let pane!: HTMLDivElement
-  const key = () => editorKey(projectKey(props.project), props.path)
+  const key = () => editorKey(placeKey(props.place), props.path)
   onMount(() => {
     // The bytes read: a new editor, or the one kept, told what is on disk now.
     createEffect(() => {
@@ -241,7 +245,7 @@ export function Editor(props: { project: Project; path: string; data: string; fo
         if (key() !== id || props.data !== data) return
         let one = live.get(id)
         if (!one) {
-          one = make(id, props.project, props.path, textOf(bytes), base, hasBom(bytes), () => props.onSaved())
+          one = make(id, props.place, props.path, textOf(bytes), base, hasBom(bytes), () => props.onSaved())
           void syntaxLook(codeTheme()).then((look) => live.get(id) === one && one!.view.dispatch({ effects: one!.look.reconfigure(look) }))
         } else if (base !== one.base && base !== clash[id]?.base) {
           if (dirty[id]) setClash(id, { base, text: textOf(bytes) })

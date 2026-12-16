@@ -1,5 +1,5 @@
-/** Settings: the project's sandbox, moka's config. */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+/** Settings: the project's sandbox and the sandboxes' panel, moka's config. */
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CTRL, run, session, useApp } from './smoke-env'
@@ -20,7 +20,7 @@ describe('the app', () => {
     await ui.until(`${picker} && !${picker}.disabled && [...${picker}.options].some((o) => o.value === 'wrap')`)
     expect(await ui.evaluate(`${picker}.value`)).toBe('')
     expect(await ui.evaluate(`!!${panel}.querySelector('[aria-label="No sandbox"]')`)).toBe(true)
-    const shield = `document.querySelector('[aria-label="Projects and sessions"] [aria-label^="Runs in wrap"]')`
+    const shield = `document.querySelector('[aria-label="Projects and sessions"] [aria-label^="Sandbox wrap"]')`
     expect(await ui.evaluate(`!!${shield}`)).toBe(false)
     // None: slashed after the name, red as it is the project shown; the strip's icon too.
     expect(await ui.evaluate<string>(`document.querySelector('[aria-label="Projects and sessions"] [aria-label="No sandbox"]')?.getAttribute('class') ?? ''`)).toContain('text-failed')
@@ -33,94 +33,135 @@ describe('the app', () => {
       .toContain('active = "wrap"')
     await ui.until(`${picker}.value === 'wrap'`)
     await ui.until(`!!${panel}.querySelector('[aria-label="A sandbox"]')`)
-    // Said in the sidebar, after the project's name (lit: it is the one shown), and by the strip's icon.
-    await ui.until(`${shield}?.getAttribute('class').includes('text-done')`)
-    expect(await ui.evaluate(`!!document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] .text-done')`)).toBe(true)
-    // bubblewrap: inactive until started by hand or used; Start, then Stop.
-    const button = (label: string) => `[...${panel}.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}')`
-    await ui.until(`${panel}.innerText.includes('inactive') && ${button('Start')}`)
+    // Said in the sidebar, after the project's name, and by the strip's icon: muted, an outline, while it does not run.
+    const strip = `document.querySelector('nav[aria-label="Panels"] [aria-label="Sandboxes"] svg')`
+    await ui.until(`${shield}?.getAttribute('class').includes('text-muted')`)
+    expect(await ui.evaluate<string>(`${strip}.getAttribute('class')`)).toContain('text-muted')
+    // bubblewrap: inactive until started by hand or used; Start, then Stop (its line under the picker, a button by name).
+    const button = (label: string, within = panel) =>
+      `[...${within}.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === '${label}')`
+    await ui.until(`${panel}.innerText.includes('Inactive') && ${button('Start')}`)
     await ui.evaluate(`${button('Start')}.click()`)
-    await ui.until(`!${panel}.innerText.includes('inactive') && ${panel}.innerText.includes('active') && ${button('Stop')}`)
-    await ui.until(`${shield}?.getAttribute('class').includes('fill-current')`)
+    await ui.until(`${panel}.innerText.includes('Active') && ${button('Stop')}`)
+    // Green and filled only while it runs: the sidebar's shield and the strip's icon.
+    await ui.until(`${shield}?.getAttribute('class').includes('text-done') && ${shield}.getAttribute('class').includes('fill-current')`)
+    expect(await ui.evaluate<string>(`${strip}.getAttribute('class')`)).toContain('text-done')
+    expect(await ui.evaluate<string>(`${shield}.getAttribute('aria-label')`)).toBe('Sandbox wrap: active')
     await ui.evaluate(`${button('Stop')}.click()`)
-    await ui.until(`${panel}.innerText.includes('inactive')`)
+    await ui.until(`${panel}.innerText.includes('Inactive')`)
+    await ui.until(`${shield}?.getAttribute('class').includes('text-muted')`)
+    // Its right-click: what it runs, Start first; nothing that cannot be done now (a terminal: stopped), no managing.
+    await ui.evaluate(`document.querySelector('[data-shield]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }))`)
+    await ui.until(`document.querySelector('[role=menu] button')`)
+    const items = await ui.evaluate<string[]>(`[...document.querySelectorAll('[role=menu] button')].map((b) => b.textContent.trim())`)
+    expect(items).toEqual(['Start'])
+    // Each does what it says.
+    await ui.click('[role=menu] button', 'Start')
+    await ui.until(`${shield}?.getAttribute('class').includes('text-done')`)
+    await ui.evaluate(`document.querySelector('[data-shield]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }))`)
+    await ui.click('[role=menu] button', 'Stop')
+    await ui.until(`${shield}?.getAttribute('class').includes('text-muted')`)
     // Its terminals start in it: Ctrl+` opens one there, and it is in use.
     await ui.key('`', 'Backquote', 192, CTRL)
     await ui.until(`[...document.querySelectorAll('[title]')].some((one) => one.title === 'Terminal, in the sandbox wrap')`)
     await ui.until(`${panel}.innerText.includes('1 terminal')`)
+    // In use: Stop first, and a terminal can open.
+    await ui.evaluate(`document.querySelector('[data-shield]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }))`)
+    await ui.until(`document.querySelector('[role=menu] button')`)
+    expect(await ui.evaluate<string[]>(`[...document.querySelectorAll('[role=menu] button')].map((b) => b.textContent.trim())`)).toEqual([
+      'Stop',
+      'Restart',
+      'New terminal',
+    ])
+    await ui.key('Escape', 'Escape', 27)
+    await ui.until(`!document.querySelector('[role=menu]')`)
     // Stopped with a terminal in it: asked first, then its tab stays, saying so.
     await ui.evaluate(`${button('Stop')}.click()`)
-    await ui.until(`${panel}.innerText.includes('Interrupts 1 terminal')`)
-    await ui.evaluate(`${button('Stop anyway')}.click()`)
+    await ui.until(`document.body.innerText.includes('Interrupts 1 terminal')`)
+    await ui.evaluate(`${button('Stop anyway', 'document')}.click()`)
     await ui.until(`document.body.innerText.includes('Sandbox wrap stopped')`)
     await ui.click('button', 'Reopen')
     await ui.until(`!document.body.innerText.includes('Sandbox wrap stopped')`)
     await ui.click('button', 'New session in alpha')
     await ui.until(`document.body.innerText.includes('Chat #2')`)
     await ui.until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'wrap')`)
+    // The sidebar's shield: the same, in a popover.
+    await ui.evaluate(`document.querySelector('[data-shield]').click()`)
+    await ui.until(`document.querySelector('[aria-label="The project\\'s sandbox"] [aria-label="The sandbox the project runs in"]')?.value === 'wrap'`)
     expect(ui.errors).toEqual([])
     await ui.quit()
   })
 
-  it('edits a sandbox in its tab: the form or its file, one draft, saved alone; a change on disk said; a new one saved', async () => {
+  it('the sandboxes in the panel: a row unfolds its files, each a tab; a copy saved; a new one and a change asked of an agent, in a chat', async () => {
     const sandboxes = join(run.root, 'xdg-config', 'mokaccino', 'moka', 'sandboxes')
     mkdirSync(sandboxes, { recursive: true })
-    writeFileSync(join(sandboxes, 'box.toml'), '# mine\ntype = "podman"\nimage = "moka-box"\ndockerfile = "box.Containerfile"\nnetwork = false\n')
+    // An image no machine has: its row says it is not built.
+    writeFileSync(join(sandboxes, 'box.toml'), '# mine\ntype = "podman"\nimage = "moka-smoke-none"\ndockerfile = "box.Containerfile"\nnetwork = false\n')
     writeFileSync(join(sandboxes, 'box.Containerfile'), 'FROM python:3.12-slim\n')
     writeFileSync(join(sandboxes, 'other.toml'), 'type = "bubblewrap"\n')
     const ui = await session()
-    // The panel lists them; a click opens one in its tab. Settings has no Sandboxes page any more.
     await ui.click('nav[aria-label="Panels"] button', 'Sandboxes')
-    await ui.until(`document.querySelector('aside[aria-label="Sandboxes"]')?.innerText.includes('box')`)
-    await ui.evaluate(`document.querySelector('aside[aria-label="Sandboxes"] button[title="box"]').click()`)
-    const tab = (name: string) => ui.click('[role=tablist][aria-label=View] [role=tab]', name)
-    await ui.until(`document.querySelector('[role=tablist][aria-label=View]')`)
+    const panel = `document.querySelector('aside[aria-label="Sandboxes"]')`
+    const row = `${panel}.querySelector('[data-sandbox="box"]')`
+    await ui.until(`${row}?.innerText.includes('not built')`)
+    // A click on its row unfolds its files; one opens in the editor, no bar over it.
+    await ui.evaluate(`${row}.click()`)
+    const fileRow = (name: string) => `[...${panel}.querySelectorAll('button')].find((b) => b.textContent.trim() === '${name}')`
+    await ui.until(`${fileRow('box.Containerfile')}`)
+    await ui.evaluate(`${fileRow('box.Containerfile')}.click()`)
     const editor = `([...document.querySelectorAll('*')].map((one) => one.shadowRoot?.querySelector('.cm-content')).find(Boolean))`
-    const type = async (text: string) => {
-      await ui.evaluate(`${editor}.focus()`)
-      await ui.key('End', 'End', 35, CTRL)
-      await ui.call('Input.insertText', { text })
-    }
-    const button = (label: string) => `[...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === '${label}')`
-    // Its file as on disk, comments and all; typed there, the form follows.
-    await tab('box.toml')
-    await ui.until(`${editor}?.textContent.includes('# mine')`)
-    await type('description = "typed"\n')
-    await tab('Settings')
-    await ui.until(`document.querySelector('[aria-label=Description]')?.value === 'typed'`)
-    // Not TOML: said, and Save waits.
-    await tab('box.toml')
-    await type('broken = = 1')
-    await ui.until(`document.body.innerText.includes('Save waits until it reads') && ${button('Save')}?.disabled === true`)
-    await ui.evaluate(`${button('Revert')}.click()`)
-    await ui.until(`!${button('Save')}`)
-    // What the tools see, edited: a folder added (its inside follows its host path), a variable.
-    await tab('Settings')
-    await ui.evaluate(`${button('Add a folder')}.click()`)
-    const typeIn = (selector: string, text: string) =>
-      ui.evaluate(`(() => { const all = document.querySelectorAll('${selector}'); const f = all[all.length - 1]; f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
-    await typeIn('[aria-label="From this machine"]', '/opt/tools')
-    await ui.until(`[...document.querySelectorAll('[aria-label="Inside"]')].at(-1).value === '/opt/tools' && !!${button('Save')}`)
-    // Changed on disk meanwhile: said; Save over writes it, the other sandbox untouched.
-    writeFileSync(join(sandboxes, 'box.toml'), 'type = "podman"\nimage = "moka-box"\ndockerfile = "box.Containerfile"\nnetwork = true\n')
-    await ui.until(`document.body.innerText.includes('Changed on disk meanwhile') && !!${button('Save over')}`)
-    await ui.evaluate(`${button('Save over')}.click()`)
-    // Written as moka's base_args: its own flags and the folder.
-    await expect.poll(() => readFileSync(join(sandboxes, 'box.toml'), 'utf8')).toContain('base_args')
-    expect(readFileSync(join(sandboxes, 'box.toml'), 'utf8')).toMatch(/"-v",\s*"\/opt\/tools:\/opt\/tools:ro"/)
-    expect(readFileSync(join(sandboxes, 'other.toml'), 'utf8')).toBe('type = "bubblewrap"\n')
-    // A new one, from the panel's +: its tab, saved under its name.
+    await ui.until(`${editor}?.textContent.includes('FROM python:3.12-slim')`)
+    const main = `document.querySelector('main')`
+    expect(await ui.evaluate(`${main}.innerText.includes('›')`)).toBe(false)
+    await ui.evaluate(`${editor}.focus()`)
+    await ui.key('End', 'End', 35, CTRL)
+    await ui.call('Input.insertText', { text: 'RUN pip install rich\n' })
+    await ui.key('s', 'KeyS', 83, CTRL)
+    await expect.poll(() => readFileSync(join(sandboxes, 'box.Containerfile'), 'utf8')).toContain('RUN pip install rich')
+    // Its right-click: no settings tab; Duplicate saves a copy and opens its file.
+    const menuOn = (selector: string) =>
+      ui.evaluate(`${selector}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 200 }))`)
+    await menuOn(row)
+    await ui.until(`document.querySelector('[role=menu] button')`)
+    const items = await ui.evaluate<string[]>(`[...document.querySelectorAll('[role=menu] button')].map((b) => b.textContent.trim())`)
+    expect(items).not.toContain('Settings')
+    await ui.click('[role=menu] button', 'Duplicate')
+    await expect.poll(() => readdirSync(sandboxes).filter((file) => file.endsWith('.toml')).sort()).toEqual(['box-copy.toml', 'box.toml', 'other.toml'])
+    await ui.until(`[...document.querySelectorAll('[role=tab]')].some((tab) => tab.textContent.includes('box-copy.toml'))`)
+    expect(readFileSync(join(sandboxes, 'box.toml'), 'utf8')).toMatch(/^# mine\n/)
+    // Edit with an agent: a chat of its own in a tab, its input saying which sandbox; listed as any chat.
+    await menuOn(row)
+    await ui.click('[role=menu] button', 'Edit with an agent…')
+    const input = `[...document.querySelectorAll('textarea')].find((t) => t.value === 'Change the sandbox box: ')`
+    await ui.until(`${input} && document.activeElement === ${input}`)
+    run.model.script([{ text: 'On it.' }])
+    await ui.call('Input.insertText', { text: 'add ffmpeg' })
+    await ui.key('Enter', 'Enter', 13)
+    await ui.until(`${main}.innerText.includes('Change the sandbox box: add ffmpeg') && ${main}.innerText.includes('On it.')`)
+    await ui.until(`[...document.querySelectorAll('[role=tab]')].some((tab) => tab.textContent.includes('Sandbox box'))`)
+    await ui.until(`document.querySelector('[aria-label="Projects and sessions"]').innerText.includes('Sandbox box')`)
+    // The panel's +: a new agent's chat, its input saying for which project.
     await ui.evaluate(`document.querySelector('[aria-label="New sandbox"]').click()`)
-    await ui.click('[role=menuitem]', 'Empty')
-    await ui.until(`!!${button('Save')} && document.querySelector('[aria-label="Sandbox name"]')?.value === 'box-2'`)
-    await ui.evaluate(`${button('Save')}.click()`)
-    await expect.poll(() => readdirSync(sandboxes).filter((file) => file.endsWith('.toml')).sort()).toEqual(['box-2.toml', 'box.toml', 'other.toml'])
-    // Saved: the tab is the sandbox's now (its file), no longer a new one.
-    await ui.until(`localStorage.getItem('layouts').includes('sandboxes/box-2.toml') && !${button('Save')} && !${button('Saving…')}`)
-    // The agent, asked about it: a setup session, the request sent.
-    await ui.evaluate(`(() => { const input = document.querySelector('[aria-label="Ask the agent"]'); input.value = 'add ffmpeg'; input.dispatchEvent(new Event('input', { bubbles: true })) })()`)
-    await ui.evaluate(`${button('Ask')}.click()`)
-    await ui.until(`document.body.innerText.includes('Change the sandbox box-2: add ffmpeg')`)
+    const made = `[...document.querySelectorAll('textarea')].find((t) => t.value.startsWith('Make a sandbox for alpha ('))`
+    await ui.until(`${made} && document.activeElement === ${made}`)
+    expect(ui.errors).toEqual([])
+    await ui.quit()
+  })
+
+  it('compacts at a share or a number of tokens, whichever first: both saved in context.toml', async () => {
+    const ui = await run.launch()
+    await ui.until(`document.querySelector('[aria-label="New session in alpha"]')`)
+    await ui.key(',', 'Comma', 188, CTRL)
+    await ui.until(`document.querySelector('nav[aria-label="Settings"]')`)
+    await ui.click('nav[aria-label="Settings"] button', 'Context')
+    const tokens = `document.querySelector('[aria-label="Compact after a turn, thousands of tokens"]')`
+    await ui.until(`${tokens}?.value === '0'`)
+    expect(await ui.evaluate(`document.querySelector('[aria-label="Compact after a turn, share of the window"]').value`)).toBe('80')
+    await ui.evaluate(`(() => { const input = ${tokens}; input.value = '400'; input.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+    await ui.click('button', 'Save')
+    const file = join(run.root, 'xdg-config', 'mokaccino', 'moka', 'context.toml')
+    for (let tries = 0; tries < 50 && !(existsSync(file) && readFileSync(file, 'utf8').includes('compact_at_tokens')); tries++) await ui.sleep(100)
+    expect(readFileSync(file, 'utf8')).toContain('compact_at_tokens = 400000')
     expect(ui.errors).toEqual([])
     await ui.quit()
   })

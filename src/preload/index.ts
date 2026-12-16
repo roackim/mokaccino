@@ -31,6 +31,7 @@ import type {
   Pushes,
   RemovedWhy,
   Reply,
+  OldImage,
   SandboxMachine,
   SandboxAction,
   SandboxRun,
@@ -76,8 +77,8 @@ const api = {
   onHosts: (listener: (hosts: Record<string, HostState>) => void): Unsubscribe => subscribe('core:hosts', listener),
   /** A sandbox setup session from a session (its id), or from a project with none. */
   setup: (from: string | Project, sandbox?: string): Promise<SessionInfo> => invoke('core:setup', from, sandbox),
-  /** Sets sandbox `name` in the session setup session `id` came from; returns that session's id. */
-  useSandbox: (id: string, name: string): Promise<string> => invoke('core:useSandbox', id, name),
+  /** Starts the conversation over (between turns): the same settings, nothing said yet. */
+  reset: (id: string): Promise<void> => invoke('core:reset', id),
   /** Renames a session; an empty title goes back to "Chat #n". */
   rename: (id: string, title: string): Promise<void> => invoke('core:rename', id, title),
   /** Sends `text` in place of the user's message `message`; what followed it goes (between turns). */
@@ -103,7 +104,7 @@ const api = {
   pathOf: (file: File): string => webUtils.getPathForFile(file),
   /** The project's repository (branch, changed and ignored files); null when it is not in one. */
   git: (where: Place): Promise<GitState | null> => invoke('core:git', where),
-  /** A project's sandbox: where mokaccino's git runs and its new chats start; null: none. */
+  /** A project's sandbox: where its new chats start and its terminals open; null: none. */
   projectSandbox: (where: Place): Promise<string | null> => invoke('core:projectSandbox', where),
   setProjectSandbox: (where: Place, sandbox: string | null): Promise<void> => invoke('core:setProjectSandbox', where, sandbox),
   sandboxStatus: (where: Place): Promise<SandboxRun[]> => invoke('core:sandboxStatus', where),
@@ -150,6 +151,9 @@ const api = {
   onMokaChanged: (listener: () => void): Unsubscribe => subscribe('moka:changed', listener),
   /** What a machine (`local`, or a remote host: reached first) says about the sandboxes: backends, images. */
   sandboxMachine: (host: string): Promise<SandboxMachine> => invoke('moka:machine', host),
+  /** The images sandboxes' rebuilds left behind on `host`, of `sandbox` (null: all): listed (`dry`) or removed. */
+  pruneImages: (host: string, sandbox: string | null, dry: boolean): Promise<{ images: OldImage[]; removed: string[] }> =>
+    invoke('moka:prune', host, sandbox, dry),
   /** A project's folder in moka's config (`projects/<key>`): its key. `make`: made when missing. */
   mokaProject: (path: string, host: string, make = false): Promise<string> => invoke('moka:project', path, host, make),
   /** Whether moka can run: its servers, the models it reaches, why a server gives none, the config's problems. `fresh`: asked again now. */

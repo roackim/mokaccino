@@ -106,6 +106,16 @@ config folder, edited with forms (see `FOUNDATIONAL_DECISIONS.md`).
 |---|---|---|
 | The moka command | `moka` on the PATH, or `MOKA` env | `src/main/index.ts` |
 
+## Sandboxes
+
+| Key | Now | Where |
+|---|---|---|
+| ✓ `stopSandboxesOnQuit`: stop the sandboxes started or used this run when mokaccino quits | on | `src/main/index.ts`, `src/core/core.ts` (`stopUsed`) |
+| Time given to stop them on quit, in all | 8 s | `src/core/core.ts` (`stopUsed`) |
+| ✓ `pruneOldImages`: remove a sandbox's previous image after a successful build (mokaccino's or its agent's) | on | `src/renderer/src/App.tsx`, `sandbox-machines.ts` |
+| ✓ `newSandboxType`: a new sandbox's backend; empty: podman, docker, bubblewrap, the first installed | empty | `src/renderer/src/sandbox-machines.ts` (`firstBackend`) |
+| A build's output kept to read its step and error | 16 000 characters | `src/renderer/src/sandbox-builds.ts` (`TAIL`) |
+
 ## Keyboard
 
 | Key | Now | Where |

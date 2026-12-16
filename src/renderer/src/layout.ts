@@ -11,7 +11,8 @@
 
 export type Tab =
   | { kind: 'chat'; id: string }
-  | { kind: 'file'; path: string }
+  /** A file of the project; `place` moka: of mokaccino's moka config (a sandbox's, `sandboxes/gpu.toml`). */
+  | { kind: 'file'; path: string; place?: 'moka' }
   /**
    * A commit against its first parent (`hash` WORKTREE: the uncommitted
    * changes, HEAD against the files on disk); `path`: the file shown.
@@ -22,7 +23,6 @@ export type Tab =
   /** moka's roles, edited as in the settings. */
   | { kind: 'config'; page: 'roles' }
   /** One sandbox, edited (`sandbox-edits.ts`): its file in moka's config, or `new:<n>` before it is saved. */
-  | { kind: 'sandbox'; id: string }
   /**
    * A terminal (the core's id), its number in the project ("Terminal 2"),
    * the sandbox it runs in; `title`: what it does (a sandbox's build).
@@ -55,15 +55,15 @@ export const tabKey = (tab: Tab): string =>
     ? `${tab.kind}:${tab.id}`
     : tab.kind === 'config'
       ? `config:${tab.page}`
-      : tab.kind === 'sandbox'
-        ? `sandbox:${tab.id}`
       : tab.kind === 'commit'
         ? `commit:${tab.hash}`
         : tab.kind === 'compare'
           ? `compare:${tab.base}..${tab.compared}`
           : tab.kind === 'output'
             ? `output:${tab.session}:${tab.call}`
-            : `file:${tab.path}`
+            : tab.place === 'moka'
+              ? `moka:${tab.path}`
+              : `file:${tab.path}`
 
 export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], size: 1 }], focused: 0 })
 
@@ -199,7 +199,7 @@ export function movePaths(layout: Layout, from: string, to: string): Layout {
   const next = copy(layout)
   for (const group of next.groups) {
     group.tabs = group.tabs.map((tab) => {
-      if (tab.kind !== 'file' || !within(tab.path, from)) return tab
+      if (tab.kind !== 'file' || tab.place || !within(tab.path, from)) return tab
       const moved = { ...tab, path: to + tab.path.slice(from.length) }
       if (group.active === tabKey(tab)) group.active = tabKey(moved)
       if (group.preview === tabKey(tab)) group.preview = tabKey(moved)
@@ -292,11 +292,10 @@ export function readLayout(value: unknown): Layout | undefined {
       tabs: (Array.isArray(group?.tabs) ? group.tabs : []).filter(
         (tab: Tab) =>
           (tab?.kind === 'chat' && typeof tab.id === 'string') ||
-          (tab?.kind === 'file' && typeof tab.path === 'string') ||
+          (tab?.kind === 'file' && typeof tab.path === 'string' && (tab.place === undefined || tab.place === 'moka')) ||
           (tab?.kind === 'commit' && typeof tab.hash === 'string' && (tab.path === undefined || typeof tab.path === 'string')) ||
           (tab?.kind === 'compare' && typeof tab.base === 'string' && typeof tab.compared === 'string' && (tab.path === undefined || typeof tab.path === 'string')) ||
           (tab?.kind === 'config' && tab.page === 'roles') ||
-          (tab?.kind === 'sandbox' && typeof tab.id === 'string' && !tab.id.startsWith('new:')) ||
           (tab?.kind === 'terminal' && typeof tab.id === 'string' && typeof tab.n === 'number'),
       ),
       active: typeof group?.active === 'string' ? group.active : undefined,

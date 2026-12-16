@@ -5,6 +5,7 @@
 import { For, onMount, Show, type JSX } from 'solid-js'
 import { FILES, load, loaded, mokaDirty, mokaProblems, otherProblems, revert, save, stale, status, unreadable, type MokaPart } from '../moka-config'
 import { Header, Problem } from './ui/settings'
+import { Loading } from './ui/Loading'
 
 /** A moka page: its header, moka's other problems, its body once loaded, then the save bar. */
 export function MokaPage(props: {
@@ -32,7 +33,11 @@ export function MokaPage(props: {
       </For>
       <Show
         when={loaded()}
-        fallback={<p class="text-label text-muted">{unreadable() ? `moka's config could not be read: ${unreadable()}` : "Reading moka's config…"}</p>}
+        fallback={
+          <Show when={unreadable()} fallback={<Loading label="Reading moka's config" class="h-48" />}>
+            <p class="text-label text-muted">moka's config could not be read: {unreadable()}</p>
+          </Show>
+        }
       >
         {props.children}
       </Show>

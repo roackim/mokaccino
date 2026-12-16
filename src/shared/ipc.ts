@@ -5,13 +5,23 @@
  * result cannot drift between them. Main still checks every argument:
  * they come from the window.
  */
-import type { ConfigProblem, MokaConfig, MokaParts, MokaStatus, SandboxMachine } from './config'
+import type { ConfigProblem, MokaConfig, MokaParts, MokaStatus, OldImage, SandboxMachine } from './config'
 import type { Prefs, Tone } from './prefs'
 import type { Answers, Attention, Choices, ChoiceKind, HostState, Numbered, PastedImage, Project, RemovedWhy, SessionInfo, Settings } from './session'
 import type { ChangedFile, CommitInfo, CommitPage, DirEntry, FileBytes, FileChange, GitState, SandboxAction, SandboxRun, TerminalInfo } from './workspace'
 
-/** Where the workspace reads and writes: a project of the sidebar, or a session (its id). */
+/**
+ * Where the workspace reads and writes: a project of the sidebar, a session
+ * (its id), or `MOKA_FILES`.
+ */
 export type Place = string | Project
+
+/** mokaccino's moka config folder, as a place: the sandboxes' files open from it as file tabs (`sandboxes/gpu.toml`). */
+export const MOKA_FILES = 'moka:config'
+
+/** A place's key: a project's `projectKey`, else the string itself. */
+export const placeKey = (place: Place): string =>
+  typeof place === 'string' ? place : place.host === 'local' ? place.path : `${place.host}:${place.path}`
 
 /** A setting changed between turns: a value, or null to let moka choose. */
 export type SettingsChange = Partial<Record<keyof Settings, string | null>>
@@ -37,7 +47,7 @@ export interface Invokes {
   'core:addRemote': (host: string, path: string) => Project
   'core:reach': (host: string) => void
   'core:setup': (from: Place, sandbox?: string) => SessionInfo
-  'core:useSandbox': (id: string, name: string) => string
+  'core:reset': (id: string) => void
   'core:rename': (id: string, title: string) => void
   'core:edit': (id: string, message: string, text: string, images: PastedImage[]) => void
   'core:redo': (id: string, call: string) => void
@@ -73,6 +83,7 @@ export interface Invokes {
   'moka:config': () => MokaConfig
   'moka:save': (part: keyof MokaParts, value: MokaParts[keyof MokaParts], base?: string) => { problems: ConfigProblem[]; part: MokaParts[keyof MokaParts] }
   'moka:machine': (host: string) => SandboxMachine
+  'moka:prune': (host: string, sandbox: string | null, dry: boolean) => { images: OldImage[]; removed: string[] }
   'moka:project': (path: string, host: string, make: boolean) => string
   'moka:status': (fresh: boolean) => MokaStatus
   'moka:choose': (how: 'import' | 'fresh') => void

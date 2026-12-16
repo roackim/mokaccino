@@ -219,21 +219,12 @@ export function gitSafety(listed: string, scoped: boolean): string[] | null {
 const GIT_SETTINGS = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never', '-c', 'log.showSignature=false']
 
 /**
- * `moka shell`'s arguments for git in the project's sandbox, in the
- * container its chats share (podman, docker): whatever the repository makes
- * git run stays there, with the agent's own limits. `GIT_SETTINGS` still,
- * for git to answer as on the host; filters are not listed (it would take
- * another run), and run in there. Exit 127: no git in the sandbox; 3: the
- * container is stopped (`--no-start`: git does not start it).
+ * git's environment: no lock taken, nothing fetched (a partial clone), no
+ * prompt; and no transport allowed at all (`GIT_ALLOW_PROTOCOL` empty wins
+ * over any `protocol.<name>.allow` the repository sets, such as `ext::`,
+ * which runs a command, on a git too old for `GIT_NO_LAZY_FETCH`).
  */
-export function sandboxGitArgs(sandbox: string, args: string[]): string[] {
-  const env = Object.entries(GIT_ENV).map(([name, value]) => `${name}=${value}`).join(' ')
-  const script = `command -v git >/dev/null 2>&1 || exit 127; ${env} exec git "$@"`
-  return ['shell', `--sandbox=${sandbox}`, '--no-start', '--', 'sh', '-c', script, 'sh', ...GIT_SETTINGS, ...args]
-}
-
-/** git's environment: no lock taken, nothing fetched (a partial clone), no prompt. */
-const GIT_ENV = { GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
+const GIT_ENV = { GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_ALLOW_PROTOCOL: '' }
 
 /**
  * A path relative to the project, cleaned: no leading `/`, no `.` or
@@ -528,15 +519,15 @@ export async function localFiles(root: string): Promise<string[]> {
 
 /** git's arguments for a project's files: tracked, and new ones it does not ignore. */
 // No --deduplicate (git 2.31+): a conflicted file's stages are told apart in `gitFiles`.
-export const GIT_FILES = ['ls-files', '-z', '--cached', '--others', '--exclude-standard']
+const GIT_FILES = ['ls-files', '-z', '--cached', '--others', '--exclude-standard']
 
 /** `GIT_FILES`' output, read: each file once, at most `FILES_LIMIT`. */
-export function gitFiles(listed: string): string[] {
+function gitFiles(listed: string): string[] {
   return [...new Set(listed.split('\0').filter(Boolean))].slice(0, FILES_LIMIT)
 }
 
 /** A project's files by a walk (no git): `WALK_SKIPPED` left out, links not followed, at most `FILES_LIMIT`. */
-export async function localWalk(root: string): Promise<string[]> {
+async function localWalk(root: string): Promise<string[]> {
   const base = await realpath(root)
   const found: string[] = []
   // As Python's `os.walk` (remote-start.py): a folder's files first, then its folders, each sorted by

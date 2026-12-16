@@ -21,8 +21,9 @@ import { Pending, type AnswerBinding } from './Pending'
 import { QueuedMessages } from './QueuedMessages'
 import type { PageId as SettingsPageId } from './SettingsPage'
 import { modelOf, SettingsRow, type Change } from './SettingsRow'
-import { SetupCard } from './SetupCard'
 import { Transcript } from './Transcript'
+import { Loading } from './ui/Loading'
+import { chatTitle } from '../sandbox-agents'
 
 /** What moka offers in a project (`moka list`), for the bottom bar. */
 export interface Lists {
@@ -38,6 +39,8 @@ export interface View {
   apply: (numbered: Numbered) => void
   /** Live events held while the past ones load (fold skips what it has). */
   held: Numbered[] | undefined
+  /** Its past is read (or could not be): until then, a spinner. */
+  ready: () => boolean
 }
 
 /** A message being edited: what sending drops, and the draft set aside meanwhile. */
@@ -77,14 +80,16 @@ export interface ChatApp {
   loadLists: (project: Project) => void
   roleColor: (session: SessionInfo) => string | undefined
   configure: (id: string, change: Change) => void
-  setup: (from: string | Project, sandbox?: string, text?: string) => Promise<void>
-  /** The sandbox `name`'s tab (the project's own first). */
+  /** The sandbox `name`'s agent, as a chat (the project's own sandbox first). */
   openSandboxNamed: (name: string) => void
-  /** A new sandbox's tab; `describe`: to the agent. */
-  createSandbox: (describe?: boolean) => void
+  /** A new sandbox: an agent's chat about it. */
+  createSandbox: () => void
   /** The Sandboxes panel, open. */
   showSandboxes: () => void
-  useSandbox: (id: string, name: string) => Promise<void>
+  /** The shield of the project's sandbox `name` (green, filled, only while it runs): its classes. */
+  sandboxLook: (project: Project, name: string) => string | undefined
+  /** Everything that can be done to the project's sandbox `name` (start, stop…): a menu at `x`, `y`. */
+  sandboxMenu: (project: Project, name: string, x: number, y: number) => void
   openSettings: (page?: SettingsPageId) => void
   openFile: (path: string) => void
   /** Shows chat `session`'s bash call `call` in a terminal tab, read only. */
@@ -121,7 +126,8 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
     openSandboxNamed,
     createSandbox,
     showSandboxes,
-    useSandbox,
+    sandboxLook,
+    sandboxMenu,
     openFile,
     isFile,
     openOutput,
@@ -142,6 +148,8 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
   const [scroller, setScroller] = createSignal<HTMLDivElement>()
   /** The transcript's scroll position at its last scroll event. */
   let lastTop = 0
+  /** Its bash commands, read once per change (the bar reads them often; a long chat has hundreds). */
+  const chatShells = createMemo(() => shells(chat()?.transcript ?? emptyTranscript()))
   /** The messages you sent, as shown (an edit hides those after the one edited). */
   const sent = createMemo(() => {
     const items = chat()?.transcript.items ?? []
@@ -196,17 +204,12 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
             <Show
               when={chat()?.transcript.items.length}
               fallback={
+                <Show when={chat()?.ready()} fallback={<Loading label="Reading the conversation" class="pt-[30vh]" />}>
                 <div class="pt-[30vh] text-center text-muted">
-                  <div class="text-text">{session().setup ? 'Sandbox setup' : session().title || 'New session'}</div>
+                  <div class="text-text">{chatTitle(session())}</div>
                   <div class="font-mono text-small">{projectKey(session().project)}</div>
-                  <Show when={session().setup}>
-                    <div class="mx-auto mt-3 max-w-md text-label">
-                      Describe the sandbox you need: the agent asks what it must, writes the files and builds the
-                      image, asking before each command. Then use it in “
-                      {(session().setup?.origin && sessions[session().setup!.origin!]?.title) || 'New session'}” in one click.
-                    </div>
-                  </Show>
                 </div>
+                </Show>
               }
             >
               <ActionsProvider
@@ -223,18 +226,6 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
               >
                 <Transcript transcript={chat()!.transcript} running={busy()} cut={editing[session().id]?.id} />
               </ActionsProvider>
-            </Show>
-            {/* A setup session: the sandboxes its turns made, to use or to fix. */}
-            <Show when={!busy() && !editing[session().id] && session().setup?.changes.length}>
-              <SetupCard
-                changes={session().setup!.changes}
-                origin={session().setup!.origin ? sessions[session().setup!.origin!] : undefined}
-                onUse={(name) => void useSandbox(session().id, name)}
-                onSend={(text) => {
-                  setDrafts(session().id, text)
-                  queueMicrotask(() => pane.input?.focus())
-                }}
-              />
             </Show>
           </div>
         </div>
@@ -333,11 +324,6 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
           return true
         }}
         running={busy()}
-        placeholder={
-          session().setup && !chat()?.transcript.items.length
-            ? 'e.g. podman, Python 3.12 and uv, network on'
-            : undefined
-        }
         images={draftImages[session().id] ?? []}
         refused={
           answer()
@@ -391,9 +377,11 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
             onCompact={() => void call(api.compact(session().id), 'Not compacted')}
             onSetup={(sandbox) => (sandbox ? openSandboxNamed(sandbox) : createSandbox())}
             onManage={() => showSandboxes()}
+            sandboxLook={(name) => sandboxLook(session().project, name)}
+            onSandboxMenu={(name, x, y) => sandboxMenu(session().project, name, x, y)}
             extra={
               <Shells
-                shells={shells(chat()?.transcript ?? emptyTranscript())}
+                shells={chatShells()}
                 onOpen={(tool) => openOutput(session().id, tool)}
                 onStop={(tool) => void call(api.kill(session().id, tool), 'Not stopped')}
               />

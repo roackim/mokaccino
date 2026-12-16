@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
+import { batch, createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { busyStatus, inTurn, accentColor, DEFAULT_PREFS, hostOfKey, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
+import { betweenTurns, busyStatus, inTurn, accentColor, DEFAULT_PREFS, hostOfKey, MOKA_FILES, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
 import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
 import { dirtyKeys, disposeEditor, editorKey, isDirty, moveEditor, saveEditor } from './components/Editor'
@@ -20,18 +20,23 @@ import { Guarded, Notices } from './components/Notices'
 import { ask, call, failed, notify } from './notices'
 import { RolePanel } from './components/RolePanel'
 import { MokaRolesPage } from './components/MokaSettings'
-import { askMachine, askMachinesAgain, blankSandbox, buildLine, SandboxTab } from './components/SandboxTab'
+import { SandboxPanel, sandboxIn } from './components/SandboxPanel'
+import { SandboxPopover } from './components/SandboxPopover'
+import { SandboxMenu, SHIELD_LOOK, shieldState, shieldWords, todoWords } from './components/SandboxList'
+import { askMachine, askMachinesAgain, buildLine, firstBackend, listOldImages, removeOldImages } from './sandbox-machines'
 import { builds, buildKey, markShown, startBuild } from './sandbox-builds'
-import { newSandbox, sandboxDraft, sandboxId } from './sandbox-edits'
+import { sandboxDraft, sandboxId } from './sandbox-edits'
+import { agentsAbout, agentSandbox, chatTitle, makeAgent as makeAgentOnce } from './sandbox-agents'
+import type { SandboxApp } from './sandbox-app'
 import { Group, type TabLook } from './components/Group'
 import { FileView } from './components/FileView'
 import { ComparisonView } from './components/ComparisonView'
 import { HistoryPanel } from './components/HistoryPanel'
 import { FolderPicker } from './components/FolderPicker'
 import { Palette } from './components/Palette'
-import { defaultSandbox, terminalSandbox } from './default-sandboxes'
+import { defaultSandbox, readDefaultSandbox, terminalSandbox } from './default-sandboxes'
 import { createSandboxControl, interrupts } from './sandbox-control'
-import { hasContainers, readSandboxRuns, sandboxRun, sandboxRuns } from './sandbox-runs'
+import { hasContainers, readSandboxRuns, sandboxRun } from './sandbox-runs'
 import { Tour, type TourStep } from './components/Tour'
 import type { Command } from './commands'
 import { ServerBanner } from './components/ServerBanner'
@@ -52,7 +57,7 @@ import { ChatPane, type ChatApp, type Edit, type Lists, type Pane, type View } f
 import { dragFrom } from './drag'
 import { persisted, persistedNumber } from './persisted'
 import { runShortcuts, type Shortcut } from './shortcuts'
-import { type ConfigFocus, copyToProject, entryFile, loaded, saved } from './moka-config'
+import { type ConfigFocus, copyToProject, load as loadConfig } from './moka-config'
 import { sessionState } from './components/SessionRow'
 
 /**
@@ -179,6 +184,8 @@ export function App() {
 
   /** Newest first. */
   const ordered = createMemo(() => Object.values(sessions).sort((a, b) => b.updated.localeCompare(a.updated)))
+  /** The chats, newest first: a sandbox's agent among them, a chat as any other (FOUNDATIONAL_DECISIONS.md, 2026-12-16). */
+  const chats = ordered
   const current = () => (active() ? sessions[active()!] : undefined)
   const running = () => busyStatus(current()?.status)
 
@@ -186,17 +193,24 @@ export function App() {
     let view = views.get(id)
     if (!view) {
       const [transcript, setTranscript] = createStore(emptyTranscript())
+      const [ready, setReady] = createSignal(false)
       const created: View = {
         transcript,
         apply: (numbered) => setTranscript(produce((draft) => fold(draft, numbered))),
         held: [],
+        ready,
       }
       views.set(id, created)
       // Not read (moka's host gone meanwhile): said, and what came live is shown rather than held for ever.
       void call(api.since(id, 0), 'Could not read the conversation').then((past) => {
-        past?.forEach(created.apply)
-        created.held?.forEach(created.apply)
+        // Folded outside the store, then set once: one event at a time, a long chat took seconds to show.
+        const whole = emptyTranscript()
+        for (const numbered of [...(past ?? []), ...(created.held ?? [])]) fold(whole, numbered)
         created.held = undefined
+        batch(() => {
+          setTranscript(whole)
+          setReady(true)
+        })
       })
       view = created
     }
@@ -233,7 +247,7 @@ export function App() {
     void call(api.configure(id, change), 'Not changed')
   }
 
-  /** Shows chat `id` in its tab: as a preview, unless `keep` (a chat just made: making it is using it). */
+  /** Shows chat `id` in its tab: as a preview, unless `keep` (a chat just made: making it is using it).  */
   const select = (id: string, keep = false) => {
     const project = sessions[id]?.project
     if (!project) return
@@ -258,8 +272,13 @@ export function App() {
     })
     // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each update
     const offSession = api.onSession((info) => {
-      // A setup session's turn ended: its images may be built now.
-      if (info.setup && inTurn(sessions[info.id]?.status) && !inTurn(info.status)) askMachinesAgain()
+      // A sandbox's agent's turn ended: its image may be built now, the old one left behind.
+      if (info.setup && inTurn(sessions[info.id]?.status) && !inTurn(info.status)) {
+        askMachinesAgain()
+        const name = agentSandbox(info)
+        if (name && prefs().pruneOldImages) void removeOldImages(info.project.host, name).catch(() => undefined)
+        else void listOldImages(info.project.host)
+      }
       // Started, ended, a turn begun or done: its sandbox's container may have started.
       if (sessions[info.id]?.status !== info.status) readRunsSoon(info.project)
       setOutOfReach(info.id, undefined!)
@@ -271,7 +290,7 @@ export function App() {
       // Its host out of reach: its tab and draft stay, saying so, until it answers (then it is back, or gone for good).
       if (why === 'away') {
         const was = sessions[id]
-        if (was) setOutOfReach(id, { title: was.setup ? 'Sandbox setup' : was.title || 'New session', host: was.project.host })
+        if (was) setOutOfReach(id, { title: chatTitle(was), host: was.project.host })
         setSessions(id, undefined!)
         return
       }
@@ -317,12 +336,20 @@ export function App() {
       const project = shownProject()
       if (project) readRunsSoon(project)
     })
-    // The project on screen's containers, now and then (one may stop by itself, idle).
-    const runsTimer = setInterval(() => {
-      const project = shownProject()
-      if (project && document.hasFocus() && sandboxRuns(project)?.some((run) => hasContainers(run.type))) void readSandboxRuns(project)
-    }, 30_000)
-    onCleanup(() => clearInterval(runsTimer))
+    // The containers the shields show (each project's sandbox's), now and then and as the window comes back: one may stop by itself, idle.
+    const readContainers = () => {
+      for (const project of projects()) {
+        const name = defaultSandbox(project)
+        const reached = project.host === 'local' || hosts()[project.host]?.state === 'ready'
+        if (name && reached && hasContainers(sandboxRun(project, name)?.type)) void readSandboxRuns(project)
+      }
+    }
+    const runsTimer = setInterval(() => document.hasFocus() && readContainers(), 30_000)
+    window.addEventListener('focus', readContainers)
+    onCleanup(() => {
+      clearInterval(runsTimer)
+      window.removeEventListener('focus', readContainers)
+    })
     void terminals.adopt()
     const offChime = api.onChime(chime)
     const offPrefs = api.onPrefs(setPrefs)
@@ -370,7 +397,9 @@ export function App() {
         Object.entries(all).map(([key, one]) => [
           key,
           // A hidden project's sessions are not listed, not gone: its tabs wait for it to be shown again.
-          hostOfKey(key) === host && listed.has(key) ? closeWhere(one, (tab) => (tab.kind === 'chat' && gone(tab.id)) || (tab.kind === 'output' && gone(tab.session))) : one,
+          hostOfKey(key) === host && listed.has(key)
+            ? closeWhere(one, (tab) => (tab.kind === 'chat' && gone(tab.id)) || (tab.kind === 'output' && gone(tab.session)))
+            : one,
         ]),
       ),
     )
@@ -381,54 +410,6 @@ export function App() {
     if (!info) return
     setSessions(info.id, info)
     select(info.id, true)
-  }
-  /**
-   * A sandbox setup session from session `from`, or a project with none (to
-   * change `sandbox`, else a new one): opened, its input ready (`text`, else
-   * a start for a change).
-   */
-  /** A sandbox setup session, from `from`: about `sandbox` (else a new one); `text` in its input, or sent at once (`send`). */
-  const setup = async (from: string | Project, sandbox?: string, text?: string, send = false) => {
-    let info: SessionInfo
-    try {
-      info = await api.setup(from, sandbox)
-    } catch (error) {
-      // A remote host that does not answer, most likely: say so, never nothing.
-      failed('Could not start the sandbox setup', error)
-      return
-    }
-    setSessions(info.id, info)
-    if (send && text) {
-      select(info.id, true)
-      void call(api.prompt(info.id, text, []), 'Not sent')
-      return
-    }
-    const draft = text ?? (sandbox ? `Change the sandbox ${sandbox}: ` : undefined)
-    if (draft) setDrafts(info.id, draft)
-    select(info.id, true)
-    queueMicrotask(() => {
-      const area = paneOf(info.id).input
-      area?.setSelectionRange(area.value.length, area.value.length)
-    })
-  }
-  /**
-   * The session a setup session on `host` starts from (its project, model):
-   * the one the settings were opened from if it is there, else the latest
-   * there. None: no session on that machine yet.
-   */
-  const setupFrom = (host: string): string | Project | undefined => {
-    const usable = (session?: SessionInfo) =>
-      !!session && !session.setup && session.project.host === host && projects().some((one) => projectKey(one) === projectKey(session.project))
-    const before = beforeSettings ? sessions[beforeSettings] : undefined
-    if (usable(before)) return before!.id
-    // No session there: the project on screen if it is that machine's, else its first.
-    const there = projects().filter((one) => one.host === host)
-    return ordered().find((session) => usable(session))?.id ?? there.find((one) => projectKey(one) === shown()) ?? there[0]
-  }
-  /** "Use it": the sandbox goes to the session the setup came from, which is shown. */
-  const useSandbox = async (id: string, name: string) => {
-    const origin = await call(api.useSandbox(id, name), 'Could not use the sandbox')
-    if (origin && sessions[origin]) select(origin)
   }
   /** Ctrl+O, the home's and the sidebar's "Open a project": the folder picker. */
   const [pickingFolder, setPickingFolder] = createSignal(false)
@@ -480,7 +461,7 @@ export function App() {
     const tab = focusedTab()
     const project = shown()
     if (tab?.kind === 'file' && project && !settingsOpen())
-      void saveEditor(editorKey(project, tab.path)).then((saved) => saved && setRefresh((count) => count + 1))
+      void saveEditor(tabEditor(project, tab)).then((saved) => saved && setRefresh((count) => count + 1))
   }
   /** The next (or `back`, previous) tab of the focused group, round. */
   const nextTab = (back = false) => {
@@ -565,7 +546,7 @@ export function App() {
       (n): Shortcut => ({
         keys: `Ctrl+Any+${n}`,
         run: () => {
-          const target = ordered()[n - 1]
+          const target = chats()[n - 1]
           if (!target) return false
           select(target.id)
         },
@@ -727,41 +708,83 @@ export function App() {
     openView({ kind: 'config', page }, true)
   }
   /**
-   * Sandboxes (FOUNDATIONAL_DECISIONS.md, 2026-12-13): the panel lists
-   * them, each opens in its own tab, the one place to edit it.
+   * Sandboxes (FOUNDATIONAL_DECISIONS.md, 2026-12-15, "Sandboxes,
+   * redesigned"): the panel lists them, each opens in its own tab (its
+   * agent in it), its files as file tabs. From the settings (no project on
+   * screen), the project last shown, else the first.
    */
-  const openSandbox = (id: string) => openView({ kind: 'sandbox', id }, true)
-  /** A sandbox by name and, for a project's own, its project in moka's config: its tab. */
-  const openSandboxAt = (focus: ConfigFocus) =>
-    openSandbox(entryFile('sandboxes', { name: focus.name, scope: focus.project ? 'local' : 'global', project: focus.project }))
-  /** The sandbox `name` as the project on screen sees it (its own first, as moka): its tab. */
-  const openSandboxNamed = (name: string) => {
-    const all = saved.sandboxes ?? []
-    const path = shownProject()?.path
-    const own = all.find((one) => one.name === name && one.scope === 'local' && loaded()?.sandboxFiles[sandboxId(one)]?.projectPath === path)
-    const found = own ?? all.find((one) => one.name === name && one.scope === 'global')
-    if (found) openSandbox(sandboxId(found))
+  const inSomeProject = (): boolean => {
+    if (settingsOpen()) setSettingsOpen(false)
+    if (shown()) return true
+    const project = projects()[0]
+    if (!project) {
+      notify('Open a project first: a sandbox opens in one.')
+      return false
+    }
+    showProject(project)
+    return true
   }
-  /** The panel's "+": a new sandbox, empty or described to the agent. */
-  const [newSandboxMenu, setNewSandboxMenu] = createSignal<{ x: number; y: number }>()
-  /** New sandbox tabs whose agent field takes the focus (described to the agent). */
-  const askFirst = new Set<string>()
-  /** A new sandbox, in its tab; `describe`: to the agent, its field focused. */
-  const createSandbox = (describe = false) => {
-    const id = newSandbox(blankSandbox())
-    if (describe) askFirst.add(id)
-    openSandbox(id)
+  /** A file of mokaccino's moka config (a sandbox's), as a tab. */
+  const openMokaFile = (path: string, keep = false) => inSomeProject() && openView({ kind: 'file', path, place: 'moka' }, keep)
+  /** An agent about sandbox `name` (none: a new one): a setup session from the project's latest chat (its model), else the project; one at a time. */
+  const startAgent = (project: Project, name: string | undefined) =>
+    makeAgentOnce(`${projectKey(project)}:${name ?? ''}`, project.host, async () => {
+      const from = chats().find((one) => !one.setup && projectKey(one.project) === projectKey(project))?.id ?? project
+      try {
+        const info = await api.setup(from, name)
+        setSessions(info.id, info)
+        return info.id
+      } catch (error) {
+        failed('Could not start the agent', error)
+        return undefined
+      }
+    })
+  /** Agent chat `agent` shown in its tab, `draft` in its input (when given), the input focused. */
+  const showAgentChat = (agent: string, draft: string) => {
+    select(agent, true)
+    if (draft) setDrafts(agent, draft)
+    queueMicrotask(() => {
+      const input = paneOf(agent).input
+      input?.focus()
+      input?.setSelectionRange(input.value.length, input.value.length)
+    })
   }
-  /** Moves a sandbox's tab to its saved id (renamed, or new and saved). */
-  const moveSandboxTab = (from: string, to: string) => {
-    const key = shown()
-    if (key) updateLayout(key, (now) => replaceTab(now, `sandbox:${from}`, { kind: 'sandbox', id: to }))
-  }
-  /** Builds a sandbox's image on `host`, in a terminal out of sight (the tab shows "building…"). */
-  const buildSandbox = async (id: string, sandbox: Parameters<typeof buildLine>[0], host: string) => {
+  /**
+   * Sandbox `id`'s agent, as a chat in a tab (FOUNDATIONAL_DECISIONS.md,
+   * 2026-12-16): the project's latest about it, else a new one, its input
+   * saying which sandbox (the agent is told by the message); `text` in its
+   * input, focused.
+   */
+  const askAgent = (id: string, text: string) => {
     const project = shownProject()
-    const line = buildLine(sandbox, host)
-    if (!project || !line) return
+    const name = sandboxDraft(id)?.name
+    if (!project || !name) return
+    const latest = agentsAbout(ordered(), project.host, name).find((one) => projectKey(one.project) === projectKey(project))?.id
+    void (latest ? Promise.resolve(latest) : startAgent(project, name)).then(
+      (agent) => agent && showAgentChat(agent, text || (latest ? '' : `Change the sandbox ${name}: `)),
+    )
+  }
+  /** The sandbox `name` as the project on screen sees it (its own first, as moka): its agent. */
+  const openSandboxNamed = (name: string) => {
+    const project = shownProject()
+    const found = project && sandboxIn(project, name)
+    if (found) askAgent(sandboxId(found), '')
+  }
+  /** A new sandbox: an agent's chat, its input saying for which project and with which backend (the settings', else the first this machine has). */
+  const createSandbox = () => {
+    const project = shownProject()
+    if (!project) return
+    const backend = firstBackend(prefs().newSandboxType)
+    void startAgent(project, undefined).then(
+      (agent) => agent && showAgentChat(agent, `Make a sandbox for ${folderName(project.path)} (${backend}): `),
+    )
+  }
+  /** Builds a sandbox's image on `host`, in a terminal out of sight (its strip shows the build). */
+  const buildSandbox = async (id: string, host: string) => {
+    const project = shownProject()
+    const sandbox = sandboxDraft(id)
+    const line = sandbox && buildLine(sandbox, host)
+    if (!project || !sandbox || !line) return
     let terminal: string
     try {
       terminal = await terminals.start(project)
@@ -770,21 +793,55 @@ export function App() {
       return
     }
     const key = buildKey(id, host)
+    // eslint-disable-next-line solid/reactivity -- the build's end, an event
     startBuild(key, terminal, line, (code) => {
       askMachine(host)
-      if (code !== 0 && !builds[key]?.shown) notify(`The build of ${sandbox.name} failed: its output is a click away, in its tab.`)
+      // The container runs the old image now: its step says so.
+      readRunsSoon(project)
+      if (code === 0 && prefs().pruneOldImages) void removeOldImages(host, sandbox.name).catch(() => undefined)
+      else void listOldImages(host)
+      // Failed out of sight (its log not shown): said.
+      if (code !== 0 && !builds[key]?.shown) notify(`The build of ${sandbox.name} failed: the Sandboxes panel shows its log.`)
     })
   }
   /** A build's terminal, as a tab. */
-  const showBuild = (key: string) => {
+  const showBuild = (id: string, host: string) => {
+    const key = buildKey(id, host)
     const build = builds[key]
     const project = shownProject()
     if (!build || !project) return
     if (!build.shown) {
-      const id = key.slice(0, key.lastIndexOf('@'))
       terminals.reveal(project, build.terminal, `Build ${sandboxDraft(id)?.name ?? ''}`.trim())
       markShown(key)
     } else showTabKey(`terminal:${build.terminal}`)
+  }
+  /** Starts a conversation over, asked first (between turns). */
+  const resetChat = async (id: string) => {
+    const session = sessions[id]
+    if (!session || !betweenTurns(session.status)) return
+    const what = session.setup ? 'this conversation with the agent' : `“${session.title || 'New session'}”`
+    if (!(await ask(`Reset ${what}? What was said goes; its settings stay.`, 'Reset'))) return
+    endEdit(id)
+    setFailures(id, undefined!)
+    await call(api.reset(id), 'Not reset')
+  }
+  /** The shield's popover: a project's sandbox, at a place. */
+  const [shieldAt, setShieldAt] = createSignal<{ project: Project; x: number; y: number }>()
+  /** A shield's right-click: everything that can be done to that sandbox, at the pointer. */
+  const [shieldMenu, setShieldMenu] = createSignal<{ project: Project; name: string; x: number; y: number }>()
+  /** How a shield shows the project's sandbox `name` (else its own): its classes and words; undefined: none, or unknown. */
+  const sandboxShield = (project: Project, name: string | null | undefined = defaultSandbox(project)) => {
+    const sandbox = name ? sandboxIn(project, name) : undefined
+    if (!sandbox) return undefined
+    const state = shieldState(sandboxApp, sandbox, project)
+    const todo = state === 'todo' ? todoWords(sandboxApp, sandbox, project) : undefined
+    return { look: SHIELD_LOOK[state], says: `${sandbox.name}: ${shieldWords(state, sandbox.type, todo)}` }
+  }
+  const openShieldMenu = (project: Project, name: string | null | undefined, x: number, y: number) => {
+    if (!name) return
+    // The sandboxes are read once asked (the panel did it): the menu shows when they are.
+    void loadConfig()
+    setShieldMenu({ project, name, x, y })
   }
   /**
    * moka's config was saved (the settings, a config tab, a copy into a
@@ -811,9 +868,14 @@ export function App() {
    * unsaved text, a chat whose turn runs (a message was sent: it is used).
    */
   const held = (project: string) => (key: string): boolean =>
-    key.startsWith('file:')
-      ? isDirty(editorKey(project, key.slice('file:'.length)))
+    fileEditor(project, key) !== undefined
+      ? isDirty(fileEditor(project, key)!)
       : key.startsWith('chat:') && busyStatus(sessions[key.slice('chat:'.length)]?.status)
+  /** The editor of a file tab of `project` (its key): a project's file, or one of moka's config (`moka:`). */
+  const fileEditor = (project: string, key: string): string | undefined =>
+    key.startsWith('file:') ? editorKey(project, key.slice('file:'.length)) : key.startsWith('moka:') ? editorKey(MOKA_FILES, key.slice('moka:'.length)) : undefined
+  /** A file tab's editor. */
+  const tabEditor = (project: string, tab: Tab & { kind: 'file' }) => editorKey(tab.place === 'moka' ? MOKA_FILES : project, tab.path)
   /** How a tab of `project` opens: a preview (the setting), unless `keep`. */
   const opening = (project: string, keep = false): Opening => ({ preview: prefs().previewTabs && !keep, held: held(project) })
   // A preview used (edited, a message sent) is kept.
@@ -854,7 +916,7 @@ export function App() {
   createEffect(() => {
     const now = new Set(
       Object.entries(layouts()).flatMap(([key, one]) =>
-        one.groups.flatMap((group) => group.tabs.flatMap((tab) => (tab.kind === 'file' ? [editorKey(key, tab.path)] : []))),
+        one.groups.flatMap((group) => group.tabs.flatMap((tab) => (tab.kind === 'file' ? [tabEditor(key, tab)] : []))),
       ),
     )
     for (const key of editorsOpen) if (!now.has(key)) disposeEditor(key)
@@ -878,19 +940,6 @@ export function App() {
     stopping: (ids) => terminals.stopping(ids),
     failed,
   })
-  /** The sandbox `project` runs in, active (its container runs); undefined: none, or not read yet. */
-  const sandboxActive = (project: Project): boolean | undefined => {
-    const name = defaultSandbox(project)
-    if (!name || !sandboxRuns(project)) return undefined
-    return sandboxes.active(project, name, sandboxRun(project, name)?.type)
-  }
-  /** Git runs on the machine, not in the project's sandbox: its container is stopped (git does not start it). */
-  const gitNote = (project: Project): string | undefined => {
-    const name = defaultSandbox(project)
-    const run = name ? sandboxRun(project, name) : undefined
-    if (!run || !hasContainers(run.type) || run.containers.some((one) => one.running)) return undefined
-    return `git on this machine: ${name} is stopped`
-  }
   /** The palette's Start, Stop, Restart: on the project's sandbox; what would be interrupted asked first. */
   const sandboxByCommand = async (action: 'start' | 'stop' | 'restart') => {
     const project = shownProject()
@@ -922,7 +971,7 @@ export function App() {
       const [from, to] = change.moved
       // Open editors follow, their unsaved text with them.
       for (const tab of layout()?.groups.flatMap((group) => group.tabs) ?? [])
-        if (tab.kind === 'file' && within(tab.path, from)) {
+        if (tab.kind === 'file' && !tab.place && within(tab.path, from)) {
           const path = to + tab.path.slice(from.length)
           moveEditor(editorKey(key, tab.path), editorKey(key, path), path)
         }
@@ -930,7 +979,7 @@ export function App() {
     }
     if (key && change.deleted) {
       const gone = change.deleted
-      updateLayout(key, (now) => closeWhere(now, (tab) => tab.kind === 'file' && within(tab.path, gone)))
+      updateLayout(key, (now) => closeWhere(now, (tab) => tab.kind === 'file' && !tab.place && within(tab.path, gone)))
       settleActive()
     }
     setRefresh((count) => count + 1)
@@ -1001,7 +1050,7 @@ export function App() {
     if (!project) return
     // A picked tab closes with the others picked (Shift+click, Ctrl+click).
     const keys = picked().includes(key) ? picked() : [key]
-    const files = keys.filter((one) => one.startsWith('file:')).map((one) => editorKey(project, one.slice('file:'.length)))
+    const files = keys.flatMap((one) => fileEditor(project, one) ?? [])
     if (!(await settleUnsaved(files))) return
     unpick()
     updateLayout(project, (now) => closeWhere(now, (tab) => keys.includes(tabKey(tab))))
@@ -1097,6 +1146,15 @@ export function App() {
     { id: 'session.new', why: needsProject, group: 'Session', label: 'New session', also: 'chat', when: () => inProject() && !!shownProject(), run: () => void create(shownProject()!) },
     { id: 'session.stop', why: 'No turn is running', group: 'Session', label: 'Stop the turn', keys: 'Escape', when: () => !!active() && running(), run: () => stop() },
     {
+      id: 'session.reset',
+      why: 'Open a session, between turns',
+      group: 'Session',
+      label: 'Reset the conversation…',
+      also: 'clear start over',
+      when: () => !!active() && !running(),
+      run: () => void resetChat(active()!),
+    },
+    {
       id: 'session.compact', why: 'Open a session, between turns',
       group: 'Session',
       label: 'Compact the context',
@@ -1167,8 +1225,7 @@ export function App() {
         run: () => void sandboxByCommand(action),
       }),
     ),
-    { id: 'sandbox.new', why: needsProject, group: 'Sandbox', label: 'New sandbox', when: inProject, run: () => createSandbox() },
-    { id: 'sandbox.agent', why: needsProject, group: 'Sandbox', label: 'New sandbox, described to the agent', also: 'setup', when: inProject, run: () => createSandbox(true) },
+    { id: 'sandbox.new', why: needsProject, group: 'Sandbox', label: 'New sandbox', also: 'setup agent', when: inProject, run: () => createSandbox() },
     { id: 'settings.open', group: 'Settings', label: 'Open the settings', keys: 'Ctrl+,', run: () => openSettings() },
     ...SETTINGS_PAGES.map((page): Command => ({ id: `settings.${page.id}`, group: 'Settings', label: page.label, run: () => openSettings(page.id) })),
     { id: 'servers.check', group: 'Servers', label: 'Check the servers again', run: () => checkModels(true) },
@@ -1237,7 +1294,7 @@ export function App() {
       awayTitle: tab.kind === 'chat' ? outOfReach[tab.id]?.title : undefined,
       roleColor: session && roleColor(session),
       where: shownProject()?.path,
-      dirty: tab.kind === 'file' && !!project && isDirty(editorKey(project, tab.path)),
+      dirty: tab.kind === 'file' && !!project && isDirty(tabEditor(project, tab)),
       ...(tab.kind === 'output' && outputFacts(tab.session, tab.call)),
     })
   }
@@ -1262,17 +1319,47 @@ export function App() {
     loadLists,
     roleColor,
     configure,
-    setup,
     openSandboxNamed,
     createSandbox,
     showSandboxes: () => openPanel('sandboxes'),
-    useSandbox,
+    sandboxLook: (project, name) => sandboxShield(project, name)?.look,
+    sandboxMenu: (project, name, x, y) => openShieldMenu(project, name, x, y),
     openSettings,
     openFile,
     openOutput,
     expandEdits: () => prefs().expandEdits,
     previewImages: () => prefs().previewImages,
     isFile,
+  }
+  /** What the sandboxes' views act through (sandbox-app.ts). */
+  const sandboxApp: SandboxApp = {
+    control: sandboxes,
+    chat: chatApp,
+    ordered,
+    project: shownProject,
+    hosts: () => ['local', ...Object.keys(hosts()).sort()],
+    openFile: openMokaFile,
+    openChat: (id) => select(id),
+    newSandbox: createSandbox,
+    build: (id, host) => void buildSandbox(id, host),
+    showBuild,
+    openOutput,
+    ask: askAgent,
+    terminal: (name) => void openTerminal(name),
+    get openPort() {
+      return shownProject()?.host === 'local' ? (address: string) => void call(api.openPort(address), 'Could not open it') : undefined
+    },
+    runIn: async (project, name) => {
+      await call(api.setProjectSandbox(project, name), 'Not changed')
+      await readDefaultSandbox(project)
+      readRunsSoon(project)
+    },
+    saved: mokaSaved,
+    // Removed: its file's tabs close.
+    gone: (id) =>
+      setLayouts((all) =>
+        Object.fromEntries(Object.entries(all).map(([key, one]) => [key, closeWhere(one, (tab) => tab.kind === 'file' && tab.place === 'moka' && tab.path === id)])),
+      ),
   }
   /** A tab's body; one that throws (a host gone under a reading) shows why, the rest of the window goes on. */
   /**
@@ -1335,33 +1422,6 @@ export function App() {
           </div>
         </div>
       )
-    if (tab.kind === 'sandbox')
-      return (
-        <Show when={shownProject()}>
-          {(project) => (
-            <SandboxTab
-              id={tab.id}
-              project={project()}
-              hosts={['local', ...Object.keys(hosts()).sort()]}
-              sessions={ordered()}
-              control={sandboxes}
-              onOpenPort={project().host === 'local' ? (address) => void call(api.openPort(address), 'Could not open it') : undefined}
-              canAgent={(host) => !!setupFrom(host)}
-              onAsk={(host, sandbox, text) => {
-                const from = setupFrom(host)
-                if (from) void setup(from, sandbox, text, true)
-              }}
-              onSaved={mokaSaved}
-              onMoved={moveSandboxTab}
-              onGone={(id) => void closeTabKey(`sandbox:${id}`)}
-              onOpen={openSandbox}
-              onBuild={(sandbox, host) => void buildSandbox(tab.id, sandbox, host)}
-              onShowBuild={showBuild}
-              askFirst={askFirst.has(tab.id)}
-            />
-          )}
-        </Show>
-      )
     const key = tabKey(tab)
     const project = shownProject()
     if (!project) return undefined
@@ -1378,7 +1438,7 @@ export function App() {
       )
     return (
       <FileView
-        project={project}
+        place={tab.place === 'moka' ? MOKA_FILES : project}
         path={tab.path}
         refresh={again()}
         source={!!tabState[key]?.source}
@@ -1422,13 +1482,16 @@ export function App() {
       {/* The settings cover the whole window: the sidebar is hidden (kept, with its state). */}
       <div class={settingsOpen() || !sidebarShown() ? 'hidden' : 'contents'}>
         <Sidebar
-          sandboxRunning={sandboxActive}
+          sandboxShield={(project) => sandboxShield(project)}
+          onShield={(project, x, y) => setShieldAt({ project, x, y })}
+          onShieldMenu={(project, x, y) => openShieldMenu(project, defaultSandbox(project), x, y)}
+          onReset={(id) => void resetChat(id)}
           side={prefs().sidebarSide}
           width={width()}
           onResize={resize}
           onResetWidth={width.reset}
           projects={projects()}
-          sessions={ordered()}
+          sessions={chats()}
           active={active()}
           onSelect={select}
           onCreate={(project) => void create(project)}
@@ -1471,6 +1534,7 @@ export function App() {
                   checking={checking()}
                   onCheck={() => checkModels(true)}
                   onClose={closeSettings}
+                  sandboxes={sandboxApp}
                 />
               }
             >
@@ -1481,7 +1545,7 @@ export function App() {
                 <Home
                   recent={prefs().recentSessions}
                   projects={projects()}
-                  sessions={ordered()}
+                  sessions={chats()}
                   drafted={(id) => !!drafts[id]?.trim()}
                   onSelect={select}
                   onCreate={(project) => void create(project)}
@@ -1554,6 +1618,11 @@ export function App() {
                       const session = tab.kind === 'chat' ? sessions[tab.id] : undefined
                       return session && { value: session.title, set: (title) => void call(api.rename(session.id, title), 'Not renamed') }
                     }}
+                    reset={(tab) => {
+                      const session = tab.kind === 'chat' ? sessions[tab.id] : undefined
+                      // eslint-disable-next-line solid/reactivity -- a menu's action
+                      return session && betweenTurns(session.status) ? () => void resetChat(session.id) : undefined
+                    }}
                   />
                 </div>
               )}
@@ -1571,7 +1640,11 @@ export function App() {
             const name = project && defaultSandbox(project)
             return name === undefined ? undefined : !!name
           })()}
-          sandboxRunning={shownProject() ? sandboxActive(shownProject()!) : undefined}
+          sandboxShield={shownProject() ? sandboxShield(shownProject()!) : undefined}
+          onSandboxMenu={(x, y) => {
+            const project = shownProject()
+            if (project) openShieldMenu(project, defaultSandbox(project), x, y)
+          }}
           scale={prefs().textSizes.panel / 16}
           onSettings={openSettings}
           onTerminal={() => void openTerminal()}
@@ -1582,7 +1655,7 @@ export function App() {
               <Show when={shownProject()}>
                 {(project) => (
                   <SessionsPanel
-                    sessions={ordered().filter((session) => projectKey(session.project) === projectKey(project()))}
+                    sessions={chats().filter((session) => projectKey(session.project) === projectKey(project()))}
                     name={folderName(project().path)}
                     ready={project().host === 'local' || hosts()[project().host]?.state === 'ready'}
                     active={active()}
@@ -1590,8 +1663,24 @@ export function App() {
                     onCreate={() => void create(project())}
                     onRename={(id, title) => void call(api.rename(id, title), 'Not renamed')}
                     onDelete={(id) => void call(api.remove(id), 'Not deleted')}
+                    onReset={(id) => void resetChat(id)}
                     drafted={(id) => !!drafts[id]?.trim()}
                   />
+                )}
+              </Show>
+            ) : kind === 'sandboxes' ? (
+              <Show when={shownProject()} keyed>
+                {(project) => (
+                  <Guarded what="The sandboxes">
+                    <SandboxPanel
+                      app={sandboxApp}
+                      project={project}
+                      currentFile={(() => {
+                        const tab = focusedTab()
+                        return tab?.kind === 'file' && tab.place === 'moka' ? tab.path : undefined
+                      })()}
+                    />
+                  </Guarded>
                 )}
               </Show>
             ) : kind === 'files' ? (
@@ -1604,7 +1693,10 @@ export function App() {
                       trash={prefs().deleteToTrash && shownProject()?.host === 'local'}
                       confirmPermanent={prefs().confirmPermanentDelete}
                       warnOver={prefs().bringWarn ? prefs().bringWarnMb * 1024 * 1024 : undefined}
-                      current={focusedTab()?.kind === 'file' ? (focusedTab() as { path: string }).path : undefined}
+                      current={(() => {
+                        const tab = focusedTab()
+                        return tab?.kind === 'file' && !tab.place ? tab.path : undefined
+                      })()}
                       onOpen={(path, keep) => openView({ kind: 'file', path }, keep)}
                       refresh={refresh()}
                       onChanged={filesChanged}
@@ -1622,7 +1714,6 @@ export function App() {
                       marks={historyMarks()}
                       onOpen={(hash, keep) => openView({ kind: 'commit', hash }, keep)}
                       onCompare={(base, compared) => openView({ kind: 'compare', base, compared })}
-                      note={gitNote(project)}
                     />
                   </Guarded>
                 )}
@@ -1630,22 +1721,13 @@ export function App() {
             ) : (
               <Show when={shownProject()} keyed>
                 {(project) => (
-                  <Guarded what={kind === 'roles' ? 'The roles' : 'The sandboxes'}>
+                  <Guarded what="The roles">
                     <RolePanel
-                      part={kind === 'roles' ? 'roles' : 'sandboxes'}
                       project={project}
                       onOpenRole={(focus) => openConfig('roles', focus)}
-                      onOpenSandbox={openSandboxAt}
-                      onCopy={(part, entry) => {
-                        void call(copyToProject(part, entry, project, mokaSaved), 'Could not copy it').then((focus) => {
-                          if (!focus) return
-                          if (part === 'roles') openConfig('roles', focus)
-                          else openSandboxAt(focus)
-                        })
+                      onCopy={(entry) => {
+                        void call(copyToProject('roles', entry, project, mokaSaved), 'Could not copy it').then((focus) => focus && openConfig('roles', focus))
                       }}
-                      onTerminal={(name) => void openTerminal(name)}
-                      control={sandboxes}
-                      onOpenPort={project.host === 'local' ? (address) => void call(api.openPort(address), 'Could not open it') : undefined}
                     />
                   </Guarded>
                 )}
@@ -1658,7 +1740,7 @@ export function App() {
                 <Plus size={14} />
               </PanelButton>
             ) : kind === 'sandboxes' ? (
-              <PanelButton label="New sandbox" onClick={(event) => setNewSandboxMenu({ x: event.clientX, y: event.clientY })}>
+              <PanelButton label="New sandbox" onClick={() => createSandbox()}>
                 <Plus size={14} />
               </PanelButton>
             ) : undefined
@@ -1698,21 +1780,21 @@ export function App() {
       <Lightbox />
       <Notices />
       <Show when={askingSave()}>{(ask) => <AskSave names={ask().names} onAnswer={(answer) => ask().answer(answer)} />}</Show>
-      <Show when={newSandboxMenu()}>
+      <Show when={shieldAt()}>
         {(at) => (
-          <ContextMenu
-            x={at().x}
-            y={at().y}
-            items={[
-              { label: 'Empty', act: 'empty' },
-              { label: 'Described to the agent…', act: 'agent' },
-            ]}
-            onAct={(act) => {
-              setNewSandboxMenu(undefined)
-              createSandbox(act === 'agent')
-            }}
-            onClose={() => setNewSandboxMenu(undefined)}
-          />
+          <Guarded what="The sandbox">
+            <SandboxPopover app={sandboxApp} project={at().project} x={at().x} y={at().y} onClose={() => setShieldAt(undefined)} />
+          </Guarded>
+        )}
+      </Show>
+      {/* Keyed: its items' actions read plain values, never an accessor that a closed menu makes stale. */}
+      <Show when={shieldMenu()} keyed>
+        {(at) => (
+          <Show when={sandboxIn(at.project, at.name)} keyed>
+            {(sandbox) => (
+              <SandboxMenu app={sandboxApp} sandbox={sandbox} project={at.project} x={at.x} y={at.y} quick onClose={() => setShieldMenu(undefined)} />
+            )}
+          </Show>
         )}
       </Show>
       <Show when={terminalMenu()}>

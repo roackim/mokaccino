@@ -64,6 +64,8 @@ Each entry: the date, the decision, why, and what it rules out.
 
 ## 2026-12-06 — Sandboxes: set up by an agent, in a normal session
 
+*Partly replaced by 2026-12-15, "Sandboxes, redesigned".*
+
 **Decided**
 
 1. **A mokaccino role, `_mokaconfig`**, in mokaccino's moka config
@@ -570,6 +572,8 @@ the home itself; a server offered when its key is in the environment.
 
 ## 2026-12-13 — Sandboxes: one list, one editor
 
+*Partly replaced by 2026-12-15, "Sandboxes, redesigned".*
+
 The sandbox screens had grown apart: a panel list, a settings page with
 its own list and editor, a config tab with another, six ways to the
 agent, a command shown but not editable (the user: "why are we
@@ -605,6 +609,186 @@ after them. "I need to be able to modify the sandboxes myself."
 2. **mokaccino** edits them as parts: the folders (read-only,
    read-write, scratch), the environment, the other flags; moka's own
    until the first change, "Back to moka's" after.
+
+## 2026-12-16 — No sandbox tab
+
+The sandbox's tab (its header, strip, overview, the new-sandbox screen)
+and the bar over a sandbox's files went. The user: "the sandbox view
+FUCKING SUCKS should we entirely remove it ?" — "yes remove it", then
+"REMOVE THE FUCKING BREADCRUMBS BLOW SANDBOX FILES".
+
+**Decided**
+
+1. **A sandbox is its files**, edited in the file editor, opened from the
+   Sandboxes panel (a click on a row unfolds them) or the popover. No bar
+   over them.
+2. **Its state and actions live in the panel**, the popover and the
+   menus: the three lines, Start/Stop/Restart, Build/Rebuild, New
+   terminal.
+3. **A new sandbox is an agent's chat** (the panel's +, the palette's New
+   sandbox, a chat's sandbox picker): its input starts "Make a sandbox for
+   <project> (<backend>): ", focused. "Write it myself" went: Duplicate
+   (saved at once, its file opened) or an agent.
+4. **A row's marks say what it waits on**: "unsaved", "not built",
+   "outdated" (its image older than its files), "needs a restart"; no
+   "runs here" nor "project" (the picker and the Local heading say them).
+5. Nothing that names the tab: no Settings item in the menus, no Open.
+
+**Replaces**: 2026-12-15 "Sandboxes, redesigned" (the tab, its form, the
+file bar), and point 4 of "A sandbox's agent is a chat in a tab".
+
+## 2026-12-16 — A sandbox's agent is a chat in a tab
+
+The agent lived inside the sandbox's tab (its input at the foot, the
+conversation at the left once asked) and out of the chat lists. The user:
+"just open the chat as a tab, remove it from the sandbox thing, lets make
+it simple".
+
+**Decided**
+
+1. **"Edit with an agent"** (under the sandbox's files in the panel and
+   the popover, the menus) opens the agent as a chat tab, "Sandbox gpu":
+   the project's latest conversation about it, else a new one, its input
+   starting "Change the sandbox gpu: ", focused.
+2. **A saved sandbox's tab has no agent**: its header, strip and
+   overview only.
+3. **The agents' chats are listed** in the sidebar as any chat.
+4. A new sandbox still starts in its tab, described to an agent there
+   (not asked to change).
+
+**Replaces**: 2026-12-15 "Sandboxes, redesigned": the agent inside a
+sandbox's tab, and its chats out of the lists.
+
+## 2026-12-16 — git runs on the project's machine, never through moka
+
+Everything git in a sandboxed project took a second or two (the user:
+"everything related to git has a fucking atrocious 2s delay"): each call
+started Python moka and `podman exec` (~300 ms), several in a row. The
+user: "why on earth would you go through moka for git? either git local
+or podman exec"; local, then "yeah".
+
+**Decided**
+
+1. **mokaccino's git runs on the project's machine**: the user's own
+   (git, a few ms) or, for a remote project, the host's (its relay, one
+   round trip). Never in a sandbox, never through moka. The container's
+   project is the same folder (mounted at `/workspace`): the same
+   answers.
+2. **The repository's commands stay off**, as for a project with no
+   sandbox: no hooks, fsmonitor, filters, textconv, external diff, pager
+   or signature check; no transport (`protocol.allow=never` and
+   `GIT_ALLOW_PROTOCOL` empty: no lazy fetch of a partial clone); no
+   lock taken. A test proves a hostile repository's commands do not run.
+3. **What the views read shows at once when they come back**: the last
+   history, status, files and diffs kept in the window, shown, then read
+   again behind them (a turn ended, a file changed, the window back,
+   ↻). Answers about commits by their hash are kept and never read
+   again. The commits next to the one open are read ahead.
+4. **A read takes the room it will fill with a spinner in its middle**,
+   after a moment (a quick one shows nothing); content already shown
+   stays while it is read again (the panel's ↻ spins). No "Reading…"
+   text.
+
+**Replaces**: 2026-12-14 "a project runs in a sandbox" points 1 and 2
+for git ("shared by its chats, terminals and mokaccino's git"; "the
+project runs in a sandbox: … and git") and point 7 (git on the machine
+only while the container is stopped, and History saying so).
+
+## 2026-12-16 — A shield is green only while its sandbox runs
+
+The user: the sidebar's and the project's sandbox icons were green as
+soon as a sandbox was set ("make it green only when active! we need a
+clear way of showing the sandbox is not active even if set"), and they
+should have the start and stop actions on a right-click.
+
+**Decided**
+
+1. **Green, and filled, only while it runs** in the project (its
+   container; bubblewrap, in use). Stopped: a muted outline. Yellow when
+   it runs the old one, or, stopped, when something waits (unsaved, not
+   built, stale); red when refused or its build failed; blue while it
+   builds. The same everywhere a shield stands for a sandbox: after a
+   project's name in the sidebar (every project, not only the one
+   shown), the strip's Sandboxes icon, a chat's sandbox picker and its
+   list, the panel's rows and "Runs in", a sandbox's tab and file bar.
+   Its tooltip says it ("Runs in gpu: running").
+2. **A right-click on the sidebar's shield, the strip's Sandboxes icon or
+   a chat's sandbox picker** opens that sandbox's menu: what it runs
+   first (Start; running: Stop, Restart), New terminal (running, in the
+   project on screen), Build or Rebuild the image, Settings (its tab).
+   Nothing that cannot be done now, nothing that manages it (duplicate,
+   copy, remove: the panel's rows). Labels said plainly ("New terminal",
+   "Use for mesher", "Edit with an agent…"). Changed the same day, the
+   user: "WTF does 'Open' do", "make start the first option", "remove
+   impossible actions like new terminal", "remove duplicate copy remove".
+
+**Replaces**: 2026-12-14 "a project runs in a sandbox" point 3, "the
+shield filled" alone (the colour now says it too), and the sidebar's
+shield lit on the project shown only.
+
+## 2026-12-15 — Sandboxes, redesigned
+
+The user: the sandbox UI "currently SUCKS"; reuse the file viewer for the
+Containerfiles, rethink the workflow from the user's side. The proposal
+(design/sandboxes.md, with a clickable mockup) was accepted, its four
+questions answered: the agent in the sandbox's tab, its chats out of the
+sidebar, with a reset ("we should have this feature on all chats"); the
+sandboxes stopped on quit, by default; both moka changes; Settings ›
+Sandboxes left to the agent (done).
+
+**Decided**
+
+1. **A sandbox's life is one strip**: its files → its image → its
+   container, each step's state and what to do next (one lit: Build,
+   Rebuild, Restart now). A build shows its step (`STEP 7/15`), and where
+   and why it failed, whoever runs it (mokaccino, or the agent's
+   `podman build`, read from its conversation). The same strip, smaller,
+   in the panel, the sidebar's popover and over a sandbox's files.
+2. **The tab reads, it is no form**: the name, backend, network and
+   description edited in its header; what the tools see as plain rows
+   (folders, devices, ports, user, environment, limits, the rest), each
+   removed or added in place, moka's own marked; what the model is told;
+   the image on each machine; what uses it; the command, folded.
+3. **Its files are file tabs** (`moka:` tabs, the file viewer and editor
+   of the project's files), with the sandbox's bar on top. The tab no
+   longer edits them as text; saving a key patches the file in place,
+   comments kept.
+4. **The agent lives in the sandbox's tab**: the chat's real input at its
+   bottom; once asked, its conversation beside the sandbox (hidden, the
+   tab is the sandbox's alone). One per sandbox and machine, made when
+   the tab is first seen; the earlier ones under "N earlier". **Its
+   conversations are in no list** (sidebar, Sessions, home, Ctrl+1–9):
+   selecting one shows its sandbox's tab.
+5. **Every chat can be reset** (its menus, the palette, the agent's
+   column): asked first, between turns; what was said goes, its settings
+   stay.
+6. **The Sandboxes panel**: the project's "Runs in" on top, with its
+   strip; then the project's own and the global ones, coloured by state,
+   with their image's size and files; a right-click does all a sandbox
+   can; + opens a new sandbox's tab. **The sidebar's shield** opens the
+   same, as a popover.
+7. **A new sandbox** is a tab: a name, a backend, what it starts from;
+   then described to the agent, or "Write it myself" (saved, its build
+   file opened).
+8. **Settings › moka › Sandboxes** (lifts 2026-12-13 point 1): what
+   applies to all of them (stopped when mokaccino quits, on by default;
+   an old image removed after a rebuild, on by default; the old images
+   on the machine; a new sandbox's backend) and the same list. It is no
+   second editor: a row opens the sandbox's tab.
+9. **moka** (7518430): its list says each image's size, build time and
+   whether its build file is newer; builds are labelled with their
+   sandbox; `moka sandbox prune` lists and removes the old ones.
+
+**Replaces**: 2026-12-06 "set up by an agent" points 4 (started from the
+sandbox picker) and 5 (the card); 2026-12-13 "one list, one editor"
+points 1 (no Settings page), 2 (the files as text in the tab) and 5 (now
+the agent's whole conversation, in the tab); 2026-12-14 "a project runs
+in a sandbox" point 8 (rethought here).
+
+**Rules out**
+
+- A sandbox's agent as a chat among the others.
+- A second editor of a sandbox, or its files edited outside a file tab.
 
 ## 2026-12-14 — v1.4.0
 

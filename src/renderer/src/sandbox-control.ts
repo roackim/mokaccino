@@ -11,6 +11,7 @@ import { createEffect } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import { betweenTurns, inTurn, projectKey, type Project, type SessionInfo } from '../../shared'
 import { api } from './api'
+import { ask } from './notices'
 import { containerRunning, hasContainers, outdated, readSandboxRuns, sandboxRun, setStartedByHand, startedByHand } from './sandbox-runs'
 
 /** Who uses a sandbox in a project. */
@@ -136,3 +137,16 @@ export function createSandboxControl(app: {
 }
 
 export type SandboxControl = ReturnType<typeof createSandboxControl>
+
+/** Whether to go on: what stopping or restarting would interrupt is asked first. */
+export async function confirmed(control: SandboxControl, project: Project, name: string, action: SandboxDo): Promise<boolean> {
+  if (action === 'start') return true
+  const parts = interrupts(control.use(project, name), action)
+  const verb = action === 'stop' ? 'Stop' : 'Restart'
+  return !parts.length || ask(`${verb} ${name}? Interrupts ${parts.join(', ')}.`, `${verb} anyway`)
+}
+
+/** Starts, stops or restarts it, asked first when it interrupts something. */
+export async function actAsked(control: SandboxControl, project: Project, name: string, type: string | undefined, action: SandboxDo): Promise<void> {
+  if (await confirmed(control, project, name, action)) await control.act(project, name, type, action)
+}

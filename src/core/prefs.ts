@@ -74,6 +74,9 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     bringWarn: bool(given['bringWarn'], base.bringWarn),
     bringWarnMb: whole(given['bringWarnMb'], 1, 1_000_000, base.bringWarnMb),
     codeLineHeight: whole(given['codeLineHeight'], LINE_MIN, LINE_MAX, base.codeLineHeight),
+    stopSandboxesOnQuit: bool(given['stopSandboxesOnQuit'], base.stopSandboxesOnQuit),
+    pruneOldImages: bool(given['pruneOldImages'], base.pruneOldImages),
+    newSandboxType: oneOf<Prefs['newSandboxType']>(given['newSandboxType'], ['', 'bubblewrap', 'podman', 'docker'], base.newSandboxType),
   }
 }
 

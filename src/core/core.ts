@@ -16,7 +16,7 @@ import { isAbsolute } from 'node:path'
 import { checkAnswers, checked, checkMessage, checkSettings, text } from './checks'
 import { logged } from './log'
 import { pullSandboxes, recordChanges, sandboxState, turnChanges, type SandboxState } from './setup-turn'
-import { backgroundJob, betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, roleHex, projectKey, WORKTREE, type ChangedFile, type CommitInfo, type CommitPage, type RemovedWhy } from '../shared'
+import { backgroundJob, betweenTurns, CHOICE_KINDS, EVENT_SCHEMA, inTurn, IMAGE_MARKER, roleHex, projectKey, MOKA_FILES, WORKTREE, type ChangedFile, type CommitInfo, type CommitPage, type RemovedWhy } from '../shared'
 import type {
   Activity,
   HostState,
@@ -25,7 +25,9 @@ import type {
   ChoiceKind,
   Choices,
   NamedChoice,
+  OldImage,
   Project,
+  SandboxImage,
   SandboxMachine,
   SandboxRun,
   SessionInfo,
@@ -51,6 +53,11 @@ const TITLE = 80
 const HISTORY_PAGE = 200
 /** How many answers about fixed commits are kept (`Core.fixedGit`). */
 const FIXED_KEPT = 500
+/** A commit's first file's diff is read with its files when it changes at most this many lines (else the tab asks before drawing it). */
+const AHEAD_LINES = 5000
+
+/** A commit named by its whole hash (null: before the first commit): what it holds never changes. */
+const fixedRev = (rev: string | null): boolean => rev === null || /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(rev)
 
 export interface CoreEvents {
   event: [string, Numbered]
@@ -127,8 +134,8 @@ const BROWSED_KEPT = 2 * 60 * 1000
 
 export class Core extends EventEmitter<CoreEvents> {
   private readonly moka: Moka
-  /** git's answers about fixed commits (by hash: they never change), the last `FIXED_KEPT`. */
-  private readonly fixed = new Map<string, string | null>()
+  /** git's answers about fixed commits (by hash: they never change), the last `FIXED_KEPT`; one being read is shared. */
+  private readonly fixed = new Map<string, Promise<string | null>>()
   private readonly store: Store
   private readonly prepareSetup: () => Promise<void>
   private readonly remote?: (host: string) => RemoteMoka
@@ -144,6 +151,12 @@ export class Core extends EventEmitter<CoreEvents> {
   private projectList: Project[] = []
   /** The session on screen in a focused window, if any. */
   private viewing: string | null = null
+  /**
+   * The sandboxes this run used, per project (a chat ran in one, a terminal
+   * opened in one, one started by hand): their containers stop when the app
+   * quits, if the user wants (`close`).
+   */
+  private readonly used = new Map<string, { project: Project; sandbox: string }>()
   /** moka's config version: one more at each save from the settings. */
   private config = 0
   /** The terminals, of every project (`openTerminal`; the rest is theirs). */
@@ -271,6 +284,7 @@ export class Core extends EventEmitter<CoreEvents> {
   async openTerminal(project: unknown, cols: unknown, rows: unknown, sandbox?: unknown): Promise<string> {
     const known = this.knownProject(project)
     const inside = sandbox === undefined || sandbox === null ? undefined : checked(sandbox, 'sandbox')
+    this.use(known, inside)
     return this.terminals.open(this.mokaOf(known.host), { ...known }, cols, rows, inside)
   }
 
@@ -291,6 +305,17 @@ export class Core extends EventEmitter<CoreEvents> {
     const { host, meta } = this.entry(where)
     return { host, path: meta.project.path }
   }
+  /**
+   * Where a file is read and written: a place, or `MOKA_FILES` (mokaccino's
+   * own moka config: the sandboxes' files, opened as file tabs).
+   */
+  private filesOf(where: unknown): { host: string; path: string } {
+    if (where !== MOKA_FILES) return this.placeOf(where)
+    const folder = this.moka.configFolder()
+    if (!folder) throw new Error('no moka config folder')
+    return { host: 'local', path: folder }
+  }
+
 
   private mokaOf(host: string): Moka {
     return host === 'local' ? this.moka : this.hostOf(host).moka
@@ -409,24 +434,42 @@ export class Core extends EventEmitter<CoreEvents> {
     )
   }
 
-  /**
-   * "Use it": the sandbox `name`, made by setup session `id`, becomes the
-   * sandbox of the session it came from (between that one's turns); one it
-   * already uses is restarted with it, to apply the change. Returns that
-   * session's id.
-   */
-  async useSandbox(id: string, name: string): Promise<string> {
-    const origin = this.entry(id).meta.setup?.origin
-    if (!origin || !this.entries.has(origin)) throw new Error('the session it came from is gone')
-    await this.configure(origin, { sandbox: checked(name, 'sandbox') })
-    return origin
-  }
-
   /** The session's events numbered above `after`; a past one's come from its file. */
   async since(id: string, after: number): Promise<Numbered[]> {
     const entry = this.entry(id)
     await this.restore(entry)
     return entry.session.since(after)
+  }
+
+  /**
+   * Starts a session's conversation over, between turns (a chat's Reset):
+   * its moka stops, its conversation file goes; the next message starts it
+   * afresh, with the same settings and title. A setup session forgets what
+   * its turns changed.
+   */
+  async reset(id: string): Promise<void> {
+    const entry = this.entry(id)
+    this.between(entry)
+    await entry.starting?.catch(() => {})
+    await entry.session.close()
+    await entry.writing
+    await this.mokaOf(entry.host).removeFile(this.storeOf(entry.host).conversation(id))
+    // Nothing to read back: the transcript starts over.
+    entry.restored = Promise.resolve()
+    entry.session.reset([])
+    entry.background.clear()
+    entry.activity = null
+    entry.before = undefined
+    delete entry.meta.lastOutcome
+    const setup = entry.meta.setup
+    if (setup) {
+      // Still about the sandbox its turns made (a new one's conversation, its tab).
+      const made = setup.changes.find((change) => !change.removed)?.name
+      if (!setup.sandbox && made) setup.sandbox = made
+      setup.changes = []
+    }
+    entry.meta.updated = new Date().toISOString()
+    await this.save(entry)
   }
 
   /** Renames a session; an empty title goes back to "Chat #n" (one from before numbers: its first message). */
@@ -484,7 +527,7 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** A file of the session's project: its size and bytes (base64), unless over `READ_LIMIT`. */
   async bytes(where: unknown, path: string): Promise<FileBytes> {
-    const { host, path: root } = this.placeOf(where)
+    const { host, path: root } = this.filesOf(where)
     return this.mokaOf(host).projectBytes(root, String(path))
   }
 
@@ -502,7 +545,7 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /** A file operation from the file tree, in the session's project: the path it made (FileChange). */
   async change(where: unknown, change: unknown): Promise<string> {
-    const { host, path: root } = this.placeOf(where)
+    const { host, path: root } = this.filesOf(where)
     return this.mokaOf(host).projectChange(root, readChange(change))
   }
 
@@ -524,7 +567,7 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /**
    * A project's sandbox (moka's active one, see `Moka.projectSandbox`):
-   * where mokaccino's git runs, and new chats of it start; null: none.
+   * where its new chats start and its terminals open; null: none.
    */
   async projectSandbox(where: unknown): Promise<string | null> {
     const project = this.knownProject(where)
@@ -541,7 +584,32 @@ export class Core extends EventEmitter<CoreEvents> {
   async sandboxAct(where: unknown, sandbox: unknown, action: unknown): Promise<void> {
     const project = this.knownProject(where)
     if (action !== 'start' && action !== 'stop' && action !== 'restart') throw new Error('bad action')
-    await this.mokaOf(project.host).sandboxAct(project.path, checked(sandbox, 'sandbox'), action)
+    const name = checked(sandbox, 'sandbox')
+    await this.mokaOf(project.host).sandboxAct(project.path, name, action)
+    if (action !== 'stop') this.use(project, name)
+  }
+
+  /** Notes that `project` used `sandbox` this run (none: nothing). */
+  private use(project: Project, sandbox: string | null | undefined): void {
+    if (sandbox) this.used.set(`${projectKey(project)}\0${sandbox}`, { project: { host: project.host, path: project.path }, sandbox })
+  }
+
+  /**
+   * Stops the containers of the sandboxes this run used (`moka sandbox
+   * stop`; bubblewrap has none), all at once, for at most `within` ms.
+   */
+  private async stopUsed(within = 8000): Promise<void> {
+    const all = [...this.used.values()]
+    this.used.clear()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<void>((done) => (timer = setTimeout(done, within)))
+    const stops = Promise.all(
+      all.map(({ project, sandbox }) =>
+        this.mokaOf(project.host).sandboxAct(project.path, sandbox, 'stop').catch(logged(`stop the sandbox ${sandbox}`)),
+      ),
+    )
+    await Promise.race([stops, late])
+    clearTimeout(timer)
   }
 
   /** Makes `sandbox` a project's sandbox; null: none (git then runs on its machine, bare). */
@@ -565,21 +633,24 @@ export class Core extends EventEmitter<CoreEvents> {
   /**
    * git in a project, its answer kept when it is about fixed commits only
    * (full hashes: what they hold never changes), so a commit seen again
-   * shows at once; in a sandbox each call costs a fraction of a second.
+   * shows at once (on a remote host each call is a round trip); one asked
+   * again while it is read is read once.
    */
-  private async fixedGit(host: string, root: string, args: string[], revs: (string | null)[]): Promise<string | null> {
+  private fixedGit(host: string, root: string, args: string[], revs: (string | null)[]): Promise<string | null> {
     const moka = this.mokaOf(host)
-    if (!revs.every((rev) => rev === null || /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(rev))) return moka.projectGit(root, args)
+    if (!revs.every(fixedRev)) return moka.projectGit(root, args)
     const key = [host, root, ...args].join('\0')
-    if (this.fixed.has(key)) {
-      const kept = this.fixed.get(key)!
+    const kept = this.fixed.get(key)
+    if (kept) {
       // Last used, last out.
       this.fixed.delete(key)
       this.fixed.set(key, kept)
       return kept
     }
-    const output = await moka.projectGit(root, args)
+    const output = moka.projectGit(root, args)
     this.fixed.set(key, output)
+    // Failed: asked again next time.
+    output.catch(() => this.fixed.get(key) === output && this.fixed.delete(key))
     if (this.fixed.size > FIXED_KEPT) this.fixed.delete(this.fixed.keys().next().value!)
     return output
   }
@@ -613,7 +684,13 @@ export class Core extends EventEmitter<CoreEvents> {
         if (file.status === '?') files.push({ path: file.path, status: to === WORKTREE ? 'A' : 'D', added: 0, removed: 0, untracked: true })
       }
     }
-    return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    // Two commits: the first file's diff read now, kept, for the tab that shows it next (one round, not two).
+    const first = files[0]
+    if (fixedRev(from) && fixedRev(to) && first && !first.binary && first.added + first.removed <= AHEAD_LINES) {
+      void this.compared(where, from, to, first.path, first.from).catch(() => undefined)
+    }
+    return files
   }
 
   /** One file's diff from `base` to `compared` (`comparison`'s sides; a rename: its old path, `from`); null: none to give. */
@@ -779,7 +856,7 @@ export class Core extends EventEmitter<CoreEvents> {
   }
 
   /**
-   * What a machine says about the sandboxes (a sandbox's tab): its
+   * What a machine says about the sandboxes (the Sandboxes panel): its
    * backends, and each sandbox's image, built there or not. `local`: this
    * machine (`paths`: the projects whose own sandboxes to list too); else a
    * remote host, reached first.
@@ -790,16 +867,29 @@ export class Core extends EventEmitter<CoreEvents> {
     const moka = this.mokaOf(host)
     const where = remote ? ['~'] : [homedir(), ...paths.filter((path) => isAbsolute(path) && existsSync(path))]
     const [backends, ...lists] = await Promise.all([moka.backends(), ...where.map((cwd) => moka.list(['sandboxes'], cwd))])
-    const images: Record<string, boolean | null> = {}
+    const images: Record<string, SandboxImage | null> = {}
     for (const { items } of lists) {
       for (const item of items) {
         const row = item as Record<string, unknown>
         if (typeof row['name'] !== 'string') continue
-        images[row['name']] = typeof row['image'] === 'string' && row['image'] ? row['image_present'] === true : null
+        images[row['name']] = typeof row['image'] === 'string' && row['image'] ? sandboxImage(row) : null
       }
     }
     const folder = moka.configFolder()
     return { backends, images, ...(folder && { folder }) }
+  }
+
+  /**
+   * The images the rebuilds of `sandbox` (of every sandbox: null) left
+   * behind on `host` (`moka sandbox prune`), removed unless `dry`; `where`:
+   * the project whose own sandbox it is, else the home folder.
+   */
+  async pruneImages(host: string, sandbox: unknown, dry: boolean, where?: string): Promise<{ images: OldImage[]; removed: string[] }> {
+    const remote = host !== 'local'
+    if (remote) await this.reach(checkHost(host))
+    const name = sandbox === null ? null : checked(sandbox, 'sandbox')
+    const cwd = where && !remote && isAbsolute(where) && existsSync(where) ? where : undefined
+    return this.mokaOf(host).pruneImages(name, dry === true, cwd)
   }
 
   /** Restarts a session's moka between turns, to apply moka's config (`--load`: the conversation goes on). */
@@ -860,8 +950,12 @@ export class Core extends EventEmitter<CoreEvents> {
     return this.list().filter((info) => info.unseen || info.status === 'approval' || info.status === 'question')
   }
 
-  /** Closes every moka: each stops, saves and exits. */
-  async close(): Promise<void> {
+  /**
+   * Closes every moka: each stops, saves and exits. `stopSandboxes`: then
+   * the containers of the sandboxes this run used stop (the user's choice;
+   * else each stops by itself, 10 minutes after its last use).
+   */
+  async close(stopSandboxes = false): Promise<void> {
     this.closed = true
     this.terminals.closeAll()
     await Promise.all([
@@ -869,6 +963,8 @@ export class Core extends EventEmitter<CoreEvents> {
     ])
     // What the last events started (a session's file written, a setup turn's end) finishes first.
     await Promise.all(this.pending)
+    // Before the remote hosts are let go: their sandboxes are stopped through them.
+    if (stopSandboxes) await this.stopUsed()
     for (const { moka, idle } of this.remotes.values()) {
       clearTimeout(idle)
       moka.close()
@@ -902,6 +998,7 @@ export class Core extends EventEmitter<CoreEvents> {
       if (session.status !== 'stopped') this.track(entry, activityAfter(entry.activity, event))
       this.trackBackground(entry, event)
       if (event.type === 'Ready') {
+        this.use(meta.project, event.sandbox)
         // A restart keeps what moka chose, even if moka's defaults change since.
         Object.assign(meta.settings, {
           server: event.server,
@@ -1047,7 +1144,7 @@ export class Core extends EventEmitter<CoreEvents> {
 
   /**
    * A setup turn ended: the sandboxes it added, changed or removed, with what
-   * `moka check` finds in them, go in the session's changes (the card). On a
+   * `moka check` finds in them, go in the session's changes (which sandbox its tab is). On a
    * remote host, the files the turn changed there are copied back to this
    * machine's config, which every host gets.
    */
@@ -1165,4 +1262,17 @@ const NOT_STARTED = 'not sent: moka could not start'
 /** Its last turn ended after the user last looked at it. */
 function unseen(meta: SessionMeta): boolean {
   return !!meta.ended && meta.ended > (meta.seen ?? '')
+}
+
+/** A row of `moka list sandboxes --json` as its image (an older moka: whether it is there, only). */
+function sandboxImage(row: Record<string, unknown>): SandboxImage {
+  const number = (key: string) => (typeof row[key] === 'number' && Number.isFinite(row[key]) ? (row[key] as number) : undefined)
+  const size = number('image_size')
+  const created = number('image_created')
+  return {
+    present: row['image_present'] === true,
+    ...(size !== undefined && { size }),
+    ...(created !== undefined && { created: Math.round(created * 1000) }),
+    ...(typeof row['build_stale'] === 'boolean' && { stale: row['build_stale'] }),
+  }
 }

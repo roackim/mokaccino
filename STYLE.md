@@ -88,8 +88,12 @@ meets WCAG AA contrast on `bg` and `panel`.
 - Scrollbars: thin, `#393939` on no track.
 - Shadows only on floating elements (pickers, dialogs).
 - Panels are separated by one line, never boxes inside boxes.
-- Motion: a streaming caret, a running tool's spinner; color and expand /
-  collapse transitions under 150 ms. Nothing else.
+- Motion: a streaming caret, a running tool's spinner, a read's spinner;
+  color and expand / collapse transitions under 150 ms. Nothing else.
+- A read: a muted spinner (22 px) in the middle of the room it will fill
+  (`Loading`), shown after 150 ms; never a "Reading…" text. What is shown
+  already stays while it is read again: the panel's ↻ spins, a diff
+  being replaced dims.
 
 ### Icons
 
@@ -194,7 +198,9 @@ they show a state. Few icons; a text label when an icon is unclear.
   tree's menu): New session, Files, Uncommitted changes (a tab); Copy path
   (`host:path` for a remote one), Open in the file manager (local) or
   Reach again (unreachable); Fold or Unfold, Hide, Delete… in `failed`
-  (the same red "Delete 3 sessions?" on the row). The resize edge shows a 2 px accent line only after a
+  (the same red "Delete 3 sessions?" on the row). A chat's menus (its row,
+  its tab) have "Reset the conversation…" (between turns, asked first: what
+  was said goes, its settings stay). The resize edge shows a 2 px accent line only after a
   short hover, and while dragging. Hover styles always apply (a desktop
   app).
 - **A terminal is a tab** ("Terminal", "Terminal 2"…), opened by Ctrl+`
@@ -245,8 +251,7 @@ they show a state. Few icons; a text label when an icon is unclear.
   at its foot, on every page. An icon opens its panel beside the strip;
   again closes it. The panel: an
   uppercase title, then "· <project>" (the project it is about), its
-  buttons at the right (Roles: a new role; Sandboxes: a new one, or one
-  made with the agent), 260 px, resized by its left edge as the sidebar
+  buttons at the right (Roles: a new role; Sandboxes: a new one), 260 px, resized by its left edge as the sidebar
   (180–480 px, kept). **Sessions**: "+ New session", then all the
   project's sessions, newest first, as the sidebar's rows (state icon,
   title; rename and delete on hover), the one on screen on `hover`.
@@ -257,7 +262,12 @@ they show a state. Few icons; a text label when an icon is unclear.
   name in the same color, folders holding a change `attention`, ignored
   files dimmed. A row drags into the message as `@path`. **History**: the
   commit graph; its top row, "Uncommitted changes" and how many files,
-  opens them in a tab.
+  opens them in a tab. A commit's tab: its subject whole (`bright`, it
+  wraps), the hash (a click copies it), author and age at its right,
+  `muted`. Folded: the subject on one line (cut with "…"), no body; a
+  chevron (`muted`) before it when there is more, it or the subject
+  unfolds the subject whole and the body under it (scrolls past 40 % of
+  the height). Folded again for each commit.
 - **Scrollbars:** thin, `#393939`, out of sight until wanted: shown
   while the pointer is within 48 px of one (its right edge; the bottom
   for a sideways one) and while its area scrolls (0.9 s after), fading in
@@ -474,8 +484,11 @@ while the pages change, saved with **Save**, then checked by moka.
   outline while typing. With none: a muted icon, the accent outline.
 - **Context:** grouped rows like mokaccino's: Project instructions,
   Compaction (shares as percentages), @ file picker, Images.
-- **Sandboxes:** not a settings page (FOUNDATIONAL_DECISIONS.md,
-  2026-12-13): the Sandboxes panel lists them, each opens in its tab.
+- **Sandboxes** (FOUNDATIONAL_DECISIONS.md, 2026-12-15): when mokaccino
+  quits (Stop them, Leave them), the old image removed after a rebuild,
+  the old images on this machine (their size, Remove), a new sandbox's
+  backend (Automatic or one); then the global sandboxes, the panel's
+  rows. No editor: a row unfolds its files.
 - **Save bar:** while the page has changes, a bar sticks to the bottom
   (`bg`, `edge` border): an accent dot, "Unsaved changes", Revert,
   Save. After saving: "Saved. New sessions use it; an open session keeps
@@ -490,25 +503,55 @@ on." and **Restart** (a plain button; disabled during a turn, "After this
 turn"). Nothing restarts by itself; a session not started reads the new
 config when it starts.
 
-## Sandbox setup
+## Sandboxes
 
-The sandbox picker ends with a group, "set up with the agent": **New
-sandbox…** (plus icon) and, when a sandbox is on, **Edit “name”…** (pencil);
-then "settings": **All sandboxes…** (sliders), which opens Settings ›
-Sandboxes.
-Each opens a setup session. Empty, it says "Sandbox setup", the project,
-and one muted paragraph on what happens; the input's hint is an example.
-In the bar, its mode and sandbox are plain labels, not pickers: a wrench
-and "Sandbox setup", the `doing` shield-off and "no sandbox".
+FOUNDATIONAL_DECISIONS.md, 2026-12-15; design/sandboxes.md.
 
-After a turn that changed sandboxes, one `line` box per sandbox under the
-transcript: a green shield, the name in mono, "ready", the type, the
-description, and **Use it in “session”** (primary) on the right; or a
-yellow triangle, the problems in mono yellow, and **Send to the agent**
-(plain); or a muted bin and "removed". Once used: a green check and "In use
-in “session”"; when that session already used it and runs the old one:
-**Restart “session” with it** (primary, a refresh icon). A sandbox set up
-on a remote host says "· on <host>".
+- **The strip**: three boxes in a row, arrows between: Files, Image,
+  Container. Each: its head (uppercase, muted, an icon), its state (an
+  icon and a word, in its tone: `done` ready, `attention` to do, `failed`
+  failed, `doing` working), one muted line (its files, the image and its
+  size and age, the project and what uses it), its buttons. **One is lit**
+  (the first that needs the user): its border and a faint fill in its
+  tone, its main button primary (`attention` for Restart now). A build: a
+  thin bar, "STEP 7/15", the step's command, the time; failed: the error's
+  line in mono `failed`, Log and "Ask the agent to fix".
+- **Its agent**: "Edit with an agent" (the panel, the
+  popover, the menus) opens a chat tab, "Sandbox <name>", listed as any
+  chat: the project's latest about it, else a new one whose input starts
+  "Change the sandbox <name>: ". In its bar the mode and sandbox are not
+  pickers: the `doing` shield-off and "no sandbox".
+- **A sandbox's files**: in the file viewer as a project's file, the
+  green file icon; nothing over them (no bar, no breadcrumb).
+- **A new sandbox** (the panel's +, the palette): an agent's chat tab,
+  its input "Make a sandbox for <project> (<backend>): ", focused.
+- **The panel**: a section "Project" (as "Global"): the shield and the
+  picker (no "Runs in" label), under it the three states as lines (no box around them),
+  Container first (the lit one's detail and buttons in a box, its text on
+  two lines at most). The container's line: its state in its tone
+  (Running `done`), Start or Stop as a small icon button at its end when
+  nothing is lit; under it, `muted` and smaller, what uses it ("1
+  terminal") and its ports as chips (`:8100`, mono, an external-link
+  mark; a click opens it). Under the box, the sandbox's files as the file
+  tree's rows (a file icon, `gpu.toml`, `gpu.Containerfile`, an
+  `attention` dot when unsaved, lit when its tab is shown): a click opens
+  its editor (the popover closes). Then Local (the project's own) and
+  Global: rows with the shield (green only while it runs), the name (cut
+  first when narrow), the network globe, then one mark, what it waits on
+  (`attention`: unsaved, not built, outdated, needs a restart; `failed`,
+  `doing` building), else the image's size. A click on a row unfolds its
+  files. Right-click: everything that can be done to it now.
+- **A sandbox's menu**: what it runs first (Start; running: Stop,
+  Restart), New terminal (running, in the project on screen), Build the
+  image; Use for <project>; the rows' also Edit with an agent…, Edit
+  <file>, Duplicate (saved at once, its file opened), Copy to this
+  project, Show in the file manager, Remove…. A shield's (sidebar, strip,
+  chat picker) stops at Use for. Never an action that cannot be done now
+  (Start with no image, a terminal in a stopped sandbox). Labels plain:
+  never "… in it".
+- **The sidebar's shield** opens the panel's top part as a popover.
+- **A new sandbox**: a header (name, backend, "from", "Write it myself"),
+  the agent's input in the middle ("Describe it to an agent").
 
 ## Zoom
 
@@ -615,71 +658,39 @@ means: it is on screen and the window has the focus.
 - The running input's hint says the same: "Steer: the agent reads it
   after its current step".
 - **Shells**: under the input, after the context, the chat's bash
-  commands (its own only): "2 shells running" in `doing` with a spinner
-  while some run (in the background or not), else "5 shells" muted; a
+  commands (its own only): how many run, "2 shells" in `doing` with a
+  spinner, "0 shells" muted when none (the tooltip: running and
+  finished); a
   click lists them above as their bash lines (icon in the tone, the
   command without a leading `cd … &&`, a background one's job, time
   while it runs or how it ended): the running ones, then "250 finished",
-  folded while some run. A click on one opens its output in a terminal
+  folded each time the list opens. A click on one opens its output in a terminal
   tab; ✕ stops one that runs, at once. Their bash line ends "background · 2m 14s",
   then "background · exit 0 after …", failed or stopped.
-
-## A sandbox's tab
-
-The one place a sandbox is edited; the Sandboxes panel lists them (a
-click on a row opens its tab; its "+": Empty, or Described to the
-agent…). The chip under the message box: its "New sandbox…" and "Edit
-“x”…" open the tab too, "All sandboxes…" the panel.
-
-- **Its line:** a `done` shield, the name (mono), chips: type, `network`
-  (`doing`) or `offline`, the image (`building… 12s` `doing` with a
-  spinner, `build failed` `failed`: both a click to the build's
-  terminal; `not built` `attention`; `built` `done`), `this project's`.
-  At the right, with changes: Revert (Discard for a new one) and Save
-  (Save over when it changed on disk meanwhile, said under the line);
-  `⋯`: Duplicate, Remove… (asked first). Under: its description (else
-  what its type is) and how many sessions are on it.
-- **Views** (underlined tabs): Settings, `<name>.toml`, its build file
-  (CodeMirror; the same changes as the form; a file that does not read
-  says why above it and holds Save).
-- **Settings,** by part, 760 px at most: Sandbox (name, type: one this
-  machine lacks is marked "not installed here", description), Network
-  (what it means, a switch), Image (image, build file; each machine's
-  image: built or not, and on this one Build/Rebuild), Access (what
-  the tools see and how they are kept in, moka's `base_args`): "moka's
-  own." or "Your own." with "Back to moka's"; Folders (a table: Inside,
-  From this machine, Access: read-only `done`, read-write `doing`,
-  scratch; moka's two rows first, muted, not editable: /workspace and its
-  worker; "Add a folder"; a host path typed fills Inside while they are
-  the same), Environment (name = value rows, "Add a variable", `$NAME` a
-  host variable; bubblewrap: "This machine's variables cleared first", a
-  switch), Other flags (one argument per line), Added last (only when the
-  file has `run_args`), the command folded. Told to the model.
-- **Build** runs in a terminal kept out of sight: the image's state says
-  "building… Ns", a click shows the terminal as a tab ("Build <name>"),
-  its output. Done: "built just now"; failed: "build failed" (and a
-  notice when its terminal was not looked at).
-- **The agent:** at the bottom, a sparkle, a field ("Ask the agent: add
-  ffmpeg to box, then rebuild"; for a new one, "Describe it to the
-  agent…", focused when chosen so), Ask: a setup session opens as a tab,
-  the request sent. A new one the agent saved under its name: the tab
-  becomes that sandbox's.
 
 ## The sandbox a project runs in
 
 After a project's name in the sidebar, the sandbox it runs in: a shield
-(12 px), or a slashed one with none; on the project shown `done` or
-`failed` (red), `muted` on the others (as the folder: yellow or muted);
-**filled (35 %) while it runs**; "Runs in gpu (running)" in the tooltip.
-The strip's Sandboxes icon says the same for the project shown.
+(12 px), or a slashed one with none (`failed` on the project shown,
+`muted` on the others). **A shield is `done` and filled (35 %) only while
+its sandbox runs**; stopped, a `muted` outline; `attention` while it runs
+the old one (filled) or, stopped, when something waits (unsaved, not
+built, stale); `failed` refused or its build failed; `doing` building.
+On every project; "Runs in gpu: running" in the tooltip. The same rule
+for every shield of a sandbox in a project: the strip's Sandboxes icon
+(the project shown), a chat's sandbox picker and its list, the panel's
+rows and the panel's picker. A right-click on the
+sidebar's shield, the strip's icon or the chat's picker: the sandbox's
+menu (the panel rows').
 
 The Sandboxes panel: "Available", the sandboxes a row each (shield,
 name, a `done` dot while it runs, network, type; a terminal in it).
 Under a line, the project's: "Runs in" (after the shield), a select ("No
 sandbox" or a sandbox): its new chats, its terminals (Ctrl+`, the
-terminal icon; the icon's menu still has "No sandbox" and each sandbox)
-and mokaccino's git. A chat still picks its own (or none). Under it, the
-sandbox as it runs (`SandboxControls`, also in the sandbox's tab):
+terminal icon; the icon's menu still has "No sandbox" and each sandbox).
+mokaccino's git runs on the project's machine whatever it says. A chat
+still picks its own (or none). Under it, the
+sandbox as it runs (`SandboxControls`):
 - A dot (`done` filled, or an outline) and "running" or "stopped"
   (bubblewrap: "active" or "inactive"; active while a chat or terminal
   uses it, or once started by hand); Start, or Restart and Stop, at its
