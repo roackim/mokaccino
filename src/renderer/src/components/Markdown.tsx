@@ -2,6 +2,7 @@ import { createEffect, onCleanup } from 'solid-js'
 import { codeTheme, highlightIn } from '../highlight'
 import { renderMarkdown } from '../markdown'
 import { settledEnd } from '../streaming'
+import { StreamRevealer } from '../stream-revealer'
 import { api } from '../api'
 
 /**
@@ -16,52 +17,115 @@ export function Markdown(props: { text: string; streaming?: boolean }) {
   let settled = ''
   let settledNodes = 0
   let painted: unknown
+  let ingested = ''
+  let shown = ''
+  let started = false
+  let needsPaint = true
+  const revealer = new StreamRevealer()
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  const copyTimers = new WeakMap<HTMLButtonElement, ReturnType<typeof setTimeout>>()
+
+  /** Paints only the growing end; blocks before `settled` keep their DOM nodes and selections. */
+  const paint = (text: string, theme: unknown) => {
+    const cut = settledEnd(text)
+    // Another text (not this one grown), or another theme: from the start.
+    if (!text.startsWith(settled) || cut < settled.length || theme !== painted) {
+      element.replaceChildren()
+      settled = ''
+      settledNodes = 0
+    }
+    while (element.childNodes.length > settledNodes) element.lastChild!.remove()
+    if (cut > settled.length) {
+      const done = rendered(text.slice(settled.length, cut))
+      element.append(...done)
+      settledNodes += done.length
+      settled = text.slice(0, cut)
+    }
+    element.append(...rendered(text.slice(cut)))
+    painted = theme
+    needsPaint = false
+  }
 
   createEffect(() => {
     const text = props.text
     const streaming = props.streaming
     const theme = codeTheme() // a new theme repaints
     cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(() => {
-      if (!streaming) {
-        element.replaceChildren(...rendered(text))
-        settled = ''
-        settledNodes = 0
-        return
-      }
-      const cut = settledEnd(text)
-      // Another text (not this one grown), or another theme: from the start.
-      if (!text.startsWith(settled) || cut < settled.length || theme !== painted) {
-        element.replaceChildren()
-        settled = ''
-        settledNodes = 0
-        painted = theme
-      }
-      while (element.childNodes.length > settledNodes) element.lastChild!.remove()
-      if (cut > settled.length) {
-        const done = rendered(text.slice(settled.length, cut))
-        element.append(...done)
-        settledNodes += done.length
-        settled = text.slice(0, cut)
-      }
-      element.append(...rendered(text.slice(cut)))
-      caretInto(element)
-    })
+    frame = 0
+    if (!streaming) {
+      revealer.reset()
+      ingested = ''
+      shown = ''
+      settled = ''
+      settledNodes = 0
+      started = false
+      needsPaint = false
+      painted = theme
+      element.replaceChildren(...rendered(text))
+      return
+    }
+
+    const now = performance.now()
+    if (!started && ingested === '' && text.length > 0) {
+      // A running reply mounted mid-stream (for example, when returning to its tab) is already here.
+      revealer.reset()
+      ingested = text
+      shown = text
+      settled = ''
+      settledNodes = 0
+      needsPaint = true
+    } else if (!text.startsWith(ingested)) {
+      // Another message, or a reset of this one: reveal the new source from its start.
+      revealer.reset()
+      ingested = text
+      shown = ''
+      settled = ''
+      settledNodes = 0
+      needsPaint = true
+      revealer.ingest(text, now)
+    } else if (text.length > ingested.length) {
+      revealer.ingest(text.slice(ingested.length), now)
+      ingested = text
+    }
+    started = true
+    if (theme !== painted) needsPaint = true
+
+    if (reducedMotion?.matches) {
+      shown += revealer.flush()
+      paint(shown, theme)
+      return
+    }
+
+    const step = (nowMs: number) => {
+      frame = 0
+      const chunk = reducedMotion?.matches ? revealer.flush() : revealer.tick(nowMs)
+      if (chunk) shown += chunk
+      if (chunk || needsPaint || theme !== painted) paint(shown, theme)
+      if (revealer.active()) frame = requestAnimationFrame(step)
+    }
+    if (revealer.active() || needsPaint || theme !== painted) frame = requestAnimationFrame(step)
   })
-  onCleanup(() => cancelAnimationFrame(frame))
+  onCleanup(() => {
+    cancelAnimationFrame(frame)
+    revealer.reset()
+  })
 
   // A code block's copy button (made with the HTML, below): its code, as typed.
   const copy = (event: MouseEvent) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.code-copy')
     const code = button?.parentElement?.querySelector('pre code, pre')
     if (!button || !code) return
-    void api.copy((code.textContent ?? '').replace(/\n$/, ''))
+    const previous = copyTimers.get(button)
+    if (previous !== undefined) clearTimeout(previous)
+    void api.copy((code.textContent ?? '').replace(/\n$/, '')).catch(() => undefined)
     button.innerHTML = CHECK
     button.dataset.copied = ''
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       button.innerHTML = COPY
       delete button.dataset.copied
+      copyTimers.delete(button)
     }, 1200)
+    copyTimers.set(button, timer)
   }
 
   return <div ref={element} class="markdown" onClick={copy} />
@@ -96,19 +160,4 @@ function addCopyButtons(root: HTMLElement): void {
     button.innerHTML = COPY
     box.append(pre, button)
   }
-}
-
-/** The streaming caret, at the end of the last block (inside a code block's code). */
-function caretInto(root: HTMLElement): void {
-  let target: Element = root
-  while (target.lastElementChild && !['TABLE', 'HR', 'CODE'].includes(target.lastElementChild.tagName)) {
-    target = target.lastElementChild
-    if (target.tagName === 'PRE') {
-      target = target.querySelector('code') ?? target
-      break
-    }
-  }
-  const caret = document.createElement('span')
-  caret.className = 'caret'
-  target.append(caret)
 }

@@ -35,9 +35,9 @@ secret is ever on a command line.
     {"op": "change", "root", "change"}    -> {"path"}: a file operation from the
                                              file tree (FileChange in
                                              src/shared/workspace.ts): create, move,
-                                             copy, add, delete (for good: no trash
-                                             here, whatever `trash` says); and
-                                             an editor's save (all or nothing, refused
+                                             copy, add, delete (for good: `trash`
+                                             is refused: no trash here); and an
+                                             editor's save (all or nothing, refused
                                              when "base" no longer matches)
     {"op": "receive", "root", "into", "name"}
                                           -> {"path"}: a file or folder from
@@ -62,9 +62,11 @@ its own machine (src/core/shell-env.ts); mokaccino sends it back with each
 moka, under the keys.
 """
 import base64
+import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -87,17 +89,26 @@ SHELL_TIMEOUT = 5.0
 
 def first_line():
     """Line 1 of the input, read byte by byte: what follows is moka's."""
-    data = b""
+    data = bytearray()
     while True:
         byte = os.read(0, 1)
         if not byte or byte == b"\n":
             return json.loads(data.decode("utf-8"))
-        data += byte
+        data.extend(byte)
 
 
 def where(path):
     path = os.path.expanduser(path)
     return path if os.path.isabs(path) else os.path.join(SERVER, path)
+
+
+def inside_server(path):
+    """A path strictly inside `~/.mokaccino-server`, links resolved; exit 4 when outside."""
+    server = os.path.realpath(SERVER)
+    target = os.path.realpath(where(path))
+    if target == server or os.path.commonpath([server, target]) != server:
+        fail("outside the server: " + str(path), 4)
+    return target
 
 
 def reply(value):
@@ -157,29 +168,39 @@ def login_env():
 
 
 def config(files):
-    """moka's config as mokaccino's: the owned parts built aside, then swapped in."""
-    if not os.path.isdir(CONFIG):
-        os.makedirs(CONFIG, mode=0o700)
-    building = os.path.join(SERVER, "config.%d.tmp" % os.getpid())
-    shutil.rmtree(building, ignore_errors=True)
-    os.makedirs(building, mode=0o700)
+    """moka's config as mokaccino's: the owned parts built aside, then swapped in under a lock."""
+    os.makedirs(CONFIG, mode=0o700, exist_ok=True)
+    lock_fd = os.open(os.path.join(CONFIG, ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        for name, text in files.items():
-            parts = name.split("/")
-            if parts[0] not in OWNED or any(part in ("", ".", "..") for part in parts):
-                fail("not a config file: " + name)
-            write_text(os.path.join(building, *parts), text)
-        for name in OWNED:
-            old = os.path.join(CONFIG, name)
-            if os.path.isdir(old):
-                shutil.rmtree(old)
-            elif os.path.lexists(old):
-                os.remove(old)
-            new = os.path.join(building, name)
-            if os.path.lexists(new):
-                os.rename(new, old)
-    finally:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        building = os.path.join(SERVER, "config.%d.tmp" % os.getpid())
         shutil.rmtree(building, ignore_errors=True)
+        os.makedirs(building, mode=0o700)
+        try:
+            for name, text in files.items():
+                parts = name.split("/")
+                if parts[0] not in OWNED or any(part in ("", ".", "..") for part in parts):
+                    fail("not a config file: " + name)
+                write_text(os.path.join(building, *parts), text)
+            for name in OWNED:
+                old = os.path.join(CONFIG, name)
+                new = os.path.join(building, name)
+                if os.path.lexists(new) and not os.path.isdir(new) and not os.path.isdir(old):
+                    os.replace(new, old)
+                    continue
+                if os.path.isdir(old) and not os.path.islink(old):
+                    shutil.rmtree(old)
+                elif os.path.lexists(old):
+                    os.remove(old)
+                if os.path.lexists(new):
+                    os.rename(new, old)
+        finally:
+            shutil.rmtree(building, ignore_errors=True)
+    finally:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
 
 
 def inside(root, path, writing=False):
@@ -189,7 +210,7 @@ def inside(root, path, writing=False):
     if os.path.isabs(path):
         fail("not a path in the project: " + path, 4)
     full = os.path.realpath(os.path.join(base, path or "."))
-    if full != base and not full.startswith(base + os.sep):
+    if os.path.commonpath([base, full]) != base:
         fail("outside the project: " + path, 4)
     if writing and full != base:
         left_alone(os.path.relpath(full, base))
@@ -354,6 +375,8 @@ def change(root, change):
                 made.write(base64.b64decode(change["data"]))
             return relative(target)
         if op == "delete":
+            if change.get("trash"):
+                fail("no trash here", 2)
             full = item(root, change["path"])
             if not os.path.lexists(full):
                 fail(change["path"] + " is gone", 3)
@@ -380,56 +403,211 @@ def change(root, change):
 
 #: git's commands the workspace runs, and options that would write or run something.
 GIT_COMMANDS = ("status", "diff", "show", "log")
-GIT_REFUSED = ("--output", "--ext-diff", "--textconv", "-c", "--exec-path", "--git-dir", "--work-tree")
-
+GIT_REFUSED = (
+    "--output", "--ext-diff", "--textconv", "-c", "--config-env", "--exec-path",
+    "--git-dir", "--work-tree", "--no-index", "--paginate", "--upload-pack", "-C",
+)
+GIT_SETTINGS = [
+    "--no-pager",
+    "-c", "core.fsmonitor=false",
+    "-c", "core.hooksPath=/dev/null",
+    "-c", "protocol.allow=never",
+    "-c", "log.showSignature=false",
+    "-c", "diff.external=",
+]
+GIT_TIMEOUT = 15.0
+GIT_CONFIG_LIMIT = 256 * 1024
+GIT_HEAD_LIMIT = 4096
+GIT_COMMON_LINKS = ("objects", "refs", "packed-refs", "shallow")
+GIT_WORKTREE_LINKS = (
+    "index", "logs", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD",
+    "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply", "sequencer",
+)
+SAFE_GIT_KEYS = {
+    "core": {
+        "repositoryformatversion", "filemode", "ignorecase", "precomposeunicode",
+        "autocrlf", "safecrlf", "eol", "symlinks", "quotepath", "longpaths",
+        "protecthfs", "protectntfs",
+    },
+    "extensions": {"objectformat", "preciousobjects", "relativeworktrees", "refstorage"},
+    "branch": {"remote", "merge"},
+    "remote": {"fetch"},
+}
+_SECTION_RE = re.compile(r'^\[([a-zA-Z0-9-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\]')
+_GITDIR_RE = re.compile(r'^gitdir:\s*(.+?)\r?\n?$')
 
 #: git's environment: no lock taken, nothing fetched (a partial clone), no prompt, no transport at all
 #: (an empty GIT_ALLOW_PROTOCOL wins over the repository's protocol.<name>.allow). As GIT_ENV in project-files.ts.
 GIT_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": ""}
 
 
-def run_git(base, args, env):
-    """git, as it is, in `base`: (output, exit code); None when git is missing."""
-    env = dict(env)
-    env.update(GIT_ENV)
+def _read_small_file(path, limit):
     try:
-        done = subprocess.run(["git", "-C", base, "--no-pager"] + args,
-                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+        info = os.lstat(path)
     except OSError:
         return None
-    return done.stdout.decode("utf-8", "replace"), done.returncode
-
-
-def git_safety(base, env):
-    """git's options that keep it from running what a repository names (its
-    config can be written from the sandbox); None when they cannot be given.
-    As gitSafety and localGit in project-files.ts: read them there."""
-    pattern = "^filter\\..*\\.(clean|smudge|process)$"
-    scoped = True
-    listed = run_git(base, ["config", "-z", "--name-only", "--show-scope", "--get-regexp", pattern], env)
-    if listed is not None and listed[1] not in (0, 1):
-        # An older git, without --show-scope (2.26).
-        scoped = False
-        listed = run_git(base, ["config", "-z", "--name-only", "--get-regexp", pattern], env)
-    if listed is None or listed[1] not in (0, 1):
+    if not os.path.isfile(path) or os.path.islink(path) or info.st_size > limit:
         return None
-    safety = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
-              "-c", "log.showSignature=false"]
-    records = iter(listed[0].split("\0"))
-    names = []
-    for record in records:
-        scope, key = (record, next(records, "")) if scoped else ("local", record)
-        if not key or scope in ("global", "system", "command"):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as stream:
+            return stream.read(limit + 1)
+    except OSError:
+        return None
+
+
+def safe_git_config(raw):
+    """Filters a repository's `.git/config` down to SAFE_GIT_KEYS only, forcing `core.bare = false`.
+    As safeGitConfig in src/core/project-files.ts."""
+    out = []
+    section = ""
+    header = ""
+    emitted_header = False
+    continued = False
+    for line in raw.splitlines():
+        if continued:
+            continued = line.endswith("\\")
             continue
-        name = key[len("filter."):key.rfind(".")]
-        if "=" in name:
+        trimmed = line.strip()
+        if not trimmed or trimmed.startswith("#") or trimmed.startswith(";"):
+            continue
+        if trimmed.startswith("["):
+            match = _SECTION_RE.match(trimmed)
+            if not match:
+                section = ""
+                header = ""
+                continue
+            section = match.group(1).lower()
+            sub = match.group(2)
+            if section in ("branch", "remote") and sub is None:
+                section = ""
+                header = ""
+                continue
+            header = '[%s "%s"]' % (section, sub) if sub is not None else "[%s]" % section
+            emitted_header = False
+            continue
+        if line.endswith("\\"):
+            continued = True
+            continue
+        if not section or "\0" in line:
+            continue
+        eq = trimmed.find("=")
+        if eq <= 0:
+            continue
+        key = trimmed[:eq].strip().lower()
+        if key not in SAFE_GIT_KEYS.get(section, ()):
+            continue
+        if not emitted_header:
+            out.append(header)
+            emitted_header = True
+        out.append("\t%s = %s" % (key, trimmed[eq + 1:].strip()))
+    out.extend(["[core]", "\tbare = false"])
+    return "\n".join(out) + "\n"
+
+
+def _discover_repo(base):
+    """Discovers the git repo containing `base` without spawning git; blocks symlink `.git` and spoofed `gitdir:`."""
+    folder = base
+    while True:
+        dot_git = os.path.join(folder, ".git")
+        try:
+            info = os.lstat(dot_git)
+        except OSError:
+            info = None
+        if info is not None:
+            if os.path.islink(dot_git):
+                return None
+            if os.path.isdir(dot_git):
+                return folder, dot_git, dot_git
+            if not os.path.isfile(dot_git):
+                return None
+            text = _read_small_file(dot_git, GIT_HEAD_LIMIT)
+            match = _GITDIR_RE.match(text) if text else None
+            if not match:
+                return None
+            raw_target = match.group(1)
+            target = os.path.realpath(raw_target if os.path.isabs(raw_target) else os.path.join(folder, raw_target))
+            if not os.path.isdir(target):
+                return None
+            inside_project = target == folder or target.startswith(folder + os.sep)
+            valid_worktree = False
+            if not inside_project:
+                back = _read_small_file(os.path.join(target, "gitdir"), GIT_HEAD_LIMIT)
+                if back:
+                    back_path = back.strip()
+                    resolved_back = os.path.realpath(back_path if os.path.isabs(back_path) else os.path.join(target, back_path))
+                    valid_worktree = resolved_back == dot_git
+            if not inside_project and not valid_worktree:
+                return None
+            common_dir = target
+            common = _read_small_file(os.path.join(target, "commondir"), GIT_HEAD_LIMIT)
+            if common:
+                common_path = common.strip()
+                common_dir = os.path.realpath(common_path if os.path.isabs(common_path) else os.path.join(target, common_path))
+            return folder, target, common_dir
+        parent = os.path.dirname(folder)
+        if parent == folder:
             return None
-        if name not in names:
-            names.append(name)
-    for name in names:
-        for command in ("clean", "smudge", "process"):
-            safety += ["-c", "filter.%s.%s=" % (name, command)]
-    return safety
+        folder = parent
+
+
+def _safe_link(source_dir, dest_dir, name):
+    src = os.path.join(source_dir, name)
+    if not os.path.lexists(src):
+        return
+    if os.path.islink(src):
+        real = os.path.realpath(src)
+        if real != source_dir and not real.startswith(source_dir + os.sep):
+            return
+    try:
+        os.symlink(src, os.path.join(dest_dir, name))
+    except OSError:
+        pass
+
+
+def run_git(base, args, env):
+    """Runs git in `base` with a clean, TOCTOU-free `GIT_DIR` shim and pinned `GIT_WORK_TREE`."""
+    repo = _discover_repo(base)
+    if repo is None:
+        return None
+    work_tree, git_dir, common_dir = repo
+    head = _read_small_file(os.path.join(git_dir, "HEAD"), GIT_HEAD_LIMIT)
+    if head is None:
+        return None
+    raw_config = _read_small_file(os.path.join(common_dir, "config"), GIT_CONFIG_LIMIT) or ""
+    shim = tempfile.mkdtemp(prefix="mokaccino-git-")
+    try:
+        os.chmod(shim, 0o700)
+        with open(os.path.join(shim, "HEAD"), "w", encoding="utf-8") as stream:
+            stream.write(head)
+        with open(os.path.join(shim, "config"), "w", encoding="utf-8") as stream:
+            stream.write(safe_git_config(raw_config))
+        for name in GIT_COMMON_LINKS:
+            _safe_link(common_dir, shim, name)
+        for name in GIT_WORKTREE_LINKS:
+            _safe_link(git_dir, shim, name)
+        exclude = os.path.join(common_dir, "info", "exclude")
+        if os.path.isfile(exclude) and not os.path.islink(exclude):
+            info_dir = os.path.join(shim, "info")
+            os.mkdir(info_dir, 0o700)
+            os.symlink(exclude, os.path.join(info_dir, "exclude"))
+        run_env = dict(env)
+        run_env.update(GIT_ENV)
+        run_env["GIT_DIR"] = shim
+        run_env["GIT_WORK_TREE"] = work_tree
+        try:
+            done = subprocess.run(
+                ["git", "-C", base] + GIT_SETTINGS + args,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=run_env,
+                timeout=GIT_TIMEOUT,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return done.stdout.decode("utf-8", "replace"), done.returncode
+    finally:
+        shutil.rmtree(shim, ignore_errors=True)
 
 
 def given_env(request):
@@ -450,10 +628,7 @@ def git(root, args, env=None):
         fail("git: not allowed: " + " ".join(map(str, args)), 2)
     base = inside(root, "")
     env = env or login_env() or os.environ
-    safety = git_safety(base, env)
-    if safety is None:
-        return None
-    done = run_git(base, safety + [str(arg) for arg in args], env)
+    done = run_git(base, [str(arg) for arg in args], env)
     return done[0] if done is not None and done[1] == 0 else None
 
 
@@ -464,8 +639,7 @@ def files(root, limit, skipped, use_git=True, env=None):
     base = inside(root, "")
     # The same git as `git`'s (the login shell's PATH), when the request carries it.
     env = env or os.environ
-    safety = use_git and git_safety(base, env)
-    done = safety and run_git(base, safety + ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], env)
+    done = run_git(base, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], env) if use_git else None
     if done and done[1] == 0:
         return list(dict.fromkeys(name for name in done[0].split("\0") if name))[:limit]
     found = []
@@ -519,18 +693,21 @@ def main():
                      "--sandbox=" + str(request["sandbox"])], env)
     elif op == "read":
         try:
-            with open(where(request["path"]), encoding="utf-8") as source:
+            with open(inside_server(request["path"]), encoding="utf-8") as source:
                 sys.stdout.write(source.read())
         except FileNotFoundError:
             sys.exit(3)
     elif op == "write":
-        write_text(where(request["path"]), request["text"])
+        write_text(inside_server(request["path"]), request["text"])
     elif op == "remove":
-        path = where(request["path"])
-        if os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path, ignore_errors=True)
-        elif os.path.lexists(path):
-            os.remove(path)
+        path = inside_server(request["path"])
+        try:
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            elif os.path.lexists(path):
+                os.remove(path)
+        except FileNotFoundError:
+            pass
     elif op == "list":
         path = os.path.realpath(where(request.get("path") or "~"))
         try:
@@ -552,7 +729,7 @@ def main():
         config(request["files"])
     elif op == "texts":
         found = {}
-        folder = where(request["path"])
+        folder = inside_server(request["path"])
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
             path = os.path.join(folder, name)
             if name.endswith(".tmp") or not os.path.isfile(path):

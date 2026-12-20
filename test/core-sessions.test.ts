@@ -173,6 +173,28 @@ describe('sessions', () => {
     await expect(core.prompt(id, 'hi')).rejects.toThrow('not sent: moka could not start')
     expect(events.map(({ event }) => event.type)).toEqual(['Failure'])
     expect(core.list()[0]?.status).toBe('crashed')
+    // A failed first message does not leave an empty session saved on disk.
+    expect(existsSync(join(env.root, 'mokaccino', 'sessions', id, 'session.json'))).toBe(false)
+    // compact and redo surface the same start failure instead of succeeding silently.
+    await expect(core.compact(id)).rejects.toThrow('not sent: moka could not start')
+    await expect(core.redo(id, 'call-1')).rejects.toThrow('not sent: moka could not start')
+  })
+
+  it('serializes concurrent operations on the same session', async () => {
+    env.model.script([{ text: 'one' }])
+    const core = await open()
+    await core.addProject(env.project)
+    const { id } = await core.create(env.project, settings)
+    const ended = turnEnded(core, id)
+    // prompt starts moka and kicks off the turn; reset waits behind it and then sees the running turn.
+    const [prompted, reset] = await Promise.allSettled([core.prompt(id, 'hello'), core.reset(id)])
+    expect(prompted.status).toBe('fulfilled')
+    expect(reset.status).toBe('rejected')
+    if (reset.status === 'rejected') expect((reset.reason as Error).message).toContain('between turns')
+    await ended
+    // Once the turn finishes, reset succeeds cleanly.
+    await core.reset(id)
+    expect(await core.since(id, 0)).toEqual([{ seq: expect.any(Number), at: expect.any(Number), event: { v: 1, type: 'Reset' } }])
   })
 
   it('check an edited message before cutting the history', async () => {

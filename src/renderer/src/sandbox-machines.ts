@@ -7,25 +7,39 @@
  */
 import { createStore, reconcile } from 'solid-js/store'
 import { SANDBOX_TYPES, type OldImage, type SandboxEntry, type SandboxImage, type SandboxMachine, type SandboxType } from '../../shared'
-import { buildCommand, shellLine } from '../../core/sandbox-view'
+import { buildCommand, shellLine } from '../../shared/sandbox-view'
 import { api } from './api'
 import { loaded } from './moka-config'
 import { errorText } from './notices'
 import { sizeText } from './views'
 
 /** What each machine said, or is saying. */
-type Asked = SandboxMachine | { loading: true }
+type Asked = (SandboxMachine & { loading?: boolean }) | { loading: true }
 const [machines, setMachines] = createStore<Record<string, Asked>>({})
+const requests = new Map<string, number>()
 
 /** Asks `host` which backends it has and which images are built; `quiet`: what it said stays shown meanwhile. */
 export function askMachine(host: string, quiet = false): void {
+  const request = (requests.get(host) ?? 0) + 1
+  requests.set(host, request)
   if (!quiet || !machines[host]) setMachines(host, { loading: true })
   api
     .sandboxMachine(host)
-    .then((machine) => setMachines(host, reconcile(machine)))
-    .catch((failure: Error) =>
-      setMachines(host, { backends: { bubblewrap: false, podman: false, docker: false }, images: {}, error: errorText(failure) }),
-    )
+    .then((machine) => {
+      if (requests.get(host) === request) setMachines(host, reconcile(machine))
+    })
+    .catch((failure: Error) => {
+      if (requests.get(host) !== request) return
+      setMachines(
+        host,
+        reconcile({
+          loading: false,
+          backends: { bubblewrap: false, podman: false, docker: false },
+          images: {},
+          error: errorText(failure),
+        }),
+      )
+    })
 }
 
 /** Asks `host` once (again if it failed): a view that shows its sandboxes calls it. */
@@ -42,7 +56,7 @@ export function askMachinesAgain(): void {
 /** What `host` said, once it answered. */
 const machineOf = (host: string): SandboxMachine | undefined => {
   const said = machines[host]
-  return said && !('loading' in said) && !said.error ? said : undefined
+  return said && !said.loading && 'backends' in said && !said.error ? said : undefined
 }
 
 /** `name`'s image on `host`: as moka lists it; null: none to build (bubblewrap); undefined: not known (yet). */
@@ -71,9 +85,11 @@ export function buildLine(sandbox: SandboxEntry, host: string): string | undefin
 
 const [old, setOld] = createStore<Record<string, OldImage[]>>({})
 const listing = new Map<string, Promise<void>>()
+const attempted = new Set<string>()
 
 /** Lists again the images `host`'s rebuilds left behind (`moka sandbox prune --dry-run`). */
 export function listOldImages(host: string): Promise<void> {
+  attempted.add(host)
   const now = listing.get(host)
   if (now) return now
   const next = api
@@ -87,7 +103,7 @@ export function listOldImages(host: string): Promise<void> {
 
 /** The old images on `host` (of `sandbox`, else all); listed once, when first asked. */
 export function oldImages(host: string, sandbox?: string): OldImage[] {
-  if (!(host in old) && !listing.has(host)) void listOldImages(host)
+  if (!attempted.has(host) && !listing.has(host)) void listOldImages(host)
   const all = old[host] ?? []
   return sandbox === undefined ? all : all.filter((one) => one.sandbox === sandbox)
 }

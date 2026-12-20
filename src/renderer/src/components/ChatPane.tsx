@@ -5,12 +5,20 @@
  * tab; the app's state and actions come in `app`.
  */
 import { ArrowDown, Pencil, RefreshCw } from 'lucide-solid'
-import { createMemo, createSignal, onCleanup, Show, type Setter } from 'solid-js'
+import { createMemo, createSignal, onCleanup, Show, untrack, type Setter } from 'solid-js'
 import type { SetStoreFunction } from 'solid-js/store'
-import { busyStatus, projectKey, type Answers, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Project, type SessionInfo } from '../../../shared'
+import {
+  busyStatus,
+  projectKey,
+  type ModelChoice,
+  type NamedChoice,
+  type Numbered,
+  type PastedImage,
+  type Project,
+  type SessionInfo,
+} from '../../../shared'
 import { api } from '../api'
 import { refusal } from '../images'
-import { unmention } from '../mentions'
 import { ask, call, errorText } from '../notices'
 import { emptyTranscript, shells, waiting, type Transcript as Model } from '../transcript'
 import { ActionsProvider } from './Actions'
@@ -19,7 +27,6 @@ import { Input } from './Input'
 import { MessageMap } from './MessageMap'
 import { Pending, type AnswerBinding } from './Pending'
 import { QueuedMessages } from './QueuedMessages'
-import type { PageId as SettingsPageId } from './SettingsPage'
 import { modelOf, SettingsRow, type Change } from './SettingsRow'
 import { Transcript } from './Transcript'
 import { Loading } from './ui/Loading'
@@ -90,7 +97,6 @@ export interface ChatApp {
   sandboxLook: (project: Project, name: string) => string | undefined
   /** Everything that can be done to the project's sandbox `name` (start, stop…): a menu at `x`, `y`. */
   sandboxMenu: (project: Project, name: string, x: number, y: number) => void
-  openSettings: (page?: SettingsPageId) => void
   openFile: (path: string) => void
   /** Shows chat `session`'s bash call `call` in a terminal tab, read only. */
   openOutput: (session: string, call: string) => void
@@ -98,11 +104,14 @@ export interface ChatApp {
   expandEdits: () => boolean
   /** An image a tool read shows in the chat (the settings'). */
   previewImages: () => boolean
+  /** Models kept out of the session's model picker (the settings'). */
+  hiddenModels: () => readonly string[]
   isFile: (path: string) => Promise<boolean>
 }
 
 /** A chat in its tab: its transcript, what waits for the user, its message input. One per open tab. */
 export function ChatPane(p: { id: string; app: ChatApp }) {
+  const chatId = untrack(() => p.id)
   const {
     sessions,
     outOfReach,
@@ -133,18 +142,22 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
     openOutput,
     expandEdits,
     previewImages,
+    hiddenModels,
     // eslint-disable-next-line solid/reactivity -- the app's state and actions, the same for the pane's life
   } = p.app
   const session = () => sessions[p.id]!
-  const chat = () => viewOf(p.id)
+  const chat = () => (sessions[p.id] ? viewOf(p.id) : undefined)
   const busy = () => busyStatus(sessions[p.id]?.status)
-  const pend = () => waiting(chat().transcript, sessions[p.id]?.status)
+  const pend = () => {
+    const current = chat()
+    return current ? waiting(current.transcript, sessions[p.id]?.status) : undefined
+  }
   const answer = () => answerings()[p.id] ?? null
   // eslint-disable-next-line solid/reactivity -- a pane is made for one chat; another chat, another pane
   const pane = paneOf(p.id)
   let root!: HTMLDivElement
   /** The transcript is scrolled to its end (else "Jump to the latest"). */
-  const [atEnd, setAtEnd] = createSignal(true)
+  const [atEnd, setAtEnd] = createSignal(pane.stick)
   const [scroller, setScroller] = createSignal<HTMLDivElement>()
   /** The transcript's scroll position at its last scroll event. */
   let lastTop = 0
@@ -161,6 +174,7 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
     const element = pane.scroller
     if (!element) return
     pane.stick = true
+    setAtEnd(true)
     element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' })
   }
   return (
@@ -177,6 +191,7 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={(element) => {
+            let disposed = false
             pane.scroller = element
             setScroller(element)
             // The content grew, or the view shrank (a panel above the input): kept at the end.
@@ -184,8 +199,14 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
               if (pane.stick) element.scrollTop = element.scrollHeight
             })
             observer.observe(element)
-            queueMicrotask(() => element.firstElementChild && observer.observe(element.firstElementChild))
-            onCleanup(() => observer.disconnect())
+            queueMicrotask(() => {
+              if (!disposed && element.firstElementChild) observer.observe(element.firstElementChild)
+            })
+            onCleanup(() => {
+              disposed = true
+              observer.disconnect()
+              if (pane.scroller === element) pane.scroller = undefined
+            })
           }}
           class="mr-1.5 flex-1 overflow-y-auto"
           onScroll={() => {
@@ -260,12 +281,24 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
           <Pending
             waiting={now()}
             draft={!!drafts[session().id]?.trim()}
-            onApprove={(tool) => void call(api.approve(session().id, tool), 'Not approved')}
-            onDeny={(tool, reason) => void call(api.deny(session().id, tool, reason), 'Not denied')}
-            onAnswer={(answers) => void call(api.answer(session().id, answers && cleanAnswers(answers)), 'Not answered')}
+            onApprove={(tool) => {
+              const request = api.approve(session().id, tool)
+              void call(request, 'Not approved')
+              return request
+            }}
+            onDeny={(tool, reason) => {
+              const request = api.deny(session().id, tool, reason)
+              void call(request, 'Not denied')
+              return request
+            }}
+            onAnswer={(answers) => {
+              const request = api.answer(session().id, answers)
+              void call(request, 'Not answered')
+              return request
+            }}
             onDone={() => pane.input?.focus()}
             focusInput={() => pane.input?.focus()}
-            onAnswering={(binding) => setAnswerings((all) => ({ ...all, [p.id]: binding }))}
+            onAnswering={(binding) => setAnswerings((all) => ({ ...all, [chatId]: binding }))}
           />
         )}
       </Show>
@@ -312,11 +345,17 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
         )}
       </Show>
       <Input
-        ref={(area) => (pane.input = area)}
+        ref={(area) => {
+          pane.input = area
+          onCleanup(() => {
+            if (pane.input === area) pane.input = undefined
+          })
+        }}
         outline={roleColor(session())}
         answering={answer() ?? undefined}
         text={answer()?.text ?? drafts[session().id] ?? ''}
         onText={(text) => (answer() ? answer()!.setText(text) : setDrafts(session().id, text))}
+        history={sent()}
         onTab={() => {
           const panel = root.querySelector<HTMLElement>('[data-pending]')
           if (!panel) return false
@@ -361,6 +400,7 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
             return false
           }
           setDraftImages(id, undefined!)
+          toEnd()
           api.prompt(id, text, images).catch(putBack)
         }}
         onFiles={() => api.files(session().id)}
@@ -369,6 +409,7 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
           <SettingsRow
             session={session()}
             {...lists[projectKey(session().project)]}
+            hiddenModels={hiddenModels()}
             context={chat()?.transcript.context ?? null}
             estimated={chat()?.transcript.estimated ?? false}
             busy={busy()}
@@ -391,12 +432,5 @@ export function ChatPane(p: { id: string; app: ChatApp }) {
       />
       </Show>
     </div>
-  )
-}
-
-/** Answers as sent: a mention in your own answer becomes its plain path, as in a message. */
-function cleanAnswers(answers: Answers): Answers {
-  return Object.fromEntries(
-    Object.entries(answers).map(([id, answer]) => [id, { ...answer, text: unmention(answer.text) }]),
   )
 }

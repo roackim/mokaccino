@@ -7,5 +7,5 @@
     "jsxImportSource": "solid-js",
     "tsBuildInfoFile": "./node_modules/.tsbuildinfo/web"
   },
-  "include": ["src/renderer/src", "src/preload/index.ts", "src/shared", "src/core/sandbox-view.ts"]
+  "include": ["src/renderer/src", "src/preload/index.ts", "src/shared"]
 }

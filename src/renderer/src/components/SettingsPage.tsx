@@ -1,7 +1,7 @@
 import type { MokaStatus } from '../../../shared'
 import { ACCENT_NAMES, isHex } from '../../../shared'
 import { ArrowLeft, Bell, Check, CornerDownLeft, FolderTree, Layers, PanelLeft, Palette, Play, Plug, Plus, RotateCcw, Server, Shield, UserRoundCog } from 'lucide-solid'
-import { createSignal, For, Match, Show, Switch } from 'solid-js'
+import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { accentColor, ACCENTS, CODE_THEMES, DEFAULT_PREFS, LINE_MAX, LINE_MIN, terminalColors, TEXT_MAX, TEXT_MIN, TONES, type TerminalColor, type TextPart, type Accent, type Attention, type CodeTheme, type Prefs, type Tone } from '../../../shared'
 import { preview, TONE_NAMES } from '../chime'
@@ -360,7 +360,14 @@ export function SettingsPage(props: {
             </Section>
             </Match>
             <Match when={page() === 'servers'}>
-              <ServersPage onSaved={props.onMokaSaved} status={props.status} checking={props.checking} onCheck={props.onCheck} />
+              <ServersPage
+                onSaved={props.onMokaSaved}
+                status={props.status}
+                checking={props.checking}
+                onCheck={props.onCheck}
+                hiddenModels={props.prefs.hiddenModels}
+                onHiddenModels={(hiddenModels) => props.onChange({ hiddenModels })}
+              />
             </Match>
             <Match when={page() === 'roles'}>
               <MokaRolesPage prefs={props.prefs} onSaved={props.onMokaSaved} />
@@ -504,6 +511,7 @@ function ColorField(props: {
   reset: { disabled: boolean; onReset: () => void; text?: string }
 }) {
   const [hex, setHex] = createSignal<string>()
+  onCleanup(() => props.onTry(props.value))
   return (
     <div class="flex items-center gap-1.5">
       <input

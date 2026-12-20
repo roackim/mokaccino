@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeTab, closeWhere, emptyLayout, findTab, isPreview, keepTab, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, tabKey, within, type Layout } from '../src/renderer/src/layout'
+import { closeTab, closeWhere, emptyLayout, findTab, keepTab, movePaths, moveTab, openChats, openTab, readLayout, resizeGroups, showTab, tabKey, within, type Layout } from '../src/renderer/src/layout'
 
 const chat = (id: string) => ({ kind: 'chat' as const, id })
 const file = (path: string) => ({ kind: 'file' as const, path })
@@ -31,6 +31,21 @@ describe('the project layout', () => {
     layout = moveTab(layout, 'file:y.ts', 0, 'left')
     expect(keys(layout)).toEqual([['file:y.ts'], ['chat:a', 'file:x.ts']])
     expect(layout.groups.reduce((sum, group) => sum + group.size, 0)).toBe(1)
+  })
+
+  it('ignores a sole tab dropped to a side of its own group', () => {
+    const layout: Layout = {
+      groups: [
+        { tabs: [chat('a')], size: 1 },
+        { tabs: [file('b')], size: 1 },
+      ],
+      focused: 0,
+    }
+    for (const side of ['left', 'right'] as const) {
+      const moved = moveTab(layout, 'chat:a', 0, side)
+      expect(moved).toBe(layout)
+      expect(moved.groups.map((group) => group.size)).toEqual([1, 1])
+    }
   })
 
   it('puts a tab dropped on another in its place, the first one too', () => {
@@ -103,8 +118,8 @@ describe('the project layout', () => {
       layout = keepTab(layout, 'file:y.ts')
       layout = openTab(layout, file('z.ts'), undefined, preview)
       expect(keys(layout)).toEqual([['chat:a', 'file:y.ts', 'file:z.ts']])
-      expect(isPreview(layout, 'file:z.ts')).toBe(true)
-      expect(isPreview(layout, 'file:y.ts')).toBe(false)
+      expect(layout.groups[0]!.preview).toBe('file:z.ts')
+      expect(layout.groups[0]!.preview).not.toBe('file:y.ts')
     })
 
     it('keeps a held preview instead of replacing it', () => {
@@ -131,7 +146,7 @@ describe('the project layout', () => {
       expect(layout.groups.map((group) => group.preview)).toEqual(['file:z.ts', 'file:y.ts'])
       expect(movePaths(layout, 'y.ts', 'w.ts').groups[1]!.preview).toBe('file:w.ts')
       expect(moveTab(layout, 'file:y.ts', 0, 'center').groups[0]!.preview).toBe('file:z.ts')
-      expect(isPreview(moveTab(layout, 'file:y.ts', 0, 'center'), 'file:y.ts')).toBe(false)
+      expect(moveTab(layout, 'file:y.ts', 0, 'center').groups.some((group) => group.preview === 'file:y.ts')).toBe(false)
       expect(closeTab(layout, 'file:z.ts').groups[0]!.preview).toBeUndefined()
     })
 

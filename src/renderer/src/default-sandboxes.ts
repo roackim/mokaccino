@@ -29,7 +29,13 @@ export const terminalSandbox = (project: Project): string | undefined => default
 
 /** Reads `project`'s default sandbox again (after it changed). */
 export async function readDefaultSandbox(project: Project): Promise<string | null> {
-  const name = await api.projectSandbox(project).catch(() => null)
-  setDefaults(projectKey(project), name)
-  return name
+  const key = projectKey(project)
+  try {
+    const name = await api.projectSandbox(project)
+    setDefaults(key, name)
+    return name
+  } catch {
+    asked.delete(key)
+    return defaults[key] ?? null
+  }
 }

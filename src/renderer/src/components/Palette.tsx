@@ -34,7 +34,7 @@ export function Palette(props: {
   const [query, setQuery] = createSignal(untrack(() => (props.start === 'commands' || !props.where ? '>' : '')))
   const commanding = () => query().startsWith('>') || !props.where
   const [files] = createResource(
-    () => !commanding() && props.where,
+    () => props.where,
     (where) => api.files(where),
   )
   type Row = { kind: 'file'; path: string } | { kind: 'command'; command: Command }

@@ -9,7 +9,7 @@
 import { ChevronDown, ChevronRight, FileCode, Globe, Shield } from 'lucide-solid'
 import { createSignal, For, Show } from 'solid-js'
 import { MOKA_FILES, projectKey, type Project, type SandboxEntry } from '../../../shared'
-import { isContainer } from '../../../core/sandbox-view'
+import { isContainer } from '../../../shared/sandbox-view'
 import { api } from '../api'
 import { defaultSandbox } from '../default-sandboxes'
 import { copyToProject, entryFile, loaded, mokaProblems } from '../moka-config'
@@ -17,7 +17,7 @@ import { ask, call } from '../notices'
 import type { SandboxApp } from '../sandbox-app'
 import { buildKey, builds } from '../sandbox-builds'
 import { actAsked } from '../sandbox-control'
-import { duplicate, newSandbox, removeSandbox, sandboxDirty, sandboxId, saveSandbox } from '../sandbox-edits'
+import { duplicateSandbox, removeSandbox, sandboxId } from '../sandbox-edits'
 import { imageOf } from '../sandbox-machines'
 import { hasContainers } from '../sandbox-runs'
 import { sizeText } from '../views'
@@ -27,10 +27,16 @@ import { editorKey, isDirty } from './Editor'
 /** A sandbox's state, as its row's tag shows it (and its shield, when it does not run). */
 export type SandboxMark = 'ready' | 'todo' | 'failed' | 'building' | 'unknown'
 
+/** Its own file or its Containerfile has unsaved changes. */
+function unsaved(id: string): boolean {
+  const buildFile = loaded()?.sandboxFiles[id]?.buildFile
+  return isDirty(editorKey(MOKA_FILES, id)) || (!!buildFile && isDirty(editorKey(MOKA_FILES, buildFile)))
+}
+
 /** What it waits on (its mark 'todo'), in a few words: its file unsaved, its image not built or older than its files, its container older than its image. */
 export function todoWords(app: SandboxApp, sandbox: SandboxEntry, project: Project | undefined): string {
   const id = sandboxId(sandbox)
-  if (sandboxDirty(id) || isDirty(editorKey(MOKA_FILES, id))) return 'unsaved'
+  if (unsaved(id)) return 'unsaved'
   const image = isContainer(sandbox.type) && sandbox.dockerfile ? imageOf(project?.host ?? 'local', sandbox.name) : undefined
   if (image && !image.present) return 'not built'
   if (image?.stale) return 'outdated'
@@ -43,11 +49,12 @@ function sandboxMark(app: SandboxApp, sandbox: SandboxEntry, project: Project | 
   const host = project?.host ?? 'local'
   if (mokaProblems('sandboxes').some((problem) => problem.file === entryFile('sandboxes', sandbox))) return 'failed'
   const build = builds[buildKey(id, host)]
+  const image = isContainer(sandbox.type) && sandbox.dockerfile ? imageOf(host, sandbox.name) : undefined
+  const rebuilt = !!build && !!image?.present && !!image.created && image.created > build.started
   if (build?.code === null) return 'building'
-  if (build && build.code !== 0) return 'failed'
-  if (sandboxDirty(id) || isDirty(editorKey(MOKA_FILES, id))) return 'todo'
+  if (build && build.code !== 0 && !rebuilt) return 'failed'
+  if (unsaved(id)) return 'todo'
   if (isContainer(sandbox.type) && sandbox.dockerfile) {
-    const image = imageOf(host, sandbox.name)
     if (image === undefined) return 'unknown'
     if (image && (!image.present || image.stale)) return 'todo'
   }
@@ -106,6 +113,17 @@ type Act =
   | 'reveal'
   | 'remove'
 
+/** No leading, trailing or consecutive separators in a menu. */
+function separated(items: (MenuItem<Act> | 'line')[]): (MenuItem<Act> | 'line')[] {
+  const result: (MenuItem<Act> | 'line')[] = []
+  for (const item of items) {
+    if (item === 'line' && (result.length === 0 || result.at(-1) === 'line')) continue
+    result.push(item)
+  }
+  if (result.at(-1) === 'line') result.pop()
+  return result
+}
+
 /** Everything that can be done to a sandbox, from the project on screen: its menu (a row's right-click, a shield's). */
 export function SandboxMenu(props: {
   app: SandboxApp
@@ -132,7 +150,7 @@ export function SandboxMenu(props: {
   }
   const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
   const buildFile = () => (file()?.buildFile && !file()!.buildFile!.startsWith('/') ? file()!.buildFile! : undefined)
-  const items = (): (MenuItem<Act> | 'line')[] => [
+  const items = (): (MenuItem<Act> | 'line')[] => separated([
     // What it runs first: Start, or Stop and Restart.
     ...(props.project
       ? active()
@@ -163,7 +181,7 @@ export function SandboxMenu(props: {
           'line' as const,
           { label: 'Remove…', act: 'remove' as const, danger: true },
         ]),
-  ]
+  ])
   const act = (what: Act) => {
     // Read before closing: closed, the menu is gone, and what it was given with it (a stale read, the action lost).
     const app = props.app
@@ -175,14 +193,13 @@ export function SandboxMenu(props: {
     if (what === 'run' && project) void app.runIn(project, sandbox.name)
     else if (what === 'terminal') app.terminal(sandbox.name)
     else if ((what === 'start' || what === 'restart' || what === 'stop') && project) void actAsked(app.control, project, sandbox.name, sandbox.type, what)
-    else if (what === 'build' && project) app.build(sandboxFile, project.host)
-    else if (what === 'ask') app.ask(sandboxFile, '')
+    else if (what === 'build' && project) app.build(project, sandboxFile)
+    else if (what === 'ask' && project) app.ask(project, sandboxFile, '')
     else if (what === 'toml') app.openFile(sandboxFile, true)
     else if (what === 'build-file' && built) app.openFile(built, true)
     else if (what === 'duplicate') {
       // Saved at once under a free name, its file opened.
-      const draft = newSandbox(duplicate(sandbox))
-      void saveSandbox(draft, app.saved).then((done) => {
+      void duplicateSandbox(sandbox, app.saved).then((done) => {
         if (done.error || !done.id) return void call(Promise.reject(new Error(done.error ?? 'not saved')), 'Not duplicated')
         app.openFile(done.id, true)
       })

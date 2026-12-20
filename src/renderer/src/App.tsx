@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-solid'
 import { batch, createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
 import { createStore, produce, reconcile } from 'solid-js/store'
-import { betweenTurns, busyStatus, inTurn, accentColor, DEFAULT_PREFS, hostOfKey, MOKA_FILES, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
+import { betweenTurns, busyStatus, inTurn, accentColor, DEFAULT_PREFS, hostOfKey, MOKA_FILES, projectKey, terminalColors, WORKTREE, type HostState, type ModelChoice, type NamedChoice, type Numbered, type PastedImage, type Prefs, type Project, type SessionInfo } from '../../shared'
 import { AskSave, type SaveAnswer } from './components/AskSave'
 import { ContextMenu } from './components/ContextMenu'
 import { dirtyKeys, disposeEditor, editorKey, isDirty, moveEditor, saveEditor } from './components/Editor'
@@ -184,8 +184,6 @@ export function App() {
 
   /** Newest first. */
   const ordered = createMemo(() => Object.values(sessions).sort((a, b) => b.updated.localeCompare(a.updated)))
-  /** The chats, newest first: a sandbox's agent among them, a chat as any other (FOUNDATIONAL_DECISIONS.md, 2026-12-16). */
-  const chats = ordered
   const current = () => (active() ? sessions[active()!] : undefined)
   const running = () => busyStatus(current()?.status)
 
@@ -194,18 +192,48 @@ export function App() {
     if (!view) {
       const [transcript, setTranscript] = createStore(emptyTranscript())
       const [ready, setReady] = createSignal(false)
+      // A Reset is immediately followed by the replayed past (edit, redo): batch in one frame
+      // and reconcile in place so the transcript never empties to 0 height and jumps to the top.
+      let resetting: Numbered[] | undefined
+      let resetFrame = 0
+      const flushReset = () => {
+        resetFrame = 0
+        const queued = resetting
+        resetting = undefined
+        if (!queued || views.get(id) !== created) return
+        const whole = emptyTranscript()
+        for (const item of queued) fold(whole, item)
+        setTranscript(reconcile(whole))
+        const pane = panes.get(id)
+        if (pane?.stick && pane.scroller) pane.scroller.scrollTop = pane.scroller.scrollHeight
+      }
       const created: View = {
         transcript,
-        apply: (numbered) => setTranscript(produce((draft) => fold(draft, numbered))),
+        apply: (numbered) => {
+          if (numbered.event.type === 'Reset') {
+            resetting = [numbered]
+            if (!resetFrame) resetFrame = requestAnimationFrame(flushReset)
+            return
+          }
+          if (resetting) {
+            resetting.push(numbered)
+            return
+          }
+          setTranscript(produce((draft) => fold(draft, numbered)))
+        },
         held: [],
         ready,
       }
       views.set(id, created)
       // Not read (moka's host gone meanwhile): said, and what came live is shown rather than held for ever.
       void call(api.since(id, 0), 'Could not read the conversation').then((past) => {
+        if (!past) {
+          if (views.get(id) === created) views.delete(id)
+          return
+        }
         // Folded outside the store, then set once: one event at a time, a long chat took seconds to show.
         const whole = emptyTranscript()
-        for (const numbered of [...(past ?? []), ...(created.held ?? [])]) fold(whole, numbered)
+        for (const numbered of [...past, ...(created.held ?? [])]) fold(whole, numbered)
         created.held = undefined
         batch(() => {
           setTranscript(whole)
@@ -263,7 +291,24 @@ export function App() {
     queueMicrotask(() => paneOf(id).input?.focus())
   }
 
+  /** Terminals whose sandbox action is stopping them; marked as stopped only when they exit. */
+  const sandboxStopping = new Set<string>()
   onMount(async () => {
+    let projectRevision = 0
+    let sessionRevision = 0
+    let hostRevision = 0
+    let prefsRevision = 0
+    let started = false
+    /** Applies a sessions snapshot only if no session event arrived while it was read. */
+    const refreshSessions = async (): Promise<void> => {
+      while (true) {
+        const revision = sessionRevision
+        const all = await api.sessions()
+        if (revision !== sessionRevision) continue
+        setSessions(reconcile(Object.fromEntries(all.map((info) => [info.id, info]))))
+        return
+      }
+    }
     const offEvent = api.onEvent((id, numbered) => {
       const known = views.get(id)
       if (!known) return
@@ -272,6 +317,7 @@ export function App() {
     })
     // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each update
     const offSession = api.onSession((info) => {
+      sessionRevision++
       // A sandbox's agent's turn ended: its image may be built now, the old one left behind.
       if (info.setup && inTurn(sessions[info.id]?.status) && !inTurn(info.status)) {
         askMachinesAgain()
@@ -286,7 +332,15 @@ export function App() {
     })
     // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each event
     const offRemoved = api.onRemoved((id, why) => {
+      sessionRevision++
       views.delete(id)
+      panes.delete(id)
+      setFailures(id, undefined!)
+      setAnswerings((all) => {
+        const next = { ...all }
+        delete next[id]
+        return next
+      })
       // Its host out of reach: its tab and draft stay, saying so, until it answers (then it is back, or gone for good).
       if (why === 'away') {
         const was = sessions[id]
@@ -294,6 +348,11 @@ export function App() {
         setSessions(id, undefined!)
         return
       }
+      setOutOfReach(id, undefined!)
+      for (const one of Object.values(layouts()))
+        for (const group of one.groups)
+          for (const tab of group.tabs)
+            if ((tab.kind === 'chat' && tab.id === id) || (tab.kind === 'output' && tab.session === id)) setTabState(tabKey(tab), undefined!)
       setDrafts(id, undefined!)
       setDraftImages(id, undefined!)
       setEditing(id, undefined!)
@@ -303,35 +362,40 @@ export function App() {
       if (active() === id) settleActive()
     })
     // A host reached: its sessions are listed (they came before this); tabs of those gone close.
-    const reached = (now: Record<string, HostState>) => {
+    const reached = (now: Record<string, HostState>, initial = false) => {
       const before = hosts()
       setHosts(now)
-      for (const [host, state] of Object.entries(now)) if (state.state === 'ready' && before[host]?.state !== 'ready') pruneChats(host)
+      if (!started) return
+      for (const [host, state] of Object.entries(now)) {
+        if (state.state !== 'ready' || (!initial && before[host]?.state === 'ready')) continue
+        pruneChats(host)
+        for (const project of projects()) {
+          if (project.host !== host) continue
+          void readDefaultSandbox(project)
+          void readSandboxRuns(project)
+        }
+      }
     }
-    const offHosts = api.onHosts(reached)
-    void api.hosts().then(reached)
+    const hostsChanged = (now: Record<string, HostState>) => {
+      hostRevision++
+      reached(now)
+    }
+    const offHosts = api.onHosts(hostsChanged)
     const offProjects = api.onProjects((list) => {
+      projectRevision++
+      sessionRevision++
       setProjects(list)
       // The sessions of a project shown again come back.
-      void api.sessions().then((all) => setSessions(reconcile(Object.fromEntries(all.map((info) => [info.id, info])))))
+      void call(refreshSessions(), 'Could not read the sessions')
     })
     // A notification was clicked: its session.
     // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each click
     const offShow = api.onShow((id) => {
       if (sessions[id]) select(id)
     })
-    // Ctrl+W: the tab in the focused group closes (the window does not).
-    // eslint-disable-next-line solid/reactivity -- an IPC event handler, run on each Ctrl+W
-    const offCloseTab = api.onCloseTab(() => {
-      // In a terminal, Ctrl+W is the shell's (delete a word).
-      const terminal = terminalHasFocus()
-      if (terminal) return void api.writeTerminal(terminal, '\x17')
-      // In a text field with text (the message input), as in a shell: the word before the cursor goes.
-      if (deleteWordBefore()) return
-      const tab = focusedTab()
-      if (tab && !settingsOpen()) closeTabKey(picked()[0] ?? tabKey(tab))
-    })
+    const offCloseTab = api.onCloseTab(handleCloseTab)
     const offTerminalExit = api.onTerminalExit((id, code) => {
+      if (sandboxStopping.delete(id)) terminals.stopping([id])
       terminals.ended(id, code)
       const project = shownProject()
       if (project) readRunsSoon(project)
@@ -350,10 +414,12 @@ export function App() {
       clearInterval(runsTimer)
       window.removeEventListener('focus', readContainers)
     })
-    void terminals.adopt()
+    void call(terminals.adopt(), 'Could not restore the terminals')
     const offChime = api.onChime(chime)
-    const offPrefs = api.onPrefs(setPrefs)
-    void api.prefs().then(setPrefs)
+    const offPrefs = api.onPrefs((now) => {
+      prefsRevision++
+      setPrefs(now)
+    })
     // moka's config changed on disk (the agent of a setup session, a hand edit): the pickers' lists and the images, asked again.
     const offMoka = api.onMokaChanged(() => {
       refreshLists()
@@ -375,11 +441,23 @@ export function App() {
       offProjects()
       offHosts()
     })
-    const [list, all] = await Promise.all([api.projects(), api.sessions()])
-    setProjects(list)
-    setSessions(Object.fromEntries(all.map((info) => [info.id, info])))
-    pruneChats('local')
-    // No session opens by itself: the window starts on the home page.
+    try {
+      const projectsAt = projectRevision
+      const sessionsAt = sessionRevision
+      const hostsAt = hostRevision
+      const prefsAt = prefsRevision
+      const [list, all, initialHosts, initialPrefs] = await Promise.all([api.projects(), api.sessions(), api.hosts(), api.prefs()])
+      if (projectRevision === projectsAt) setProjects(list)
+      if (sessionRevision === sessionsAt) setSessions(reconcile(Object.fromEntries(all.map((info) => [info.id, info]))))
+      else await refreshSessions()
+      if (prefsRevision === prefsAt) setPrefs(initialPrefs)
+      started = true
+      reached(hostRevision === hostsAt ? initialHosts : hosts(), true)
+      pruneChats('local')
+      // No session opens by itself: the window starts on the home page.
+    } catch (error) {
+      failed('Could not restore the window', error)
+    }
   })
 
   /**
@@ -425,6 +503,10 @@ export function App() {
     const parent = last?.path.replace(/\/[^/]+\/?$/, '')
     return parent ? `${parent}/` : '~/'
   }
+  /** Forgets a project's tabs, letting their editors and terminals be disposed. */
+  const removeLayout = (project: Project) =>
+    setLayouts((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== projectKey(project))))
+
   /** Hides a project (nothing deleted); asks first only when one of its sessions has a turn running (it stops). */
   const hideProject = async (project: Project) => {
     const name = folderName(project.path)
@@ -433,12 +515,14 @@ export function App() {
     )
     if (running && !(await ask(`Hide ${name}? Its running turns stop; its sessions stay.`, 'Hide'))) return
     if ((await call(api.removeProject(project).then(() => true), `Could not hide ${name}`)) === undefined) return
+    removeLayout(project)
     if (shown() === projectKey(project)) home()
   }
   /** Deletes a project's sessions for good (confirmed in the sidebar) and hides it. */
   const deleteProject = async (project: Project) => {
+    if ((await call(api.deleteProject(project).then(() => true), 'Could not delete')) === undefined) return
+    removeLayout(project)
     if (shown() === projectKey(project)) home()
-    await call(api.deleteProject(project), 'Could not delete')
   }
   const stop = () => {
     const id = active()
@@ -488,6 +572,13 @@ export function App() {
   const closeFocused = () => {
     const tab = focusedTab()
     if (tab && !settingsOpen()) void closeTabKey(picked()[0] ?? tabKey(tab))
+  }
+  /** Ctrl+W: delete a word in a terminal or field first, else close the focused tab. */
+  const handleCloseTab = () => {
+    const terminal = terminalHasFocus()
+    if (terminal) return void api.writeTerminal(terminal, '\x17')
+    if (deleteWordBefore()) return
+    closeFocused()
   }
   const SHORTCUTS: Shortcut[] = [
     {
@@ -539,14 +630,14 @@ export function App() {
     {
       // Ctrl+W: the main process takes it first (the window must not close); this is in case it did not.
       keys: 'Ctrl+W',
-      run: () => closeFocused(),
+      run: () => handleCloseTab(),
     },
     // Ctrl+1 … 9: the sidebar's sessions, in order (taken only when there is one).
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(
       (n): Shortcut => ({
         keys: `Ctrl+Any+${n}`,
         run: () => {
-          const target = chats()[n - 1]
+          const target = ordered()[n - 1]
           if (!target) return false
           select(target.id)
         },
@@ -657,8 +748,10 @@ export function App() {
   const STRIP_WIDTH = 40
   // 'session' was the roles and sandboxes together (split 2026-12-12): its sandboxes now.
   // Older names: 'session' (the sandboxes), 'changes' (gone: its uncommitted changes are History's top row).
-  const asPanel = (text: string) =>
-    text === 'session' ? 'sandboxes' : text === 'changes' ? 'history' : text ? (text as PanelKind) : undefined
+  const asPanel = (text: string) => {
+    const kind = text === 'session' ? 'sandboxes' : text === 'changes' ? 'history' : text
+    return PANELS.find((panel) => panel.kind === kind)?.kind
+  }
   const panel = persisted<PanelKind | null>('panel', null, asPanel, { write: (kind) => kind ?? '' })
   const lastPanel = persisted<PanelKind>('panel-last', 'files', asPanel, { write: String })
   const openPanel = (kind: PanelKind | null) => {
@@ -682,7 +775,9 @@ export function App() {
   const updateLayout = (key: string, change: (layout: Layout) => Layout) =>
     setLayouts((all) => ({ ...all, [key]: change(all[key] ?? emptyLayout()) }))
   const layout = () => (shown() ? layouts()[shown()!] : undefined)
-  const shownProject = () => projects().find((project) => projectKey(project) === shown())
+  const shownProject = createMemo(() => projects().find((project) => projectKey(project) === shown()), undefined, {
+    equals: (a, b) => a?.host === b?.host && a?.path === b?.path,
+  })
   /**
    * Shows a project, as a click on one of its chats does: its tabs as they
    * were (its latest chat opened when it has none), its right panel.
@@ -729,7 +824,8 @@ export function App() {
   /** An agent about sandbox `name` (none: a new one): a setup session from the project's latest chat (its model), else the project; one at a time. */
   const startAgent = (project: Project, name: string | undefined) =>
     makeAgentOnce(`${projectKey(project)}:${name ?? ''}`, project.host, async () => {
-      const from = chats().find((one) => !one.setup && projectKey(one.project) === projectKey(project))?.id ?? project
+      const latest = untrack(() => ordered())
+      const from = latest.find((one) => !one.setup && projectKey(one.project) === projectKey(project))?.id ?? project
       try {
         const info = await api.setup(from, name)
         setSessions(info.id, info)
@@ -755,10 +851,9 @@ export function App() {
    * saying which sandbox (the agent is told by the message); `text` in its
    * input, focused.
    */
-  const askAgent = (id: string, text: string) => {
-    const project = shownProject()
+  const askAgent = (project: Project, id: string, text: string) => {
     const name = sandboxDraft(id)?.name
-    if (!project || !name) return
+    if (!name) return
     const latest = agentsAbout(ordered(), project.host, name).find((one) => projectKey(one.project) === projectKey(project))?.id
     void (latest ? Promise.resolve(latest) : startAgent(project, name)).then(
       (agent) => agent && showAgentChat(agent, text || (latest ? '' : `Change the sandbox ${name}: `)),
@@ -768,7 +863,7 @@ export function App() {
   const openSandboxNamed = (name: string) => {
     const project = shownProject()
     const found = project && sandboxIn(project, name)
-    if (found) askAgent(sandboxId(found), '')
+    if (project && found) askAgent(project, sandboxId(found), '')
   }
   /** A new sandbox: an agent's chat, its input saying for which project and with which backend (the settings', else the first this machine has). */
   const createSandbox = () => {
@@ -780,11 +875,11 @@ export function App() {
     )
   }
   /** Builds a sandbox's image on `host`, in a terminal out of sight (its strip shows the build). */
-  const buildSandbox = async (id: string, host: string) => {
-    const project = shownProject()
+  const buildSandbox = async (project: Project, id: string) => {
+    const host = project.host
     const sandbox = sandboxDraft(id)
     const line = sandbox && buildLine(sandbox, host)
-    if (!project || !sandbox || !line) return
+    if (!sandbox || !line) return
     let terminal: string
     try {
       terminal = await terminals.start(project)
@@ -805,11 +900,10 @@ export function App() {
     })
   }
   /** A build's terminal, as a tab. */
-  const showBuild = (id: string, host: string) => {
-    const key = buildKey(id, host)
+  const showBuild = (project: Project, id: string) => {
+    const key = buildKey(id, project.host)
     const build = builds[key]
-    const project = shownProject()
-    if (!build || !project) return
+    if (!build) return
     if (!build.shown) {
       terminals.reveal(project, build.terminal, `Build ${sandboxDraft(id)?.name ?? ''}`.trim())
       markShown(key)
@@ -937,7 +1031,12 @@ export function App() {
       (layouts()[projectKey(project)]?.groups ?? []).flatMap((group) =>
         group.tabs.flatMap((tab) => (tab.kind === 'terminal' && tab.sandbox === name && !terminals.stoppedWithSandbox(tab.id) ? [tab.id] : [])),
       ),
-    stopping: (ids) => terminals.stopping(ids),
+    stopping: (ids, on) => {
+      for (const id of ids) {
+        if (on) sandboxStopping.add(id)
+        else sandboxStopping.delete(id)
+      }
+    },
     failed,
   })
   /** The palette's Start, Stop, Restart: on the project's sandbox; what would be interrupted asked first. */
@@ -956,6 +1055,10 @@ export function App() {
     clearTimeout(soon.get(key))
     soon.set(key, setTimeout(() => (soon.delete(key), void readSandboxRuns(project)), 800))
   }
+  onCleanup(() => {
+    for (const timer of soon.values()) clearTimeout(timer)
+    soon.clear()
+  })
   /** A new terminal in the project: in `sandbox`; null: on this machine; none said: where the project's start (`terminalSandbox`). */
   const openTerminal = async (sandbox?: string | null) => {
     const project = shownProject()
@@ -1005,6 +1108,7 @@ export function App() {
     setActive(visible?.kind === 'chat' ? visible.id : open[0])
   }
   const focusGroupAt = (index: number) => {
+    unpick()
     const key = shown()
     if (!key || layout()?.focused === index) {
       const tab = focusedTab()
@@ -1032,6 +1136,7 @@ export function App() {
    * go, or keep the tabs). True: the tabs may close.
    */
   const settleUnsaved = async (keys: string[]): Promise<boolean> => {
+    if (askingSave()) return false
     const unsaved = keys.filter(isDirty)
     if (!unsaved.length) return true
     const answer = await new Promise<SaveAnswer>((resolve) =>
@@ -1087,6 +1192,19 @@ export function App() {
     const project = shown()
     if (!project) return
     updateLayout(project, (now) => moveTab(now, key, group, side, index))
+    settleActive()
+  }
+  const dropFile = (path: string, group: number, side: 'left' | 'right' | 'center', index?: number) => {
+    const project = shownProject()
+    const key = shown()
+    const relative = project && projectRelative(path, project.path)
+    if (!key || !relative) return
+    const tab: Tab = { kind: 'file', path: relative }
+    const how = opening(key, true)
+    updateLayout(key, (now) => {
+      const opened = openTab(now, tab, group, how)
+      return side === 'center' && index === undefined ? opened : moveTab(opened, tabKey(tab), group, side, index)
+    })
     settleActive()
   }
   // Each project's chats that are running: one that stops ends a turn, and what it changed is read again.
@@ -1151,7 +1269,7 @@ export function App() {
       group: 'Session',
       label: 'Reset the conversation…',
       also: 'clear start over',
-      when: () => !!active() && !running(),
+      when: () => !!current() && betweenTurns(current()!.status),
       run: () => void resetChat(active()!),
     },
     {
@@ -1159,7 +1277,7 @@ export function App() {
       group: 'Session',
       label: 'Compact the context',
       also: 'summarize',
-      when: () => !!active() && !running(),
+      when: () => !!current() && betweenTurns(current()!.status),
       run: () => void call(api.compact(active()!), 'Not compacted'),
     },
     { id: 'project.open', group: 'Project', label: 'Open a folder…', keys: 'Ctrl+O', run: () => pickFolder() },
@@ -1221,7 +1339,10 @@ export function App() {
         group: 'Sandbox',
         label: `${action[0]!.toUpperCase()}${action.slice(1)} the project's sandbox`,
         also: action === 'start' ? 'run container' : 'container',
-        when: () => inProject() && !!defaultSandbox(shownProject()!),
+        when: () => {
+          const project = shownProject()
+          return inProject() && !!project && !!defaultSandbox(project)
+        },
         run: () => void sandboxByCommand(action),
       }),
     ),
@@ -1324,31 +1445,26 @@ export function App() {
     showSandboxes: () => openPanel('sandboxes'),
     sandboxLook: (project, name) => sandboxShield(project, name)?.look,
     sandboxMenu: (project, name, x, y) => openShieldMenu(project, name, x, y),
-    openSettings,
     openFile,
     openOutput,
     expandEdits: () => prefs().expandEdits,
     previewImages: () => prefs().previewImages,
+    hiddenModels: () => prefs().hiddenModels,
     isFile,
   }
   /** What the sandboxes' views act through (sandbox-app.ts). */
   const sandboxApp: SandboxApp = {
     control: sandboxes,
-    chat: chatApp,
+    transcriptOf: (id) => viewOf(id).transcript,
     ordered,
     project: shownProject,
-    hosts: () => ['local', ...Object.keys(hosts()).sort()],
     openFile: openMokaFile,
-    openChat: (id) => select(id),
-    newSandbox: createSandbox,
-    build: (id, host) => void buildSandbox(id, host),
+    build: (project, id) => void buildSandbox(project, id),
     showBuild,
     openOutput,
     ask: askAgent,
     terminal: (name) => void openTerminal(name),
-    get openPort() {
-      return shownProject()?.host === 'local' ? (address: string) => void call(api.openPort(address), 'Could not open it') : undefined
-    },
+    openPort: (address) => void call(api.openPort(address), 'Could not open it'),
     runIn: async (project, name) => {
       await call(api.setProjectSandbox(project, name), 'Not changed')
       await readDefaultSandbox(project)
@@ -1441,6 +1557,7 @@ export function App() {
         place={tab.place === 'moka' ? MOKA_FILES : project}
         path={tab.path}
         refresh={again()}
+        pdfRefresh={tabState[key]?.again ?? 0}
         source={!!tabState[key]?.source}
         focus={!settingsOpen() && !!focusedTab() && tabKey(focusedTab()!) === key}
         onSaved={() => setRefresh((count) => count + 1)}
@@ -1461,11 +1578,14 @@ export function App() {
   const resizeGroupsAt = (event: PointerEvent, left: number) => {
     const right = (event.currentTarget as HTMLElement).parentElement!
     const both = right.getBoundingClientRect().width + (right.previousElementSibling?.getBoundingClientRect().width ?? 0)
-    const start = event.clientX
-    const before = layout()
+    let last = event.clientX
     const project = shown()
-    if (!before || !project) return
-    dragFrom(event, (moved) => updateLayout(project, () => resizeGroups(before, left, (moved.clientX - start) / both)))
+    if (both <= 0 || !layout() || !project) return
+    dragFrom(event, (moved) => {
+      const delta = (moved.clientX - last) / both
+      last = moved.clientX
+      updateLayout(project, (now) => resizeGroups(now, left, delta))
+    })
   }
 
   return (
@@ -1491,7 +1611,7 @@ export function App() {
           onResize={resize}
           onResetWidth={width.reset}
           projects={projects()}
-          sessions={chats()}
+          sessions={ordered()}
           active={active()}
           onSelect={select}
           onCreate={(project) => void create(project)}
@@ -1545,7 +1665,7 @@ export function App() {
                 <Home
                   recent={prefs().recentSessions}
                   projects={projects()}
-                  sessions={chats()}
+                  sessions={ordered()}
                   drafted={(id) => !!drafts[id]?.trim()}
                   onSelect={select}
                   onCreate={(project) => void create(project)}
@@ -1614,6 +1734,7 @@ export function App() {
                       pickTab(tabs, key, group().active ?? tabs[0], range)
                     }}
                     onDrop={(key, side, at) => dropTab(key, index, side, at)}
+                    onDropFile={(path, side, at) => dropFile(path, index, side, at)}
                     rename={(tab) => {
                       const session = tab.kind === 'chat' ? sessions[tab.id] : undefined
                       return session && { value: session.title, set: (title) => void call(api.rename(session.id, title), 'Not renamed') }
@@ -1655,7 +1776,7 @@ export function App() {
               <Show when={shownProject()}>
                 {(project) => (
                   <SessionsPanel
-                    sessions={chats().filter((session) => projectKey(session.project) === projectKey(project()))}
+                    sessions={ordered().filter((session) => projectKey(session.project) === projectKey(project()))}
                     name={folderName(project().path)}
                     ready={project().host === 'local' || hosts()[project().host]?.state === 'ready'}
                     active={active()}

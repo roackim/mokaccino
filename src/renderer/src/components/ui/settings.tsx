@@ -5,6 +5,7 @@
  */
 import { ChevronRight, Plus, Trash2, TriangleAlert } from 'lucide-solid'
 import { For, Show, type JSX } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 
 export function Header(props: { title: string; note?: string }) {
   return (
@@ -151,15 +152,15 @@ export function List(props: { empty: string; count: number; children: JSX.Elemen
   )
 }
 
-export function Field(props: { label: string; note?: string; wide?: boolean; children: JSX.Element }) {
+export function Field(props: { label: string; note?: string; wide?: boolean; group?: boolean; children: JSX.Element }) {
   return (
-    <label class={`flex min-w-0 flex-col gap-1 ${props.wide ? 'col-span-2' : ''}`}>
+    <Dynamic component={props.group ? 'div' : 'label'} class={`flex min-w-0 flex-col gap-1 ${props.wide ? 'col-span-2' : ''}`}>
       <span class="text-small text-muted">{props.label}</span>
       {props.children}
       <Show when={props.note}>
         <span class="text-meta text-muted">{props.note}</span>
       </Show>
-    </label>
+    </Dynamic>
   )
 }
 
@@ -188,7 +189,10 @@ export function Lines(props: { value: string[] | undefined; onChange: (value: st
       rows={props.rows ?? 3}
       class="field w-full resize-y py-1.5 font-mono text-small"
       value={(props.value ?? []).join('\n')}
-      onInput={(event) => props.onChange(event.currentTarget.value.split('\n'))}
+      onInput={(event) => {
+        const value = event.currentTarget.value
+        props.onChange(value ? value.split('\n') : [])
+      }}
     />
   )
 }

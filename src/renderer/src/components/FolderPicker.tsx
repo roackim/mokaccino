@@ -48,7 +48,9 @@ export function FolderPicker(props: { start: string; onOpen: (path: string) => P
   /** Into a folder: its path typed, with a `/`, its folders listed. */
   const enter = (row: { name: string; path: string } | undefined) => {
     if (!row || row.name === '.') return
-    type(`${split().dir}${row.name}/`)
+    const current = split()
+    const dir = current.dir.endsWith('/') ? current.dir : `${current.dir}/`
+    type(`${dir}${row.name}/`)
     input.focus()
   }
   const open = async (path: string | undefined) => {
@@ -84,7 +86,8 @@ export function FolderPicker(props: { start: string; onOpen: (path: string) => P
             if (keys(event)) return
             if (event.key === 'Tab' && !event.shiftKey) {
               event.preventDefault()
-              enter(rows()[chosen()] ?? rows().find((row) => row.name !== '.'))
+              const picked = rows()[chosen()]
+              enter(picked && picked.name !== '.' ? picked : rows().find((row) => row.name !== '.'))
             } else if (event.key === 'Enter') {
               event.preventDefault()
               void open(rows()[chosen()]?.path)

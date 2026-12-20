@@ -10,6 +10,9 @@ export const MAX_PROMPT = 1024 * 1024
 /** The most images one message takes, and the largest (base64 characters, about 30 MB of image). */
 const MOST_IMAGES = 20
 const LARGEST_IMAGE = 40 * 1024 * 1024
+/** The most base64 characters all images of a message may take together. */
+const MAX_TOTAL_IMAGES = 100 * 1024 * 1024
+const CONTROL = /[\p{Cc}]/u
 
 /** A message to send, checked (not empty, not too long, its images): the images that go with it. */
 export function checkMessage(message: unknown, images: unknown): PastedImage[] {
@@ -22,6 +25,8 @@ export function checkMessage(message: unknown, images: unknown): PastedImage[] {
 function checkImages(value: unknown, text: string): PastedImage[] {
   if (!Array.isArray(value) || value.length > MOST_IMAGES) throw new Error('bad images')
   const marked = new Set([...text.matchAll(IMAGE_MARKER)].map((match) => Number(match[1])))
+  const seen = new Set<number>()
+  let total = 0
   return value
     .map((image: unknown): PastedImage => {
       const { n, name, mime, data } = (image ?? {}) as Record<string, unknown>
@@ -31,21 +36,41 @@ function checkImages(value: unknown, text: string): PastedImage[] {
         n < 1 ||
         typeof name !== 'string' ||
         name.length > 200 ||
+        CONTROL.test(name) ||
+        name.includes('/') ||
         !IMAGE_TYPES.includes(mime as PastedImage['mime']) ||
         typeof data !== 'string' ||
         !data ||
         data.length > LARGEST_IMAGE ||
+        data.length % 4 !== 0 ||
         !/^[A-Za-z0-9+/]+={0,2}$/.test(data)
       ) {
         throw new Error('bad image')
       }
+      if (seen.has(n)) throw new Error('bad images')
+      seen.add(n)
+      total += data.length
+      if (total > MAX_TOTAL_IMAGES) throw new Error('bad images')
       return { n, name, mime: mime as PastedImage['mime'], data }
     })
     .filter((image) => marked.has(image.n))
 }
 
 export function checked(value: unknown, what: string): string {
-  if (typeof value !== 'string' || !value || value.length > 200) throw new Error(`bad ${what}`)
+  if (
+    typeof value !== 'string' ||
+    !value ||
+    value.length > 200 ||
+    CONTROL.test(value) ||
+    value.startsWith('-')
+  ) {
+    throw new Error(`bad ${what}`)
+  }
+  return value
+}
+
+function checkName(value: unknown, what: string): string {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(value)) throw new Error(`bad ${what}`)
   return value
 }
 
@@ -65,8 +90,17 @@ export function checkSettings(value: unknown): Settings {
   const change: Settings = {}
   for (const [key, setting] of Object.entries(value as Record<string, unknown>)) {
     if (!['server', 'model', 'effort', 'role', 'sandbox'].includes(key)) throw new Error(`unknown setting ${key}`)
-    if (setting !== null && (typeof setting !== 'string' || !setting.trim() || setting.length > 200)) {
-      throw new Error(`bad ${key}`)
+    if (setting !== null) {
+      if (
+        typeof setting !== 'string' ||
+        !setting.trim() ||
+        setting.length > 200 ||
+        CONTROL.test(setting) ||
+        setting.startsWith('-')
+      ) {
+        throw new Error(`bad ${key}`)
+      }
+      if (key === 'server' || key === 'role' || key === 'sandbox') checkName(setting, key)
     }
     if (key === 'sandbox') change.sandbox = setting as string | null
     else change[key as 'server'] = (setting as string | null) ?? undefined
@@ -81,8 +115,13 @@ export function checkAnswers(value: unknown): Answers | null {
   if (typeof value !== 'object' || Array.isArray(value)) throw new Error('bad answers')
   const answers: Answers = {}
   for (const [id, answer] of Object.entries(value as Record<string, unknown>)) {
+    if (id === '__proto__' || id === 'constructor' || id === 'prototype') throw new Error('bad answers')
     const { choices, text: written } = (answer ?? {}) as { choices?: unknown; text?: unknown }
-    if (!Array.isArray(choices) || !choices.every((choice) => typeof choice === 'string')) {
+    if (
+      !Array.isArray(choices) ||
+      choices.length > 100 ||
+      !choices.every((choice) => typeof choice === 'string' && choice.length <= 2000)
+    ) {
       throw new Error('bad answers')
     }
     answers[id] = { choices: choices as string[], text: text(written ?? '', 'answer', true) }

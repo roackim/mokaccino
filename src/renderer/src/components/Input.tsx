@@ -2,7 +2,8 @@ import { CornerDownLeft, File, Folder, Square } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, For, Show, type JSX } from 'solid-js'
 import type { PastedImage } from '../../../shared'
 import { toSent } from '../images'
-import { dropMention, insertMention, mentionAt, PATH_DRAG, rank, unmention } from '../mentions'
+import { InputHistory } from '../input-history'
+import { dropMention, insertMention, mentionAt, PATH_DRAG, rank } from '../mentions'
 import { attach, droppedImages, ImageArea, markerKey, pastedImages } from './ImageText'
 import { failed } from '../notices'
 import { paint } from './ui/paint'
@@ -14,11 +15,13 @@ export interface InputProps {
   /** The draft, kept by the app (the pending panel reads it). */
   text: string
   onText: (text: string) => void
+  /** Sent user messages, oldest first, for ↑ / ↓ history navigation. */
+  history: readonly string[]
   /** The draft's pasted images (those whose marker is in the text are sent). */
   images: readonly PastedImage[]
   onImage: (image: PastedImage) => void
   /**
-   * `text` as sent (mentions as plain paths), and as typed (to put back if
+   * `text` as sent (image markers normalized), and as typed (to put back if
    * it fails). `false`: not sent after all, the text stays.
    */
   onSend: (text: string, typed: string) => boolean | void
@@ -47,8 +50,8 @@ export interface InputProps {
 /**
  * The message input. Enter sends, Shift+Enter or Alt+Enter is a new line. While a turn
  * runs, a message steers it, and the stop button (or Esc) stops it. `@`
- * opens a picker of the project's files; a mention is sent as the plain path.
- * A pasted or dropped image goes in at the cursor as a small thumbnail.
+ * opens a picker of the project's files; mentions stay intact when sent. ↑ / ↓
+ * recall sent messages, and a pasted or dropped image goes in as a thumbnail.
  */
 /** What the box does while it holds an answer (see `InputProps.answering`). */
 export interface Answering {
@@ -68,8 +71,17 @@ export interface Answering {
 
 export function Input(props: InputProps) {
   let area!: HTMLTextAreaElement
+  // Transcript refreshes can replace `sent()` with an equal array; those must not interrupt a recall.
+  const entries = createMemo(() => props.history, undefined, {
+    equals: (a, b) =>
+      !!a && !!b && a.length === b.length && a.every((entry, index) => entry === b[index]),
+  })
+  const history = createMemo(() => new InputHistory(entries()))
   const text = () => props.text
-  const setText = (value: string) => props.onText(value)
+  const setText = (value: string) => {
+    history().reset()
+    props.onText(value)
+  }
 
   const fit = () => {
     area.style.height = 'auto'
@@ -79,12 +91,15 @@ export function Input(props: InputProps) {
     area.style.overflowY = area.scrollHeight > max ? 'auto' : 'hidden'
   }
   const send = () => {
-    if (props.answering) return props.answering.onEnter()
+    if (props.answering) {
+      history().reset()
+      return props.answering.onEnter()
+    }
     const message = text()
     if (!message.trim() || props.refused) return
     // Cleared first: sending may put another text in (an edit gives the draft set aside back).
     setText('')
-    if (props.onSend(toSent(unmention(message)), message) === false) setText(message)
+    if (props.onSend(toSent(message), message) === false) setText(message)
   }
 
   // The `@` picker: the mention at the cursor, the project's files (listed once per mention).
@@ -119,6 +134,44 @@ export function Input(props: InputProps) {
     return at && list ? rank(list, at.query) : []
   })
   const picking = () => mention() !== null
+  const recall = (value: string, key: 'ArrowUp' | 'ArrowDown') => {
+    // Bypass setText: recalling is navigation, not an edit. On the way up, a
+    // multi-line entry starts at 0 so another ↑ still recalls; on the way down,
+    // the end is on its last line so another ↓ still recalls.
+    props.onText(value)
+    area.value = value
+    const cursor = key === 'ArrowUp' && value.includes('\n') ? 0 : value.length
+    area.setSelectionRange(cursor, cursor)
+    setMention(null)
+  }
+  const historyKey = (event: KeyboardEvent): boolean => {
+    if (
+      (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') ||
+      picking() ||
+      props.answering ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      area.selectionStart !== area.selectionEnd
+    ) {
+      return false
+    }
+    const current = history()
+    if (event.key === 'ArrowUp') {
+      if (area.value.slice(0, area.selectionStart).includes('\n')) return false
+      const value = current.older(area.value)
+      if (value === undefined) return false
+      recall(value, event.key)
+    } else {
+      if (!current.browsing || area.value.slice(area.selectionEnd).includes('\n')) return false
+      const value = current.newer()
+      if (value === undefined) return false
+      recall(value, event.key)
+    }
+    event.preventDefault()
+    return true
+  }
   const pick = (path: string) => {
     const at = mention()
     if (!at) return
@@ -234,6 +287,7 @@ export function Input(props: InputProps) {
               }}
               onKeyDown={(event) => {
                 if (pickerKey(event)) return
+                if (historyKey(event)) return
                 if (markerKey(event, area)) return
                 if (event.key === 'Tab' && !event.shiftKey && props.onTab()) {
                   event.preventDefault()

@@ -13,5 +13,11 @@ const ICONS: Record<string, (props: { size: number; class: string }) => JSX.Elem
 
 /** The tool's icon (a wrench for any other, MCP tools included). */
 export function ToolIcon(props: { name: string; class?: string }) {
-  return <Dynamic component={ICONS[props.name] ?? Wrench} size={14} class={`shrink-0 ${props.class ?? ''}`} />
+  return (
+    <Dynamic
+      component={(Object.hasOwn(ICONS, props.name) ? ICONS[props.name] : Wrench) ?? Wrench}
+      size={14}
+      class={`shrink-0 ${props.class ?? ''}`}
+    />
+  )
 }

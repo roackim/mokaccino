@@ -1,7 +1,8 @@
 import { X } from 'lucide-solid'
-import { createEffect, createSignal, For, Show, type Component, type JSX } from 'solid-js'
+import { createEffect, createSignal, For, Show, untrack, type Component, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { tabKey, type Group as GroupModel, type Tab } from '../layout'
+import { FILE_DRAG } from '../mentions'
 import { ContextMenu } from './ContextMenu'
 import { NameInput } from './ui/NameInput'
 
@@ -46,6 +47,8 @@ export interface GroupProps {
   onPick: (key: string, range: boolean) => void
   /** A tab dropped here: into this group (at `index`), or beside it. */
   onDrop: (key: string, side: 'left' | 'right' | 'center', index?: number) => void
+  /** A project file dropped here (from the Files panel): opened in this group (at `index`), or beside it. */
+  onDropFile?: (path: string, side: 'left' | 'right' | 'center', index?: number) => void
   /** A tab that can be renamed (a chat): its name now, and how to set it. */
   rename?: (tab: Tab) => { value: string; set: (name: string) => void } | undefined
   /** A tab whose conversation can start over (a chat between turns): how. */
@@ -56,20 +59,30 @@ export interface GroupProps {
 export function Group(props: GroupProps) {
   const shown = () => props.group.tabs.find((tab) => tabKey(tab) === props.group.active) ?? props.group.tabs[0]
   /**
-   * The tab shown, as it is now: a tab changed in place (the file picked
-   * in a commit's list) is the same view, read anew, not one made again
-   * from nothing (which read everything again, the view blank meanwhile).
+   * A tab's proxy stays with its key while that tab changes in place
+   * (the file picked in a commit's list), never moving to another tab.
    */
-  const live = new Proxy({} as Tab, {
-    get: (_, name) => (shown() as Record<string | symbol, unknown> | undefined)?.[name],
-    has: (_, name) => !!shown() && name in shown()!,
-    ownKeys: () => Reflect.ownKeys(shown() ?? {}),
-    getOwnPropertyDescriptor: (_, name) => {
-      const tab = shown() as Record<string | symbol, unknown> | undefined
-      return tab && name in tab ? { value: tab[name], enumerable: true, configurable: true, writable: false } : undefined
-    },
-  })
+  const liveFor = (key: string): Tab => {
+    let last = props.group.tabs.find((one) => tabKey(one) === key)
+    const current = () => {
+      const found = props.group.tabs.find((one) => tabKey(one) === key)
+      if (found) last = found
+      return last
+    }
+    return new Proxy({} as Tab, {
+      get: (_, name) => (current() as Record<string | symbol, unknown> | undefined)?.[name],
+      has: (_, name) => !!current() && name in current()!,
+      ownKeys: () => Reflect.ownKeys(current() ?? {}),
+      getOwnPropertyDescriptor: (_, name) => {
+        const tab = current() as Record<string | symbol, unknown> | undefined
+        return tab && name in tab ? { value: tab[name], enumerable: true, configurable: true, writable: false } : undefined
+      },
+    })
+  }
   const [side, setSide] = createSignal<'left' | 'right' | 'center'>()
+  const [headerDrop, setHeaderDrop] = createSignal(false)
+  const accepts = (types: readonly string[] | undefined) =>
+    !!types && (types.includes(TAB_DRAG) || (!!props.onDropFile && types.includes(FILE_DRAG)))
   /** A tab's menu (right-click): keep it open, close it. */
   const [menu, setMenu] = createSignal<{ x: number; y: number; key: string }>()
   /** The tab whose name is being typed. */
@@ -98,17 +111,30 @@ export function Group(props: GroupProps) {
       onFocusIn={() => props.onFocus()}
     >
       <div
-        class="flex h-9 shrink-0 items-stretch border-b border-line"
+        class={`flex h-9 shrink-0 items-stretch border-b border-line ${headerDrop() ? 'bg-accent/10' : ''}`}
         onDragOver={(event) => {
-          if (!event.dataTransfer?.types.includes(TAB_DRAG)) return
+          if (!accepts(event.dataTransfer?.types)) return
           event.preventDefault()
           setSide(undefined)
+          if (event.dataTransfer?.types.includes(FILE_DRAG)) setHeaderDrop(true)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeaderDrop(false)
         }}
         onDrop={(event) => {
+          setDragged(undefined)
+          setHeaderDrop(false)
           const key = event.dataTransfer?.getData(TAB_DRAG)
-          if (!key) return
-          event.preventDefault()
-          props.onDrop(key, 'center', props.group.tabs.length)
+          if (key) {
+            event.preventDefault()
+            props.onDrop(key, 'center', props.group.tabs.length)
+            return
+          }
+          const file = event.dataTransfer?.getData(FILE_DRAG)
+          if (file && !file.endsWith('/')) {
+            event.preventDefault()
+            props.onDropFile?.(file, 'center', props.group.tabs.length)
+          }
         }}
       >
         <div class="no-scrollbar flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden" role="tablist">
@@ -127,25 +153,44 @@ export function Group(props: GroupProps) {
                   role="tab"
                   aria-selected={isShown()}
                   title={look().title}
-                  draggable="true"
+                  draggable={renaming() !== key}
                   onDragStart={(event) => {
+                    if (renaming() === key) {
+                      event.preventDefault()
+                      return
+                    }
                     event.dataTransfer?.setData(TAB_DRAG, key)
                     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
                     setDragged(key)
                   }}
-                  onDragEnd={() => setDragged(undefined)}
+                  onDragEnd={() => {
+                    setDragged(undefined)
+                    setHeaderDrop(false)
+                    setSide(undefined)
+                  }}
                   onDragOver={(event) => {
-                    if (event.dataTransfer?.types.includes(TAB_DRAG)) event.preventDefault()
+                    if (accepts(event.dataTransfer?.types)) event.preventDefault()
                   }}
                   onDrop={(event) => {
+                    setDragged(undefined)
+                    setHeaderDrop(false)
                     const moved = event.dataTransfer?.getData(TAB_DRAG)
-                    if (!moved) return
-                    event.preventDefault()
-                    event.stopPropagation()
-                    props.onDrop(moved, 'center', index())
+                    if (moved) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      props.onDrop(moved, 'center', index())
+                      return
+                    }
+                    const file = event.dataTransfer?.getData(FILE_DRAG)
+                    if (file && !file.endsWith('/')) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      props.onDropFile?.(file, 'center', index())
+                    }
                   }}
                   aria-checked={isPicked() || undefined}
                   onClick={(event) => {
+                    if (renaming() === key) return
                     if (event.shiftKey || event.ctrlKey || event.metaKey) props.onPick(key, event.shiftKey)
                     else props.onShow(key)
                   }}
@@ -170,7 +215,7 @@ export function Group(props: GroupProps) {
                     {(named) => (
                       <NameInput
                         class="field h-6 w-44 py-0 text-ui"
-                        value={named().value}
+                        value={untrack(() => named().value)}
                         label="Chat title"
                         onDone={(name) => {
                           setRenaming(undefined)
@@ -240,7 +285,7 @@ export function Group(props: GroupProps) {
       <div
         class="relative flex min-h-0 flex-1 flex-col"
         onDragOver={(event) => {
-          if (!event.dataTransfer?.types.includes(TAB_DRAG)) return
+          if (!accepts(event.dataTransfer?.types)) return
           event.preventDefault()
           setSide(sideAt(event, event.currentTarget))
         }}
@@ -248,19 +293,29 @@ export function Group(props: GroupProps) {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSide(undefined)
         }}
         onDrop={(event) => {
+          setDragged(undefined)
+          setHeaderDrop(false)
           const key = event.dataTransfer?.getData(TAB_DRAG)
           const where = side()
           setSide(undefined)
-          if (!key || !where) return
-          event.preventDefault()
-          props.onDrop(key, where)
+          if (!where) return
+          if (key) {
+            event.preventDefault()
+            props.onDrop(key, where)
+            return
+          }
+          const file = event.dataTransfer?.getData(FILE_DRAG)
+          if (file && !file.endsWith('/')) {
+            event.preventDefault()
+            props.onDropFile?.(file, where)
+          }
         }}
       >
         <Show when={shown() && tabKey(shown()!)} keyed>
-          {(key) => key && props.content(live)}
+          {(key) => key && props.content(liveFor(key))}
         </Show>
-        {/* Where a dragged tab would land: a half for a new group beside, the whole for this one. */}
-        <Show when={dragged() && side()}>
+        {/* Where a dragged tab or file would land: a half for a new group beside, the whole for this one. */}
+        <Show when={side() && (dragged() || props.onDropFile)}>
           <div
             class={`pointer-events-none absolute inset-y-0 z-20 bg-accent/10 ring-1 ring-accent/40 ring-inset ${
               side() === 'left' ? 'left-0 w-1/2' : side() === 'right' ? 'right-0 w-1/2' : 'inset-x-0'

@@ -27,9 +27,11 @@ import {
   withShellEnv,
   writeSetupRole,
   CHANGED_ON_DISK,
+  CHOICE_KINDS,
   MokaSettings,
   type Attention,
   type Channel,
+  type ChoiceKind,
   type Project,
   type Pushes,
   type Reply,
@@ -59,7 +61,8 @@ const moka = new Moka({
   trash: (full) => shell.trashItem(full),
   terminal: join(bundle, 'terminal'),
 })
-const sshCommand = !app.isPackaged ? process.env['MOKACCINO_SSH']?.split(' ') : undefined
+const sshEnv = !app.isPackaged ? process.env['MOKACCINO_SSH']?.trim() : undefined
+const sshCommand = sshEnv ? sshEnv.split(/\s+/).filter(Boolean) : undefined
 const core = new Core({
   moka,
   stateDir,
@@ -111,6 +114,22 @@ moka.hold(
 let window: BrowserWindow | undefined
 /** How many files of the window have unsaved changes (`app:unsaved`). */
 let unsaved = 0
+let stopWatch: (() => void) | undefined
+
+/** Whether the window may close, asking about unsaved files first. */
+function confirmClose(win: BrowserWindow): boolean {
+  if (!unsaved) return true
+  const answer = dialog.showMessageBoxSync(win, {
+    type: 'question',
+    buttons: ['Cancel', 'Close without saving'],
+    defaultId: 0,
+    cancelId: 0,
+    message: unsaved === 1 ? 'A file has unsaved changes.' : `${unsaved} files have unsaved changes.`,
+  })
+  if (answer === 0) return false
+  unsaved = 0
+  return true
+}
 
 function createWindow(): BrowserWindow {
   // The size and place it had last time (window-state.ts), else most of the screen.
@@ -146,16 +165,7 @@ function createWindow(): BrowserWindow {
   })
   // Files with unsaved changes: asked first (the window's editors say how many, `app:unsaved`).
   created.on('close', (event) => {
-    if (!unsaved) return
-    const answer = dialog.showMessageBoxSync(created, {
-      type: 'question',
-      buttons: ['Cancel', 'Close without saving'],
-      defaultId: 0,
-      cancelId: 0,
-      message: unsaved === 1 ? 'A file has unsaved changes.' : `${unsaved} files have unsaved changes.`,
-    })
-    if (answer === 0) event.preventDefault()
-    else unsaved = 0
+    if (!confirmClose(created)) event.preventDefault()
   })
   // Kept for the next run: the size and place it has when not maximized, and whether it is.
   created.on('close', (event) => {
@@ -168,15 +178,44 @@ function createWindow(): BrowserWindow {
   created.on('focus', () => created.flashFrame(false))
   created.webContents.on('did-finish-load', () => created.setTitle(title()))
   // The window's page crashed (out of memory on a long transcript, a bug): traced, and loaded again,
-  // the sessions running on meanwhile; not more than three times a minute (a page that crashes at once stays down).
+  // the sessions running on meanwhile; not more than three times a minute, then Reload or Quit is offered.
   const crashes: number[] = []
+  let crashPrompt = false
   created.webContents.on('render-process-gone', (_event, details) => {
     void log('window', `the page is gone: ${details.reason} (exit ${details.exitCode})`)
+    unsaved = 0
+    core.view(null)
     if (details.reason === 'clean-exit' || created.isDestroyed()) return
     const now = Date.now()
     crashes.push(now)
     while (crashes[0]! < now - 60_000) crashes.shift()
-    if (crashes.length <= RELOADS) created.webContents.reload()
+    if (crashes.length <= RELOADS) {
+      created.webContents.reload()
+      return
+    }
+    if (crashPrompt) return
+    crashPrompt = true
+    void dialog
+      .showMessageBox(created, {
+        type: 'error',
+        buttons: ['Reload', 'Quit'],
+        defaultId: 0,
+        cancelId: 1,
+        message: 'The window keeps crashing.',
+        detail: 'Reload it, or quit mokaccino.',
+      })
+      .then(({ response }) => {
+        if (response !== 0) {
+          app.quit()
+          return
+        }
+        crashes.length = 0
+        if (!created.isDestroyed()) created.webContents.reload()
+      })
+      .catch((error) => log('window', error))
+      .finally(() => {
+        crashPrompt = false
+      })
   })
   created.on('unresponsive', () => void log('window', 'the page does not answer'))
   created.on('responsive', () => void log('window', 'the page answers again'))
@@ -197,6 +236,8 @@ function createWindow(): BrowserWindow {
   })
   created.webContents.on('zoom-changed', (_event, direction) => zoomBy(created, direction === 'in' ? 1 : -1))
   created.on('closed', () => {
+    unsaved = 0
+    core.view(null)
     if (window === created) window = undefined
   })
 
@@ -256,7 +297,8 @@ function handle<C extends Channel>(channel: C, listener: (...args: unknown[]) =>
 
 /** Pushes `channel` of the contract to the window, if there is one. */
 function push<C extends keyof Pushes>(channel: C, ...args: Pushes[C]): void {
-  window?.webContents.send(channel, ...args)
+  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return
+  window.webContents.send(channel, ...args)
 }
 
 /** A project as the window sends it: `{ host, path }`, both text. */
@@ -266,9 +308,23 @@ function projectOf(value: unknown): Project {
   return { host: given.host, path: given.path }
 }
 
+/** An IPC argument that must be text: the window sends nothing else. */
+function stringArg(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('bad argument')
+  return value
+}
+
+/** A choice kind the window may ask for. */
+function isChoiceKind(value: unknown): value is ChoiceKind {
+  return typeof value === 'string' && CHOICE_KINDS.some((kind) => kind === value)
+}
+
 function serve(): void {
   // The window's own failures (a notice, a part that threw), to the same log.
-  handle('app:log', (where, what) => log(`window: ${String(where).slice(0, 100)}`, String(what).slice(0, 4000)))
+  handle('app:log', (where, what) => {
+    const place = stringArg(where).replace(/[\r\n]+/g, ' ')
+    log(`window: ${place.slice(0, 100)}`, stringArg(what).slice(0, 4000))
+  })
   handle('core:list', () => core.list())
   handle('core:projects', () => core.projects())
   // A folder of this machine, from the folder picker: it must be one.
@@ -285,20 +341,21 @@ function serve(): void {
   // Remote projects: the hosts of ~/.ssh/config, a host's folders, adding one, reaching it again.
   handle('core:sshHosts', () => sshHosts(homedir()))
   handle('core:hosts', () => core.hosts())
-  handle('core:folders', (host, path) => core.folders(String(host), path ?? '~'))
-  handle('core:addRemote', (host, path) => core.addProject(String(path), String(host)))
-  handle('core:reach', (host) => core.reach(String(host)))
-  handle('core:setup', (from, sandbox) => core.createSetup(from, typeof sandbox === 'string' ? sandbox : undefined))
-  handle('core:reset', (id) => core.reset(String(id)))
-  handle('core:rename', (id, title) => core.rename(String(id), String(title)))
-  handle('core:delete', (id) => core.delete(String(id)))
+  handle('core:folders', (host, path) => core.folders(stringArg(host), path === undefined ? '~' : stringArg(path)))
+  handle('core:addRemote', (host, path) => core.addProject(stringArg(path), stringArg(host)))
+  handle('core:reach', (host) => core.reach(stringArg(host)))
+  handle('core:setup', (from, sandbox) => core.createSetup(from, sandbox === undefined ? undefined : stringArg(sandbox)))
+  handle('core:reset', (id) => core.reset(stringArg(id)))
+  handle('core:rename', (id, title) => core.rename(stringArg(id), stringArg(title)))
+  handle('core:delete', (id) => core.delete(stringArg(id)))
   // The page's zoom, in percent (shown as it changes).
   handle('app:zoom', () => Math.round((window?.webContents.getZoomFactor() ?? 1) * 100))
-  handle('app:copy', (text) => clipboard.writeText(String(text).slice(0, 16 * 1024 * 1024)))
+  handle('app:copy', (text) => clipboard.writeText(stringArg(text).slice(0, 16 * 1024 * 1024)))
   // A sandbox's published port, in the browser: this machine's loopback or any address, a port; nothing else.
   handle('app:openPort', async (address) => {
-    const match = /^(127\.0\.0\.1|0\.0\.0\.0|localhost|\[::1?\]):(\d{1,5})$/.exec(String(address))
-    if (!match || Number(match[2]) > 65535) throw new Error('not a published port')
+    const match = /^(127\.0\.0\.1|0\.0\.0\.0|localhost|\[::1?\]):(\d{1,5})$/.exec(stringArg(address))
+    const port = match ? Number(match[2]) : 0
+    if (!match || port < 1 || port > 65535) throw new Error('not a published port')
     const host = match[1] === '0.0.0.0' || match[1] === '[::]' ? '127.0.0.1' : match[1]
     await shell.openExternal(`http://${host}:${match[2]}/`)
   })
@@ -310,21 +367,22 @@ function serve(): void {
   })
   // A local project's folder, in the file manager: only a project's (nothing else opens from here).
   handle('app:reveal', async (path) => {
-    if (!core.projects().some((project) => project.host === 'local' && project.path === path)) throw new Error('not a project')
-    const failure = await shell.openPath(String(path))
+    const target = stringArg(path)
+    if (!core.projects().some((project) => project.host === 'local' && project.path === target)) throw new Error('not a project')
+    const failure = await shell.openPath(target)
     if (failure) throw new Error(failure)
   })
   handle('core:edit', (id, message, text, images) => {
     if (typeof text !== 'string') throw new Error('a message is text')
-    return core.edit(String(id), String(message), text, images ?? [])
+    return core.edit(stringArg(id), stringArg(message), text, images ?? [])
   })
-  handle('core:redo', (id, call) => core.redo(String(id), String(call)))
-  handle('core:compact', (id) => core.compact(String(id)))
+  handle('core:redo', (id, call) => core.redo(stringArg(id), stringArg(call)))
+  handle('core:compact', (id) => core.compact(stringArg(id)))
   handle('core:files', (where) => core.files(where))
-  handle('core:entries', (where, path) => core.folder(where, String(path ?? '')))
-  handle('core:bytes', (where, path) => core.bytes(where, String(path)))
+  handle('core:entries', (where, path) => core.folder(where, path === undefined ? '' : stringArg(path)))
+  handle('core:bytes', (where, path) => core.bytes(where, stringArg(path)))
   handle('core:change', (where, change) => core.change(where, change))
-  handle('core:bring', (where, into, paths) => core.bring(where, String(into), paths))
+  handle('core:bring', (where, into, paths) => core.bring(where, stringArg(into), paths))
   handle('files:size', (paths, limit) => {
     if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && isAbsolute(path))) throw new Error('full paths, to measure')
     return sizeUpTo(paths as string[], Number(limit) || 0)
@@ -338,26 +396,31 @@ function serve(): void {
   handle('core:commit', (where, hash) => core.commit(where, hash))
   handle('core:comparison', (where, base, compared) => core.comparison(where, base, compared))
   handle('core:compared', (where, base, compared, path, from) => core.compared(where, base, compared, path, from))
-  handle('core:choices', (where, what) => core.choices(where, String(what) as never))
-  handle('core:configure', (id, change) => core.configure(String(id), change))
-  handle('core:restart', (id) => core.restart(String(id)))
-  handle('core:since', (id, after) => core.since(String(id), Number(after) || 0))
+  handle('core:choices', (where, what) => {
+    if (!isChoiceKind(what)) throw new Error('bad choice')
+    return core.choices(where, what)
+  })
+  handle('core:configure', (id, change) => core.configure(stringArg(id), change))
+  handle('core:restart', (id) => core.restart(stringArg(id)))
+  handle('core:since', (id, after) => core.since(stringArg(id), Number(after) || 0))
   handle('core:prompt', (id, text, images) => {
     if (typeof text !== 'string') throw new Error('a message is text')
-    return core.prompt(String(id), text, images ?? [])
+    return core.prompt(stringArg(id), text, images ?? [])
   })
-  handle('core:stop', (id) => core.stop(String(id)))
-  handle('core:kill', (id, call) => core.kill(String(id), String(call)))
-  handle('core:approve', (id, call) => core.approve(String(id), String(call)))
-  handle('core:deny', (id, call, reason) => core.deny(String(id), String(call), String(reason ?? '')))
-  handle('core:answer', (id, answers) => core.answer(String(id), answers))
+  handle('core:stop', (id) => core.stop(stringArg(id)))
+  handle('core:kill', (id, call) => core.kill(stringArg(id), stringArg(call)))
+  handle('core:approve', (id, call) => core.approve(stringArg(id), stringArg(call)))
+  handle('core:deny', (id, call, reason) =>
+    core.deny(stringArg(id), stringArg(call), reason === undefined ? '' : stringArg(reason)),
+  )
+  handle('core:answer', (id, answers) => core.answer(stringArg(id), answers))
   core.on('event', (id, numbered) => push('core:event', id, numbered))
   // Terminals: a shell per tab, in a project's folder (src/core/terminals.ts).
   handle('terminal:open', (project, cols, rows, sandbox) => core.openTerminal(project, cols, rows, sandbox))
-  handle('terminal:write', (id, data) => core.terminals.write(String(id), data))
-  handle('terminal:resize', (id, cols, rows) => core.terminals.resize(String(id), cols, rows))
-  handle('terminal:close', (id) => core.terminals.close(String(id)))
-  handle('terminal:replay', (id) => core.terminals.replay(String(id)))
+  handle('terminal:write', (id, data) => core.terminals.write(stringArg(id), data))
+  handle('terminal:resize', (id, cols, rows) => core.terminals.resize(stringArg(id), cols, rows))
+  handle('terminal:close', (id) => core.terminals.close(stringArg(id)))
+  handle('terminal:replay', (id) => core.terminals.replay(stringArg(id)))
   handle('terminal:list', () => core.terminals.list())
   core.terminals.on('data', (id, data) => push('terminal:data', id, data))
   core.terminals.on('exit', (id, code) => push('terminal:exit', id, code))
@@ -366,15 +429,17 @@ function serve(): void {
   handle('moka:status', (fresh) => mokaSettings.status(fresh === true))
   // What a machine (this one, or a remote host) says about the sandboxes: backends, images.
   handle('moka:machine', async (host) => {
-    const where = String(host)
+    const where = stringArg(host)
     return where === 'local' ? core.sandboxMachine('local', await mokaSettings.sandboxProjects()) : core.sandboxMachine(where)
   })
   handle('moka:project', (path, host, make) => mokaSettings.project(path, host, make))
   // The images sandboxes' rebuilds left behind: listed (`dry`) or removed.
-  handle('moka:prune', (host, sandbox, dry) => core.pruneImages(String(host), sandbox, dry === true))
+  handle('moka:prune', (host, sandbox, dry) => core.pruneImages(stringArg(host), sandbox, dry === true))
   handle('moka:save', (part, value, base) => mokaSettings.save(part, value, base))
   // moka's config changed on disk (a save, the agent of a setup session, a hand edit): the window reads it again.
-  watchConfig(mokaFolder, () => push('moka:changed'))
+  void moka.ready().then(() => {
+    if (!closing) stopWatch = watchConfig(mokaFolder, () => push('moka:changed'))
+  })
   handle('moka:setup', async () => ({ state: await setup, source: mokaSource, folder: mokaFolder }))
   handle('moka:choose', (how) => {
     if (how !== 'import' && how !== 'fresh') throw new Error('import or fresh')
@@ -464,28 +529,37 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'mokaccino-pdf', privileges: { s
 
 function servePdfs(): void {
   protocol.handle('mokaccino-pdf', async (request) => {
-    const [key = '', ...parts] = new URL(request.url).pathname.slice(1).split('/').map(decodeURIComponent)
     try {
+      const [key = '', ...parts] = new URL(request.url).pathname.slice(1).split('/').map(decodeURIComponent)
       const read = await core.pdf(key, parts.join('/'))
       if (!read) return new Response('Not found', { status: 404 })
       if (!('data' in read)) return new Response(`Too big to show (${Math.round(read.size / 1024 / 1024)} MB).`, { status: 413 })
-      return new Response(new Uint8Array(read.data), { headers: { 'content-type': 'application/pdf' } })
+      return new Response(new Uint8Array(read.data), {
+        headers: { 'content-type': 'application/pdf', 'x-content-type-options': 'nosniff' },
+      })
     } catch (error) {
+      if (error instanceof URIError) return new Response('Bad PDF URL', { status: 400 })
       return new Response(`Cannot read it: ${(error as Error).message}`, { status: 500 })
     }
   })
 }
 
-void app.whenReady().then(async () => {
-  lockDown()
-  serve()
-  servePdfs()
-  await Promise.all([core.load(), prefs.load()])
-  window = createWindow()
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) window = createWindow()
+void app
+  .whenReady()
+  .then(async () => {
+    lockDown()
+    serve()
+    servePdfs()
+    await Promise.all([core.load(), prefs.load()])
+    window = createWindow()
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) window = createWindow()
+    })
   })
-})
+  .catch((error) => {
+    void log('startup', error)
+    app.quit()
+  })
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
@@ -495,7 +569,16 @@ app.on('window-all-closed', () => {
 let closing = false
 app.on('before-quit', (event) => {
   if (closing) return
+  if (window && !window.isDestroyed() && !confirmClose(window)) {
+    event.preventDefault()
+    return
+  }
   closing = true
   event.preventDefault()
-  void core.close(prefs.get().stopSandboxesOnQuit).finally(() => app.quit())
+  stopWatch?.()
+  void prefs
+    .flush()
+    .then(() => core.close(prefs.get().stopSandboxesOnQuit))
+    .catch((error) => log('quit', error))
+    .finally(() => app.quit())
 })

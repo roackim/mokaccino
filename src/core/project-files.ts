@@ -11,9 +11,10 @@
  */
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { cp, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
+import { cp, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile, type FileHandle } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
-import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
+import { tmpdir } from 'node:os'
+import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { CHANGED_ON_DISK, WORKTREE, type ChangedFile, type Commit, type CommitInfo, type CommitPage, type CommitRef, type DirEntry, type FileBytes, type FileChange, type GitFile, type GitState } from '../shared'
 
 export { CHANGED_ON_DISK }
@@ -98,7 +99,7 @@ export function parseHistory(output: string, limit: number): CommitPage {
 
 /** git's arguments for one commit, its whole message last. */
 export function commitArgs(hash: string): string[] {
-  return ['show', '-s', '--decorate=full', `--format=${COMMIT_FIELDS}%x1f%b`, checkedRev(hash), '--']
+  return ['show', '-s', '--decorate=full', `--format=${COMMIT_FIELDS}%x1f%b`, checkedRev(hash, true), '--']
 }
 
 /** `commitArgs`' output, read; undefined when it is not a commit. */
@@ -113,8 +114,8 @@ export function parseCommitInfo(output: string): CommitInfo | undefined {
  * the files on disk (`WORKTREE`). Anything else is refused: it would reach
  * git's command line.
  */
-export function checkedRev(rev: string): string {
-  if (rev === 'HEAD' || rev === WORKTREE || /^[0-9a-f]{4,64}$/.test(rev)) return rev
+export function checkedRev(rev: string, commitOnly = false): string {
+  if (rev === 'HEAD' || (!commitOnly && rev === WORKTREE) || /^[0-9a-f]{4,64}$/.test(rev)) return rev
   throw new Error(`not a commit: ${rev}`)
 }
 
@@ -126,7 +127,7 @@ export function checkedRev(rev: string): string {
  */
 function compareArgs(base: string | null, compared: string, what: string[], paths: string[] = []): string[] {
   const tail = paths.length ? ['--', ...paths.map(relativeInside)] : ['--']
-  if (base === null) return ['show', '--format=', ...DIFF_SAFE, '-M', ...what, checkedRev(compared), ...tail]
+  if (base === null) return ['show', '--format=', ...DIFF_SAFE, '-M', ...what, checkedRev(compared, true), ...tail]
   checkedRev(base)
   checkedRev(compared)
   if (compared === WORKTREE) return base === WORKTREE ? [] : ['diff', ...DIFF_SAFE, '-M', ...what, base, ...tail]
@@ -165,7 +166,12 @@ export function parseComparison(numstat: string, names: string): ChangedFile[] {
   for (let index = 0; index < counts.length; ) {
     const record = counts[index++]
     if (!record) continue
-    const [added, removed, path] = record.split('\t')
+    const first = record.indexOf('\t')
+    const second = record.indexOf('\t', first + 1)
+    if (first < 0 || second < 0) continue
+    const added = record.slice(0, first)
+    const removed = record.slice(first + 1, second)
+    const path = record.slice(second + 1)
     // A rename: an empty path, then the old and the new ones.
     const name = path ? path : (index++, counts[index++] ?? '')
     const file = byPath.get(name)
@@ -180,43 +186,107 @@ export function parseComparison(numstat: string, names: string): ChangedFile[] {
 }
 
 /**
- * What lists the filters a config names (`filter.<name>.clean` …), to
- * switch off the repository's own: `git config` runs nothing. With
- * `--show-scope` (git 2.26+), each name after where it is set.
+ * Config keys copied from a repository's `.git/config` into an isolated
+ * `GIT_DIR` shim: only inert format, line-ending, and upstream-tracking keys.
+ * Everything executable or path-redirecting (`filter.*`, `diff.*`, `include`,
+ * `core.worktree`, `core.fsmonitor`, `core.hooksPath`, …) is dropped, and
+ * git never opens the repository's own `.git/config`. As `safe_git_config`
+ * in `scripts/remote-start.py`.
  */
-function gitFilters(scoped: boolean): string[] {
-  return ['config', '-z', '--name-only', ...(scoped ? ['--show-scope'] : []), '--get-regexp', '^filter\\..*\\.(clean|smudge|process)$']
+const SAFE_GIT_KEYS: Record<string, Set<string>> = {
+  core: new Set([
+    'repositoryformatversion',
+    'filemode',
+    'ignorecase',
+    'precomposeunicode',
+    'autocrlf',
+    'safecrlf',
+    'eol',
+    'symlinks',
+    'quotepath',
+    'longpaths',
+    'protecthfs',
+    'protectntfs',
+  ]),
+  extensions: new Set(['objectformat', 'preciousobjects', 'relativeworktrees', 'refstorage']),
+  branch: new Set(['remote', 'merge']),
+  remote: new Set(['fetch']),
 }
 
-/**
- * git's options that keep it from running what a repository names (its
- * config can be written from the sandbox): no fsmonitor, hooks, signature
- * check or fetch, and each filter the repository sets emptied (from
- * `gitFilters`' output; the user's own, global, system or given to git,
- * such as LFS, are kept; all of them when not `scoped`). Given last, they
- * win over the repository's config and reach the gits git starts. null when
- * a filter's name cannot be given to `-c` (it has an `=`): git is then not
- * run. As remote-start.py's `git_safety`.
- */
-export function gitSafety(listed: string, scoped: boolean): string[] | null {
-  const safety = [...GIT_SETTINGS]
-  const records = listed.split('\0')
-  const names = new Set<string>()
-  for (let index = 0; index < records.length; index++) {
-    const scope = scoped ? records[index++] : 'local'
-    const key = records[index]
-    if (!key || scope === 'global' || scope === 'system' || scope === 'command') continue
-    names.add(key.slice('filter.'.length, key.lastIndexOf('.')))
+/** Filters a repository's `.git/config` down to `SAFE_GIT_KEYS` only, forcing `core.bare = false`. */
+export function safeGitConfig(raw: string): string {
+  const out: string[] = []
+  let section = ''
+  let header = ''
+  let emittedHeader = false
+  let continued = false
+  for (const line of raw.split(/\r?\n/)) {
+    if (continued) {
+      continued = line.endsWith('\\')
+      continue
+    }
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) continue
+    if (trimmed.startsWith('[')) {
+      const match = /^\[([a-zA-Z0-9-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\]/.exec(trimmed)
+      if (!match) {
+        section = ''
+        header = ''
+        continue
+      }
+      section = match[1]!.toLowerCase()
+      const sub = match[2]
+      if ((section === 'branch' || section === 'remote') && sub === undefined) {
+        section = ''
+        header = ''
+        continue
+      }
+      header = sub !== undefined ? `[${section} "${sub}"]` : `[${section}]`
+      emittedHeader = false
+      continue
+    }
+    if (line.endsWith('\\')) {
+      continued = true
+      continue
+    }
+    if (!section || line.includes('\0')) continue
+    const eq = trimmed.indexOf('=')
+    if (eq <= 0) continue
+    const key = trimmed.slice(0, eq).trim().toLowerCase()
+    if (!SAFE_GIT_KEYS[section]?.has(key)) continue
+    if (!emittedHeader) {
+      out.push(header)
+      emittedHeader = true
+    }
+    out.push(`\t${key} = ${trimmed.slice(eq + 1).trim()}`)
   }
-  for (const name of names) {
-    if (name.includes('=')) return null
-    for (const command of ['clean', 'smudge', 'process']) safety.push('-c', `filter.${name}.${command}=`)
-  }
-  return safety
+  out.push('[core]', '\tbare = false')
+  return out.join('\n') + '\n'
 }
 
-/** `gitSafety`'s options that need no reading first. */
-const GIT_SETTINGS = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never', '-c', 'log.showSignature=false']
+/** Static defense-in-depth options passed to host `git` alongside the isolated `GIT_DIR` shim. */
+const GIT_SETTINGS = [
+  '--no-pager',
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  'core.hooksPath=/dev/null',
+  '-c',
+  'protocol.allow=never',
+  '-c',
+  'log.showSignature=false',
+  '-c',
+  'diff.external=',
+]
+
+/** How long a host `git` call may run before being killed (ms). */
+const GIT_TIMEOUT = 15_000
+/** Maximum size read from `.git/config` or `.git/HEAD` (bytes). */
+const GIT_CONFIG_LIMIT = 256 * 1024
+const GIT_HEAD_LIMIT = 4096
+/** Entries linked from the repository's git dir into the clean `GIT_DIR` shim (never `config`, `hooks`, or `info/attributes`). */
+const GIT_COMMON_LINKS = ['objects', 'refs', 'packed-refs', 'shallow'] as const
+const GIT_WORKTREE_LINKS = ['index', 'logs', 'ORIG_HEAD', 'FETCH_HEAD', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'rebase-merge', 'rebase-apply', 'sequencer'] as const
 
 /**
  * git's environment: no lock taken, nothing fetched (a partial clone), no
@@ -355,7 +425,8 @@ export async function localChange(root: string, change: FileChange, trash?: (ful
     }
     case 'add': {
       // One plain name, checked as an entry's (not git's folder).
-      if (change.name.includes('/')) throw new Error(`not a name: ${change.name}`)
+      if (change.name === '' || change.name === '.' || change.name === '..' || change.name.includes('/'))
+        throw new Error(`not a name: ${change.name}`)
       await itemInside(root, join(relativeInside(change.into), change.name))
       const folder = await resolveInside(root, change.into, true)
       const to = join(folder, await freeName(change.name, (name) => exists(join(folder, name))))
@@ -438,8 +509,9 @@ export async function localBring(root: string, into: string, full: string): Prom
   const name = basename(full)
   await itemInside(root, join(relativeInside(into), name))
   const folder = await resolveInside(root, into, true)
+  const source = await realpath(full).catch(() => full)
+  if (folder === source || folder.startsWith(source + sep)) throw new Error('a folder cannot be copied into itself')
   const to = join(folder, await freeName(name, (name) => exists(join(folder, name))))
-  if (to === full || folder.startsWith(full + sep)) throw new Error('a folder cannot be copied into itself')
   await cp(full, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true })
   return to.slice(base.length + 1).split(sep).join('/')
 }
@@ -512,8 +584,8 @@ export const WALK_SKIPPED = ['.git', 'node_modules', '__pycache__', '.venv', 've
  * out, links not followed. At most `FILES_LIMIT`. As remote-start.py's
  * `files`.
  */
-export async function localFiles(root: string): Promise<string[]> {
-  const listed = await localGit(root, GIT_FILES)
+export async function localFiles(root: string, env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
+  const listed = await localGit(root, GIT_FILES, env)
   return listed !== null ? gitFiles(listed) : localWalk(root)
 }
 
@@ -554,34 +626,161 @@ async function localWalk(root: string): Promise<string[]> {
   return found
 }
 
-/** git, as it is, in `root`: its output and exit code; null when git is missing. */
-function runGit(root: string, args: string[]): Promise<{ out: string; code: number | null } | null> {
-  return new Promise((resolve) => {
-    const child = spawn('git', ['-C', root, ...args], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...GIT_ENV } })
+/** Reads a small regular (non-symlink) file, returning undefined if absent, linked, or oversized. */
+async function readSmallFile(path: string, limit: number): Promise<string | undefined> {
+  const info = await lstat(path).catch(() => undefined)
+  if (!info || !info.isFile() || info.size > limit) return undefined
+  return readFile(path, 'utf8').catch(() => undefined)
+}
+
+interface DiscoveredRepo {
+  workTree: string
+  gitDir: string
+  commonDir: string
+}
+
+/**
+ * Discovers the git repository containing `base` without running `git`:
+ * refuses symlinked `.git` entries and untrusted `gitdir:` pointers (allowing
+ * a `.git` file only when its target stays inside `dir` or proves bidirectional
+ * worktree linkage via `<target>/gitdir`).
+ */
+async function discoverRepo(base: string): Promise<DiscoveredRepo | null> {
+  let dir = base
+  while (true) {
+    const dotGit = join(dir, '.git')
+    const info = await lstat(dotGit).catch(() => undefined)
+    if (info) {
+      if (info.isSymbolicLink()) return null
+      if (info.isDirectory()) return { workTree: dir, gitDir: dotGit, commonDir: dotGit }
+      if (!info.isFile()) return null
+      const text = await readSmallFile(dotGit, GIT_HEAD_LIMIT)
+      const match = text && /^gitdir:\s*(.+?)\r?\n?$/.exec(text)
+      if (!match) return null
+      const target = await realpath(isAbsolute(match[1]!) ? match[1]! : resolve(dir, match[1]!)).catch(() => undefined)
+      if (!target) return null
+      const targetInfo = await lstat(target).catch(() => undefined)
+      if (!targetInfo?.isDirectory()) return null
+      const insideProject = target === dir || target.startsWith(dir + sep)
+      let validWorktree = false
+      if (!insideProject) {
+        const back = await readSmallFile(join(target, 'gitdir'), GIT_HEAD_LIMIT)
+        if (back) {
+          const backPath = back.trim()
+          const resolvedBack = await realpath(isAbsolute(backPath) ? backPath : resolve(target, backPath)).catch(() => undefined)
+          validWorktree = resolvedBack === dotGit
+        }
+      }
+      if (!insideProject && !validWorktree) return null
+      let commonDir = target
+      const common = await readSmallFile(join(target, 'commondir'), GIT_HEAD_LIMIT)
+      if (common) {
+        const commonPath = common.trim()
+        const resolvedCommon = await realpath(isAbsolute(commonPath) ? commonPath : resolve(target, commonPath)).catch(() => undefined)
+        if (!resolvedCommon) return null
+        commonDir = resolvedCommon
+      }
+      return { workTree: dir, gitDir: target, commonDir }
+    }
+    const parent = dirname(dir)
+    if (parent === dir) return null
+    dir = parent
+  }
+}
+
+/** Links `sourceDir/name` into `destDir/name`, skipping symlinks that escape `sourceDir`. */
+async function safeLink(sourceDir: string, destDir: string, name: string): Promise<void> {
+  const src = join(sourceDir, name)
+  const info = await lstat(src).catch(() => undefined)
+  if (!info) return
+  if (info.isSymbolicLink()) {
+    const real = await realpath(src).catch(() => undefined)
+    if (!real || (real !== sourceDir && !real.startsWith(sourceDir + sep))) return
+  }
+  await symlink(src, join(destDir, name)).catch(() => {})
+}
+
+/** Builds a temporary clean `GIT_DIR` shim whose `config` holds only allowlisted keys. */
+async function buildGitShim(repo: DiscoveredRepo): Promise<string | null> {
+  const head = await readSmallFile(join(repo.gitDir, 'HEAD'), GIT_HEAD_LIMIT)
+  if (head === undefined) return null
+  const rawConfig = (await readSmallFile(join(repo.commonDir, 'config'), GIT_CONFIG_LIMIT)) ?? ''
+  const shim = await mkdtemp(join(tmpdir(), 'mokaccino-git-'))
+  try {
+    await writeFile(join(shim, 'HEAD'), head, { mode: 0o600 })
+    await writeFile(join(shim, 'config'), safeGitConfig(rawConfig), { mode: 0o600 })
+    for (const name of GIT_COMMON_LINKS) await safeLink(repo.commonDir, shim, name)
+    for (const name of GIT_WORKTREE_LINKS) await safeLink(repo.gitDir, shim, name)
+    const excludeInfo = await lstat(join(repo.commonDir, 'info', 'exclude')).catch(() => undefined)
+    if (excludeInfo?.isFile()) {
+      await mkdir(join(shim, 'info'), { mode: 0o700 })
+      await symlink(join(repo.commonDir, 'info', 'exclude'), join(shim, 'info', 'exclude')).catch(() => {})
+    }
+    return shim
+  } catch {
+    await rm(shim, { recursive: true, force: true }).catch(() => {})
+    return null
+  }
+}
+
+/** git, as it is, in `cwd` with an isolated `GIT_DIR` shim and pinned `GIT_WORK_TREE`: output and exit code, or null. */
+function runGit(
+  cwd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+): Promise<{ out: string; code: number | null } | null> {
+  return new Promise((resolveDone) => {
+    const child = spawn('git', ['-C', cwd, ...args], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      env,
+    })
+    let finished = false
+    const done = (result: { out: string; code: number | null } | null) => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      resolveDone(result)
+    }
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      done(null)
+    }, GIT_TIMEOUT)
+    timer.unref()
     const chunks: Buffer[] = []
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
-    child.on('error', () => resolve(null))
-    child.on('close', (code) => resolve({ out: Buffer.concat(chunks).toString('utf8'), code }))
+    child.on('error', () => done(null))
+    child.on('close', (code) => done({ out: Buffer.concat(chunks).toString('utf8'), code }))
   })
 }
 
 /**
- * Runs git in `root`, with `gitSafety`: its output, or null when git is
- * missing or fails (not a repository).
+ * Runs git in `root` against a clean, TOCTOU-free `GIT_DIR` shim with a pinned
+ * `GIT_WORK_TREE`: git never opens the repository's `.git/config`, hooks, or
+ * `info/attributes`. Returns null when not a valid repository, git is missing,
+ * or the command fails.
  */
-export async function localGit(root: string, args: string[]): Promise<string | null> {
-  // 1: no filter named; else an older git, without --show-scope.
-  let scoped = true
-  let filters = await runGit(root, ['--no-pager', ...gitFilters(true)])
-  if (filters && filters.code !== 0 && filters.code !== 1) {
-    scoped = false
-    filters = await runGit(root, ['--no-pager', ...gitFilters(false)])
+export async function localGit(
+  root: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | null> {
+  const base = await realpath(root).catch(() => undefined)
+  if (!base) return null
+  const repo = await discoverRepo(base)
+  if (!repo) return null
+  const shim = await buildGitShim(repo)
+  if (!shim) return null
+  try {
+    const done = await runGit(base, [...GIT_SETTINGS, ...args], {
+      ...env,
+      ...GIT_ENV,
+      GIT_DIR: shim,
+      GIT_WORK_TREE: repo.workTree,
+    })
+    return done?.code === 0 ? done.out : null
+  } finally {
+    await rm(shim, { recursive: true, force: true }).catch(() => {})
   }
-  if (!filters || (filters.code !== 0 && filters.code !== 1)) return null
-  const safety = gitSafety(filters.out, scoped)
-  if (!safety) return null
-  const done = await runGit(root, [...safety, ...args])
-  return done?.code === 0 ? done.out : null
 }
 
 /** `git status --porcelain=v2 --branch -z --ignored=matching`, read. */

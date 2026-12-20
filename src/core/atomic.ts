@@ -6,20 +6,33 @@
  * mode, owner, links kept).
  */
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 /** Writes `data` as `path` (its folder made); `backup`: the file as it was kept as `<path>.bak`. */
-export async function writeAtomic(path: string, data: string | Uint8Array, options: { backup?: boolean } = {}): Promise<void> {
+export async function writeAtomic(
+  path: string,
+  data: string | Uint8Array,
+  options: { backup?: boolean; mode?: number } = {},
+): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   if (options.backup) await copyFile(path, `${path}.bak`).catch(() => undefined)
+  const existing = await stat(path).catch(() => undefined)
+  const mode = options.mode ?? (existing ? existing.mode & 0o7777 : undefined)
   // `.tmp` last: the config watcher leaves such names out.
   const temporary = `${path}.${randomUUID().slice(0, 8)}.tmp`
+  let handle: FileHandle | undefined
   try {
-    await writeFile(temporary, data)
+    handle = await open(temporary, 'wx', mode)
+    await handle.writeFile(data)
+    if (mode !== undefined) await handle.chmod(mode)
+    await handle.sync()
+    await handle.close()
+    handle = undefined
     await rename(temporary, path)
   } catch (error) {
-    await rm(temporary, { force: true })
+    await handle?.close().catch(() => undefined)
+    await rm(temporary, { force: true }).catch(() => undefined)
     throw error
   }
 }

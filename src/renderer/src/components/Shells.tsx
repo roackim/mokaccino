@@ -5,11 +5,12 @@
  * opens its output in a terminal tab, ✕ stops one that runs. Only this chat's.
  */
 import { Check, ChevronDown, ChevronRight, LoaderCircle, SquareTerminal, X } from 'lucide-solid'
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { durationText, useSeconds } from '../clock'
-import { callSummary, resultStatus } from '../tools'
+import { bashCommand, callSummary, resultStatus } from '../tools'
 import { shellRuns, type Tool } from '../transcript'
 import { ToolIcon } from './ui/ToolIcon'
+import { createDropdown } from './ui/dropdown'
 
 export function Shells(props: {
   /** The chat's bash commands, newest first. */
@@ -17,22 +18,19 @@ export function Shells(props: {
   onOpen: (call: string) => void
   onStop: (call: string) => void
 }) {
-  const [open, setOpen] = createSignal(false)
   let root!: HTMLDivElement
-  onMount(() => {
-    const outside = (event: Event) => open() && !root.contains(event.target as Node) && setOpen(false)
-    const key = (event: KeyboardEvent) => {
-      if (!open() || event.key !== 'Escape') return
-      event.preventDefault()
-      setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('keydown', key, true)
-    onCleanup(() => {
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('keydown', key, true)
-    })
+  const { open, setOpen, close, escape, focusOut } = createDropdown(() => root)
+  createEffect(() => {
+    if (!props.shells.length && open()) close(false)
   })
+  const openOutput = (id: string) => {
+    close(false)
+    props.onOpen(id)
+  }
+  const stop = (id: string) => {
+    close(false)
+    props.onStop(id)
+  }
   const runningOnes = createMemo(() => props.shells.filter(shellRuns))
   const ended = createMemo(() => props.shells.filter((tool) => !shellRuns(tool)))
   const running = () => runningOnes().length
@@ -42,7 +40,7 @@ export function Shells(props: {
   const label = () => `${running()} ${running() === 1 ? 'shell' : 'shells'}`
   return (
     <Show when={props.shells.length}>
-      <div ref={root} class="relative flex shrink-0">
+      <div ref={root} class="relative flex shrink-0" onKeyDown={escape} onFocusOut={focusOut}>
         <button
           type="button"
           class={`flex h-7 items-center gap-1.5 rounded-ui px-1.5 text-label hover:bg-hover hover:text-bright ${open() ? 'bg-hover text-bright' : running() ? 'text-doing' : 'text-muted'}`}
@@ -60,7 +58,7 @@ export function Shells(props: {
         </button>
         <Show when={open()}>
           <div class="absolute bottom-full left-0 z-30 mb-1 flex max-h-[50vh] w-[min(36rem,80vw)] flex-col overflow-y-auto rounded-box border border-edge bg-panel p-1 font-mono text-small shadow-lg shadow-black">
-            <For each={runningOnes()}>{(tool) => <Row tool={tool} onOpen={props.onOpen} onStop={props.onStop} />}</For>
+            <For each={runningOnes()}>{(tool) => <Row tool={tool} onOpen={openOutput} onStop={stop} />}</For>
             <Show when={ended().length}>
               <Show when={runningOnes().length}>
                 <div class="mx-2 my-1 border-t border-line" />
@@ -77,7 +75,7 @@ export function Shells(props: {
                 {ended().length} finished
               </button>
               <Show when={!folded()}>
-                <For each={ended()}>{(tool) => <Row tool={tool} onOpen={props.onOpen} onStop={props.onStop} />}</For>
+                <For each={ended()}>{(tool) => <Row tool={tool} onOpen={openOutput} onStop={stop} />}</For>
               </Show>
             </Show>
           </div>
@@ -89,9 +87,7 @@ export function Shells(props: {
 
 /** The command as the row shows it: without a leading `cd <folder> &&` (the project's, usually), nor "(background)" (its job says it). */
 function shown(args: string): string {
-  return callSummary('bash', args)
-    .replace(/^cd\s+\S+\s*&&\s*/, '')
-    .replace(/ \(background\)$/, '')
+  return bashCommand(args).replace(/^cd\s+\S+\s*&&\s*/, '')
 }
 
 /** A shell, as its bash line in the chat: icon and name in its tone, the command, how it stands. */

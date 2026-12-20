@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-solid'
-import { createEffect, createSignal, For, Index, on, onCleanup, Show, untrack } from 'solid-js'
+import { createEffect, createSignal, For, Index, on, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { paint } from './ui/paint'
 
 /** One step of the tour: what it points at, what it says, and when it is done (by doing it). */
@@ -30,10 +30,15 @@ export interface TourStep {
 const same = (one: DOMRect | undefined, other: DOMRect | undefined): boolean =>
   !!one && !!other && one.x === other.x && one.y === other.y && one.width === other.width && one.height === other.height
 
+interface Viewport {
+  w: number
+  h: number
+}
+
 /** An SVG path for the hole around `box`: its rounded rectangle, padded. */
-function hole(box: DOMRect): string {
+function hole(box: DOMRect, viewport: Viewport): string {
   const r = 6
-  const { x, y, w, h } = frame(box)
+  const { x, y, w, h } = frame(box, viewport)
   return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`
 }
 
@@ -45,12 +50,12 @@ const PAD = 6
  * icon), just inside a large one (a panel, whose edges touch the
  * window's and its neighbours'); never past the window.
  */
-function frame(box: DOMRect): { x: number; y: number; w: number; h: number } {
-  const pad = box.height > window.innerHeight / 2 || box.width > window.innerWidth / 2 ? -2 : 3
+function frame(box: DOMRect, viewport: Viewport): { x: number; y: number; w: number; h: number } {
+  const pad = box.height > viewport.h / 2 || box.width > viewport.w / 2 ? -2 : 3
   const x = Math.max(2, box.left - pad)
   const y = Math.max(2, box.top - pad)
-  const right = Math.min(window.innerWidth - 2, box.right + pad)
-  const bottom = Math.min(window.innerHeight - 2, box.bottom + pad)
+  const right = Math.min(viewport.w - 2, box.right + pad)
+  const bottom = Math.min(viewport.h - 2, box.bottom + pad)
   return { x, y, w: right - x, h: bottom - y }
 }
 const GAP = 12
@@ -87,6 +92,7 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
 
   const [rect, setRect] = createSignal<DOMRect>()
   const [extra, setExtra] = createSignal<DOMRect[]>([])
+  const [viewport, setViewport] = createSignal<Viewport>({ w: window.innerWidth, h: window.innerHeight })
   /** Everything lit, the main target first. */
   const lit = () => (rect() ? [rect()!, ...extra().filter((box) => !same(box, rect()))] : extra())
   /**
@@ -105,35 +111,59 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
     const more = (now?.also ?? []).map((selector) => document.querySelector(selector)).filter((element) => element?.getClientRects().length).map((element) => element!.getBoundingClientRect())
     setExtra((before) => (more.length === before.length && more.every((one, at) => same(one, before[at])) ? before : more))
   }
-  // What it points at moves (a panel opens, the window is resized): followed.
-  const timer = setInterval(measure, 150)
-  onCleanup(() => clearInterval(timer))
+  // What it points at moves: poll only while the window is usable, plus explicit resize/scroll events.
+  const timer = setInterval(() => {
+    if (document.hasFocus() && !document.hidden) measure()
+  }, 150)
+  const resize = () => {
+    setViewport({ w: window.innerWidth, h: window.innerHeight })
+    measure()
+  }
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || covered()) return
+    event.preventDefault()
+    event.stopPropagation()
+    props.onClose()
+  }
+  onMount(() => {
+    window.addEventListener('resize', resize)
+    window.addEventListener('scroll', measure, true)
+    document.addEventListener('keydown', escape, true)
+  })
+  onCleanup(() => {
+    clearInterval(timer)
+    window.removeEventListener('resize', resize)
+    window.removeEventListener('scroll', measure, true)
+    document.removeEventListener('keydown', escape, true)
+  })
   createEffect(() => (step(), measure()))
 
   /** The card: under what is pointed at, else above it; nothing pointed at: at the bottom, centered. */
   const place = (element: HTMLElement) => {
     createEffect(() => {
+      if (covered()) return
       const box = rect()
-      const width = Math.min(CARD, window.innerWidth - 2 * GAP)
+      const view = viewport()
+      const width = Math.min(CARD, view.w - 2 * GAP)
       element.style.setProperty('width', `${width}px`)
       if (!box) {
-        element.style.setProperty('left', `${(window.innerWidth - width) / 2}px`)
+        element.style.setProperty('left', `${(view.w - width) / 2}px`)
         element.style.setProperty('top', 'auto')
         element.style.setProperty('bottom', '48px')
         return
       }
       const height = element.offsetHeight || 160
       // Tall (a panel): beside it, on the side with room.
-      if (box.height > window.innerHeight / 2) {
-        const left = box.left - PAD - GAP - width >= GAP ? box.left - PAD - GAP - width : Math.min(box.right + PAD + GAP, window.innerWidth - width - GAP)
+      if (box.height > view.h / 2) {
+        const left = box.left - PAD - GAP - width >= GAP ? box.left - PAD - GAP - width : Math.min(box.right + PAD + GAP, view.w - width - GAP)
         element.style.setProperty('left', `${left}px`)
-        element.style.setProperty('top', `${Math.min(box.top + 48, window.innerHeight - height - GAP)}px`)
+        element.style.setProperty('top', `${Math.min(box.top + 48, view.h - height - GAP)}px`)
         element.style.setProperty('bottom', 'auto')
         return
       }
       const below = box.bottom + PAD + GAP
-      const top = below + height < window.innerHeight ? below : Math.max(GAP, box.top - PAD - GAP - height)
-      const left = Math.min(Math.max(GAP, box.left + box.width / 2 - width / 2), window.innerWidth - width - GAP)
+      const top = below + height < view.h ? below : Math.max(GAP, box.top - PAD - GAP - height)
+      const left = Math.min(Math.max(GAP, box.left + box.width / 2 - width / 2), view.w - width - GAP)
       element.style.setProperty('left', `${left}px`)
       element.style.setProperty('top', `${top}px`)
       element.style.setProperty('bottom', 'auto')
@@ -160,7 +190,11 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
           <Show when={!covered() && lit().length}>
             {/* The dim, a hole over each thing lit; an outline around each. */}
             <svg class="pointer-events-none fixed inset-0 z-30 size-full" aria-hidden="true">
-              <path fill-rule="evenodd" fill="rgb(0 0 0 / 0.6)" d={`M0 0H${window.innerWidth}V${window.innerHeight}H0Z ${lit().map(hole).join(' ')}`} />
+              <path
+                fill-rule="evenodd"
+                fill="rgb(0 0 0 / 0.6)"
+                d={`M0 0H${viewport().w}V${viewport().h}H0Z ${lit().map((box) => hole(box, viewport())).join(' ')}`}
+              />
             </svg>
             {/* By place, not by box: an outline moves (slides to the next icon), it is not drawn anew. */}
             <Index each={lit()}>
@@ -169,10 +203,10 @@ export function Tour(props: { steps: TourStep[]; at: string; onStep: (id: string
                   class="pointer-events-none fixed z-30 rounded-ui outline-2 outline-accent transition-[left,top,width,height] duration-150"
                   aria-hidden="true"
                   ref={(element) => {
-                    paint(element, 'left', () => `${frame(box()).x}px`)
-                    paint(element, 'top', () => `${frame(box()).y}px`)
-                    paint(element, 'width', () => `${frame(box()).w}px`)
-                    paint(element, 'height', () => `${frame(box()).h}px`)
+                    paint(element, 'left', () => `${frame(box(), viewport()).x}px`)
+                    paint(element, 'top', () => `${frame(box(), viewport()).y}px`)
+                    paint(element, 'width', () => `${frame(box(), viewport()).w}px`)
+                    paint(element, 'height', () => `${frame(box(), viewport()).h}px`)
                   }}
                 />
               )}

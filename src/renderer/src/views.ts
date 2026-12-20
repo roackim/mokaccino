@@ -106,6 +106,27 @@ export interface DiffRow {
   text: string
 }
 
+/** Lines added and removed across all hunks of a unified diff. */
+export function diffStats(diff: string): { added: number; removed: number } {
+  let added = 0
+  let removed = 0
+  let inHunk = false
+  for (const line of diff.split('\n')) {
+    if (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(line)) {
+      inHunk = true
+    } else if (!inHunk) {
+      continue
+    } else if (line.startsWith('+')) {
+      added++
+    } else if (line.startsWith('-')) {
+      removed++
+    } else if (!line.startsWith(' ') && !line.startsWith('\\')) {
+      inHunk = false
+    }
+  }
+  return { added, removed }
+}
+
 /** git's unified diff of one file as rows; headers dropped, a gap row between hunks. */
 export function diffRows(diff: string): DiffRow[] {
   const rows: DiffRow[] = []

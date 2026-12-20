@@ -246,9 +246,9 @@ export class Moka {
     return this.bareFiles(root)
   }
 
-  /** The files with git on the host (with `gitSafety`), else a walk. */
+  /** The files with git on the host (against an isolated GIT_DIR shim), else a walk. */
   protected bareFiles(root: string): Promise<string[]> {
-    return localFiles(root)
+    return localFiles(root, this.env)
   }
 
   /** A file of a project where moka runs: its bytes, unless too big (never outside `root`). */
@@ -268,21 +268,22 @@ export class Moka {
 
   /**
    * git in a project where moka runs (status, diff, show): its output; null
-   * when not a repository. On the project's machine, with `gitSafety`,
-   * whether the project has a sandbox or not (FOUNDATIONAL_DECISIONS.md,
-   * 2026-12-16): nothing its config names runs (a sandboxed agent can write
-   * `.git/config`), and a call costs git's own few ms. Through moka, in the
-   * sandbox's container, it cost 0.15 to 0.3 s each, and protected nothing
-   * more: a stopped container already fell back to this.
+   * when not a repository. On the project's machine, against an isolated
+   * GIT_DIR shim, whether the project has a sandbox or not
+   * (FOUNDATIONAL_DECISIONS.md, 2026-12-16): git never opens the repository's
+   * `.git/config` (a sandboxed agent can write it), and a call costs git's own
+   * few ms. Through moka, in the sandbox's container, it cost 0.15 to 0.3 s
+   * each, and protected nothing more: a stopped container already fell back to
+   * this.
    */
   async projectGit(root: string, args: string[]): Promise<string | null> {
     await this.ready()
     return this.bareGit(root, args)
   }
 
-  /** git on the machine, with `gitSafety`. */
+  /** git on the machine, against an isolated GIT_DIR shim. */
   protected bareGit(root: string, args: string[]): Promise<string | null> {
-    return localGit(root, args)
+    return localGit(root, args, this.env)
   }
 
   /**
@@ -302,10 +303,11 @@ export class Moka {
     return value
   }
 
-  /** A project's sandboxes and their containers (`moka sandbox status`): running or not, current or outdated, ports. */
-  async sandboxStatus(root: string): Promise<SandboxRun[]> {
+  /** A project's sandboxes (or one named) and their containers (`moka sandbox status`): running or not, current or outdated, ports. */
+  async sandboxStatus(root: string, sandbox?: string): Promise<SandboxRun[]> {
     await this.ready()
-    const { code, stdout, stderr } = await this.runMoka(['sandbox', 'status', '--json'], root, STATUS_TIME)
+    const args = ['sandbox', 'status', ...(sandbox === undefined ? [] : [sandbox]), '--json']
+    const { code, stdout, stderr } = await this.runMoka(args, root, STATUS_TIME)
     if (code !== 0) throw new Error(lastLine(stderr) || `moka sandbox status exited (${code})`)
     return readSandboxRuns(stdout)
   }
@@ -342,6 +344,7 @@ export class Moka {
   /** Runs `moka <args>` in `cwd` to its end (killed after `time` ms, if given): what it wrote, its code. */
   private async runMoka(args: string[], cwd: string, time?: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
     const child = this.spawn(args, cwd)
+    child.stdin.on('error', () => {})
     child.stdin.end()
     let stdout = ''
     let stderr = ''
@@ -415,6 +418,8 @@ export class Moka {
   /** Starts `moka <args>` in `cwd`, with its three standard streams piped. */
   spawn(args: string[], cwd: string): ChildProcessWithoutNullStreams {
     const [executable, ...prefix] = this.command
-    return spawn(executable!, [...prefix, ...args], { cwd, env: this.env, stdio: 'pipe' })
+    const child = spawn(executable!, [...prefix, ...args], { cwd, env: this.env, stdio: 'pipe' })
+    child.stdin.on('error', () => {})
+    return child
   }
 }

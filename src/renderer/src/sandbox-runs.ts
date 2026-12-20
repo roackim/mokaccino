@@ -14,7 +14,7 @@ import { api } from './api'
 const [runs, setRuns] = createStore<Record<string, SandboxRun[]>>({})
 /** The projects read, or being read. */
 const asked = new Set<string>()
-const reading = new Map<string, Promise<void>>()
+const reading = new Map<string, { project: Project; dirty: boolean; promise: Promise<void> }>()
 
 /** `project`'s sandboxes as they run; read once, when first asked (undefined until then). */
 function sandboxRuns(project: Project): SandboxRun[] | undefined {
@@ -31,16 +31,30 @@ export function readSandboxRuns(project: Project): Promise<void> {
   const key = projectKey(project)
   asked.add(key)
   const now = reading.get(key)
-  const next = (now ?? Promise.resolve())
-    .then(() => api.sandboxStatus(project))
-    .then(
-      (list) => void setRuns(key, list),
-      () => undefined,
-    )
-    .finally(() => {
-      if (reading.get(key) === next) reading.delete(key)
-    })
-  reading.set(key, next)
+  if (now) {
+    now.project = project
+    now.dirty = true
+    return now.promise
+  }
+  const state = { project, dirty: false, promise: Promise.resolve() }
+  const next = (async () => {
+    try {
+      do {
+        state.dirty = false
+        asked.add(key)
+        try {
+          const list = await api.sandboxStatus(state.project)
+          setRuns(key, list)
+        } catch {
+          asked.delete(key)
+        }
+      } while (state.dirty)
+    } finally {
+      if (reading.get(key) === state) reading.delete(key)
+    }
+  })()
+  state.promise = next
+  reading.set(key, state)
   return next
 }
 

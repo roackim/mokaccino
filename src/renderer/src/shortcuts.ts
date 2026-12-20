@@ -11,6 +11,9 @@ export interface KeyPress {
   code: string
   ctrlKey: boolean
   shiftKey: boolean
+  altKey?: boolean
+  metaKey?: boolean
+  defaultPrevented?: boolean
   /** Where it was pressed (an element). */
   target?: unknown
   preventDefault: () => void
@@ -28,19 +31,24 @@ export function pressed(event: KeyPress, keys: string): boolean {
   const key = parts.pop()!
   const ctrl = parts.includes('Ctrl')
   const shift = parts.includes('Shift')
+  const alt = parts.includes('Alt')
+  const meta = parts.includes('Meta')
   const any = parts.includes('Any')
   if (event.ctrlKey !== ctrl) return false
+  if (Boolean(event.altKey) !== alt) return false
+  if (Boolean(event.metaKey) !== meta) return false
   if (!any && event.shiftKey !== shift) return false
   if (key.startsWith('[') && key.endsWith(']')) return event.code === key.slice(1, -1)
   return event.key.toLowerCase() === key.toLowerCase()
 }
 
-/** The first shortcut `event` is: run, its default prevented when taken. True when one took it. */
+/** The first shortcut that takes `event`: run, its default prevented. True when one took it. */
 export function runShortcuts(event: KeyPress, table: Shortcut[]): boolean {
   for (const shortcut of table) {
+    if (event.defaultPrevented) return false
     const keys = Array.isArray(shortcut.keys) ? shortcut.keys : [shortcut.keys]
     if (!keys.some((one) => pressed(event, one))) continue
-    if (shortcut.run(event) === false) return false
+    if (shortcut.run(event) === false) continue
     event.preventDefault()
     return true
   }

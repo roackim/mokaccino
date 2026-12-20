@@ -75,7 +75,7 @@ describe('the app', () => {
     expect(await ui.evaluate<string>(`document.querySelector('main').innerText`)).toContain('New session')
     // Home and back to it: still no tab (none opened for it, not its last chat).
     await ui.key('0', 'Digit0', 48, CTRL)
-    await ui.until(`!document.querySelector('[role=tab], [aria-label^="Close "]') && document.body.innerText.includes('Get started') || document.querySelector('[aria-label="New session in alpha"]')`)
+    await ui.until(`!document.querySelector('[role=tab], [aria-label^="Close "]') && document.querySelector('main [role="img"][aria-label="mokaccino"]')`)
     await ui.evaluate(`document.querySelector('[aria-expanded][title$="alpha"]').click()`)
     await ui.sleep(500)
     expect(await ui.evaluate(`!!document.querySelector('textarea')`)).toBe(false)

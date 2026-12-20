@@ -57,6 +57,33 @@ function everything(folder: string): string {
   return all
 }
 
+/** A fake ssh that records a `moka` or `terminal` request line, delegating every other call. */
+function captureSsh(file: string): string {
+  const wrapper = join(home, 'capture-ssh')
+  const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
+  writeFileSync(
+    wrapper,
+    `#!/bin/sh
+case "$*" in
+  *"/start"*)
+    IFS= read -r first || true
+    case "$first" in
+      *'"op":"moka"'*|*'"op":"terminal"'*)
+        printf '%s\\n' "$first" > ${quote(file)}
+        cat >/dev/null
+        exit 0
+        ;;
+      *) { printf '%s\\n' "$first"; cat; } | exec ${quote(SSH[0]!)} "$@" ;;
+    esac
+    ;;
+  *) exec ${quote(SSH[0]!)} "$@" ;;
+esac
+`,
+    { mode: 0o755 },
+  )
+  return wrapper
+}
+
 // Pure: run with or without the bundle.
 describe('a host name', () => {
   it('takes a host name, never an option', () => {
@@ -135,6 +162,94 @@ describe.skipIf(!existsSync(join(BUNDLE, 'start')))('a remote host', () => {
       'api_key = "$MOKACCINO_KEY_FAKE"',
     )
     expect(everything(home)).not.toContain(KEY)
+  })
+
+  it('never writes a literal key when servers.toml cannot be parsed', async () => {
+    const config = env.moka.env['MOKA_CONFIG_DIR']!
+    writeFileSync(join(config, 'servers.toml'), `[servers.fake\napi_key = "${KEY}"\n`)
+    await remote().ready()
+    expect(everything(home)).not.toContain(KEY)
+    expect(readFileSync(join(home, '.mokaccino-server', 'config', 'servers.toml'), 'utf8')).not.toContain('api_key')
+  })
+
+  it('scrubs MCP secrets and ignores references in comments', async () => {
+    const config = env.moka.env['MOKA_CONFIG_DIR']!
+    const servers = readFileSync(join(config, 'servers.toml'), 'utf8')
+    writeFileSync(join(config, 'servers.toml'), `# api_key = "$SECRET_VAR"\n${servers}`)
+    writeFileSync(
+      join(config, 'mcp.toml'),
+      '[servers.mine]\ntype = "http"\nurl = "https://example.test"\n\n' +
+        '[servers.mine.headers]\nAuthorization = "Bearer mcp-secret"\n\n' +
+        '[servers.mine.env]\nTOKEN = "env-secret"\n',
+    )
+    const captured = join(home, 'moka-request.json')
+    const moka = new RemoteMoka({
+      host: 'buddy',
+      bundle: BUNDLE,
+      ssh: [captureSsh(captured)],
+      env: { ...env.moka.env, FAKE_SSH_HOME: home, SECRET_VAR: 'do-not-forward' },
+    })
+    remotes.push(moka)
+    await moka.ready()
+    expect(everything(home)).not.toContain('mcp-secret')
+    expect(everything(home)).not.toContain('env-secret')
+    const mcp = readFileSync(join(home, '.mokaccino-server', 'config', 'mcp.toml'), 'utf8')
+    expect(mcp).toContain('$MOKACCINO_MCP_')
+    expect(mcp).not.toContain('Bearer mcp-secret')
+    const child = moka.spawn([], env.project)
+    await vi.waitFor(() => expect(existsSync(captured)).toBe(true))
+    const request = JSON.parse(readFileSync(captured, 'utf8')) as { env?: Record<string, string> }
+    expect(request.env?.['SECRET_VAR']).toBeUndefined()
+    expect(JSON.stringify(request)).not.toContain('do-not-forward')
+    child.kill()
+  })
+
+  it('keeps templated MCP headers and forwards their variables', async () => {
+    const config = env.moka.env['MOKA_CONFIG_DIR']!
+    writeFileSync(
+      join(config, 'mcp.toml'),
+      '[servers.mine]\ntype = "http"\nurl = "https://example.test"\n\n' +
+        '[servers.mine.headers]\nAuthorization = "Bearer $TOKEN"\n',
+    )
+    const captured = join(home, 'templated-mcp.json')
+    const moka = new RemoteMoka({
+      host: 'buddy',
+      bundle: BUNDLE,
+      ssh: [captureSsh(captured)],
+      env: { ...env.moka.env, FAKE_SSH_HOME: home, TOKEN: 'token-value' },
+    })
+    remotes.push(moka)
+    await moka.ready()
+    const mcp = readFileSync(join(home, '.mokaccino-server', 'config', 'mcp.toml'), 'utf8')
+    expect(mcp).toContain('Bearer $TOKEN')
+    expect(mcp).not.toContain('$MOKACCINO_MCP_')
+    expect(everything(home)).not.toContain('token-value')
+    const child = moka.spawn([], env.project)
+    await vi.waitFor(() => expect(existsSync(captured)).toBe(true))
+    const request = JSON.parse(readFileSync(captured, 'utf8')) as { env?: Record<string, string> }
+    expect(request.env?.['TOKEN']).toBe('token-value')
+    child.kill()
+  })
+
+  it('does not send API keys to a sandbox terminal', async () => {
+    const config = env.moka.env['MOKA_CONFIG_DIR']!
+    const servers = readFileSync(join(config, 'servers.toml'), 'utf8')
+    writeFileSync(join(config, 'servers.toml'), servers.replace('[servers.fake]\n', '[servers.fake]\napi_key = "$FAKE_KEY"\n'))
+    const captured = join(home, 'terminal-request.json')
+    const moka = new RemoteMoka({
+      host: 'buddy',
+      bundle: BUNDLE,
+      ssh: [captureSsh(captured)],
+      env: { ...env.moka.env, FAKE_SSH_HOME: home, FAKE_KEY: KEY },
+    })
+    remotes.push(moka)
+    await moka.ready()
+    const child = await moka.terminal(env.project, 90, 20, 'box')
+    await vi.waitFor(() => expect(existsSync(captured)).toBe(true))
+    const request = JSON.parse(readFileSync(captured, 'utf8')) as { env?: Record<string, string> }
+    expect(request.env?.['FAKE_KEY']).toBeUndefined()
+    expect(JSON.stringify(request)).not.toContain(KEY)
+    child.kill()
   })
 
   it("gives moka the host's login environment, the keys over it", async () => {

@@ -6,7 +6,7 @@ import { tempFolder } from './temp'
 import { checkSandboxes, readSandboxes, writeSandboxes } from '../src/core/moka-files'
 import { Moka } from '../src/core/moka'
 import type { SandboxEntry } from '../src/shared'
-import { buildCommand, sandboxCommand, sandboxPicture, shellLine } from '../src/core/sandbox-view'
+import { buildCommand, buildStarter, isContainer, shellLine } from '../src/shared/sandbox-view'
 import { MOKA_COMMAND } from './moka-env'
 
 const temp = () => tempFolder('sandboxes')
@@ -65,7 +65,7 @@ describe('sandbox files', () => {
     expect(errors.join('\n')).toMatch(/odd\.toml: type is/)
   })
 
-  it('are written only when they change; a removed one is set aside, a broken one left alone', async () => {
+  it.skipIf(!MOKA_COMMAND)('are written only when they change; a removed one is set aside, a broken one left alone', async () => {
     const folder = temp()
     mkdirSync(join(folder, 'sandboxes'))
     const kept = '# hand-written\ntype = "bubblewrap"\n'
@@ -129,32 +129,31 @@ describe('sandbox files', () => {
     expect(() => checkSandboxes([local, local])).toThrow('in one project')
     expect(() => checkSandboxes([sandbox({ type: 'vm' as never })])).toThrow('type')
     expect(() => checkSandboxes([sandbox({ image: 'a b' })])).toThrow('spaces')
+    expect(() => checkSandboxes([sandbox({ image: '-evil' })])).toThrow('image')
+    expect(() => checkSandboxes([sandbox({ image: 'a\nb' })])).toThrow('image')
+    expect(() => checkSandboxes([sandbox({ dockerfile: 'a\0b' })])).toThrow('dockerfile')
     expect(() => checkSandboxes([sandbox({ scope: 'local', project: '../x' })])).toThrow('project')
     expect(() => checkSandboxes([sandbox({ rest: { type: 'x' } })])).toThrow('rest')
   })
 
-  it('write a local one only in a project moka knows', async () => {
+  it('write a local one only in a project moka knows, before writing any file', async () => {
     const folder = temp()
-    await expect(writeSandboxes(folder, [sandbox({ scope: 'local', project: 'nope_0000' })])).rejects.toThrow('no such project')
+    await expect(
+      writeSandboxes(folder, [sandbox({ name: 'valid' }), sandbox({ scope: 'local', project: 'nope_0000' })]),
+    ).rejects.toThrow('no such project')
+    expect(() => readFileSync(join(folder, 'sandboxes', 'valid.toml'))).toThrow()
   })
 })
 
 describe('what a sandbox means', () => {
-  it("is moka's command, read from the file", () => {
-    const podman = sandbox({ type: 'podman', image: 'moka-py', run_args: ['--userns=keep-id'] })
-    const argv = sandboxCommand(podman)
-    expect(argv.slice(0, 2)).toEqual(['podman', 'run'])
-    expect(argv).toContain('--network=none')
-    // run_args go after moka's own flags, before the mounts and the image.
-    expect(argv.indexOf('--userns=keep-id')).toBeGreaterThan(argv.indexOf('--network=none'))
-    expect(argv.indexOf('--userns=keep-id')).toBeLessThan(argv.indexOf('moka-py'))
-    expect(sandboxCommand({ ...podman, image: '', network: true })).not.toContain('--network=none')
-    expect(sandboxCommand({ ...podman, image: '' })).toContain('python:3.12-slim')
-    const bwrap = sandboxCommand(sandbox({ run_args: ['--ro-bind', '/opt/x', '/opt/x'] }))
-    expect(bwrap[0]).toBe('bwrap')
-    expect(bwrap).toContain('--unshare-net')
-    expect(bwrap.indexOf('/opt/x')).toBeLessThan(bwrap.indexOf('--'))
+  it('quotes a shell line, recognizes containers, and starts a build file', () => {
     expect(shellLine(['echo', "it's", 'a b'])).toBe(`echo 'it'\\''s' 'a b'`)
+    expect(shellLine(['podman', 'build', '-t', 'foo>bar', '-f', '$(id)'])).toBe(`podman build -t 'foo>bar' -f '$(id)'`)
+    expect(isContainer('podman')).toBe(true)
+    expect(isContainer('docker')).toBe(true)
+    expect(isContainer('bubblewrap')).toBe(false)
+    expect(buildStarter('py')).toContain('# build it from the Sandboxes panel, or ask the agent.')
+    expect(buildStarter('py')).toContain('FROM python:3.12-slim\n')
   })
 
   it('builds from the file next to it', () => {
@@ -163,30 +162,6 @@ describe('what a sandbox means', () => {
     ])
     expect(buildCommand(sandbox({ type: 'podman', image: 'moka-py' }), '/c')).toBeUndefined()
     expect(buildCommand(sandbox(), '/c')).toBeUndefined()
-  })
-
-  it('says what the tools see, from the runtime flags', () => {
-    const container = sandboxPicture(
-      sandbox({
-        type: 'docker',
-        image: 'img',
-        run_args: ['-v', '/data:/data:ro', '--env', 'A=1', '-e', 'B', '--memory', '4g', '--network=host', '--weird', 'x', '--cpus=2'],
-      }),
-    )
-    expect(container.files).toContainEqual({ path: '/data', from: '/data', access: 'read-only', added: true })
-    expect(container.files[0]).toEqual({ path: '/workspace', from: 'the project folder', access: 'read-write' })
-    expect(container.environment.set).toEqual([{ name: 'A', value: '1' }, { name: 'B' }])
-    expect(container.limits).toEqual([{ what: 'Memory', value: '4g' }, { what: 'CPUs', value: '2' }])
-    expect(container.network.on).toBe(true)
-    expect(container.network.how).toContain('host')
-    expect(container.other).toEqual([['--weird', 'x']])
-
-    const bwrap = sandboxPicture(sandbox({ run_args: ['--bind', '/src', '/src', '--setenv', 'X', 'y', '--share-net'] }))
-    expect(bwrap.files).toContainEqual({ path: '/src', from: '/src', access: 'read-write', added: true })
-    expect(bwrap.files.find((seen) => seen.path === '/usr')?.access).toBe('read-only')
-    expect(bwrap.environment.set).toEqual([{ name: 'X', value: 'y' }])
-    expect(bwrap.network.on).toBe(true)
-    expect(sandboxPicture(sandbox()).network.on).toBe(false)
   })
 
   it("write a project's copy of a global one beside it, and remove only what is gone", async () => {

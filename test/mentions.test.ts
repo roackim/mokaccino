@@ -1,6 +1,6 @@
-/** `@path` mentions: finding the one being typed, ranking files, inserting, stripping on send. */
+/** `@path` mentions: finding, tokenizing, ranking files, and inserting. */
 import { describe, expect, it } from 'vitest'
-import { dropMention, insertMention, mentionAt, rank, unmention } from '../src/renderer/src/mentions'
+import { dropMention, hasMention, insertMention, mentionAt, mentionSegments, rank } from '../src/renderer/src/mentions'
 
 describe('mentions', () => {
   it('are found at the cursor, after a space or at the start', () => {
@@ -18,10 +18,36 @@ describe('mentions', () => {
     expect(insertMention('@my', 0, 3, 'my notes.md')).toEqual({ text: "@'my notes.md' ", cursor: 15 })
   })
 
-  it('become plain paths on send, as moka does', () => {
-    expect(unmention('read @src/main.ts, then @docs/.')).toBe('read src/main.ts, then docs/.')
-    expect(unmention("open @'my notes.md' now")).toBe("open 'my notes.md' now")
-    expect(unmention('mail me@home.com')).toBe('mail me@home.com')
+  it('splits into plain text and complete mention spans, without trailing punctuation', () => {
+    const text = 'read @src/main.ts, then @docs/.'
+    expect(mentionSegments(text)).toEqual([
+      { text: 'read ' },
+      { text: '@src/main.ts', mention: true },
+      { text: ', then ' },
+      { text: '@docs/', mention: true },
+      { text: '.' },
+    ])
+    expect(mentionSegments(text).map((part) => part.text).join('')).toBe(text)
+    expect(mentionSegments('')).toEqual([])
+  })
+
+  it('tokenizes quoted paths and escaped spaces, but not email addresses', () => {
+    expect(mentionSegments("open @'my notes.md' and @\"other file.ts\" now")).toEqual([
+      { text: 'open ' },
+      { text: "@'my notes.md'", mention: true },
+      { text: ' and ' },
+      { text: '@"other file.ts"', mention: true },
+      { text: ' now' },
+    ])
+    expect(mentionSegments(String.raw`open @my\ file.md now`)).toEqual([
+      { text: 'open ' },
+      { text: String.raw`@my\ file.md`, mention: true },
+      { text: ' now' },
+    ])
+    expect(mentionSegments('mail me@home.com')).toEqual([{ text: 'mail me@home.com' }])
+    expect(hasMention('mail me@home.com')).toBe(false)
+    expect(hasMention('mail me@home.com or @home')).toBe(true)
+    expect(hasMention('plain text')).toBe(false)
   })
 
   it('rank file names that start with the query first, then close matches', () => {
@@ -31,6 +57,11 @@ describe('mentions', () => {
     expect(rank(paths, 'srcmain')[0]).toBe('src/main.ts')
     expect(rank(paths, 'zzz')).toEqual([])
     expect(rank(paths, '').slice(0, 4)).toEqual(['docs/', 'src/', 'README.md', 'scripts/make.sh'])
+  })
+
+  it('keeps an exact file match but hides the folder being drilled into', () => {
+    expect(rank(['README.md', 'package.json', 'package-lock.json'], 'package.json')[0]).toBe('package.json')
+    expect(rank(['src/', 'src/a.ts'], 'src/')).toEqual(['src/a.ts'])
   })
 })
 

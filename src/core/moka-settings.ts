@@ -14,6 +14,7 @@ import {
   checkRoles,
   checkSandboxes,
   checkServers,
+  canonical,
   CONTEXT_FILE,
   contextToml,
   ensureMokaProject,
@@ -47,6 +48,7 @@ export interface MokaSettingsOptions {
 
 export class MokaSettings {
   private statusAsked?: { at: number; status: Promise<MokaStatus> }
+  private saving: Promise<void> = Promise.resolve()
 
   constructor(private readonly options: MokaSettingsOptions) {}
 
@@ -105,6 +107,15 @@ export class MokaSettings {
    * part as now on disk, the base of the next save.
    */
   async save(part: unknown, value: unknown, base?: unknown): Promise<{ problems: ConfigProblem[]; part: MokaParts[keyof MokaParts] }> {
+    const run = this.saving.then(() => this.savePart(part, value, base))
+    this.saving = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
+  }
+
+  private async savePart(part: unknown, value: unknown, base?: unknown): Promise<{ problems: ConfigProblem[]; part: MokaParts[keyof MokaParts] }> {
     const { folder, moka } = this.options
     await moka.ready()
     // Compared as data, keys in any order (the window's store may keep another order than the file's).
@@ -119,6 +130,7 @@ export class MokaSettings {
     } else if (part === 'sandboxes') this.options.sandboxesChanged(await writeSandboxes(folder, checkSandboxes(value)))
     else throw new Error('unknown part')
     if (part !== 'sandboxes') this.options.configChanged()
+    this.statusAsked = undefined
     return { problems: await this.check(), part: await this.part(part) }
   }
 
@@ -146,7 +158,9 @@ export class MokaSettings {
     if (!fresh && this.statusAsked && Date.now() - this.statusAsked.at < STATUS_KEPT) return this.statusAsked.status
     const status = this.readStatus()
     this.statusAsked = { at: Date.now(), status }
-    status.catch(() => (this.statusAsked = undefined))
+    status.catch(() => {
+      if (this.statusAsked?.status === status) this.statusAsked = undefined
+    })
     return status
   }
 
@@ -182,13 +196,4 @@ export class MokaSettings {
       ...(listed.error && !reached.length && servers.servers.length ? { failure: listed.error } : {}),
     }
   }
-}
-
-/** `value` as JSON with every object's keys sorted: the same data, the same text. */
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_, inner: unknown) =>
-    inner && typeof inner === 'object' && !Array.isArray(inner)
-      ? Object.fromEntries(Object.entries(inner as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : inner,
-  )
 }

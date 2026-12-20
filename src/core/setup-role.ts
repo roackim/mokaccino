@@ -64,6 +64,7 @@ Allowed keys, and no others:
 - \`dockerfile\` (containers): what \`image\` is built from, next to the file: \`"<name>.Containerfile"\` for podman, \`"<name>.Dockerfile"\` for docker.
 - \`description\`: one line, shown in the sandbox picker.
 - \`network\`: true or false (default false).
+- \`base_args\`: moka's default runtime flags replaced, as a list of strings.
 - \`run_args\`: runtime flags appended last, as a list of strings. Mounts: \`"-v", "/host/path:/path:ro"\` (containers) or \`"--ro-bind", "/host/path", "/path"\` (bubblewrap); a mount's host path must already exist. Environment: \`"--env", "NAME=value"\`. Limits: \`"--memory", "4g"\`, \`"--pids-limit", "4096"\`. Rootless podman: \`"--userns=keep-id"\` makes files written in /workspace the user's. Ports: \`"-p", "127.0.0.1:8100:8100"\` publishes one to the host (the sandbox's chats and terminals share one container per project).
 - \`instructions\`: told to the model while the sandbox is active (what is installed, what is not reachable).
 

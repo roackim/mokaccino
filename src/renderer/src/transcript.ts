@@ -4,7 +4,17 @@
  * same ones). `fold` mutates: the window runs it inside a Solid store's
  * `produce`, tests on a plain object.
  */
-import { backgroundJob, type Answer, type ImageShown, type Numbered, type Question, type Status, type ToolOutcome } from '../../shared'
+import {
+  backgroundJob,
+  IMAGE_TYPES,
+  type Answer,
+  type ImageShown,
+  type Numbered,
+  type PastedImage,
+  type Question,
+  type Status,
+  type ToolOutcome,
+} from '../../shared'
 
 export interface Thinking {
   kind: 'thinking'
@@ -71,6 +81,8 @@ export type Item =
   | { kind: 'background'; seq: number; label: string }
   | { kind: 'compaction'; seq: number; state: 'running' | 'done' | 'failed'; text: string }
 
+type Assistant = Extract<Item, { kind: 'assistant' }>
+
 /** A message sent while a turn ran, not taken by moka yet. */
 export interface Queued {
   seq: number
@@ -117,7 +129,11 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       else {
         // The user's message just sent (or read back) gets its id; else a held one starts its turn.
         const sent = items.findLast((item) => item.kind === 'user')
-        if (sent?.kind === 'user' && !sent.id) sent.id = event.message_id
+        const after = sent ? items.slice(items.indexOf(sent) + 1) : []
+        const blocked = after.some(
+          (item) => item.kind === 'assistant' || (item.kind === 'notice' && item.level === 'error'),
+        )
+        if (sent?.kind === 'user' && !sent.id && !blocked) sent.id = event.message_id
         else unqueue(transcript, event.message_id)
       }
       return
@@ -159,6 +175,8 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     }
     case 'PermissionRequest': {
       const tool = toolPart(transcript, seq, at, event.id)
+      if (!tool.name && event.name) tool.name = event.name
+      if (!tool.args && event.args) tool.args = event.args
       tool.auto = event.auto
       tool.diff = event.diff
       if (!event.auto && tool.state !== 'done') tool.state = 'waiting'
@@ -174,7 +192,12 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       // A background command's, between turns too: to its call, wherever it is.
       const running = runningBackground(transcript, event.id)
       if (running) running.output += event.data
-      else toolPart(transcript, seq, at, event.id).output += event.data
+      else {
+        const tool = findTool(transcript, event.id)
+        if (tool) {
+          if (tool.state !== 'done') tool.output += event.data
+        } else toolPart(transcript, seq, at, event.id).output += event.data
+      }
       return
     }
     case 'BackgroundEnded': {
@@ -184,7 +207,8 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
     }
     case 'Ready':
     case 'Restored':
-      // A new moka (or a conversation read back): the background commands of before are gone.
+      // A new moka (or a conversation read back): held messages and background commands of before are gone.
+      transcript.queued.length = 0
       for (const one of backgrounds(transcript)) one.ended ??= { outcome: 'gone', how: 'stopped: moka restarted', code: null, seconds: null }
       return
     case 'ToolResult': {
@@ -192,14 +216,17 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       Object.assign(tool, { state: 'done', outcome: event.outcome, output: event.output })
       const job = event.outcome === 'completed' ? backgroundJob(event.name, event.output) : undefined
       if (job) tool.background = { job, started: at, output: '' }
-      if (event.image?.data) {
+      if (event.image?.data && IMAGE_TYPES.includes(event.image.mime as PastedImage['mime'])) {
         tool.image = { n: 0, name: event.image.name, url: `data:${event.image.mime};base64,${event.image.data}` }
       }
       const form = questionsWith(transcript, event.id)
       if (form) {
         form.answers[event.id] = event.answer
-        if (event.outcome === 'cancelled') form.state = 'dismissed'
-        else if (form.items.every((item) => item.id in form.answers)) form.state = 'answered'
+        const answered = event.outcome === 'completed' || (event.outcome as string) === 'ok'
+        if (form.state === 'waiting') {
+          if (answered && form.items.every((item) => item.id in form.answers)) form.state = 'answered'
+          else if (!answered) form.state = 'dismissed'
+        }
       }
       return
     }
@@ -260,7 +287,7 @@ export function fold(transcript: Transcript, { seq, at, event }: Numbered): void
       return
     case 'Usage':
       // What the server held after the reply: the request plus the answer.
-      if (event.prompt_tokens !== null) {
+      if (typeof event.prompt_tokens === 'number') {
         transcript.context = event.prompt_tokens + (event.completion_tokens ?? 0)
         transcript.estimated = false
       }
@@ -340,23 +367,40 @@ function open(transcript: Transcript, seq: number): Part[] {
   return item.parts
 }
 
+/** Assistant replies in the current turn, newest first, across intervening notices. */
+function turnAssistants(transcript: Transcript): Assistant[] {
+  const found: Assistant[] = []
+  for (let index = transcript.items.length - 1; index >= 0; index--) {
+    const item = transcript.items[index]!
+    if (item.kind === 'user') break
+    if (item.kind === 'assistant') found.push(item)
+  }
+  return found
+}
+
 /** The thinking ends when anything else comes. */
 function endThinking(transcript: Transcript, at: number): void {
-  const last = transcript.items.at(-1)
-  if (last?.kind !== 'assistant') return
-  const part = last.parts.at(-1)
-  if (part?.kind === 'thinking' && part.endedAt === null) part.endedAt = at
+  for (const item of turnAssistants(transcript)) {
+    for (const part of item.parts) if (part.kind === 'thinking' && part.endedAt === null) part.endedAt = at
+  }
 }
 
 function toolPart(transcript: Transcript, seq: number, at: number, id: string): Tool {
+  if (id) {
+    for (const item of turnAssistants(transcript)) {
+      const found = item.parts.findLast((part): part is Tool => part.kind === 'tool' && part.id === id)
+      if (found) {
+        endThinking(transcript, at)
+        return found
+      }
+    }
+  }
   const parts = assistant(transcript, seq, at)
-  // Drafts may stream before the id is known: they belong to the last draft.
-  const found = parts.findLast(
-    (part): part is Tool => part.kind === 'tool' && (part.id === id || (!part.id && part.state === 'draft')),
-  )
-  if (found) {
-    if (!found.id) found.id = id
-    return found
+  // Drafts may stream before the id is known: only a trailing draft belongs to the next event.
+  const draft = parts.at(-1)
+  if (draft?.kind === 'tool' && !draft.id && draft.state === 'draft') {
+    draft.id = id
+    return draft
   }
   const tool: Tool = {
     kind: 'tool',
@@ -373,22 +417,24 @@ function toolPart(transcript: Transcript, seq: number, at: number, id: string): 
   return tool
 }
 
-/** The questions form holding question `id`, in the running reply. */
+/** The questions form holding question `id`, in the current turn. */
 function questionsWith(transcript: Transcript, id: string): Questions | undefined {
-  const last = transcript.items.at(-1)
-  if (last?.kind !== 'assistant') return undefined
-  return last.parts.findLast(
-    (part): part is Questions => part.kind === 'questions' && part.items.some((item) => item.id === id),
-  )
+  for (const item of turnAssistants(transcript)) {
+    const form = item.parts.findLast(
+      (part): part is Questions => part.kind === 'questions' && part.items.some((one) => one.id === id),
+    )
+    if (form) return form
+  }
+  return undefined
 }
 
 /** A turn that ends leaves nothing waiting: what still waited was stopped. */
 function closeWaiting(transcript: Transcript): void {
-  const last = transcript.items.at(-1)
-  if (last?.kind !== 'assistant') return
-  for (const part of last.parts) {
-    if (part.kind === 'tool' && part.state !== 'done') Object.assign(part, { state: 'done', outcome: 'stopped' })
-    if (part.kind === 'questions' && part.state === 'waiting') part.state = 'closed'
+  for (const item of turnAssistants(transcript)) {
+    for (const part of item.parts) {
+      if (part.kind === 'tool' && part.state !== 'done') Object.assign(part, { state: 'done', outcome: 'stopped' })
+      if (part.kind === 'questions' && part.state === 'waiting') part.state = 'closed'
+    }
   }
 }
 
@@ -402,11 +448,15 @@ export type Waiting = { kind: 'approval'; tool: Tool } | { kind: 'questions'; fo
  */
 export function waiting(transcript: Transcript, status: Status | undefined): Waiting | undefined {
   if (status !== 'approval' && status !== 'question') return undefined
-  const last = transcript.items.at(-1)
-  if (last?.kind !== 'assistant') return undefined
-  for (const part of last.parts) {
-    if (status === 'question' && part.kind === 'questions' && part.state === 'waiting') return { kind: 'questions', form: part }
-    if (status === 'approval' && part.kind === 'tool' && part.state === 'waiting') return { kind: 'approval', tool: part }
+  for (const item of turnAssistants(transcript)) {
+    for (const part of item.parts) {
+      if (status === 'question' && part.kind === 'questions' && part.state === 'waiting') {
+        return { kind: 'questions', form: part }
+      }
+      if (status === 'approval' && part.kind === 'tool' && part.state === 'waiting') {
+        return { kind: 'approval', tool: part }
+      }
+    }
   }
   return undefined
 }

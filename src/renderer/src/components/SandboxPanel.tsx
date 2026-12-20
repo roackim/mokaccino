@@ -110,7 +110,7 @@ function Steps(props: { app: SandboxApp; project: Project; id: string; onFile?: 
   }
   return (
     <Show when={sandboxDraft(props.id)}>
-      <LifeLines steps={steps()} onOpenPort={props.app.openPort} />
+      <LifeLines steps={steps()} onOpenPort={props.project.host === 'local' ? props.app.openPort : undefined} />
       {/* As the file tree's rows. */}
       <div class="-mx-1.5 flex flex-col">
         <For each={files()}>
@@ -133,7 +133,7 @@ function Steps(props: { app: SandboxApp; project: Project; id: string; onFile?: 
           type="button"
           class="flex h-7 w-full min-w-0 items-center gap-2 rounded-ui px-1.5 text-left text-label text-muted hover:bg-raised hover:text-text"
           onClick={() => {
-            props.app.ask(props.id, '')
+            props.app.ask(props.project, props.id, '')
             props.onFile?.()
           }}
         >
@@ -223,6 +223,7 @@ function Heading(props: { children: string }) {
  */
 export function SandboxesSettings(props: { app: SandboxApp; prefs: Prefs; onChange: (change: Partial<Prefs>) => void }) {
   void load()
+  onMount(() => knowMachine('local'))
   const old = () => oldImages('local')
   return (
     <>

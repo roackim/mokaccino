@@ -169,6 +169,8 @@ async function launch(port: number, packaged: string | undefined, apps: ChildPro
   let targets: { type: string; webSocketDebuggerUrl: string }[] = []
   for (let tries = 0; tries < 60 && !targets.some((target) => target.type === 'page'); tries++) {
     await sleep(250)
+    if (app.exitCode !== null) throw new Error(`the app exited before opening a window (code ${app.exitCode})`)
+    if (app.signalCode !== null) throw new Error(`the app was killed before opening a window (${app.signalCode})`)
     try {
       targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as typeof targets
     } catch {
@@ -178,7 +180,31 @@ async function launch(port: number, packaged: string | undefined, apps: ChildPro
   const page = targets.find((target) => target.type === 'page')
   if (!page) throw new Error('the app did not open a window')
   const socket = new WebSocket(page.webSocketDebuggerUrl)
-  await new Promise((resolve) => (socket.onopen = resolve))
+  await new Promise<void>((resolve, reject) => {
+    let settled = false
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      socket.onopen = null
+      socket.onerror = null
+      socket.onclose = null
+      if (!error) {
+        resolve()
+        return
+      }
+      reject(error)
+      try {
+        socket.close()
+      } catch {
+        // Already closed: there is nothing else to clean up.
+      }
+    }
+    const timer = setTimeout(() => finish(new Error('the DevTools socket did not connect in 10 s')), 10_000)
+    socket.onopen = () => finish()
+    socket.onerror = () => finish(new Error('the DevTools socket could not connect'))
+    socket.onclose = () => finish(new Error('the DevTools socket closed before connecting'))
+  })
 
   let id = 0
   /** Errors and console errors seen in the window. */
@@ -212,9 +238,15 @@ async function launch(port: number, packaged: string | undefined, apps: ChildPro
   await call('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false })
   await sleep(1000)
 
-  const evaluate = async <T = unknown>(expression: string): Promise<T> =>
-    ((await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })) as { result: { value: T } })
-      .result.value
+  const evaluate = async <T = unknown>(expression: string): Promise<T> => {
+    const response = (await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })) as {
+      result: { value: T }
+      exceptionDetails?: { text: string; exception?: { description?: string } }
+    }
+    if (response.exceptionDetails)
+      throw new Error(response.exceptionDetails.exception?.description ?? response.exceptionDetails.text)
+    return response.result.value
+  }
   const key = async (key: string, code: string, keyCode: number, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) {
       await call('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode, modifiers })
@@ -261,9 +293,24 @@ async function launch(port: number, packaged: string | undefined, apps: ChildPro
     },
     /** Closes the window: the app quits, every moka saves and exits. */
     async quit() {
-      const gone = new Promise((resolve) => app.once('exit', resolve))
-      await evaluate('window.close()')
-      await gone
+      const gone = new Promise<void>((resolve) => app.once('exit', () => resolve()))
+      const closing = (async () => {
+        await evaluate('window.close()')
+        await gone
+      })()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          app.kill('SIGKILL')
+          reject(new Error('the app did not quit in 5 s'))
+        }, 5000)
+      })
+      try {
+        await Promise.race([closing, timeout])
+      } finally {
+        if (timer) clearTimeout(timer)
+        socket.close()
+      }
     },
   }
 }

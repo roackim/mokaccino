@@ -50,7 +50,7 @@ export function RolePanel(props: RolePanelProps) {
                   tag={own ? 'project' : undefined}
                   dim={!own && replaced(role.name, mine(roles()))}
                   onClick={() => props.onOpenRole(own ? { name: role.name, project: role.project } : { name: role.name })}
-                  copy={!own && key() ? () => props.onCopy(role) : undefined}
+                  copy={!own && !key.error && key() ? () => props.onCopy(role) : undefined}
                 />
               )
             }}

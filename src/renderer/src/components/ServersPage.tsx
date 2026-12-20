@@ -4,11 +4,12 @@
  * saved) and the models it offers (a filter for the hundreds a gateway
  * lists). Each server has a color: its name, its models.
  */
-import { ChevronRight, Plus, RefreshCw, Search, Star, Trash2, TriangleAlert } from 'lucide-solid'
+import { ChevronRight, Eye, EyeOff, Plus, RefreshCw, Search, Star, Trash2, TriangleAlert } from 'lucide-solid'
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
 import { createStore, produce } from 'solid-js/store'
-import { aboutServer, ACCENTS, SERVER_TYPES, withoutSection, type MokaStatus, type ServerEntry, type ServerType } from '../../../shared'
+import { aboutServer, ACCENTS, modelKey, SERVER_TYPES, withoutSection, type MokaStatus, type ServerEntry, type ServerType } from '../../../shared'
 import { ago } from '../format'
+import { fuzzyFilter } from '../fuzzy'
 import { clone, freeName, mokaProblems, saved, saveValue } from '../moka-config'
 import { ContextMenu } from './ContextMenu'
 import { MokaPage } from './MokaPage'
@@ -20,9 +21,19 @@ import { paint } from './ui/paint'
  * its service's docs name, written out (a placeholder looked set when it was
  * not). A local or self-hosted server needs none.
  */
-const KEY_NAMES: Partial<Record<ServerType, string>> = { deepseek: '$DEEPSEEK_API_KEY', openrouter: '$OPENROUTER_API_KEY' }
+const KEY_NAMES: Partial<Record<ServerType, string>> = {
+  deepseek: '$DEEPSEEK_API_KEY',
+  mistral: '$MISTRAL_API_KEY',
+  openrouter: '$OPENROUTER_API_KEY',
+}
 /** A new server's name, from its type. */
-const BASE_NAMES: Record<ServerType, string> = { deepseek: 'deepseek', openrouter: 'openrouter', llamacpp: 'local', 'openai-compatible': 'server' }
+const BASE_NAMES: Record<ServerType, string> = {
+  deepseek: 'deepseek',
+  mistral: 'mistral',
+  openrouter: 'openrouter',
+  llamacpp: 'local',
+  'openai-compatible': 'server',
+}
 /** Each saved server's color, in turn: its name, and its models below. */
 const COLORS = [ACCENTS.blue, ACCENTS.orange, ACCENTS.green, ACCENTS.violet, ACCENTS.pink, ACCENTS.teal]
 
@@ -44,12 +55,14 @@ let made = 0
 /** What each type is, in the add menu. */
 const ABOUT: Record<ServerType, string> = {
   deepseek: "DeepSeek's API",
+  mistral: "Mistral's API",
   openrouter: 'many models, one key',
   llamacpp: 'local',
   'openai-compatible': 'any /v1 server',
 }
-/** Past this many models, a filter over them. */
+/** Past this many models, a filter over them; this many rows render before "Show all". */
 const FILTER_FROM = 12
+const MODEL_ROWS = 120
 
 /** A server edited and not saved (the settings' menu marks the page). */
 export const serversEdited = (): boolean => Object.values(edits).some(changed)
@@ -57,11 +70,18 @@ function changed(edit: Edit | undefined): boolean {
   return !!edit && JSON.stringify(edit.entry) !== JSON.stringify(edit.from)
 }
 
-export function ServersPage(props: { onSaved: () => void; status: MokaStatus | undefined; checking: boolean; onCheck: () => void }) {
+export function ServersPage(props: {
+  onSaved: () => void
+  status: MokaStatus | undefined
+  checking: boolean
+  onCheck: () => void
+  hiddenModels: readonly string[]
+  onHiddenModels: (hiddenModels: string[]) => void
+}) {
   // Fresh on opening the page; saving asks again too (the window's onMokaSaved).
   onMount(() => props.onCheck())
   const list = () => saved.servers ?? []
-  const rows = createMemo(() => [...list().map((server) => `s:${server.name}`), ...Object.keys(edits).filter((key) => key.startsWith('n:'))])
+  const rows = createMemo(() => [...new Set([...list().map((server) => `s:${server.name}`), ...Object.keys(edits)])])
   const savedOf = (key: string) => (key.startsWith('s:') ? list().find((server) => `s:${server.name}` === key) : undefined)
   const entryOf = (key: string) => edits[key]?.entry ?? savedOf(key)
   const colorOf = (name: string | undefined) => {
@@ -91,8 +111,10 @@ export function ServersPage(props: { onSaved: () => void; status: MokaStatus | u
   }
   /** Writes the file as read, with this one server changed, added or (`remove`) gone. */
   const save = async (key: string, remove = false) => {
-    const edit = edits[key] ?? (savedOf(key) && { origin: savedOf(key)!.name, from: null, entry: clone(savedOf(key)!) })
+    const current = savedOf(key)
+    const edit = edits[key] ?? (current && { origin: current.name, from: clone(current), entry: clone(current) })
     if (!edit) return
+    if (!edits[key]) setEdits(key, edit)
     const entry = clone(edit.entry)
     const next = clone(list()).filter((server) => !remove || server.name !== edit.origin)
     if (!remove) {
@@ -102,7 +124,7 @@ export function ServersPage(props: { onSaved: () => void; status: MokaStatus | u
       if (at < 0) next.push(entry)
       else next[at] = entry
     }
-    if (edits[key]) setEdits(key, { busy: true, error: undefined })
+    setEdits(key, { busy: true, error: undefined })
     const failed = await saveValue('servers', next, props.onSaved)
     if (failed) return edits[key] ? setEdits(key, { busy: false, error: failed }) : undefined
     drop(key)
@@ -157,6 +179,8 @@ export function ServersPage(props: { onSaved: () => void; status: MokaStatus | u
                     color={colorOf(savedOf(key)?.name)}
                     state={stateOf(key)}
                     models={(props.status?.models ?? []).filter((model) => !!savedOf(key) && model.server === savedOf(key)!.name)}
+                    hiddenModels={props.hiddenModels}
+                    onHiddenModels={props.onHiddenModels}
                     problems={savedOf(key) ? mokaProblems('servers').filter((problem) => aboutServer(problem, savedOf(key)!.name)).map(withoutSection) : []}
                     onChange={(part) => change(key, part)}
                     onSave={() => void save(key)}
@@ -271,6 +295,8 @@ function ServerDetail(props: {
   color: string | undefined
   state: MokaStatus['servers'][number] | undefined
   models: MokaStatus['models']
+  hiddenModels: readonly string[]
+  onHiddenModels: (hiddenModels: string[]) => void
   problems: string[]
   onChange: (change: Partial<ServerEntry>) => void
   onSave: () => void
@@ -370,26 +396,80 @@ function ServerDetail(props: {
           </Show>
         </div>
       </form>
-      <Models models={props.models} color={props.color} isNew={props.isNew} state={props.state} />
+      <Models
+        models={props.models}
+        color={props.color}
+        isNew={props.isNew}
+        state={props.state}
+        hiddenModels={props.hiddenModels}
+        onHiddenModels={props.onHiddenModels}
+      />
     </div>
   )
 }
 
-/** What a saved server offers (a session's picker): a filter past a dozen, a scroll past a screen. */
-function Models(props: { models: MokaStatus['models']; color: string | undefined; isNew: boolean; state: MokaStatus['servers'][number] | undefined }) {
+/** What a saved server offers, and which of its models the session's picker hides. */
+function Models(props: {
+  models: MokaStatus['models']
+  color: string | undefined
+  isNew: boolean
+  state: MokaStatus['servers'][number] | undefined
+  hiddenModels: readonly string[]
+  onHiddenModels: (hiddenModels: string[]) => void
+}) {
   const [filter, setFilter] = createSignal('')
-  const shown = createMemo(() => {
-    const words = filter().toLowerCase().split(/\s+/).filter(Boolean)
-    return props.models.filter((model) => words.every((word) => model.name.toLowerCase().includes(word)))
-  })
+  const [expanded, setExpanded] = createSignal(false)
+  const shown = createMemo(() => fuzzyFilter(props.models, filter(), (model) => model.name))
+  const rendered = createMemo(() => (expanded() ? shown() : shown().slice(0, MODEL_ROWS)))
+  const hiddenKeys = createMemo(() => new Set(props.hiddenModels))
+  const hiddenCount = createMemo(
+    () => props.models.filter((model) => hiddenKeys().has(modelKey(model.server, model.name))).length,
+  )
+  const filteredHidden = createMemo(
+    () => shown().filter((model) => hiddenKeys().has(modelKey(model.server, model.name))).length,
+  )
+  const count = () =>
+    `${filter().trim() ? `${shown().length} of ${props.models.length}` : props.models.length || ''}${hiddenCount() ? ` (${hiddenCount()} hidden)` : ''}`
+  const toggle = (model: MokaStatus['models'][number]) => {
+    const key = modelKey(model.server, model.name)
+    props.onHiddenModels(
+      hiddenKeys().has(key) ? props.hiddenModels.filter((item) => item !== key) : [...props.hiddenModels, key],
+    )
+  }
+  const hideAll = () => {
+    const keys = new Set(props.hiddenModels)
+    for (const model of shown()) keys.add(modelKey(model.server, model.name))
+    props.onHiddenModels([...keys])
+  }
+  const showAll = () => {
+    const keys = new Set(shown().map((model) => modelKey(model.server, model.name)))
+    props.onHiddenModels(props.hiddenModels.filter((key) => !keys.has(key)))
+  }
+
   return (
     <section class="flex flex-col gap-1.5 border-t border-line pt-3">
-      <div class="flex h-7 items-center gap-2">
+      <div class="flex min-h-7 flex-wrap items-center gap-2">
         <h3 class="text-label font-medium text-bright">Models</h3>
-        <span class="text-small text-muted">
-          {filter() ? `${shown().length} of ${props.models.length}` : props.models.length || ''}
-        </span>
+        <span class="text-small text-muted">{count()}</span>
         <span class="flex-1" />
+        <Show when={props.models.length}>
+          <button
+            type="button"
+            class="button h-7 px-2 text-meta"
+            disabled={!shown().length || filteredHidden() === shown().length}
+            onClick={hideAll}
+          >
+            Hide all
+          </button>
+          <button
+            type="button"
+            class="button h-7 px-2 text-meta"
+            disabled={!shown().length || !filteredHidden()}
+            onClick={showAll}
+          >
+            Show all
+          </button>
+        </Show>
         <Show when={props.models.length > FILTER_FROM}>
           <label class="flex h-7 w-56 items-center gap-1.5 rounded-ui border border-line px-2 focus-within:border-edge">
             <Search size={12} class="shrink-0 text-muted" />
@@ -399,7 +479,10 @@ function Models(props: { models: MokaStatus['models']; color: string | undefined
               placeholder="Filter"
               spellcheck={false}
               value={filter()}
-              onInput={(event) => setFilter(event.currentTarget.value)}
+              onInput={(event) => {
+                setExpanded(false)
+                setFilter(event.currentTarget.value)
+              }}
             />
           </label>
         </Show>
@@ -412,23 +495,51 @@ function Models(props: { models: MokaStatus['models']; color: string | undefined
           </p>
         }
       >
-        <div class="grid max-h-[420px] grid-cols-[repeat(auto-fill,minmax(240px,1fr))] content-start gap-x-4 overflow-y-auto" role="list" aria-label="Models">
-          <For each={shown()}>
-            {(model) => (
-              <span
-                role="listitem"
-                class="flex h-7 min-w-0 items-center gap-1.5 rounded-ui px-2 font-mono text-small hover:bg-raised"
-                title={model.default ? `${model.name} (moka's default)` : model.name}
-                ref={(element) => paint(element, 'color', () => props.color)}
-              >
-                <Show when={model.default}>
-                  <Star size={11} class="shrink-0" fill="currentColor" />
-                </Show>
-                <span class="min-w-0 truncate">{model.name}</span>
-              </span>
-            )}
-          </For>
-        </div>
+        <Show when={shown().length} fallback={<p class="text-small text-muted">No matching models.</p>}>
+          <div
+            class="grid max-h-[420px] grid-cols-[repeat(auto-fill,minmax(240px,1fr))] content-start gap-x-4 overflow-y-auto"
+            role="list"
+            aria-label="Models"
+          >
+            <For each={rendered()}>
+              {(model) => {
+                const key = modelKey(model.server, model.name)
+                const hidden = () => hiddenKeys().has(key)
+                return (
+                  <div role="listitem" class="min-w-0">
+                    <button
+                      type="button"
+                      class="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-ui px-2 text-left font-mono text-small hover:bg-raised"
+                      aria-label={`${hidden() ? 'Show' : 'Hide'} ${model.name} in the model picker`}
+                      aria-pressed={hidden()}
+                      title={`${model.name}${model.default ? ' (default)' : ''} — ${hidden() ? 'show' : 'hide'} in the model picker`}
+                      ref={(element) => paint(element, 'color', () => props.color)}
+                      onClick={() => toggle(model)}
+                    >
+                      <Show when={model.default}>
+                        <Star size={11} class={`shrink-0 ${hidden() ? 'text-muted' : ''}`} fill="currentColor" />
+                      </Show>
+                      <span class={`min-w-0 flex-1 truncate ${hidden() ? 'text-muted opacity-45 line-through' : ''}`}>
+                        {model.name}
+                      </span>
+                      <Show
+                        when={hidden()}
+                        fallback={<Eye size={12} class="shrink-0 text-muted" />}
+                      >
+                        <EyeOff size={12} class="shrink-0 text-muted" />
+                      </Show>
+                    </button>
+                  </div>
+                )
+              }}
+            </For>
+          </div>
+        </Show>
+        <Show when={shown().length > rendered().length}>
+          <button type="button" class="button h-7 self-start text-small" onClick={() => setExpanded(true)}>
+            {`Show all ${shown().length}`}
+          </button>
+        </Show>
       </Show>
     </section>
   )

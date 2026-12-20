@@ -33,6 +33,7 @@ import type {
   SessionInfo,
   Settings,
   SetupInfo,
+  FileChange,
 } from '../shared'
 import { mokaProjectKey, readRoles } from './moka-files'
 import { checkedRev, commitArgs, comparedArgs, comparisonArgs, GIT_STATUS, historyArgs, parseCommitInfo, parseComparison, parseGitStatus, parseHistory, PDF_LIMIT, readChange, type DirEntry, type FileBytes, type GitState } from './project-files'
@@ -53,8 +54,14 @@ const TITLE = 80
 const HISTORY_PAGE = 200
 /** How many answers about fixed commits are kept (`Core.fixedGit`). */
 const FIXED_KEPT = 500
+/** A sandbox file `MOKA_FILES` may touch: under `sandboxes/`, global or a project's. */
+const SANDBOX_FILE = /^(?:projects\/[A-Za-z0-9._-]+\/)?sandboxes\/[^/]+$/
+const SANDBOX_DIR = /^(?:projects\/[A-Za-z0-9._-]+\/)?sandboxes$/
 /** A commit's first file's diff is read with its files when it changes at most this many lines (else the tab asks before drawing it). */
 const AHEAD_LINES = 5000
+
+/** Sandbox backends that share a container per project (must be started before chatting). */
+const CONTAINER_SANDBOXES = new Set(['podman', 'docker'])
 
 /** A commit named by its whole hash (null: before the first commit): what it holds never changes. */
 const fixedRev = (rev: string | null): boolean => rev === null || /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(rev)
@@ -82,12 +89,16 @@ interface Entry {
   /** The conversation file has been read into the session's events. */
   restored?: Promise<void>
   starting?: Promise<unknown>
+  /** Its sandbox's container is starting before a turn begins. */
+  startingSandbox?: boolean
   /** Deleted: nothing more is written for it. */
   deleted?: boolean
   /** No message sent yet: kept in memory only, never written (an empty session is not kept). */
   empty?: boolean
   /** The writes of `session.json`, one after the other. */
   writing?: Promise<void>
+  /** State-changing operations on this session, one after the other. */
+  queue?: Promise<void>
   /** What the running turn is doing (sent with the session's info). */
   activity: Activity | null
   /** Its background commands running (their call ids). */
@@ -157,6 +168,8 @@ export class Core extends EventEmitter<CoreEvents> {
    * quits, if the user wants (`close`).
    */
   private readonly used = new Map<string, { project: Project; sandbox: string }>()
+  /** In-flight container starts, shared by concurrent chats and manual starts. */
+  private readonly startingSandboxes = new Map<string, Promise<void>>()
   /** moka's config version: one more at each save from the settings. */
   private config = 0
   /** The terminals, of every project (`openTerminal`; the rest is theirs). */
@@ -367,6 +380,7 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   async deleteProject(path: string, host = 'local'): Promise<void> {
     const project: Project = { host: String(host), path }
+    if (!this.projectList.some((known) => same(known, project))) throw new Error('no such project')
     if (project.host !== 'local') await this.reach(project.host)
     for (const [id, { meta }] of [...this.entries]) {
       if (same(meta.project, project)) await this.delete(id)
@@ -449,27 +463,30 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   async reset(id: string): Promise<void> {
     const entry = this.entry(id)
-    this.between(entry)
-    await entry.starting?.catch(() => {})
-    await entry.session.close()
-    await entry.writing
-    await this.mokaOf(entry.host).removeFile(this.storeOf(entry.host).conversation(id))
-    // Nothing to read back: the transcript starts over.
-    entry.restored = Promise.resolve()
-    entry.session.reset([])
-    entry.background.clear()
-    entry.activity = null
-    entry.before = undefined
-    delete entry.meta.lastOutcome
-    const setup = entry.meta.setup
-    if (setup) {
-      // Still about the sandbox its turns made (a new one's conversation, its tab).
-      const made = setup.changes.find((change) => !change.removed)?.name
-      if (!setup.sandbox && made) setup.sandbox = made
-      setup.changes = []
-    }
-    entry.meta.updated = new Date().toISOString()
-    await this.save(entry)
+    return this.serialize(entry, async () => {
+      this.between(entry)
+      await entry.restored?.catch(() => {})
+      await entry.starting?.catch(() => {})
+      await entry.session.close()
+      await entry.writing
+      await this.mokaOf(entry.host).removeFile(this.storeOf(entry.host).conversation(id))
+      // Nothing to read back: the transcript starts over.
+      entry.restored = Promise.resolve()
+      entry.session.reset([])
+      entry.background.clear()
+      entry.activity = null
+      entry.before = undefined
+      delete entry.meta.lastOutcome
+      const setup = entry.meta.setup
+      if (setup) {
+        // Still about the sandbox its turns made (a new one's conversation, its tab).
+        const made = setup.changes.find((change) => !change.removed)?.name
+        if (!setup.sandbox && made) setup.sandbox = made
+        setup.changes = []
+      }
+      entry.meta.updated = new Date().toISOString()
+      await this.save(entry)
+    })
   }
 
   /** Renames a session; an empty title goes back to "Chat #n" (one from before numbers: its first message). */
@@ -491,6 +508,7 @@ export class Core extends EventEmitter<CoreEvents> {
     this.entries.delete(id)
     await entry.starting?.catch(() => {})
     await entry.session.close()
+    await entry.queue?.catch(() => {})
     await entry.writing
     const store = this.storeOf(entry.host)
     await this.mokaOf(entry.host).removeFile(store.conversation(id))
@@ -506,17 +524,30 @@ export class Core extends EventEmitter<CoreEvents> {
   async prompt(id: string, message: string, images: unknown = []): Promise<void> {
     const entry = this.entry(id)
     const attached = checkMessage(message, images)
-    const { session, meta } = entry
+    // Noted at once (before serialization): an in-flight configure skips relaunching and marks stale instead.
     entry.sent = (entry.sent ?? 0) + 1
+    return this.serialize(entry, () => this.sendPrompt(entry, message, attached))
+  }
+
+  private async sendPrompt(
+    entry: Entry,
+    message: string,
+    attached: ReturnType<typeof checkMessage>,
+    sandboxReady = false,
+  ): Promise<void> {
+    const { session, meta } = entry
+    if (!sandboxReady) await this.ensureSandbox(entry)
+    if (entry.deleted) throw new Error('no such session')
+    if (this.closed) throw new Error('mokaccino is closing')
     // The window puts the message back: it would be lost otherwise.
     if (!(await this.running(entry))) throw new Error(NOT_STARTED)
     // A new turn (not steering): the sandboxes as they are, to compare at its end.
     if (meta.setup && session.status === 'idle') await this.beginSetupTurn(entry)
+    await session.prompt(message, attached)
     if (!meta.title && !meta.number) meta.title = titleOf(message.replace(IMAGE_MARKER, 'image'))
     meta.updated = new Date().toISOString()
     entry.empty = false
     await this.save(entry)
-    await session.prompt(message, attached)
   }
 
   /** A folder of the session's project (relative; '' the project itself): its entries, folders first. */
@@ -528,7 +559,7 @@ export class Core extends EventEmitter<CoreEvents> {
   /** A file of the session's project: its size and bytes (base64), unless over `READ_LIMIT`. */
   async bytes(where: unknown, path: string): Promise<FileBytes> {
     const { host, path: root } = this.filesOf(where)
-    return this.mokaOf(host).projectBytes(root, String(path))
+    return this.mokaOf(host).projectBytes(root, where === MOKA_FILES ? sandboxPath(path) : String(path))
   }
 
   /**
@@ -546,7 +577,15 @@ export class Core extends EventEmitter<CoreEvents> {
   /** A file operation from the file tree, in the session's project: the path it made (FileChange). */
   async change(where: unknown, change: unknown): Promise<string> {
     const { host, path: root } = this.filesOf(where)
-    return this.mokaOf(host).projectChange(root, readChange(change))
+    const operation = readChange(change)
+    if (where === MOKA_FILES) sandboxChange(operation)
+    const made = await this.mokaOf(host).projectChange(root, operation)
+    if (where === MOKA_FILES) {
+      const names = new Set([sandboxName(made)])
+      if (operation.op === 'move') names.add(sandboxName(operation.from))
+      this.sandboxesChanged([...names])
+    }
+    return made
   }
 
   /**
@@ -585,8 +624,68 @@ export class Core extends EventEmitter<CoreEvents> {
     const project = this.knownProject(where)
     if (action !== 'start' && action !== 'stop' && action !== 'restart') throw new Error('bad action')
     const name = checked(sandbox, 'sandbox')
+    if (action === 'start') return this.startSandbox(project, name)
     await this.mokaOf(project.host).sandboxAct(project.path, name, action)
     if (action !== 'stop') this.use(project, name)
+  }
+
+  /** Starts a project's sandbox container once when concurrent callers ask together. */
+  private async startSandbox(project: Project, name: string): Promise<void> {
+    const key = `${projectKey(project)}\0${name}`
+    let pending = this.startingSandboxes.get(key)
+    if (!pending) {
+      pending = this.mokaOf(project.host)
+        .sandboxAct(project.path, name, 'start')
+        .then(() => {
+          this.use(project, name)
+        })
+        .finally(() => {
+          if (this.startingSandboxes.get(key) === pending) this.startingSandboxes.delete(key)
+        })
+      this.startingSandboxes.set(key, pending)
+    }
+    await pending
+  }
+
+  /** The sandbox an entry runs in (its own, else its project's active one); null when bare. */
+  private async sandboxOf(entry: Entry): Promise<string | null> {
+    if (entry.meta.settings.sandbox !== undefined) return entry.meta.settings.sandbox
+    return this.mokaOf(entry.host).projectSandbox(entry.meta.project.path).catch(() => null)
+  }
+
+  /**
+   * Starts a podman/docker sandbox's container before a new turn begins if it
+   * is not running (moka otherwise leaves it stopped until a tool call).
+   * Rejects with the runtime error when it cannot start, so the prompt is
+   * refused and put back instead of failing mid-turn.
+   */
+  private async ensureSandbox(entry: Entry): Promise<void> {
+    if (inTurn(entry.session.status)) return
+    const name = await this.sandboxOf(entry)
+    if (!name) return
+    let runs: SandboxRun[]
+    try {
+      runs = await this.mokaOf(entry.host).sandboxStatus(entry.meta.project.path, name)
+    } catch (error) {
+      // A running moka whose sandbox file changed/disappeared keeps its old spec until restarted.
+      if (entry.session.status === 'idle' && this.stale(entry)) return
+      throw error
+    }
+    const run = runs.find((one) => one.name === name)
+    if (!run || !CONTAINER_SANDBOXES.has(run.type)) return
+    const running =
+      entry.session.status === 'idle' && this.stale(entry)
+        ? run.containers.some((one) => one.running)
+        : run.containers.some((one) => one.running && one.current)
+    if (running) return
+    entry.startingSandbox = true
+    this.emit('session', this.info(entry))
+    try {
+      await this.startSandbox(entry.meta.project, name)
+    } finally {
+      entry.startingSandbox = false
+      if (!entry.deleted) this.emit('session', this.info(entry))
+    }
   }
 
   /** Notes that `project` used `sandbox` this run (none: nothing). */
@@ -741,14 +840,19 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   async edit(id: string, message: string, text: string, images: unknown = []): Promise<void> {
     const entry = this.entry(id)
-    this.between(entry)
     // All of it checked before the rewind: a refusal after it would leave the history cut.
-    checkMessage(text, images)
+    const attached = checkMessage(text, images)
     const from = checked(message, 'message id')
-    if (!(await this.running(entry))) throw new Error(NOT_STARTED)
-    await entry.session.rewind({ id: from })
-    await this.reread(entry)
-    await this.prompt(id, text, images)
+    return this.serialize(entry, async () => {
+      this.between(entry)
+      await this.ensureSandbox(entry)
+      if (entry.deleted) throw new Error('no such session')
+      if (this.closed) throw new Error('mokaccino is closing')
+      if (!(await this.running(entry))) throw new Error(NOT_STARTED)
+      await entry.session.rewind({ id: from })
+      await this.reread(entry)
+      await this.sendPrompt(entry, text, attached, true)
+    })
   }
 
   /**
@@ -757,12 +861,18 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   async redo(id: string, call: string): Promise<void> {
     const entry = this.entry(id)
-    this.between(entry)
-    if (!(await this.running(entry))) return
-    await entry.session.rewind({ call: checked(call, 'tool call id') })
-    await this.reread(entry)
-    if (entry.meta.setup) await this.beginSetupTurn(entry)
-    await entry.session.resume()
+    const callId = checked(call, 'tool call id')
+    return this.serialize(entry, async () => {
+      this.between(entry)
+      await this.ensureSandbox(entry)
+      if (entry.deleted) throw new Error('no such session')
+      if (this.closed) throw new Error('mokaccino is closing')
+      if (!(await this.running(entry))) throw new Error(NOT_STARTED)
+      await entry.session.rewind({ call: callId })
+      await this.reread(entry)
+      if (entry.meta.setup) await this.beginSetupTurn(entry)
+      await entry.session.resume()
+    })
   }
 
   /**
@@ -771,9 +881,11 @@ export class Core extends EventEmitter<CoreEvents> {
    */
   async compact(id: string): Promise<void> {
     const entry = this.entry(id)
-    this.between(entry)
-    if (!(await this.running(entry))) return
-    await entry.session.compact()
+    return this.serialize(entry, async () => {
+      this.between(entry)
+      if (!(await this.running(entry))) throw new Error(NOT_STARTED)
+      await entry.session.compact()
+    })
   }
 
   /** What moka offers for this session (`moka list <what> --json`, in its project). */
@@ -808,26 +920,29 @@ export class Core extends EventEmitter<CoreEvents> {
   async configure(id: string, change: unknown): Promise<void> {
     const entry = this.entry(id)
     const settings = checkSettings(change)
-    if (!betweenTurns(entry.session.status)) {
-      throw new Error('settings change between turns')
-    }
-    if (entry.meta.setup && ('role' in settings || 'sandbox' in settings)) {
-      throw new Error("a setup session's role and sandbox are fixed")
-    }
-    Object.assign(entry.meta.settings, settings)
+    // Captured before serialization so a prompt queued right after keeps this moka running and marks it stale.
     const sent = entry.sent
-    await this.save(entry)
-    // What the next session starts with (a setup session's role and sandbox are its own).
-    const { server, model, effort } = entry.meta.settings
-    this.last = entry.meta.setup ? { ...this.last, server, model, effort } : { ...entry.meta.settings }
-    await this.store.saveLastSettings(this.last)
-    if (entry.session.status === 'idle' && entry.sent === sent) return this.relaunch(entry)
-    // A message came while they were saved (its turn may not have started yet): its moka keeps the old
-    // ones, and says so until restarted.
-    if (!['stopped', 'crashed'].includes(entry.session.status)) {
-      entry.outdated = true
-      this.emit('session', this.info(entry))
-    }
+    return this.serialize(entry, async () => {
+      if (!betweenTurns(entry.session.status)) {
+        throw new Error('settings change between turns')
+      }
+      if (entry.meta.setup && ('role' in settings || 'sandbox' in settings)) {
+        throw new Error("a setup session's role and sandbox are fixed")
+      }
+      Object.assign(entry.meta.settings, settings)
+      await this.save(entry)
+      // What the next session starts with (a setup session's role and sandbox are its own).
+      const { server, model, effort } = entry.meta.settings
+      this.last = entry.meta.setup ? { ...this.last, server, model, effort } : { ...entry.meta.settings }
+      await this.store.saveLastSettings(this.last)
+      if (entry.session.status === 'idle' && entry.sent === sent) return this.relaunch(entry)
+      // A message came while they were saved (its turn may not have started yet): its moka keeps the old
+      // ones, and says so until restarted.
+      if (!['stopped', 'crashed'].includes(entry.session.status)) {
+        entry.outdated = true
+        this.emit('session', this.info(entry))
+      }
+    })
   }
 
   /**
@@ -895,8 +1010,10 @@ export class Core extends EventEmitter<CoreEvents> {
   /** Restarts a session's moka between turns, to apply moka's config (`--load`: the conversation goes on). */
   async restart(id: string): Promise<void> {
     const entry = this.entry(id)
-    if (entry.session.status === 'idle') await this.relaunch(entry)
-    else if (!['stopped', 'crashed'].includes(entry.session.status)) throw new Error('a session restarts between turns')
+    return this.serialize(entry, async () => {
+      if (entry.session.status === 'idle') await this.relaunch(entry)
+      else if (!['stopped', 'crashed'].includes(entry.session.status)) throw new Error('a session restarts between turns')
+    })
   }
 
   /** Closes a running moka and starts it again (its background commands die with it). */
@@ -959,7 +1076,10 @@ export class Core extends EventEmitter<CoreEvents> {
     this.closed = true
     this.terminals.closeAll()
     await Promise.all([
-      ...[...this.entries.values()].map(({ session }) => session.close()),
+      ...[...this.entries.values()].map(async (entry) => {
+        await entry.session.close()
+        await entry.queue?.catch(() => {})
+      }),
     ])
     // What the last events started (a session's file written, a setup turn's end) finishes first.
     await Promise.all(this.pending)
@@ -1194,10 +1314,31 @@ export class Core extends EventEmitter<CoreEvents> {
     this.emit('session', this.info(entry))
   }
 
+  /** Serializes state-changing operations on one session so concurrent calls never interleave. */
+  private serialize<T>(entry: Entry, work: () => Promise<T>): Promise<T> {
+    const prev = entry.queue ?? Promise.resolve()
+    const run = prev.then(() => {
+      if (entry.deleted) throw new Error('no such session')
+      return work()
+    })
+    entry.queue = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
+  }
+
   private entry(id: string): Entry {
     const entry = typeof id === 'string' ? this.entries.get(id) : undefined
     if (!entry) throw new Error('no such session')
     return entry
+  }
+
+  private stale(entry: Entry): boolean {
+    return (
+      !['stopped', 'crashed'].includes(entry.session.status) &&
+      ((entry.config ?? this.config) < this.config || !!entry.outdated)
+    )
   }
 
   private info(entry: Entry): SessionInfo {
@@ -1206,15 +1347,13 @@ export class Core extends EventEmitter<CoreEvents> {
       id,
       project: meta.project,
       title: meta.title ?? (meta.number ? `Chat #${meta.number}` : ''),
-      status: session.status,
+      status: entry.startingSandbox && betweenTurns(session.status) ? 'starting' : session.status,
       lastOutcome: session.lastOutcome ?? meta.lastOutcome,
       settings: { ...meta.settings },
       activity: entry.activity,
       background: ['stopped', 'crashed'].includes(session.status) ? 0 : entry.background.size,
       unseen: unseen(entry.meta),
-      stale:
-        !['stopped', 'crashed'].includes(session.status) &&
-        ((entry.config ?? this.config) < this.config || !!entry.outdated),
+      stale: this.stale(entry),
       created: meta.created,
       updated: meta.updated,
       ...(meta.setup && { setup: structuredClone(meta.setup) }),
@@ -1245,6 +1384,48 @@ function activityAfter(current: Activity | null, event: SessionEvent): Activity 
 
 function same(a: Project, b: Project): boolean {
   return a.host === b.host && a.path === b.path
+}
+
+/** A path of mokaccino's moka config that `MOKA_FILES` may touch: a sandbox file (or its folder). */
+function sandboxPath(value: unknown, folder = false): string {
+  if (
+    typeof value !== 'string' ||
+    !(folder ? SANDBOX_DIR : SANDBOX_FILE).test(value) ||
+    value.split('/').some((part) => part === '.' || part === '..')
+  ) {
+    throw new Error('outside sandboxes')
+  }
+  return value
+}
+
+/** The sandbox a changed file belongs to (`sandboxes/box.toml`, `box.Containerfile` → `box`). */
+function sandboxName(path: string): string {
+  const file = path.slice(path.lastIndexOf('/') + 1)
+  const stem = file.endsWith('.toml') ? file.slice(0, -5) : file
+  return stem.split('.')[0] || stem
+}
+
+/** A change to moka's config limited to its sandboxes (never servers, roles or the rest). */
+function sandboxChange(change: FileChange): FileChange {
+  switch (change.op) {
+    case 'create':
+    case 'delete':
+    case 'save':
+      sandboxPath(change.path)
+      break
+    case 'move':
+      sandboxPath(change.from)
+      sandboxPath(change.to)
+      break
+    case 'copy':
+      sandboxPath(change.from)
+      sandboxPath(change.into, true)
+      break
+    case 'add':
+      sandboxPath(change.into ? `${change.into}/${change.name}` : change.name)
+      break
+  }
+  return change
 }
 
 /** A title from a message: its first line, cut at a word. */

@@ -64,7 +64,7 @@ export function ComparisonView(props: {
     const commit = info()
     if (commit) return { base: commit.parents[0] ?? null, compared: commit.hash }
     // Listed by the History panel: its parent known, no need to wait for its details.
-    const parents = knownParents.get(tab.hash)
+    const parents = knownParents.get(`${projectKey(props.project)}\0${tab.hash}`)
     return parents ? { base: parents[0] ?? null, compared: tab.hash } : undefined
     // The same sides from the details as from the list: nothing read again.
   }, undefined, { equals: (a, b) => a?.base === b?.base && a?.compared === b?.compared })
@@ -296,13 +296,13 @@ function FileRow(props: { file: ChangedFile; picked: boolean; onPick: () => void
 /** The diff of the file picked: git's, or a new file whole; a big one only when asked. */
 function FileDiff(props: { project: Project; sides: Sides; file: ChangedFile; refresh: number }) {
   const [anyway, setAnyway] = createSignal(false)
-  // Another file: a big one is asked again.
-  createEffect(on(() => props.file.path, () => setAnyway(false), { defer: true }))
-  const big = () => !anyway() && props.file.added + props.file.removed > BIG
+  // Another file or comparison: a big one is asked again.
+  createEffect(on(() => [props.file.path, props.sides.base, props.sides.compared], () => setAnyway(false), { defer: true }))
+  const large = () => props.file.added + props.file.removed > BIG
   // Kept: between two commits never read again; against the files on disk, shown while read again.
   // eslint-disable-next-line solid/reactivity -- keptRead tracks it: a resource's source
   const diff = keptRead(diffs, () => {
-    if (props.file.binary || big()) return false
+    if (props.file.binary || (large() && !anyway())) return false
     const project = props.project
     const { base, compared } = props.sides
     const file = props.file
@@ -320,6 +320,10 @@ function FileDiff(props: { project: Project; sides: Sides; file: ChangedFile; re
     if (now !== undefined) last = now
     return now ?? (diff.reading() ? last : undefined)
   })
+  const big = () => {
+    const loaded = diff()
+    return !anyway() && (large() || (loaded !== undefined && overBig(loaded)))
+  }
   const stale = () => diff() === undefined && text() !== undefined
   return (
     <div
@@ -335,9 +339,9 @@ function FileDiff(props: { project: Project; sides: Sides; file: ChangedFile; re
         </Match>
         <Match when={big()}>
           <div class="flex items-center gap-3 p-4 text-label text-muted">
-            {props.file.added + props.file.removed} lines changed: a generated file, perhaps.
+            This diff is large: a generated file, perhaps.
             <button type="button" class="button h-7" onClick={() => setAnyway(true)}>
-              Show it
+              Show anyway
             </button>
           </div>
         </Match>
@@ -352,6 +356,13 @@ function FileDiff(props: { project: Project; sides: Sides; file: ChangedFile; re
       </Switch>
     </div>
   )
+}
+
+/** Whether `text` has more than BIG lines, without scanning past the limit. */
+function overBig(text: string): boolean {
+  let lines = 1
+  for (let index = 0; index < text.length && lines <= BIG; index++) if (text[index] === '\n') lines++
+  return lines > BIG
 }
 
 function Note(props: { children: JSX.Element }) {

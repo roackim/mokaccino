@@ -28,6 +28,12 @@ import time
 #: After a hangup, how long the shell has to go before it is killed (s); under
 #: the 3 s terminals.ts gives the relay itself.
 HANGUP_WAIT = 2
+#: Stop reading the pty while this much output waits for stdout.
+OUT_LIMIT = 262144
+
+
+class Hangup(Exception):
+    """The relay was asked to close the terminal."""
 
 
 def size(fd, cols, rows):
@@ -55,61 +61,134 @@ def main():
 
     stdin, stdout = sys.stdin.fileno(), sys.stdout.fileno()
     os.set_blocking(master, False)
+    os.set_blocking(stdout, False)
     frames = b""        # read from stdin, not whole yet
     typed = b""         # for the terminal, not written yet (it was full)
+    out = bytearray()   # for stdout, not written yet (it was full)
     hung_up = False
-    while True:
-        readers = [master] + ([] if hung_up else [stdin])
+    master_open = True
+
+    def close_master():
+        nonlocal master_open
+        if not master_open:
+            return
+        master_open = False
         try:
-            ready, writable, _ = select.select(readers, [master] if typed else [], [])
-        except InterruptedError:
-            continue
-        if master in ready:
-            try:
-                data = os.read(master, 65536)
-            except BlockingIOError:
-                data = None
-            except OSError as error:            # EIO: the command and all its children are gone
-                if error.errno != errno.EIO:
-                    raise
-                data = b""
-            if data == b"":
+            os.close(master)
+        except OSError:
+            pass
+
+    def hangup():
+        nonlocal hung_up
+        if hung_up:
+            return
+        hung_up = True
+        close_master()                      # the kernel hangs up the session
+        try:
+            os.kill(pid, signal.SIGHUP)     # and the shell passes it to its jobs
+        except ProcessLookupError:
+            pass
+
+    def terminate(_signum, _frame):
+        raise Hangup
+
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        while True:
+            if not master_open and not out:
                 break
-            if data:
-                os.write(stdout, data)
-        if master in writable and typed:
+            readers, writable = [], []
+            if master_open:
+                if len(out) <= OUT_LIMIT:
+                    readers.append(master)
+                if not hung_up:
+                    readers.append(stdin)
+                if typed:
+                    writable.append(master)
+            if out:
+                writable.append(stdout)
             try:
-                typed = typed[os.write(master, typed):]
-            except BlockingIOError:
-                pass
-        if stdin in ready:
-            chunk = os.read(stdin, 65536)
-            if not chunk:
-                hung_up = True
-                os.close(master)                # the kernel hangs up the session
+                ready, writable, _ = select.select(readers, writable, [])
+            except InterruptedError:
+                continue
+            if master in ready:
                 try:
-                    os.kill(pid, signal.SIGHUP)     # and the shell passes it to its jobs
-                except ProcessLookupError:
+                    data = os.read(master, 65536)
+                except BlockingIOError:
+                    data = None
+                except OSError as error:        # EIO: the command and all its children are gone
+                    if error.errno != errno.EIO:
+                        raise
+                    data = b""
+                if data == b"":
+                    close_master()
+                    typed = b""
+                    if not out:
+                        break
+                    continue                    # flush what the pty gave us before exiting
+                if data:
+                    out += data
+            if stdout in writable and out:
+                try:
+                    del out[:os.write(stdout, out)]
+                except BlockingIOError:
                     pass
-                break
-            frames += chunk
-            while len(frames) >= 5:
-                kind, length = frames[:1], struct.unpack(">I", frames[1:5])[0]
-                if len(frames) < 5 + length:
+                except OSError:
+                    hangup()
                     break
-                body, frames = frames[5:5 + length], frames[5 + length:]
-                if kind == b"d":
-                    typed += body
-                elif kind == b"r":
-                    try:
-                        size(master, *map(int, body.split()))
-                    except (ValueError, TypeError, OSError):
-                        pass
-            if typed:
+            if master in writable and typed:
                 try:
                     typed = typed[os.write(master, typed):]
                 except BlockingIOError:
                     pass
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    close_master()
+                    typed = b""
+                    if not out:
+                        break
+                    continue
+            if stdin in ready:
+                chunk = os.read(stdin, 65536)
+                if not chunk:
+                    hangup()
+                    break
+                frames += chunk
+                while len(frames) >= 5:
+                    kind, length = frames[:1], struct.unpack(">I", frames[1:5])[0]
+                    if len(frames) < 5 + length:
+                        break
+                    body, frames = frames[5:5 + length], frames[5 + length:]
+                    if kind == b"d":
+                        typed += body
+                    elif kind == b"r":
+                        try:
+                            cols, rows = map(int, body.split())
+                            if not (1 <= cols <= 65535 and 1 <= rows <= 65535):
+                                raise ValueError
+                            size(master, cols, rows)
+                        except (ValueError, TypeError, OSError, struct.error):
+                            pass
+                if typed and master_open:
+                    try:
+                        typed = typed[os.write(master, typed):]
+                    except BlockingIOError:
+                        pass
+                    except OSError as error:
+                        if error.errno != errno.EIO:
+                            raise
+                        close_master()
+                        typed = b""
+                        if not out:
+                            break
+                        continue
+    except Hangup:
+        hangup()
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        close_master()
+
     # Hung up: the shell has HANGUP_WAIT seconds to go, then is killed (one
     # that ignores SIGHUP would outlive the relay, in its own session).
     deadline = time.monotonic() + HANGUP_WAIT if hung_up else None
@@ -125,7 +204,8 @@ def main():
             deadline = None
             continue
         time.sleep(0.05)
-    sys.exit(os.waitstatus_to_exitcode(status) & 0xFF)
+    code = os.waitstatus_to_exitcode(status)
+    sys.exit((128 - code) if code < 0 else code)
 
 
 if __name__ == "__main__":

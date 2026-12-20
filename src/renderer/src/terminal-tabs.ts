@@ -20,6 +20,7 @@ export function createTerminalTabs(app: {
 }) {
   /** When each terminal of this window opened: one that ends right away stays, to show why. */
   const opened = new Map<string, number>()
+  const reopening = new Set<string>()
   /** Terminals whose sandbox is stopping: they end, their tabs stay, saying so (true once ended). */
   const [stopped, setStopped] = createStore<Record<string, boolean>>({})
   const closeTabs = (gone: (id: string) => boolean) =>
@@ -35,6 +36,8 @@ export function createTerminalTabs(app: {
       if (now.has(id)) continue
       void api.closeTerminal(id).catch(() => {})
       disposeTerminal(id)
+      opened.delete(id)
+      setStopped(id, undefined!)
     }
     open = now
   })
@@ -49,6 +52,7 @@ export function createTerminalTabs(app: {
     opened.delete(id)
     if (id in stopped) return void setStopped(id, true)
     if (code === null || (code >= 125 && code <= 127) || (at !== undefined && Date.now() - at < 3000)) return
+    if (!Object.values(app.layouts()).some((one) => terminalIds(one).includes(id))) return
     const key = `terminal:${id}`
     app.setLayouts((all) => Object.fromEntries(Object.entries(all).map(([project, one]) => [project, closeWhere(one, (tab) => tabKey(tab) === key)])))
     app.closed()
@@ -71,26 +75,36 @@ export function createTerminalTabs(app: {
     stoppedWithSandbox: (id: string): boolean => stopped[id] === true,
     /** A terminal that ended with its sandbox, opened again in it, in the same tab's place. */
     async reopen(project: Project, id: string) {
+      if (reopening.has(id)) return
       const where = tabOf(id)
       if (!where || where.tab.kind !== 'terminal') return
       const { sandbox, n } = where.tab
+      reopening.add(id)
       try {
         const next = await api.openTerminal(project, 80, 24, sandbox)
+        const current = tabOf(id)
+        if (!current || current.tab.kind !== 'terminal') {
+          void api.closeTerminal(next).catch(() => undefined)
+          return
+        }
         opened.set(next, Date.now())
         setStopped(id, undefined!)
         app.setLayouts((all) => ({
           ...all,
-          [where.key]: {
-            ...all[where.key]!,
-            groups: all[where.key]!.groups.map((group) => ({
+          [current.key]: {
+            ...all[current.key]!,
+            groups: all[current.key]!.groups.map((group) => ({
               ...group,
               tabs: group.tabs.map((tab) => (tab.kind === 'terminal' && tab.id === id ? { ...tab, id: next, n } : tab)),
               ...(group.active === `terminal:${id}` && { active: `terminal:${next}` }),
+              ...(group.preview === `terminal:${id}` && { preview: `terminal:${next}` }),
             })),
           },
         }))
       } catch (error) {
         failed('No terminal', error)
+      } finally {
+        reopening.delete(id)
       }
     },
     /** Opens a terminal in `project`, in its focused group; in `sandbox` when given. */

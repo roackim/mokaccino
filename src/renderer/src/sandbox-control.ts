@@ -41,8 +41,8 @@ export function createSandboxControl(app: {
   defaultOf: (project: Project) => string | null | undefined
   /** The ids of the project's terminals open in `name`. */
   terminalsIn: (project: Project, name: string) => string[]
-  /** These terminals end because their sandbox stops: their tabs stay, saying so. */
-  stopping: (ids: string[]) => void
+  /** Stage or roll back terminals ending because their sandbox stops: their tabs stay, saying so. */
+  stopping: (ids: string[], on: boolean) => void
   failed: (what: string, error: unknown) => void
 }) {
   const sameProject = (a: Project, b: Project) => projectKey(a) === projectKey(b)
@@ -84,6 +84,7 @@ export function createSandboxControl(app: {
 
   const act = async (project: Project, name: string, type: string | undefined, action: SandboxDo): Promise<void> => {
     setPending(pendingKey(project, name), undefined!)
+    let marked: string[] = []
     try {
       if (action === 'start') {
         if (hasContainers(type)) await api.sandboxAct(project, name, 'start')
@@ -92,7 +93,8 @@ export function createSandboxControl(app: {
       }
       await interrupt(project, name)
       const now = use(project, name)
-      app.stopping(now.terminals)
+      marked = now.terminals
+      app.stopping(marked, true)
       if (hasContainers(type)) await api.sandboxAct(project, name, action)
       else {
         // No container: what runs is each terminal's shell and each chat's moka (its background shells).
@@ -105,6 +107,8 @@ export function createSandboxControl(app: {
       // A changed sandbox: its chats' moka restarted, to run it as it is now.
       if (action === 'restart') await Promise.all(use(project, name).chats.filter((one) => one.stale).map((one) => api.restart(one.id)))
     } catch (error) {
+      const alive = new Set(use(project, name).terminals)
+      app.stopping(marked.filter((id) => alive.has(id)), false)
       app.failed(action === 'start' ? 'Not started' : action === 'stop' ? 'Not stopped' : 'Not restarted', error)
     } finally {
       void readSandboxRuns(project)

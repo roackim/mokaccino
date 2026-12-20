@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -28,5 +28,13 @@ describe("mokaccino's own files, written all or nothing", () => {
     await writeAtomic(file, 'new\n', { backup: true })
     expect(readFileSync(`${file}.bak`, 'utf8')).toBe('old\n')
     expect(readFileSync(file, 'utf8')).toBe('new\n')
+  })
+
+  it('keeps a private file mode when replacing it', async () => {
+    const file = join(folder, 'servers.toml')
+    writeFileSync(file, 'old\n', { mode: 0o600 })
+    chmodSync(file, 0o600)
+    await writeAtomic(file, 'new\n')
+    expect(statSync(file).mode & 0o777).toBe(0o600)
   })
 })

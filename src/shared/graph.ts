@@ -77,6 +77,8 @@ export function layoutGraph(nodes: readonly GraphNode[]): GraphRow[] {
       lanes[lane] = first
       into.set(lane, color)
     }
+    // Lanes already continuing down here keep their vertical line, even when a merge joins one.
+    const occupied = new Set(lanes.flatMap((hash, index) => (hash === null ? [] : [index])))
     for (const parent of others) {
       let at = lanes.indexOf(parent)
       if (at < 0) {
@@ -89,8 +91,9 @@ export function layoutGraph(nodes: readonly GraphNode[]): GraphRow[] {
     const bottom: GraphLine[] = []
     for (const [index, hash] of lanes.entries()) {
       if (hash === null) continue
+      if (index !== lane && occupied.has(index)) bottom.push({ from: index, to: index, color: colors[index]! })
       const color = into.get(index)
-      bottom.push(color === undefined ? { from: index, to: index, color: colors[index]! } : { from: lane, to: index, color })
+      if (color !== undefined) bottom.push({ from: lane, to: index, color })
     }
     while (lanes.length && lanes.at(-1) === null) {
       lanes.pop()

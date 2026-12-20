@@ -5,7 +5,8 @@ import {
   X,
 } from 'lucide-solid'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
-import { callSummary, prettyArgs, resultStatus, streams } from '../tools'
+import { bashCommand, callSummary, prettyArgs, resultStatus, streams } from '../tools'
+import { diffStats } from '../views'
 import type { Background, Tool } from '../transcript'
 import { durationText, useSeconds } from '../clock'
 import { useActions } from './Actions'
@@ -67,11 +68,32 @@ export function ToolLine(props: { tool: Tool }) {
     }
   }
 
+  /** Git-like `+x -y` line counts for write/edit calls. */
+  const stats = () => {
+    if (props.tool.name !== 'edit' && props.tool.name !== 'write') return undefined
+    if (props.tool.diff) {
+      const counts = diffStats(props.tool.diff)
+      return counts.added || counts.removed ? counts : undefined
+    }
+    if (props.tool.name === 'write' && props.tool.state !== 'draft') {
+      try {
+        const content = (JSON.parse(props.tool.args) as { content?: unknown }).content
+        if (typeof content === 'string' && content.length > 0) {
+          const added = (content.endsWith('\n') ? content.slice(0, -1) : content).split('\n').length
+          return { added, removed: 0 }
+        }
+      } catch {
+        return undefined
+      }
+    }
+    return undefined
+  }
+
   return (
     <div class="trail font-mono text-trail">
       <button
         type="button"
-        class="group/tool -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-1 text-left hover:bg-raised"
+        class="group/tool -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 py-0.5 text-left leading-snug hover:bg-raised"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
@@ -91,6 +113,18 @@ export function ToolLine(props: { tool: Tool }) {
               }}
             >
               {callSummary(props.tool.name, props.tool.args)}
+            </span>
+          )}
+        </Show>
+        <Show when={stats()}>
+          {(counts) => (
+            <span class="flex shrink-0 items-center gap-1 font-mono text-meta">
+              <Show when={counts().added > 0}>
+                <span class="text-done">+{counts().added}</span>
+              </Show>
+              <Show when={counts().removed > 0}>
+                <span class="text-failed">-{counts().removed}</span>
+              </Show>
             </span>
           )}
         </Show>
@@ -190,7 +224,7 @@ function EditDetails(props: { diff: string; output: string; ok: boolean }) {
  */
 function ToolDetails(props: { tool: Tool; output: string }) {
   const args = () => argumentsOf(props.tool.args)
-  const command = () => (props.tool.name === 'bash' ? callSummary('bash', props.tool.args) : '')
+  const command = () => (props.tool.name === 'bash' ? bashCommand(props.tool.args) : '')
   /** The arguments not already shown as the command. */
   const rest = () => args().filter(([name]) => !(props.tool.name === 'bash' && name === 'command'))
 

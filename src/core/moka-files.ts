@@ -35,6 +35,7 @@ export { type ServerEntry }
 
 /** A server's name: what `moka list` and the model picker show. */
 const NAME = /^[A-Za-z0-9._-]{1,64}$/
+const CONTROL = /[\p{Cc}]/u
 const SHOWN = new Set(['type', 'base_url', 'api_key', 'models', 'providers'])
 
 /** The config files, under the folder: written only here. */
@@ -49,8 +50,9 @@ export async function readServers(folder: string): Promise<{ servers: ServerEntr
   let text: string
   try {
     text = await readFile(join(folder, SERVERS_FILE), 'utf8')
-  } catch {
-    return { servers: [] }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { servers: [] }
+    return { servers: [], error: `servers.toml: ${firstLine(error)}` }
   }
   let data: Record<string, unknown>
   try {
@@ -157,6 +159,15 @@ export async function writeConfigFile(folder: string, file: string, text: string
 
 /** An error's first line: a parse error's place and reason, not the file's text it quotes after. */
 const firstLine = (error: unknown): string => String((error as Error | undefined)?.message ?? error).split('\n')[0]!
+
+/** `value` as JSON with every object's keys sorted: the same data, the same text. */
+export function canonical(value: unknown): string {
+  return JSON.stringify(value, (_, inner: unknown) =>
+    inner && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(Object.entries(inner as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : inner,
+  )
+}
 
 function isTable(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
@@ -321,6 +332,12 @@ export function checkRoles(value: unknown): RoleEntry[] {
     if (typeof timeout !== 'number' || !Number.isFinite(timeout)) throw new Error(`${name}: the timeout is a number of seconds`)
     const color = text('color', 40).trim()
     if (color && !/^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[A-Z_]+)$/.test(color)) throw new Error(`${name}: a color is #rrggbb or a palette name`)
+    const rest = isTable(item['rest']) ? item['rest'] : {}
+    for (const key of ROLE_SHOWN) {
+      if (!(key in rest)) continue
+      if (key === 'bash' && isTable(rest['bash']) && !('rules' in rest['bash'])) continue
+      throw new Error(`${name}: ${key} is edited by the form, not kept in rest`)
+    }
     return {
       name,
       ...(local && { scope: 'local' as const, project: project as string }),
@@ -335,7 +352,7 @@ export function checkRoles(value: unknown): RoleEntry[] {
       mcps: levels('mcps'),
       bash_ask: lines('bash_ask'),
       bash_deny: lines('bash_deny'),
-      rest: isTable(item['rest']) ? item['rest'] : {},
+      rest,
     }
   })
 }
@@ -345,16 +362,19 @@ export function checkRoles(value: unknown): RoleEntry[] {
  * files of the roles no longer listed (kept as `<name>.toml.removed`).
  */
 export async function writeRoles(folder: string, roles: RoleEntry[]): Promise<void> {
+  const before = await readRoles(folder)
   const projects = new Set(await projectKeys(folder))
   for (const role of roles) {
     if (role.scope === 'local' && !projects.has(role.project!)) throw new Error(`${role.name}: no such project in moka's config`)
   }
-  const kept = new Set(roles.map((role) => `${roleDir(role)}/${role.name}.toml`))
-  for (const role of roles) await writeConfigFile(folder, `${roleDir(role)}/${role.name}.toml`, roleToml(role))
+  const fileOf = (role: RoleEntry) => `${roleDir(role)}/${role.name}.toml`
+  const kept = new Set(roles.map(fileOf))
+  const removed = new Set(before.roles.filter((role) => !kept.has(fileOf(role))).map(fileOf))
+  for (const role of roles) await writeConfigFile(folder, fileOf(role), roleToml(role))
   for (const relative of [ROLES_DIR, ...[...projects].map((project) => roleDir({ scope: 'local', project }))]) {
     const files = await readdir(join(folder, relative)).catch(() => [] as string[])
     for (const file of files) {
-      if (!file.endsWith('.toml') || kept.has(`${relative}/${file}`) || hidden(file)) continue
+      if (!file.endsWith('.toml') || !removed.has(`${relative}/${file}`) || hidden(file)) continue
       const path = join(folder, relative, file)
       await rename(path, `${path}.removed`)
     }
@@ -391,10 +411,11 @@ export function contextToml(values: ContextValues, rest: Record<string, unknown>
   for (const [key, value] of Object.entries(values)) {
     if (value !== CONTEXT_KEYS[key as keyof ContextValues]) set[key] = value
   }
+  const kept = Object.fromEntries(Object.entries(rest).filter(([key]) => !(key in CONTEXT_KEYS)))
   return (
     '## moka context settings, written by mokaccino (Settings › moka › Context).\n' +
     "## Only what differs from moka's defaults is set.\n\n" +
-    stringify({ ...set, ...rest }) +
+    stringify({ ...kept, ...set }) +
     '\n'
   )
 }
@@ -505,10 +526,13 @@ export function checkMcp(value: unknown): McpEntry[] {
     const args = item['args']
     if (args !== undefined && !strings(args)) throw new Error(`${name}: bad args`)
     const timeout = item['tool_timeout']
-    if (timeout !== undefined && (typeof timeout !== 'number' || !(timeout > 0))) throw new Error(`${name}: the timeout is a number of seconds`)
+    if (timeout !== undefined && (typeof timeout !== 'number' || !Number.isFinite(timeout) || !(timeout > 0)))
+      throw new Error(`${name}: the timeout is a number of seconds`)
     const env = pairs('env')
     const headers = pairs('headers')
     const kept = (args ?? []).map((arg) => arg.trim()).filter(Boolean)
+    const rest = isTable(item['rest']) ? item['rest'] : {}
+    for (const key of MCP_SHOWN) if (key in rest) throw new Error(`${name}: ${key} is edited by the form, not kept in rest`)
     return {
       name,
       type,
@@ -518,7 +542,7 @@ export function checkMcp(value: unknown): McpEntry[] {
       ...(url && { url }),
       ...(headers && { headers }),
       ...(timeout !== undefined && { tool_timeout: timeout }),
-      rest: isTable(item['rest']) ? item['rest'] : {},
+      rest,
     }
   })
 }
@@ -643,7 +667,7 @@ export function checkSandboxes(value: unknown): SandboxEntry[] {
   return value.map((item: unknown): SandboxEntry => {
     if (!isTable(item)) throw new Error('bad sandbox')
     const name = typeof item['name'] === 'string' ? item['name'].trim() : ''
-    if (!SANDBOX_NAME.test(name)) {
+    if (CONTROL.test(name) || name.startsWith('-') || !SANDBOX_NAME.test(name)) {
       throw new Error(`a sandbox's name is letters, digits, "_" or "-", starting with a letter or digit: "${name}"`)
     }
     const scope = item['scope'] === 'local' ? 'local' : item['scope'] === 'global' ? 'global' : undefined
@@ -662,8 +686,10 @@ export function checkSandboxes(value: unknown): SandboxEntry[] {
       return field
     }
     const image = text('image', 300).trim()
+    if (CONTROL.test(image) || image.startsWith('-')) throw new Error(`${name}: bad image`)
     if (/\s/.test(image)) throw new Error(`${name}: an image name has no spaces`)
     const dockerfile = text('dockerfile', 500).trim()
+    if (CONTROL.test(dockerfile)) throw new Error(`${name}: bad dockerfile`)
     const args = item['run_args'] ?? []
     if (!strings(args) || args.length > 500 || args.some((arg) => arg.length > 4000)) throw new Error(`${name}: bad run_args`)
     const base = item['base_args']
@@ -700,18 +726,18 @@ export function checkSandboxes(value: unknown): SandboxEntry[] {
  * read is never touched.
  */
 export async function writeSandboxes(folder: string, sandboxes: SandboxEntry[]): Promise<string[]> {
+  const projects = new Set(await projectKeys(folder))
+  for (const sandbox of sandboxes) {
+    if (sandbox.scope === 'local' && !projects.has(sandbox.project!)) throw new Error(`${sandbox.name}: no such project in moka's config`)
+  }
   const { sandboxes: before, files } = await readSandboxes(folder)
   /** The sandboxes written or removed: their sessions need a restart. */
   const changed = new Set<string>()
-  const projects = new Set(before.filter((one) => one.project).map((one) => one.project))
-  const existing = await readdir(join(folder, PROJECTS_DIR)).catch(() => [] as string[])
-  for (const key of existing) projects.add(key)
   for (const sandbox of sandboxes) {
-    if (sandbox.scope === 'local' && !projects.has(sandbox.project)) throw new Error(`${sandbox.name}: no such project in moka's config`)
     const relative = sandboxDir(sandbox.scope, sandbox.project)
     const file = `${relative}/${sandbox.name}.toml`
     const old = before.find((one) => `${sandboxDir(one.scope, one.project)}/${one.name}.toml` === file)
-    if (!old || JSON.stringify(sandboxData(old)) !== JSON.stringify(sandboxData(sandbox))) {
+    if (!old || canonical(sandboxData(old)) !== canonical(sandboxData(sandbox))) {
       // A file there: its keys changed in place, its comments kept; else (or when that cannot be done) written anew.
       const there = old && files[file]?.text
       await writeConfigFile(folder, file, (there && patchToml(there, sandboxData(sandbox))) || sandboxToml(sandbox))

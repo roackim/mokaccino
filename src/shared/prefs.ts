@@ -2,6 +2,9 @@
 
 import type { Attention } from './session'
 
+/** A model's stable key in mokaccino's own settings. */
+export const modelKey = (server: string, name: string): string => `${server}/${name}`
+
 /** The tones a call can play (`chime.ts` has their notes). */
 export const TONES = ['rise', 'tap', 'fall', 'bell', 'arpeggio', 'soft', 'none'] as const
 export type Tone = (typeof TONES)[number]
@@ -126,6 +129,8 @@ export interface Prefs {
   sidebarSessions: number
   /** Recent sessions on the home page (0: none). */
   recentSessions: number
+  /** Models kept out of the picker, as `modelKey(server, name)` keys. */
+  hiddenModels: string[]
   /**
    * An installed font's family for the interface, and for code (monospace);
    * empty (the default), or not installed: the bundled one (Ubuntu, Ubuntu
@@ -204,6 +209,7 @@ export const DEFAULT_PREFS: Prefs = {
   accentColors: {},
   sidebarSessions: 5,
   recentSessions: 6,
+  hiddenModels: [],
   fontUi: '',
   fontMono: '',
   terminalBold: false,

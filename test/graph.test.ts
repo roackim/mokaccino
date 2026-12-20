@@ -39,6 +39,16 @@ describe('the history lanes', () => {
     expect(rows.at(-1)!.top.every((line) => line.to === 0)).toBe(true)
   })
 
+  it('keeps an occupied lane vertical when a merge joins it', () => {
+    const rows = layoutGraph([node('x', 'b'), node('m', 'a', 'b'), node('b', 'a'), node('a')])
+    expect(rows[1]!.bottom).toEqual(
+      expect.arrayContaining([
+        { from: 0, to: 0, color: 0 },
+        { from: 1, to: 0, color: 0 },
+      ]),
+    )
+  })
+
   it('leaves a lane open toward a parent not loaded yet (the next page)', () => {
     const rows = layoutGraph([node('b', 'a')])
     expect(drawn(rows[0]!)).toBe('0  | 0>0')

@@ -8,7 +8,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, onCleanup, onMount, Show, untrack } from 'solid-js'
 import type { TerminalColor } from '../../../shared'
 import { ContextMenu } from './ContextMenu'
 import { api } from '../api'
@@ -154,30 +154,38 @@ export function TerminalView(props: {
   focus: boolean
 }) {
   let pane!: HTMLDivElement
+  const id = untrack(() => props.id)
   onMount(() => {
-    const existing = live.get(props.id)
-    const one = existing ?? make(props.id, { family: props.fontFamily, size: props.fontSize, line: props.lineHeight, accent: props.accent, bold: props.bold, colors: props.colors })
+    const existing = live.get(id)
+    const one = existing ?? make(id, { family: props.fontFamily, size: props.fontSize, line: props.lineHeight, accent: props.accent, bold: props.bold, colors: props.colors })
     pane.append(one.host)
     if (!existing) {
-      const id = props.id
       loadWebgl(one.term, () => live.get(id) === one)
       const opened = fontsReady(props.fontFamily, props.fontSize).then(() => {
-        if (live.get(props.id) !== one) return
+        if (live.get(id) !== one) return
         one.term.open(one.host)
         refit()
         if (props.focus) one.term.focus()
       })
-      void opened.then(() => api.replayTerminal(props.id)).then(
-        ({ data, exit }) => {
-          one.term.write(data)
-          one.replayed = true
-          if (exit !== undefined) one.term.write(ended(exit))
-        },
-        () => {
-          one.replayed = true
-          one.term.write('This terminal ended with the app.\r\n')
-        },
-      )
+      void opened
+        .then(() => {
+          if (live.get(id) !== one) return undefined
+          return api.replayTerminal(id)
+        })
+        .then(
+          (replay) => {
+            if (!replay || live.get(id) !== one) return
+            const { data, exit } = replay
+            one.term.write(data)
+            one.replayed = true
+            if (exit !== undefined) one.term.write(ended(exit))
+          },
+          () => {
+            if (live.get(id) !== one) return
+            one.replayed = true
+            one.term.write('This terminal ended with the app.\r\n')
+          },
+        )
     }
     const refit = () => {
       if (!pane.isConnected || !pane.clientWidth || !pane.clientHeight) return
@@ -207,11 +215,12 @@ export function TerminalView(props: {
     const size = props.fontSize
     const line = props.lineHeight
     const weight = props.bold ? 'bold' : 'normal'
-    const one = live.get(props.id)
+    const one = live.get(id)
     if (!one) return
     const options = one.term.options
     if (options.fontFamily === family && options.fontSize === size && options.lineHeight === line && options.fontWeight === weight) return
     void fontsReady(family, size).then(() => {
+      if (live.get(id) !== one) return
       options.fontFamily = family
       options.fontSize = size
       options.lineHeight = line

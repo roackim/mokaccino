@@ -1,10 +1,10 @@
 import { ChevronDown, ChevronRight, FileImage, FileText, Folder, FolderOpen, GitBranch, LoaderCircle, RefreshCw, X } from 'lucide-solid'
 import { errorText } from '../notices'
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type JSX } from 'solid-js'
-import { createStore } from 'solid-js/store'
+import { createStore, produce, reconcile } from 'solid-js/store'
 import { projectKey, type DirEntry, type FileChange, type GitState, type Project } from '../../../shared'
 import { within } from '../layout'
-import { PATH_DRAG } from '../mentions'
+import { FILE_DRAG, PATH_DRAG } from '../mentions'
 import { ContextMenu, type MenuItem as Item } from './ContextMenu'
 import { api } from '../api'
 import { keptRead, statuses } from '../git-cache'
@@ -93,7 +93,7 @@ export function FilesPanel(props: FilesPanelProps) {
   })
   const read = async (folder: string) => {
     const entries = await api.entries(props.project, folder).catch((error: Error) => error)
-    setTree('folders', folder, entries)
+    setTree('folders', folder, Array.isArray(entries) ? reconcile(entries, { key: 'name' }) : entries)
   }
   // Its status as last read, at once (the panel comes back), then read again.
   // eslint-disable-next-line solid/reactivity -- keptRead tracks it: a resource's source
@@ -155,6 +155,28 @@ export function FilesPanel(props: FilesPanelProps) {
     try {
       const made = await api.change(props.project, change)
       const gone = change.op === 'move' ? change.from : change.op === 'delete' ? change.path : undefined
+      if (gone) {
+        setTree(
+          produce((state) => {
+            const shifted = (folder: string) =>
+              change.op === 'move' ? `${made}${folder.slice(gone.length)}` : undefined
+            for (const folder of Object.keys(state.open)) {
+              if (!within(folder, gone)) continue
+              const next = shifted(folder)
+              const open = state.open[folder]!
+              delete state.open[folder]
+              if (next !== undefined) state.open[next] = open
+            }
+            for (const folder of Object.keys(state.folders)) {
+              if (!within(folder, gone)) continue
+              const next = shifted(folder)
+              const entries = state.folders[folder]!
+              delete state.folders[folder]
+              if (next !== undefined) state.folders[next] = entries
+            }
+          }),
+        )
+      }
       if (gone && clip() && within(clip()!.path, gone)) setClip(undefined)
       if (gone && selected() && within(selected()!.path, gone)) setSelected(undefined)
       props.onChanged(change.op === 'move' ? { moved: [change.from, made] } : change.op === 'delete' ? { deleted: change.path } : {})
@@ -188,7 +210,6 @@ export function FilesPanel(props: FilesPanelProps) {
     if (files.length && !(taken && text === taken.path)) return addFiles(into, files)
     if (!taken) return
     if (!taken.cut) return void (await run({ op: 'copy', from: taken.path, into }))
-    setClip(undefined)
     if (parentOf(taken.path) === into) return
     await run({ op: 'move', from: taken.path, to: join(into, baseName(taken.path)) })
   }
@@ -418,6 +439,7 @@ export function FilesPanel(props: FilesPanelProps) {
         class={`min-h-0 flex-1 overflow-auto pb-4 ${dropTarget() === '' ? 'bg-raised' : ''}`}
         role="tree"
         aria-label="Files"
+        tabIndex={-1}
         onKeyDown={onKey}
         // A click on the empty area: no entry selected (a paste or a new entry goes in the project).
         onPointerDown={(event) => {
@@ -425,6 +447,7 @@ export function FilesPanel(props: FilesPanelProps) {
         }}
         onContextMenu={(event) => {
           event.preventDefault()
+          event.currentTarget.focus()
           setMenu({ x: event.clientX, y: event.clientY, dir: true })
         }}
         onDragOver={(event) => {
@@ -505,54 +528,52 @@ export function FilesPanel(props: FilesPanelProps) {
   }
 
   function Row(inner: { entry: DirEntry; folder: string; depth: number }) {
-    // A row is made for one entry of one folder (For keeps it while the entry stays).
-    // eslint-disable-next-line solid/reactivity
-    const entry = inner.entry
-    // eslint-disable-next-line solid/reactivity
-    const path = join(inner.folder, entry.name)
-    const status = () => changed().get(path)
-    const dim = () => ignored(path, entry.dir)
+    // Reconciled entries keep their row; its name and kind can still change underneath it.
+    const entry = () => inner.entry
+    const path = () => join(inner.folder, entry().name)
+    const status = () => changed().get(path())
+    const dim = () => ignored(path(), entry().dir)
     const color = () =>
-      status() ? GIT_MARKS[status()!].color : entry.dir && changedFolders().has(path) ? 'text-attention' : dim() ? 'text-muted opacity-60' : ''
+      status() ? GIT_MARKS[status()!].color : entry().dir && changedFolders().has(path()) ? 'text-attention' : dim() ? 'text-muted opacity-60' : ''
     const renaming = () => {
       const now = editing()
-      return now?.kind === 'rename' && now.path === path
+      return now?.kind === 'rename' && now.path === path()
     }
     /** The folder a drop on this row lands in. */
-    // eslint-disable-next-line solid/reactivity
-    const target = entry.dir ? path : inner.folder
+    const target = () => (entry().dir ? path() : inner.folder)
     /** A folder hovered while dragging opens after a moment. */
     let opening: ReturnType<typeof setTimeout> | undefined
     onCleanup(() => clearTimeout(opening))
     const background = () => {
       const into = dropTarget()
-      if (into && within(path, into)) return 'bg-raised'
-      return props.current === path ? 'bg-hover text-bright' : 'text-text hover:bg-raised'
+      if (into && within(path(), into)) return 'bg-raised'
+      return props.current === path() ? 'bg-hover text-bright' : 'text-text hover:bg-raised'
     }
-    const cut = () => clip()?.cut && within(path, clip()!.path)
+    const cut = () => clip()?.cut && within(path(), clip()!.path)
 
     return (
       <>
         <Show
           when={!renaming()}
-          fallback={<NameField depth={inner.depth} dir={entry.dir} value={entry.name} onDone={(name) => void named(name)} />}
+          fallback={<NameField depth={inner.depth} dir={entry().dir} value={entry().name} onDone={(name) => void named(name)} />}
         >
           <button
             type="button"
             role="treeitem"
-            aria-expanded={entry.dir ? !!tree.open[path] : undefined}
-            aria-selected={props.current === path}
+            aria-expanded={entry().dir ? !!tree.open[path()] : undefined}
+            aria-selected={props.current === path()}
             class={`flex h-6 w-full items-center gap-1.5 pr-2 text-left ${background()} ${cut() ? 'opacity-50' : ''}`}
             ref={(element) => element.style.setProperty('padding-left', `${8 + inner.depth * 12}px`)}
-            title={path}
+            title={path()}
             draggable="true"
-            onFocus={() => setSelected({ path, dir: entry.dir })}
+            onFocus={() => setSelected({ path: path(), dir: entry().dir })}
             onDragStart={(event) => {
-              event.dataTransfer?.setData(PATH_DRAG, entry.dir ? `${path}/` : path)
-              event.dataTransfer?.setData(TREE_DRAG, path)
-              event.dataTransfer?.setData('text/plain', path)
+              event.dataTransfer?.setData(PATH_DRAG, entry().dir ? `${path()}/` : path())
+              if (!entry().dir) event.dataTransfer?.setData(FILE_DRAG, path())
+              event.dataTransfer?.setData(TREE_DRAG, path())
+              event.dataTransfer?.setData('text/plain', path())
               if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copyMove'
-              setDragging(path)
+              setDragging(path())
             }}
             onDragEnd={() => {
               setDragging(undefined)
@@ -563,11 +584,11 @@ export function FilesPanel(props: FilesPanelProps) {
               if (!from && !outside(event)) return
               event.stopPropagation()
               // Never into itself or one of its own folders.
-              if (from && within(target, from)) return setDropTarget(undefined)
+              if (from && within(target(), from)) return setDropTarget(undefined)
               event.preventDefault()
               if (event.dataTransfer) event.dataTransfer.dropEffect = event.ctrlKey || !from ? 'copy' : 'move'
-              setDropTarget(target)
-              if (entry.dir && !tree.open[path] && opening === undefined) opening = setTimeout(() => reveal(path), 600)
+              setDropTarget(target())
+              if (entry().dir && !tree.open[path()] && opening === undefined) opening = setTimeout(() => reveal(path()), 600)
             }}
             onDragLeave={() => {
               clearTimeout(opening)
@@ -577,30 +598,30 @@ export function FilesPanel(props: FilesPanelProps) {
               if (outside(event)) {
                 event.preventDefault()
                 event.stopPropagation()
-                return void addFiles(target, [...event.dataTransfer!.files])
+                return void addFiles(target(), [...event.dataTransfer!.files])
               }
               if (!dragging()) return
               event.preventDefault()
               event.stopPropagation()
-              void drop(target, event.ctrlKey)
+              void drop(target(), event.ctrlKey)
             }}
             onContextMenu={(event) => {
               event.preventDefault()
               event.stopPropagation()
               event.currentTarget.focus()
-              setSelected({ path, dir: entry.dir })
-              setMenu({ x: event.clientX, y: event.clientY, path, dir: entry.dir })
+              setSelected({ path: path(), dir: entry().dir })
+              setMenu({ x: event.clientX, y: event.clientY, path: path(), dir: entry().dir })
             }}
-            onClick={() => (entry.dir ? toggle(path) : props.onOpen(path))}
-            onDblClick={() => !entry.dir && props.onOpen(path, true)}
+            onClick={() => (entry().dir ? toggle(path()) : props.onOpen(path()))}
+            onDblClick={() => !entry().dir && props.onOpen(path(), true)}
           >
             <span class="flex w-3 shrink-0 justify-center text-muted">
-              <Show when={entry.dir}>{tree.open[path] ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</Show>
+              <Show when={entry().dir}>{tree.open[path()] ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</Show>
             </span>
             <span class={`shrink-0 ${color() || 'text-muted'}`}>
-              {entry.dir ? tree.open[path] ? <FolderOpen size={14} /> : <Folder size={14} /> : fileShape(entry.name) === 'image' ? <FileImage size={14} /> : <FileText size={14} />}
+              {entry().dir ? tree.open[path()] ? <FolderOpen size={14} /> : <Folder size={14} /> : fileShape(entry().name) === 'image' ? <FileImage size={14} /> : <FileText size={14} />}
             </span>
-            <span class={`min-w-0 flex-1 truncate ${color()}`}>{entry.name}</span>
+            <span class={`min-w-0 flex-1 truncate ${color()}`}>{entry().name}</span>
             <Show when={status()}>
               {(letter) => (
                 <span class={`shrink-0 font-mono text-small ${GIT_MARKS[letter()].color}`} title={GIT_MARKS[letter()].title}>
@@ -610,8 +631,8 @@ export function FilesPanel(props: FilesPanelProps) {
             </Show>
           </button>
         </Show>
-        <Show when={entry.dir && tree.open[path]}>
-          <Branch folder={path} depth={inner.depth + 1} />
+        <Show when={entry().dir && tree.open[path()]}>
+          <Branch folder={path()} depth={inner.depth + 1} />
         </Show>
       </>
     )

@@ -8,7 +8,7 @@ import { matchFolders, splitTyped } from '../src/renderer/src/folders'
 describe('the folder picker', () => {
   it('splits a typed path into the folder listed and a name started', () => {
     expect(splitTyped('')).toEqual({ dir: '~/', part: '' })
-    expect(splitTyped('~')).toEqual({ dir: '~', part: '' })
+    expect(splitTyped('~')).toEqual({ dir: '~/', part: '' })
     expect(splitTyped('~/so')).toEqual({ dir: '~/', part: 'so' })
     expect(splitTyped('~/software/')).toEqual({ dir: '~/software/', part: '' })
     expect(splitTyped('/')).toEqual({ dir: '/', part: '' })

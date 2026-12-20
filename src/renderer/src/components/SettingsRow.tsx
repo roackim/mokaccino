@@ -1,8 +1,9 @@
-import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Shield, ShieldOff, Shrink, SlidersHorizontal, UserRoundCog } from 'lucide-solid'
-import { Index, Show, type JSX } from 'solid-js'
+import { Bot, Check, ChevronDown, Gauge, Pencil, Plus, Search, Shield, ShieldOff, Shrink, SlidersHorizontal, UserRoundCog } from 'lucide-solid'
+import { createEffect, createMemo, createSignal, Index, Show, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import type { ModelChoice, NamedChoice, SessionInfo, Settings } from '../../../shared'
+import { modelKey, type ModelChoice, type NamedChoice, type SessionInfo, type Settings } from '../../../shared'
 import { short } from '../format'
+import { fuzzyFilter } from '../fuzzy'
 import { paint } from './ui/paint'
 import { createDropdown } from './ui/dropdown'
 
@@ -12,6 +13,8 @@ export interface SettingsRowProps {
   session: SessionInfo
   /** The lists moka gave, undefined while loading. */
   models?: ModelChoice[]
+  /** Models kept out of this picker, as `modelKey(server, name)` keys. */
+  hiddenModels?: readonly string[]
   roles?: NamedChoice[]
   sandboxes?: NamedChoice[]
   /** Why a list is incomplete (a server down). */
@@ -58,6 +61,11 @@ export function modelOf(settings: Settings, models: ModelChoice[] | undefined): 
 export function SettingsRow(props: SettingsRowProps) {
   const settings = () => props.session.settings
   const model = () => modelOf(settings(), props.models)
+  const visibleModels = () => {
+    const current = model()
+    const hidden = new Set(props.hiddenModels ?? [])
+    return (props.models ?? []).filter((item) => item === current || !hidden.has(modelKey(item.server, item.name)))
+  }
   const efforts = () => model()?.efforts ?? []
   const role = () => settings().role ?? props.roles?.find((item) => item.default)?.name
   const sandbox = () =>
@@ -82,7 +90,8 @@ export function SettingsRow(props: SettingsRowProps) {
         disabled={disabled()}
         onOpen={props.onOpen}
         value={settings().model ?? model()?.name ?? 'model'}
-        options={(props.models ?? []).map((item) => ({
+        searchable
+        options={visibleModels().map((item) => ({
           key: `${item.server}\u0000${item.name}`,
           label: item.name,
           group: item.server,
@@ -315,6 +324,9 @@ interface Option {
   color?: string
 }
 
+const PICKER_ROWS = 80
+const SEARCH_ROWS = 60
+
 /** A bar item: shows its value, opens a list upward; arrows, Enter and Esc work in it. */
 function Picker(props: {
   label: string
@@ -328,6 +340,8 @@ function Picker(props: {
   value: string
   options: Option[]
   disabled: boolean
+  /** Search and rank the options, keeping keyboard focus in the search field. */
+  searchable?: boolean
   empty?: string
   error?: string
   onOpen?: () => void
@@ -337,34 +351,91 @@ function Picker(props: {
 }) {
   let root!: HTMLDivElement
   let list: HTMLDivElement | undefined
+  let search: HTMLInputElement | undefined
+  const [query, setQuery] = createSignal('')
+  const [highlighted, setHighlighted] = createSignal(0)
   const { open, setOpen, close, escape, focusOut } = createDropdown(() => root)
+  createEffect(() => {
+    if (props.disabled && open()) close(false)
+  })
 
-  const show = () => {
-    if (props.disabled) return
-    props.onOpen?.()
-    setOpen(true)
-    queueMicrotask(() =>
-      (list?.querySelector<HTMLElement>('[aria-selected="true"]') ?? list?.querySelector<HTMLElement>('button'))?.focus(),
-    )
-  }
-  const move = (event: KeyboardEvent) => {
-    const buttons = [...(list?.querySelectorAll<HTMLElement>('button') ?? [])]
-    const at = buttons.indexOf(document.activeElement as HTMLElement)
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      buttons[(at + step + buttons.length) % buttons.length]?.focus()
-    } else escape(event)
-  }
-
-  const groups = () => {
+  const searching = () => !!props.searchable && !!query().trim()
+  const matches = createMemo(() =>
+    searching()
+      ? fuzzyFilter(props.options, query(), (option) => `${option.group ?? ''} ${option.label}`)
+      : props.options,
+  )
+  const shown = createMemo(() => {
+    const limit = props.searchable ? (searching() ? SEARCH_ROWS : PICKER_ROWS) : props.options.length
+    return matches().slice(0, limit)
+  })
+  const groups = createMemo(() => {
     const found: { name?: string; options: Option[] }[] = []
-    for (const option of props.options) {
+    for (const option of shown()) {
       const last = found.at(-1)
       if (last && last.name === option.group) last.options.push(option)
       else found.push({ name: option.group, options: [option] })
     }
     return found
+  })
+
+  const pick = (option: Option | undefined) => {
+    if (!option) return
+    close()
+    if (!option.selected) props.onPick(option.key)
+  }
+  const show = () => {
+    if (props.disabled) return
+    props.onOpen?.()
+    setQuery('')
+    const selected = props.options.findIndex((option) => option.selected)
+    setHighlighted(selected >= 0 && selected < PICKER_ROWS ? selected : 0)
+    const searchable = props.searchable
+    setOpen(true)
+    queueMicrotask(() => {
+      if (searchable) search?.focus()
+      else
+        (list?.querySelector<HTMLElement>('[aria-selected="true"]') ??
+          list?.querySelector<HTMLElement>('button'))?.focus()
+    })
+  }
+  const move = (event: KeyboardEvent) => {
+    if (event.isComposing) return
+    if (event.key === 'Escape') {
+      escape(event)
+      return
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      if (props.searchable) {
+        const options = shown()
+        if (!options.length) return
+        const at = highlighted()
+        const next =
+          at < 0 || at >= options.length
+            ? step < 0
+              ? options.length - 1
+              : 0
+            : (at + step + options.length) % options.length
+        setHighlighted(next)
+        search?.focus()
+        queueMicrotask(() =>
+          list?.querySelector<HTMLElement>('[data-highlighted="true"]')?.scrollIntoView({ block: 'nearest' }),
+        )
+        return
+      }
+      const buttons = [...(list?.querySelectorAll<HTMLElement>('button') ?? [])]
+      if (!buttons.length) return
+      const at = buttons.indexOf(document.activeElement as HTMLElement)
+      const next = at < 0 ? (step < 0 ? buttons.length - 1 : 0) : (at + step + buttons.length) % buttons.length
+      buttons[next]?.focus()
+      return
+    }
+    if (props.searchable && event.key === 'Enter') {
+      event.preventDefault()
+      pick(shown()[highlighted()] ?? shown()[0])
+    }
   }
 
   return (
@@ -402,36 +473,85 @@ function Picker(props: {
       <Show when={open()}>
         <div
           ref={list}
-          role="listbox"
-          aria-label={props.label}
-          class="pop absolute right-0 bottom-full z-10 mb-2 max-h-[60vh] w-96 overflow-y-auto rounded-box border border-edge bg-panel p-1 text-label text-text shadow-2xl shadow-black"
+          class="pop absolute right-0 bottom-full z-10 mb-2 flex max-h-[60vh] w-96 flex-col overflow-hidden rounded-box border border-edge bg-panel p-1 text-label text-text shadow-2xl shadow-black"
         >
-          <div class="flex items-baseline px-2 pt-1 pb-1 text-meta font-medium tracking-wide text-muted uppercase">
+          <div class="flex shrink-0 items-baseline px-2 pt-1 pb-1 text-meta font-medium tracking-wide text-muted uppercase">
             {props.title}
           </div>
           <Show when={props.error}>
-            <div class="px-2.5 py-1.5 text-small text-failed">{props.error}</div>
+            <div class="shrink-0 px-2.5 py-1.5 text-small text-failed">{props.error}</div>
           </Show>
-          <Show when={props.options.length} fallback={<div class="px-2.5 py-1.5 text-muted">{props.empty}</div>}>
-            {/* Index: a refreshed list updates its rows in place, keeping the focus. */}
-            <Index each={groups()}>
-              {(group, index) => (
-                <>
-                  <Show when={group().name}>
-                    <div
-                      class={`px-2 pb-0.5 font-mono text-meta text-muted ${index ? 'mt-1 border-t border-line pt-1.5' : ''}`}
-                    >
-                      {group().name}
-                    </div>
-                  </Show>
-                  <Index each={group().options}>
-                    {(option) => (
-                      <Row option={option()} onPick={() => (close(), option().selected || props.onPick(option().key))} />
+          <Show when={props.searchable}>
+            <label class="mx-1 mb-1 flex h-8 shrink-0 items-center gap-1.5 rounded-ui border border-line px-2 focus-within:border-edge">
+              <Search size={13} class="shrink-0 text-muted" />
+              <input
+                ref={search}
+                type="search"
+                aria-label="Search models"
+                class="min-w-0 flex-1 bg-transparent text-small outline-none"
+                placeholder="Search models…"
+                autocomplete="off"
+                spellcheck={false}
+                value={query()}
+                onInput={(event) => {
+                  setQuery(event.currentTarget.value)
+                  setHighlighted(0)
+                }}
+              />
+            </label>
+          </Show>
+          <div role="listbox" aria-label={props.label} class="min-h-0 flex-1 overflow-y-auto">
+            <Show
+              when={matches().length}
+              fallback={<div class="px-2.5 py-1.5 text-muted">{searching() ? 'No matching models' : props.empty}</div>}
+            >
+              <Show
+                when={searching()}
+                fallback={
+                  /* Index: a refreshed list updates its rows in place, keeping the focus. */
+                  <Index each={groups()}>
+                    {(group, index) => (
+                      <>
+                        <Show when={group().name}>
+                          <div
+                            class={`px-2 pb-0.5 font-mono text-meta text-muted ${index ? 'mt-1 border-t border-line pt-1.5' : ''}`}
+                          >
+                            {group().name}
+                          </div>
+                        </Show>
+                        <Index each={group().options}>
+                          {(option) => (
+                            <Row
+                              option={option()}
+                              highlighted={props.searchable && shown().indexOf(option()) === highlighted()}
+                              onHighlight={() => setHighlighted(shown().indexOf(option()))}
+                              onPick={() => pick(option())}
+                            />
+                          )}
+                        </Index>
+                      </>
                     )}
                   </Index>
-                </>
-              )}
-            </Index>
+                }
+              >
+                <Index each={shown()}>
+                  {(option, index) => (
+                    <Row
+                      option={option()}
+                      badge={option().group}
+                      highlighted={props.searchable && index === highlighted()}
+                      onHighlight={() => setHighlighted(index)}
+                      onPick={() => pick(option())}
+                    />
+                  )}
+                </Index>
+              </Show>
+            </Show>
+          </div>
+          <Show when={props.searchable && matches().length > shown().length}>
+            <div class="shrink-0 border-t border-line px-2.5 py-1 text-meta text-muted">
+              {`Showing ${shown().length} of ${matches().length}${searching() ? ' matches' : ' — type to filter'}`}
+            </div>
           </Show>
         </div>
       </Show>
@@ -439,14 +559,23 @@ function Picker(props: {
   )
 }
 
-function Row(props: { option: Option; onPick: () => void }): JSX.Element {
+function Row(props: {
+  option: Option
+  badge?: string
+  highlighted?: boolean
+  onHighlight?: () => void
+  onPick: () => void
+}): JSX.Element {
   return (
     <button
       type="button"
       role="option"
       aria-selected={props.option.selected}
+      data-highlighted={props.highlighted ? 'true' : undefined}
       title={props.option.description ?? undefined}
-      class="flex h-7 w-full items-center gap-2 rounded-ui px-2 text-left hover:bg-hover focus:bg-hover focus:outline-none"
+      class={`flex h-7 w-full items-center gap-2 rounded-ui px-2 text-left hover:bg-hover focus:bg-hover focus:outline-none ${props.highlighted ? 'bg-hover' : ''}`}
+      onMouseEnter={() => props.onHighlight?.()}
+      onFocus={() => props.onHighlight?.()}
       onClick={() => props.onPick()}
     >
       {/* The current choice: a check, in a slot every row keeps so the names align. */}
@@ -470,6 +599,11 @@ function Row(props: { option: Option; onPick: () => void }): JSX.Element {
       >
         {props.option.label}
       </span>
+      <Show when={props.badge}>
+        <span class="max-w-20 shrink truncate rounded-ui bg-raised px-1.5 py-0.5 text-center font-mono text-meta text-muted">
+          {props.badge}
+        </span>
+      </Show>
       <span class="min-w-0 flex-1 truncate text-small text-muted">{props.option.description}</span>
       <Show when={props.option.detail}>
         <span class="shrink-0 pl-2 font-mono text-meta text-muted">{props.option.detail}</span>

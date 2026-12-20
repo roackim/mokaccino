@@ -13,9 +13,9 @@ export interface PendingProps {
   waiting: Waiting
   /** Whether the input holds a draft: typed into as the panel comes, the panel leaves the focus there. */
   draft: boolean
-  onApprove: (call: string) => void
-  onDeny: (call: string, reason: string) => void
-  onAnswer: (answers: Answers | null) => void
+  onApprove: (call: string) => void | Promise<unknown>
+  onDeny: (call: string, reason: string) => void | Promise<unknown>
+  onAnswer: (answers: Answers | null) => void | Promise<unknown>
   /** Gives the focus back to the input. */
   onDone: () => void
   /** Focuses the message input (which holds the current question's own answer). */
@@ -42,6 +42,9 @@ export function Pending(props: PendingProps) {
   const key = () => (props.waiting.kind === 'approval' ? props.waiting.tool.id : props.waiting.form.items[0]?.id)
   /** The Review step: its buttons end the frame, the input is hidden. */
   const [review, setReview] = createSignal(false)
+  createEffect(() => {
+    if (props.waiting.kind !== 'questions') setReview(false)
+  })
   /** A draft is being typed in the message input (focused, not empty). */
   const typing = () =>
     untrack(() => props.draft) && document.activeElement instanceof HTMLTextAreaElement && !panel?.contains(document.activeElement)
@@ -58,6 +61,17 @@ export function Pending(props: PendingProps) {
     setEngaged(true)
     props.onAnswering(held)
   }
+  /** Focus only this chat, never another pane's editor or an open overlay. */
+  const focusPending = () => {
+    queueMicrotask(() => {
+      if (!panel) return
+      const active = document.activeElement
+      const chatRoot = panel.closest('.chat-pane')
+      const insideHere = !active || active === document.body || !!chatRoot?.contains(active)
+      if (!insideHere || document.querySelector('[role="dialog"], [role="menu"]') || typing()) return
+      untrack(() => focusFirst(panel, props.focusInput))
+    })
+  }
   /**
    * Focus come by a press (a button's mousedown): engaged only once the
    * press is over. Engaging swaps the input's draft for the panel's own
@@ -65,18 +79,42 @@ export function Pending(props: PendingProps) {
    * then lands off the button, and the click never happens.
    */
   let pressing = false
-  const engageAfterPress = () => {
-    if (!pressing) return engage()
-    window.addEventListener(
-      'pointerup',
-      () => {
-        pressing = false
-        // After the click the release makes.
-        setTimeout(engage)
-      },
-      { once: true },
-    )
+  let release: ((event: PointerEvent) => void) | undefined
+  let engageTimer: ReturnType<typeof setTimeout> | undefined
+  const removePressListeners = () => {
+    if (!release) return
+    window.removeEventListener('pointerup', release)
+    window.removeEventListener('pointercancel', release)
+    release = undefined
   }
+  const engageAfterPress = () => {
+    if (!pressing) {
+      if (engageTimer !== undefined) {
+        clearTimeout(engageTimer)
+        engageTimer = undefined
+      }
+      return engage()
+    }
+    if (release) return
+    release = (event) => {
+      pressing = false
+      removePressListeners()
+      if (event.type === 'pointerup') {
+        // After the click the release makes.
+        engageTimer = setTimeout(() => {
+          engageTimer = undefined
+          engage()
+        })
+      }
+    }
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+  }
+  onCleanup(() => {
+    pressing = false
+    removePressListeners()
+    if (engageTimer !== undefined) clearTimeout(engageTimer)
+  })
   createEffect(
     on(key, () => {
       if (typing()) {
@@ -84,7 +122,7 @@ export function Pending(props: PendingProps) {
         props.onAnswering(null)
       } else {
         engage()
-        queueMicrotask(() => panel && focusFirst(panel, props.focusInput))
+        focusPending()
       }
     }),
   )
@@ -92,7 +130,7 @@ export function Pending(props: PendingProps) {
   createEffect(() => {
     if (!engaged() && !props.draft) {
       engage()
-      queueMicrotask(() => panel && focusFirst(panel, props.focusInput))
+      focusPending()
     }
   })
   /** The panel and the input below are one frame (but on the questions' Review step). */
@@ -113,18 +151,28 @@ export function Pending(props: PendingProps) {
       >
         <Switch>
           <Match when={props.waiting.kind === 'approval' && props.waiting.tool}>
-            {(tool) => <Approval tool={tool()} {...props} onAnswering={answering} />}
+            {(tool) => (
+              <Show when={key()} keyed>
+                {(currentKey) => currentKey && <Approval tool={tool()} {...props} onAnswering={answering} />}
+              </Show>
+            )}
           </Match>
           <Match when={props.waiting.kind === 'questions' && props.waiting.form}>
             {(form) => (
-              <Form
-                form={form()}
-                {...props}
-                onAnswering={(binding) => {
-                  setReview(!!binding?.readOnly)
-                  answering(binding)
-                }}
-              />
+              <Show when={key()} keyed>
+                {(currentKey) =>
+                  currentKey && (
+                    <Form
+                      form={form()}
+                      {...props}
+                      onAnswering={(binding) => {
+                        setReview(!!binding?.readOnly)
+                        answering(binding)
+                      }}
+                    />
+                  )
+                }
+              </Show>
             )}
           </Match>
         </Switch>
@@ -148,14 +196,19 @@ function focusFirst(panel: HTMLElement, input?: () => void): void {
  */
 function Approval(props: PendingProps & { tool: Tool }) {
   const [instead, setInstead] = createSignal('')
+  const [submitting, setSubmitting] = createSignal(false)
   let approveButton!: HTMLButtonElement
   let denyButton!: HTMLButtonElement
   const approve = () => {
-    props.onApprove(props.tool.id)
+    if (submitting()) return
+    setSubmitting(true)
+    void Promise.resolve(props.onApprove(props.tool.id)).catch(() => setSubmitting(false))
     props.onDone()
   }
   const deny = () => {
-    props.onDeny(props.tool.id, instead().trim())
+    if (submitting()) return
+    setSubmitting(true)
+    void Promise.resolve(props.onDeny(props.tool.id, instead().trim())).catch(() => setSubmitting(false))
     props.onDone()
   }
   // The input is the reason a deny carries, while the call waits.
@@ -178,6 +231,8 @@ function Approval(props: PendingProps & { tool: Tool }) {
 
   return (
     <div
+      tabIndex={-1}
+      data-autofocus
       onKeyDown={(event) => {
         if (event.target instanceof HTMLTextAreaElement || event.ctrlKey || event.altKey || event.metaKey) return
         const on = document.activeElement
@@ -208,10 +263,10 @@ function Approval(props: PendingProps & { tool: Tool }) {
         </div>
       </Show>
       <div class="mt-3 flex items-center gap-2">
-        <button ref={approveButton} type="button" data-autofocus class="button-approve" onClick={approve}>
+        <button ref={approveButton} type="button" class="button-approve" disabled={submitting()} onClick={approve}>
           Approve
         </button>
-        <button ref={denyButton} type="button" class="button-deny" onClick={deny}>
+        <button ref={denyButton} type="button" class="button-deny" disabled={submitting()} onClick={deny}>
           Deny
         </button>
         <span class="ml-auto text-small text-muted">← → to move · ↓ to say what to do instead</span>
@@ -230,6 +285,7 @@ function Approval(props: PendingProps & { tool: Tool }) {
  * single-answer question then moves on), ← → change tabs.
  */
 function Form(props: PendingProps & { form: Questions }) {
+  const [submitting, setSubmitting] = createSignal(false)
   // One empty answer per question, once: the form is new for each set of questions.
   const [answers, setAnswers] = createStore<Answers>(
     untrack(() => Object.fromEntries(props.form.items.map((item) => [item.id, { choices: [], text: '' }]))),
@@ -243,11 +299,15 @@ function Form(props: PendingProps & { form: Questions }) {
   const go = (to: number) => setTab(Math.max(0, Math.min(single() ? 0 : items().length, to)))
   const answered = (item: Question) => !!(answers[item.id]?.choices.length || answers[item.id]?.text.trim())
   const send = () => {
-    props.onAnswer(JSON.parse(JSON.stringify(answers)) as Answers)
+    if (submitting()) return
+    setSubmitting(true)
+    void Promise.resolve(props.onAnswer(JSON.parse(JSON.stringify(answers)) as Answers)).catch(() => setSubmitting(false))
     props.onDone()
   }
   const dismiss = () => {
-    props.onAnswer(null)
+    if (submitting()) return
+    setSubmitting(true)
+    void Promise.resolve(props.onAnswer(null)).catch(() => setSubmitting(false))
     props.onDone()
   }
   let root!: HTMLDivElement
@@ -281,8 +341,6 @@ function Form(props: PendingProps & { form: Questions }) {
       ref={root}
       onKeyDown={(event) => {
         if (event.ctrlKey || event.altKey || event.metaKey) return
-        // In your own answer, ← → move the cursor.
-        if (event.target instanceof HTMLInputElement) return
         if (event.key === 'ArrowLeft') go(tab() - 1)
         else if (event.key === 'ArrowRight') go(tab() + 1)
         else return
@@ -326,6 +384,7 @@ function Form(props: PendingProps & { form: Questions }) {
           class="ml-auto flex size-6 shrink-0 items-center justify-center rounded-ui text-muted hover:bg-hover hover:text-bright"
           title="Dismiss: answer nothing"
           aria-label="Dismiss the questions"
+          disabled={submitting()}
           onClick={dismiss}
         >
           <X size={14} />
@@ -334,7 +393,16 @@ function Form(props: PendingProps & { form: Questions }) {
       <Show
         when={!onSend() && items()[tab()]}
         keyed
-        fallback={<Recap items={items()} answers={answers} onPick={setTab} onSend={send} onDismiss={dismiss} />}
+        fallback={
+          <Recap
+            items={items()}
+            answers={answers}
+            submitting={submitting()}
+            onPick={setTab}
+            onSend={send}
+            onDismiss={dismiss}
+          />
+        }
       >
         {(item) => (
           <QuestionPage
@@ -453,6 +521,7 @@ function QuestionPage(props: {
 function Recap(props: {
   items: Question[]
   answers: Answers
+  submitting: boolean
   onPick: (tab: number) => void
   onSend: () => void
   onDismiss: () => void
@@ -485,10 +554,16 @@ function Recap(props: {
       </Show>
       {/* Send where the eye ends, as the message input's. */}
       <div class="flex justify-end gap-2">
-        <button type="button" class="button" onClick={() => props.onDismiss()}>
+        <button type="button" class="button" disabled={props.submitting} onClick={() => props.onDismiss()}>
           Dismiss
         </button>
-        <button type="button" data-autofocus class="button-attention" onClick={() => props.onSend()}>
+        <button
+          type="button"
+          data-autofocus
+          class="button-attention"
+          disabled={props.submitting}
+          onClick={() => props.onSend()}
+        >
           {unanswered().length ? 'Send anyway' : 'Send'}
         </button>
       </div>

@@ -51,6 +51,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
   const [commits, setCommits] = createSignal<Commit[]>([])
   const [more, setMore] = createSignal(false)
   const [loading, setLoading] = createSignal(false)
+  let seq = 0
   /** No repository, or no commit yet. */
   const [none, setNone] = createSignal(false)
   // The project's status as last read (the count of the top row), then read again.
@@ -66,14 +67,16 @@ export function HistoryPanel(props: HistoryPanelProps) {
   /** Reads the history again from its start (`reset`), or its next page. */
   const load = async (reset: boolean) => {
     if (loading() && !reset) return
+    const id = ++seq
     setLoading(true)
     const project = props.project
     const wide = all()
     const from = reset ? 0 : commits().length
     try {
       const page = await api.history(project, from, PAGE, wide)
-      for (const commit of page?.commits ?? []) knownParents.set(commit.hash, commit.parents)
+      if (id !== seq) return
       if (project !== props.project || wide !== all()) return
+      for (const commit of page?.commits ?? []) knownParents.set(`${projectKey(project)}\0${commit.hash}`, commit.parents)
       batch(() => {
         setFailed(undefined)
         setNone(page === null)
@@ -82,9 +85,10 @@ export function HistoryPanel(props: HistoryPanelProps) {
       })
       histories.set(keptKey(), { commits: commits(), more: more(), none: none() })
     } catch (error) {
+      if (id !== seq) return
       setFailed(errorText(error))
     } finally {
-      setLoading(false)
+      if (id === seq) setLoading(false)
     }
   }
   // Another project, or the other branches' choice: what was shown last at once, then read again.

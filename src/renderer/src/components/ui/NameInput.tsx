@@ -30,6 +30,10 @@ export function NameInput(props: {
           element.setSelectionRange(0, props.selectTo ?? props.value.length)
         })
       }
+      onClick={(event) => event.stopPropagation()}
+      onDblClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation()
         if (event.key === 'Enter') finish(event.currentTarget.value)

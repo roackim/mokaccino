@@ -11,11 +11,11 @@ const nodeOnly = {
 }
 
 export default tseslint.config(
-  { ignores: ['out/', 'dist/', 'node_modules/'] },
+  { ignores: ['out/', 'dist/', 'node_modules/', 'build/', 'vendor/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/core/**', 'src/main/**', 'src/preload/**', 'test/**', '*.config.ts', '*.config.js'],
+    files: ['src/core/**', 'src/main/**', 'src/preload/**', 'test/**', 'scripts/**', '*.config.ts', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
   {

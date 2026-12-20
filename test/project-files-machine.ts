@@ -74,7 +74,7 @@ export function machineTests(where: 'this machine' | 'a remote host'): void {
     rmSync(root, { recursive: true, force: true })
   })
   const make = machines.find(([name]) => name === where)![1]
-  describe(`on ${where}`, () => {
+  describe.skipIf(where === 'this machine' && !MOKA_COMMAND)(`on ${where}`, () => {
     it.skipIf(where === 'a remote host' && !existsSync(join(BUNDLE, 'start')))('lists, reads, and says what git says', async () => {
       const moka = make()
       expect(await moka.projectEntries(project, '')).toEqual([
@@ -170,7 +170,13 @@ export function machineTests(where: 'this machine' | 'a remote host'): void {
       await expect(moka.projectChange(project, { op: 'delete', path: 'docs copy' })).rejects.toThrow('is gone')
     })
 
-    it.skipIf(where === 'a remote host')('deletes to the trash when asked, and only with one', async () => {
+    it('deletes to the trash when asked, and only with one', async () => {
+      if (where === 'a remote host') {
+        const moka = make()
+        await expect(moka.projectChange(project, { op: 'delete', path: 'a.md', trash: true })).rejects.toThrow('no trash here')
+        expect(existsSync(join(project, 'a.md'))).toBe(true)
+        return
+      }
       const trashed: string[] = []
       const moka = new Moka({ trash: async (full) => void trashed.push(full) })
       expect(await moka.projectChange(project, { op: 'delete', path: 'a.md', trash: true })).toBe('a.md')
@@ -346,6 +352,7 @@ export function machineTests(where: 'this machine' | 'a remote host'): void {
       git('config', 'filter.evil.process', run('process'))
       writeFileSync(join(root, 'more.cfg'), `[filter "more"]\n\tclean = ${run('included')}\n`)
       git('config', 'include.path', join(root, 'more.cfg'))
+      git('config', 'core.worktree', root)
       git('config', 'core.hooksPath', join(root, 'hooks'))
       mkdirSync(join(root, 'hooks'))
       for (const hook of ['post-index-change', 'reference-transaction']) {
@@ -358,6 +365,7 @@ export function machineTests(where: 'this machine' | 'a remote host'): void {
       const moka = make()
       const status = parseGitStatus((await moka.projectGit(project, GIT_STATUS))!)
       expect(status.files.map((file) => file.path).sort()).toEqual(['.gitattributes', 'a.md', 'escape', 'new.txt', 'src/b.ts'])
+      expect(status.files.map((file) => file.path)).not.toContain('more.cfg')
       expect(await moka.projectGit(project, comparedArgs('HEAD', WORKTREE, 'a.md'))).toContain('+# A, changed')
       expect(await moka.projectGit(project, comparedArgs('HEAD', WORKTREE, 'src/b.ts'))).toContain('+export const b = 2')
       expect(await moka.projectFiles(project)).toContain('a.md')

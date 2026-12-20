@@ -24,6 +24,7 @@ import {
 
 export type { Numbered, Status }
 import { lastLine, type Moka } from './moka'
+import { log } from './log'
 import { RpcConnection } from './rpc'
 
 export interface SessionOptions {
@@ -68,6 +69,8 @@ export class Session extends EventEmitter<SessionEvents> {
   private rpc?: RpcConnection
   private stderr = ''
   private exited?: Promise<number | null>
+  private closing?: Promise<number | null>
+  private stopping = false
   /** The tool calls waiting for approval, by id. */
   private readonly approvals = new Set<string>()
   /** The ids of the questions waiting for answers (one form at a time). */
@@ -117,12 +120,14 @@ export class Session extends EventEmitter<SessionEvents> {
    * `load` option).
    */
   async start(load = this.options.load): Promise<EventOf<'Ready'>> {
+    if (this.closing) await this.closing
     if (this._status !== 'stopped' && this._status !== 'crashed') {
       throw new Error(`session is ${this._status}`)
     }
     const { moka, cwd } = this.options
     // The app's startup first (the shell's environment, the config folder).
     await moka.ready()
+    if (this.closing) await this.closing
     if (this._status !== 'stopped' && this._status !== 'crashed') {
       throw new Error(`session is ${this._status}`)
     }
@@ -140,7 +145,10 @@ export class Session extends EventEmitter<SessionEvents> {
       }
       this.on('event', onEvent)
       // Kept for the process's life: an unheard 'error' would throw.
-      child.on('error', (error) => reject(new StartError(null, error.message)))
+      child.on('error', (error) => {
+        this.off('event', onEvent)
+        reject(new StartError(null, error.message))
+      })
       child.once('close', (code) => {
         this.off('event', onEvent)
         reject(new StartError(code, this.stderr))
@@ -151,37 +159,60 @@ export class Session extends EventEmitter<SessionEvents> {
     child.stderr.on('data', (text: string) => {
       this.stderr = (this.stderr + text).slice(-STDERR_KEEP)
     })
-    this.exited = new Promise((resolve) => child.once('close', (code) => resolve(code)))
-    child.once('close', (code, signal) => {
+    let resolveExited!: (code: number | null) => void
+    this.exited = new Promise((resolve) => {
+      resolveExited = resolve
+    })
+    let gone = false
+    const onGone = (code: number | null, signal: NodeJS.Signals | null = null) => {
+      if (gone) return
+      gone = true
+      resolveExited(code)
       if (this.child !== child) return
       this.child = undefined
       this.rpc = undefined
       this.clearWaiting()
-      if (this._status === 'stopped' || this._status === 'starting') return
+      if (this.stopping || this._status === 'stopped' || this._status === 'starting') return
       const last = lastLine(this.stderr)
       this.push({ v: EVENT_SCHEMA, type: 'Failure', message: `moka exited (${signal ?? code})${last ? `: ${last}` : ''}` })
       this.setStatus('crashed')
-    })
-    this.rpc = new RpcConnection(child, (method, params) => {
-      if (method === 'event') this.receive(params as MokaEvent)
-    })
+    }
+    child.once('error', () => onGone(null))
+    child.once('close', (code, signal) => onGone(code, signal))
+    this.rpc = new RpcConnection(
+      child,
+      (method, params) => {
+        if (method !== 'event') return
+        if (typeof params !== 'object' || params === null || !('type' in params) || typeof params.type !== 'string') {
+          void log('rpc', 'invalid event notification')
+          return
+        }
+        this.receive(params as MokaEvent)
+      },
+      (line) => void log('rpc', line),
+    )
 
     let event: EventOf<'Ready'>
     try {
       event = await ready
     } catch (error) {
+      if (this.stopping || this._status === 'stopped') throw error
       this.setStatus('crashed')
       this.push({ v: EVENT_SCHEMA, type: 'Failure', message: `moka could not start: ${(error as Error).message}` })
       throw error
     }
     if (event.protocol !== PROTOCOL) {
+      const message = `moka ${event.moka} speaks protocol ${event.protocol}, mokaccino ${PROTOCOL}`
+      this.push({ v: EVENT_SCHEMA, type: 'Failure', message })
       await this.close()
-      throw new StartError(null, `moka ${event.moka} speaks protocol ${event.protocol}, mokaccino ${PROTOCOL}`)
+      throw new StartError(null, message)
     }
     // The events' form, once: Ready's is every event's of that moka (lockstep).
     if (event.v !== EVENT_SCHEMA) {
+      const message = `moka ${event.moka} writes events of version ${event.v}, mokaccino reads ${EVENT_SCHEMA}`
+      this.push({ v: EVENT_SCHEMA, type: 'Failure', message })
       await this.close()
-      throw new StartError(null, `moka ${event.moka} writes events of version ${event.v}, mokaccino reads ${EVENT_SCHEMA}`)
+      throw new StartError(null, message)
     }
     return event
   }
@@ -200,6 +231,7 @@ export class Session extends EventEmitter<SessionEvents> {
         images: images.map(({ n, name, mime, data }) => ({ n, name, url: `data:${mime};base64,${data}` })),
       }),
     })
+    const seq = this.seq
     let result: { steered: boolean }
     try {
       result = await rpc.request<{ steered: boolean }>('prompt', {
@@ -210,7 +242,7 @@ export class Session extends EventEmitter<SessionEvents> {
       this.push({ v: EVENT_SCHEMA, type: 'Failure', message: `not sent: ${(error as Error).message}` })
       throw error
     }
-    if (!result.steered) this.setStatus('running')
+    if (!result.steered && this._status === 'idle' && this.seq === seq) this.setStatus('running')
     return result
   }
 
@@ -260,14 +292,16 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /** Starts a turn that carries on from the history (its unanswered calls run again). */
   async resume(): Promise<void> {
+    const seq = this.seq
     await this.connection().request('resume')
-    this.setStatus('running')
+    if (this._status === 'idle' && this.seq === seq) this.setStatus('running')
   }
 
   /** Compacts the history now, between turns: moka runs it as a turn (its events, then `TurnEnded`). */
   async compact(): Promise<void> {
+    const seq = this.seq
     await this.connection().request('compact')
-    this.setStatus('running')
+    if (this._status === 'idle' && this.seq === seq) this.setStatus('running')
   }
 
   /**
@@ -275,6 +309,7 @@ export class Session extends EventEmitter<SessionEvents> {
    * read back). The kept events before it go.
    */
   reset(events: SessionEvent[]): void {
+    this._lastOutcome = undefined
     this.buffer.length = 0
     this.push({ v: EVENT_SCHEMA, type: 'Reset' })
     for (const event of events) this.push(event)
@@ -290,17 +325,31 @@ export class Session extends EventEmitter<SessionEvents> {
    * Closes moka's input: moka stops the turn, saves and exits. Killed if it
    * has not exited after a grace period. Resolves with its exit code.
    */
-  async close(): Promise<number | null> {
+  close(): Promise<number | null> {
+    if (this.closing) return this.closing
     const child = this.child
-    if (!child || !this.exited) return null
-    this.setStatus('stopped')
-    this.rpc?.end()
-    const timer = setTimeout(() => child.kill('SIGTERM'), CLOSE_GRACE_MS)
-    try {
-      return await this.exited
-    } finally {
-      clearTimeout(timer)
-    }
+    const exited = this.exited
+    if (!child || !exited) return Promise.resolve(null)
+    this.stopping = true
+    if (this.rpc) this.rpc.end()
+    else child.stdin.end()
+    let kill: NodeJS.Timeout | undefined
+    const term = setTimeout(() => {
+      child.kill('SIGTERM')
+      kill = setTimeout(() => child.kill('SIGKILL'), 3_000)
+    }, CLOSE_GRACE_MS)
+    this.closing = (async () => {
+      try {
+        return await exited
+      } finally {
+        clearTimeout(term)
+        clearTimeout(kill)
+        this.setStatus('stopped')
+        this.closing = undefined
+        this.stopping = false
+      }
+    })()
+    return this.closing
   }
 
   private flags(load: string | undefined): string[] {
@@ -351,7 +400,7 @@ export class Session extends EventEmitter<SessionEvents> {
         }
         break
       case 'Questions':
-        this.questions = event.items.map((item) => item.id)
+        this.questions = event.items.length ? event.items.map((item) => item.id) : undefined
         this.updateWaiting()
         break
       case 'ToolStarted':

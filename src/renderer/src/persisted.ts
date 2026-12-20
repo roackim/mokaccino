@@ -28,11 +28,20 @@ export function persisted<T>(
 ): Persisted<T> {
   const write = options.write ?? ((value: T) => JSON.stringify(value))
   const load = (): T => {
-    let text = localStorage.getItem(key)
+    let text: string | null
+    try {
+      text = localStorage.getItem(key)
+    } catch {
+      return initial
+    }
     if (text === null && options.was) {
-      text = localStorage.getItem(options.was)
-      localStorage.removeItem(options.was)
-      if (text !== null) localStorage.setItem(key, text)
+      try {
+        text = localStorage.getItem(options.was)
+        localStorage.removeItem(options.was)
+        if (text !== null) localStorage.setItem(key, text)
+      } catch {
+        // A value read before a storage failure is still usable in memory.
+      }
     }
     if (text === null) return initial
     try {
@@ -47,11 +56,19 @@ export function persisted<T>(
   return Object.assign(value, {
     set: (next: T) => {
       setValue(() => next)
-      localStorage.setItem(key, write(next))
+      try {
+        localStorage.setItem(key, write(next))
+      } catch {
+        // The in-memory value still changes when storage is unavailable.
+      }
     },
     reset: () => {
       setValue(() => initial)
-      localStorage.removeItem(key)
+      try {
+        localStorage.removeItem(key)
+      } catch {
+        // The in-memory value still resets when storage is unavailable.
+      }
     },
   })
 }

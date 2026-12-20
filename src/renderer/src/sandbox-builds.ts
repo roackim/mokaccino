@@ -7,7 +7,8 @@
  * the terminal does not draw. The agent's own builds (a bash call) are
  * read the same way (`readBuild`).
  */
-import { createStore } from 'solid-js/store'
+import { createStore, reconcile } from 'solid-js/store'
+import { shellLine } from '../../shared/sandbox-view'
 import { api } from './api'
 import { plainText, readBuild, type BuildProgress } from './build-output'
 
@@ -38,28 +39,46 @@ export { builds }
 
 export const buildKey = (id: string, host: string): string => `${id}@${host}`
 
+/** Listeners and the hidden terminal of the latest build of each key. */
+const cleanups = new Map<string, () => void>()
+
 /**
  * Builds with `command` (a shell line) in `terminal`, a terminal just
  * opened (its shell starting); `key`: the sandbox and machine.
  */
 export function startBuild(key: string, terminal: string, command: string, onDone: (code: number) => void): void {
-  setBuilds(key, { terminal, started: Date.now(), code: null, tail: '' })
+  const previous = cleanups.get(key)
+  previous?.()
+  cleanups.delete(key)
+  setBuilds(key, reconcile({ terminal, started: Date.now(), code: null, tail: '' }))
   let seen = ''
   let text = ''
   const decoder = new TextDecoder()
+  let listening = true
+  let disposed = false
   // Typed once the shell has said something (its prompt), else it shows twice; at most a few seconds later.
   let typed = false
+  let late: ReturnType<typeof setTimeout> | undefined
+  let soon: ReturnType<typeof setTimeout> | undefined
   const type = () => {
-    if (typed) return
+    if (disposed || !listening || typed) return
     typed = true
-    void api.writeTerminal(terminal, `${command}; printf '\\033]777;mokaccino-build;%s\\007' $?\r`)
+    const script = `${command}; code=$?; printf '\\033]777;mokaccino-build;%s\\007' "$code"`
+    void api.writeTerminal(terminal, `${shellLine(['sh', '-c', script])}\r`)
   }
-  const late = setTimeout(type, 3000)
-  const stop = api.onTerminalData((id, data) => {
-    if (id !== terminal) return
+  const stopExit = api.onTerminalExit((id, code) => {
+    if (id !== terminal || !listening) return
+    finish(code || 1)
+  })
+  const stopData = api.onTerminalData((id, data) => {
+    if (id !== terminal || !listening) return
     if (!typed) {
       clearTimeout(late)
-      setTimeout(type, 150)
+      if (soon === undefined)
+        soon = setTimeout(() => {
+          soon = undefined
+          type()
+        }, 150)
     }
     const chunk = decoder.decode(data, { stream: true })
     seen = (seen + chunk).slice(-4096)
@@ -70,13 +89,39 @@ export function startBuild(key: string, terminal: string, command: string, onDon
       setBuilds(key, { tail: text, ...(now.step && { step: now.step }) })
     }
     const found = MARK.exec(seen)
-    if (!found) return
-    stop()
-    const code = Number(found[1])
+    if (found) finish(Number(found[1]))
+  })
+  late = setTimeout(() => {
+    late = undefined
+    type()
+  }, 3000)
+
+  function unsubscribe(): void {
+    if (!listening) return
+    listening = false
+    stopData()
+    stopExit()
+    clearTimeout(late)
+    clearTimeout(soon)
+  }
+
+  function finish(code: number): void {
+    if (!listening) return
+    unsubscribe()
     const error = code !== 0 ? readBuild(text).error : undefined
     setBuilds(key, { code, ended: Date.now(), ...(error && { error }) })
     onDone(code)
-  })
+  }
+
+  function cleanup(): void {
+    if (disposed) return
+    disposed = true
+    unsubscribe()
+    if (cleanups.get(key) === cleanup) cleanups.delete(key)
+    // A revealed terminal belongs to its tab. A hidden one stays available for Log until replaced.
+    if (!builds[key]?.shown) void api.closeTerminal(terminal).catch(() => undefined)
+  }
+  cleanups.set(key, cleanup)
 }
 
 export const markShown = (key: string): void => setBuilds(key, 'shown', true)

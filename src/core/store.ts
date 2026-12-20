@@ -16,6 +16,14 @@ import type { Project, Settings, SetupInfo, TurnOutcome } from '../shared'
 import { checkHost, type RemoteMoka } from './remote'
 import { writeAtomic } from './atomic'
 
+/** A session's id: a folder name under `sessions/`, never a path. */
+const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/
+
+function checkSessionId(id: string): string {
+  if (typeof id !== 'string' || !SESSION_ID.test(id)) throw new Error('bad session id')
+  return id
+}
+
 export interface SessionMeta {
   project: Project
   settings: Settings
@@ -87,6 +95,7 @@ export class Store implements SessionStore {
       return found
     }
     for (const id of ids) {
+      if (!SESSION_ID.test(id)) continue
       const meta = await this.readJson(this.sessionFile(id))
       if (isMeta(meta)) found.set(id, meta)
     }
@@ -94,16 +103,19 @@ export class Store implements SessionStore {
   }
 
   async saveSession(id: string, meta: SessionMeta): Promise<void> {
+    checkSessionId(id)
     await this.writeJson(this.sessionFile(id), meta)
   }
 
   /** Deletes session `id`'s folder and what is left in it. */
   async removeSession(id: string): Promise<void> {
+    checkSessionId(id)
     await rm(join(this.dir, 'sessions', id), { recursive: true, force: true })
   }
 
   /** The conversation file of session `id` (moka writes it). */
   conversation(id: string): string {
+    checkSessionId(id)
     return join(this.dir, 'sessions', id, 'conversation.json')
   }
 
@@ -138,6 +150,7 @@ export class HostStore implements SessionStore {
   async sessions(): Promise<Map<string, SessionMeta>> {
     const found = new Map<string, SessionMeta>()
     for (const [id, text] of Object.entries(await this.moka.sessions())) {
+      if (!SESSION_ID.test(id)) continue
       try {
         const meta: unknown = JSON.parse(text)
         if (isMeta(meta)) found.set(id, meta)
@@ -149,14 +162,17 @@ export class HostStore implements SessionStore {
   }
 
   async saveSession(id: string, meta: SessionMeta): Promise<void> {
+    checkSessionId(id)
     await this.moka.writeFile(`sessions/${id}/session.json`, JSON.stringify(meta, null, 2) + '\n')
   }
 
   async removeSession(id: string): Promise<void> {
+    checkSessionId(id)
     await this.moka.removeFile(`sessions/${id}`)
   }
 
   conversation(id: string): string {
+    checkSessionId(id)
     return `~/.mokaccino-server/sessions/${id}/conversation.json`
   }
 }

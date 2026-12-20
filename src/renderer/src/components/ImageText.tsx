@@ -2,17 +2,18 @@ import { Image } from 'lucide-solid'
 import { createEffect, createMemo, on, For, onCleanup, onMount, Show, type JSX } from 'solid-js'
 import type { PastedImage } from '../../../shared'
 import { hasMarker, isImage, marker, markerAt, nextNumber, segments, shown } from '../images'
+import { hasMention, mentionSegments } from '../mentions'
 import { call } from '../notices'
 
 const ZERO_WIDTH = String.fromCharCode(0x200b)
 
 /**
- * A text area whose `[image #n]` markers show as small thumbnails, in the
- * text: a backdrop under the text area draws the text again (same font,
- * padding and wrapping), with a thumbnail over each marker; while a marker
- * is in, the text area's own text is transparent (its caret and selection
- * stay). `children` is the text area; `textClass` gives the backdrop the
- * text area's padding, size and colours.
+ * A text area whose `[image #n]` markers show as small thumbnails and whose
+ * `@path` mentions are accented: a backdrop under the text area draws the text
+ * again (same font, padding and wrapping); while either is in, the text area's
+ * own text is transparent (its caret and selection stay). `children` is the
+ * text area; `textClass` gives the backdrop the text area's padding, size and
+ * colours.
  */
 export function ImageArea(props: {
   text: string
@@ -24,7 +25,7 @@ export function ImageArea(props: {
 }) {
   let backdrop!: HTMLDivElement
   const urls = createMemo(() => new Map(props.images.map((image) => [image.n, shown(image).url])))
-  const marked = () => hasMarker(props.text)
+  const mirrored = () => hasMarker(props.text) || hasMention(props.text)
 
   // The backdrop scrolls with the text area, with the same scrollbar (so the same width).
   const follow = () => {
@@ -41,8 +42,8 @@ export function ImageArea(props: {
   })
 
   return (
-    <div class={`image-area relative ${props.class ?? ''}`} data-images={marked() ? '' : undefined}>
-      <Show when={marked()}>
+    <div class={`image-area relative ${props.class ?? ''}`} data-images={mirrored() ? '' : undefined}>
+      <Show when={mirrored()}>
         <div
           ref={(element) => {
             backdrop = element
@@ -51,8 +52,15 @@ export function ImageArea(props: {
           aria-hidden="true"
           class={`pointer-events-none absolute inset-0 overflow-hidden break-words whitespace-pre-wrap ${props.textClass}`}
         >
-          <For each={segments(props.text)}>
-            {(part) => ('n' in part ? <Thumbnail text={part.text} n={part.n} url={urls().get(part.n)} /> : part.text)}
+          <For each={mentionSegments(props.text)}>
+            {(part) => (
+              <For each={segments(part.text)}>
+                {(item) => {
+                  if ('n' in item) return <Thumbnail text={item.text} n={item.n} url={urls().get(item.n)} />
+                  return 'mention' in part ? <span class="text-accent">{item.text}</span> : item.text
+                }}
+              </For>
+            )}
           </For>
           {/* A last empty line still takes its height. */}
           {ZERO_WIDTH}

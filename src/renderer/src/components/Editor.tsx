@@ -36,7 +36,9 @@ import { api } from '../api'
 const LANGUAGE_LIMIT = 2 * 1024 * 1024
 
 interface Live {
+  key: string
   view: EditorView
+  saving?: Promise<boolean>
   /** What goes in the tab: the editor in a shadow root (see `make`). */
   host: HTMLDivElement
   place: Place
@@ -88,6 +90,7 @@ export function moveEditor(from: string, to: string, path: string): void {
   const one = live.get(from)
   if (!one || live.has(to)) return
   live.delete(from)
+  one.key = to
   one.path = path
   live.set(to, one)
   setDirty(to, !!dirty[from])
@@ -125,27 +128,49 @@ function bytesToSave(one: Live): Uint8Array {
 export async function saveEditor(key: string): Promise<boolean> {
   const one = live.get(key)
   if (!one) return false
-  const doc = one.view.state.doc
-  const bytes = bytesToSave(one)
+  if (one.saving) return one.saving
+  const saving = (async (): Promise<boolean> => {
+    const doc = one.view.state.doc
+    const bytes = bytesToSave(one)
+    try {
+      await api.change(
+        one.place,
+        { op: 'save', path: one.path, data: base64Of(bytes), ...(!one.force && { base: one.base }) },
+      )
+      if (live.get(one.key) !== one) return false
+    } catch (error) {
+      if (live.get(one.key) !== one) return false
+      const message = errorText(error)
+      if (message.includes(CHANGED_ON_DISK)) {
+        const now = await api.bytes(one.place, one.path).catch(() => undefined)
+        if (live.get(one.key) !== one) return false
+        one.force = false
+        if (now?.data === undefined) {
+          notify(`Could not save ${one.path}: file changed on disk and cannot be read`)
+        } else {
+          const read = bytesOf(now.data)
+          const base = await sha256(read)
+          if (live.get(one.key) !== one) return false
+          setClash(one.key, { base, text: textOf(read) })
+        }
+      } else notify(`Could not save ${one.path}: ${message}`)
+      return false
+    }
+    const base = await sha256(bytes)
+    if (live.get(one.key) !== one) return false
+    one.base = base
+    one.saved = doc
+    one.force = false
+    setClash(one.key, undefined)
+    setDirty(one.key, !one.view.state.doc.eq(doc))
+    return true
+  })()
+  one.saving = saving
   try {
-    await api.change(one.place, { op: 'save', path: one.path, data: base64Of(bytes), ...(!one.force && { base: one.base }) })
-  } catch (error) {
-    const message = errorText(error)
-    if (message.includes(CHANGED_ON_DISK)) {
-      const now = await api.bytes(one.place, one.path).catch(() => undefined)
-      if (now?.data !== undefined) {
-        const read = bytesOf(now.data)
-        setClash(key, { base: await sha256(read), text: textOf(read) })
-      }
-    } else notify(`Could not save ${one.path}: ${message}`)
-    return false
+    return await saving
+  } finally {
+    if (one.saving === saving) one.saving = undefined
   }
-  one.base = await sha256(bytes)
-  one.saved = doc
-  one.force = false
-  setClash(key, undefined)
-  setDirty(key, !one.view.state.doc.eq(doc))
-  return true
 }
 
 /** Replaces the editor's text with the file's (read again, or "Take theirs"), keeping the cursor where it can. */
@@ -199,7 +224,11 @@ function make(key: string, place: Place, path: string, text: string, base: strin
         highlightSelectionMatches(),
         search({ top: true }),
         keymap.of([
-          { key: 'Mod-s', preventDefault: true, run: () => (void saveEditor(key).then((saved) => saved && onSaved()), true) },
+          {
+            key: 'Mod-s',
+            preventDefault: true,
+            run: () => (void saveEditor(one.key).then((saved) => saved && onSaved()), true),
+          },
           ...closeBracketsKeymap,
           ...defaultKeymap,
           ...searchKeymap,
@@ -211,19 +240,23 @@ function make(key: string, place: Place, path: string, text: string, base: strin
         look.of([]),
         language.of([]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) setDirty(key, !update.state.doc.eq(one.saved))
+          if (update.docChanged) setDirty(one.key, !update.state.doc.eq(one.saved))
         }),
       ],
     }),
   })
-  Object.assign(one, { view, host, place, path, base, saved: view.state.doc, bom, force: false, look, language })
+  Object.assign(one, { key, view, host, place, path, base, saved: view.state.doc, bom, force: false, look, language })
   live.set(key, one)
   // Its language, once loaded (each one is its own chunk, fetched the first time).
   const name = path.split('/').pop() ?? path
   // A Containerfile: ours (its RUN lines as shell); language-data knows `Dockerfile` alone, and no shell in it.
   if (text.length <= LANGUAGE_LIMIT && isDockerfile(name)) view.dispatch({ effects: language.reconfigure(dockerfile()) })
   const found = text.length > LANGUAGE_LIMIT || isDockerfile(name) ? null : LanguageDescription.matchFilename(languages, name)
-  if (found) void found.load().then((support) => live.get(key) === one && view.dispatch({ effects: language.reconfigure(support) }))
+  if (found)
+    void found.load().then((support) => {
+      if (live.get(one.key) !== one) return
+      view.dispatch({ effects: language.reconfigure(support) })
+    })
   return one
 }
 
@@ -241,15 +274,21 @@ export function Editor(props: { place: Place; path: string; data: string; focus:
       const data = props.data
       const id = key()
       const bytes = bytesOf(data)
+      let cancelled = false
+      onCleanup(() => {
+        cancelled = true
+      })
       void sha256(bytes).then((base) => {
-        if (key() !== id || props.data !== data) return
+        if (cancelled || key() !== id || props.data !== data) return
         let one = live.get(id)
         if (!one) {
           one = make(id, props.place, props.path, textOf(bytes), base, hasBom(bytes), () => props.onSaved())
           void syntaxLook(codeTheme()).then((look) => live.get(id) === one && one!.view.dispatch({ effects: one!.look.reconfigure(look) }))
         } else if (base !== one.base && base !== clash[id]?.base) {
-          if (dirty[id]) setClash(id, { base, text: textOf(bytes) })
-          else takeText(one, id, textOf(bytes), base)
+          if (dirty[id]) {
+            one.force = false
+            setClash(id, { base, text: textOf(bytes) })
+          } else takeText(one, id, textOf(bytes), base)
         }
         if (one.host.parentElement !== pane) {
           pane.replaceChildren(one.host)

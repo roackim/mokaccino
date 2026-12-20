@@ -26,7 +26,7 @@ import {
 import { createMemo, createSignal, For, onMount, Show, type Component } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { MOKA_FILES, projectKey, type Project, type SandboxEntry } from '../../../shared'
-import { isContainer } from '../../../core/sandbox-view'
+import { isContainer } from '../../../shared/sandbox-view'
 import { ago } from '../format'
 import { entryFile, loaded, mokaProblems } from '../moka-config'
 import { call } from '../notices'
@@ -35,7 +35,6 @@ import type { SandboxApp } from '../sandbox-app'
 import { lastLines } from '../build-output'
 import { buildKey, builds, type Build } from '../sandbox-builds'
 import { confirmed, type SandboxDo } from '../sandbox-control'
-import { sandboxDirty } from '../sandbox-edits'
 import { imageOf, imagesSize, knowMachine, oldImages, removeOldImages } from '../sandbox-machines'
 import { hasContainers, ports, sandboxRun } from '../sandbox-runs'
 import { folderName, sizeText } from '../views'
@@ -59,11 +58,6 @@ export interface LifeStep {
   lit?: boolean
   title: string
   detail?: string
-  /** A build: how far it is (0 to 1), and who runs it. */
-  progress?: number
-  byAgent?: boolean
-  /** Ticking: since when (a build). */
-  since?: number
   /** Published ports (a running container). */
   ports?: string[]
   /** What uses it in the project now (its chats, its terminals); none: nothing. */
@@ -103,9 +97,7 @@ export function useLife(props: { id: () => string; sandbox: () => SandboxEntry; 
 
   // -- files
   const unsaved = () =>
-    sandboxDirty(props.id()) ||
-    isDirty(editorKey(MOKA_FILES, props.id())) ||
-    (!!file()?.buildFile && isDirty(editorKey(MOKA_FILES, file()!.buildFile!)))
+    isDirty(editorKey(MOKA_FILES, props.id())) || (!!file()?.buildFile && isDirty(editorKey(MOKA_FILES, file()!.buildFile!)))
   const problems = () => mokaProblems('sandboxes').filter((problem) => problem.file === entryFile('sandboxes', props.sandbox()))
   /** The file to open: the build file of a container, else the sandbox's own. */
   const mainFile = () => (container() && file()?.buildFile && !file()!.buildFile!.startsWith('/') ? file()!.buildFile! : props.id())
@@ -118,7 +110,7 @@ export function useLife(props: { id: () => string; sandbox: () => SandboxEntry; 
     agentsAbout(props.app.ordered(), host(), name()).find((one) => projectKey(one.project) === projectKey(props.project()))?.id
   const theirs = () => {
     const id = agent()
-    return id && props.sandbox().image ? agentBuild(props.app.chat.viewOf(id).transcript, props.sandbox().image) : undefined
+    return id && props.sandbox().image ? agentBuild(props.app.transcriptOf(id), props.sandbox().image) : undefined
   }
   /** The build to show: one running, else the latest; an agent's older than the image is passed (built since). */
   const build = createMemo((): AnyBuild | undefined => {
@@ -175,7 +167,7 @@ export function useLife(props: { id: () => string; sandbox: () => SandboxEntry; 
         tone: 'attention',
         lit: true,
         title: 'Unsaved',
-        detail: sandboxDirty(props.id()) ? 'Changed here' : 'Changed in its tab',
+        detail: 'Changed in its tab',
         actions: [open],
       }
     }
@@ -203,14 +195,14 @@ export function useLife(props: { id: () => string; sandbox: () => SandboxEntry; 
       icon: Hammer,
       look: primary ? 'primary' : 'plain',
       disabled: !sandbox.dockerfile,
-      run: () => props.app.build(props.id(), host()),
+      run: () => props.app.build(props.project(), props.id()),
     })
     const shown = build()
     const log: Action = {
       label: 'Log',
       icon: TerminalSquare,
       run: () =>
-        shown && 'agent' in shown ? props.app.openOutput(shown.session, shown.agent.call) : props.app.showBuild(props.id(), host()),
+        shown && 'agent' in shown ? props.app.openOutput(shown.session, shown.agent.call) : props.app.showBuild(props.project(), props.id()),
     }
     if (shown && buildCode() === null) {
       const progress = 'mine' in shown ? shown.mine : shown.agent
@@ -220,9 +212,6 @@ export function useLife(props: { id: () => string; sandbox: () => SandboxEntry; 
         tone: 'doing',
         title: step ? `Building · step ${step.n}/${step.of}` : 'Building',
         detail: step?.text,
-        progress: step ? step.n / step.of : undefined,
-        byAgent: 'agent' in shown,
-        since: 'mine' in shown ? shown.mine.started : shown.agent.started,
         actions: [log],
       }
     }
@@ -236,7 +225,6 @@ export function useLife(props: { id: () => string; sandbox: () => SandboxEntry; 
         lit: true,
         title: `Build failed${where}`,
         detail: progress.error ?? (progress.step ? progress.step.text : undefined),
-        byAgent: 'agent' in shown,
         actions: [
           log,
           {
@@ -244,7 +232,7 @@ export function useLife(props: { id: () => string; sandbox: () => SandboxEntry; 
             icon: MessageSquare,
             look: 'primary',
             run: () =>
-              props.app.ask(props.id(), `The build failed${where}:\n\n\`\`\`\n${lastLines(tail)}\n\`\`\`\n\nFix it and build again.`),
+              props.app.ask(props.project(), props.id(), `The build failed${where}:\n\n\`\`\`\n${lastLines(tail)}\n\`\`\`\n\nFix it and build again.`),
           },
         ],
       }
@@ -414,6 +402,9 @@ export function LifeLines(props: { steps: LifeStep[]; onOpenPort?: (address: str
   const lit = () => props.steps.find((step) => step.lit)
   /** The container's Start or Stop, at its line's end when nothing is lit (else in the lit box). */
   const switchOf = (step: LifeStep) => (step.head === 'Container' && !lit() ? step.actions.find((action) => CONTAINER_DOES.has(action.label)) : undefined)
+  /** A running build's Log stays reachable even when another step is the lit one. */
+  const rowAction = (step: LifeStep) =>
+    switchOf(step) ?? (step.head === 'Image' && step.tone === 'doing' ? step.actions.find((action) => action.label === 'Log') : undefined)
   // The container first: what runs, then what it is made of.
   // Files saved and accepted go unsaid (the image being up to date says it); they show when something waits on them.
   const ordered = () => [
@@ -435,7 +426,7 @@ export function LifeLines(props: { steps: LifeStep[]; onOpenPort?: (address: str
               >
                 {step.title}
               </span>
-              <Show when={switchOf(step)}>
+              <Show when={rowAction(step)}>
                 {(action) => (
                   <button
                     type="button"
@@ -467,7 +458,9 @@ export function LifeLines(props: { steps: LifeStep[]; onOpenPort?: (address: str
             <span class={`line-clamp-2 min-w-0 flex-1 text-small [overflow-wrap:anywhere] ${TONE[step().tone]}`} title={step().detail}>
               {step().detail ?? step().title}
             </span>
-            <For each={step().actions.filter((action) => action.label !== 'Open')}>{(action) => <ActionButton action={action} />}</For>
+            <For each={step().actions.filter((action) => step().head === 'Files' || action.label !== 'Open')}>
+              {(action) => <ActionButton action={action} />}
+            </For>
           </div>
         )}
       </Show>

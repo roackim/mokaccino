@@ -2,12 +2,16 @@
  * The core driving a real `moka serve` against the fake model: one session,
  * its event stream, prompt, stop and steer, saving and loading, failures.
  */
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RpcError } from '../src/core/rpc'
+import { RpcConnection, RpcError } from '../src/core/rpc'
 import { Moka } from '../src/core/moka'
 import { Session, StartError, type Status } from '../src/core/session'
+import { EVENT_SCHEMA, PROTOCOL } from '../src/shared'
 import { MODEL } from './fake-model'
 import { mokaEnv, next, tokens, type MokaEnv } from './moka-env'
 
@@ -18,6 +22,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   await env.dispose()
 })
 
@@ -234,9 +239,170 @@ describe('failures', () => {
   })
 })
 
+describe('session races', () => {
+  it('closing while starting stops cleanly without a Failure', async () => {
+    const { session, children } = controlledSession(env.project)
+    const starting = session.start()
+    const outcome = starting.catch((error: unknown) => error)
+    await vi.waitFor(() => expect(session.status).toBe('starting'))
+
+    const closing = session.close()
+    expect(session.status).toBe('starting')
+    children[0]!.emit('close', 0, null)
+
+    expect(await outcome).toBeInstanceOf(StartError)
+    expect(await closing).toBe(0)
+    expect(session.status).toBe('stopped')
+    expect(session.since().some(({ event }) => event.type === 'Failure')).toBe(false)
+  })
+
+  it('start waits for a pending close before spawning another moka', async () => {
+    const { session, children, spawn } = controlledSession(env.project)
+    const starting = session.start()
+    await vi.waitFor(() => expect(children).toHaveLength(1))
+    ready(children[0]!)
+    await starting
+
+    const closing = session.close()
+    const restarting = session.start()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(spawn).toHaveBeenCalledTimes(1)
+    children[0]!.emit('close', 0, null)
+    expect(await closing).toBe(0)
+
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(2))
+    ready(children[1]!)
+    await restarting
+    expect(session.status).toBe('idle')
+    await closeChild(session, children[1]!)
+  })
+
+  it('a synchronous TurnEnded is not overwritten by the prompt continuation', async () => {
+    const { session, children } = controlledSession(env.project)
+    const starting = session.start()
+    await vi.waitFor(() => expect(children).toHaveLength(1))
+    ready(children[0]!)
+    await starting
+    const child = children[0]!
+
+    const prompting = session.prompt('go')
+    child.stdout.write(
+      line({ jsonrpc: '2.0', id: 1, result: { steered: false } }) +
+        line({ jsonrpc: '2.0', method: 'event', params: { v: EVENT_SCHEMA, type: 'Start' } }) +
+        line({ jsonrpc: '2.0', method: 'event', params: { v: EVENT_SCHEMA, type: 'TurnEnded', outcome: 'done' } }),
+    )
+
+    expect(await prompting).toEqual({ steered: false })
+    expect(session.status).toBe('idle')
+    await closeChild(session, child)
+  })
+
+  it('reset clears the last turn outcome', async () => {
+    const { session, children } = controlledSession(env.project)
+    const starting = session.start()
+    await vi.waitFor(() => expect(children).toHaveLength(1))
+    ready(children[0]!)
+    await starting
+    const child = children[0]!
+    sendEvent(child, { v: EVENT_SCHEMA, type: 'TurnEnded', outcome: 'done' })
+    await vi.waitFor(() => expect(session.lastOutcome).toBe('done'))
+
+    session.reset([])
+    expect(session.lastOutcome).toBeUndefined()
+    await closeChild(session, child)
+  })
+
+  it('escalates from SIGTERM to SIGKILL three seconds later', async () => {
+    const { session, children } = controlledSession(env.project)
+    const starting = session.start()
+    await vi.waitFor(() => expect(children).toHaveLength(1))
+    ready(children[0]!)
+    await starting
+    const child = children[0]!
+    vi.useFakeTimers()
+
+    const closing = session.close()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(child.kill).toHaveBeenCalledWith('SIGTERM')
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(child.kill).toHaveBeenCalledWith('SIGKILL')
+    child.emit('close', 0, null)
+    expect(await closing).toBe(0)
+  })
+})
+
+describe('RPC connections', () => {
+  it('rejects new requests after end', async () => {
+    const child = fakeChild()
+    const rpc = new RpcConnection(child, () => {})
+    rpc.end()
+    await expect(rpc.request('later')).rejects.toThrow('moka exited before answering')
+    child.emit('close', 0, null)
+  })
+
+  it('rejects a non-object JSON-RPC error payload', async () => {
+    const child = fakeChild()
+    const rpc = new RpcConnection(child, () => {})
+    const request = rpc.request('bad')
+    child.stdout.write(line({ jsonrpc: '2.0', id: 1, error: 'bad' }))
+    await expect(request).rejects.toMatchObject({ name: 'RpcError', code: 0, message: 'bad' })
+    rpc.end()
+    child.emit('close', 0, null)
+  })
+})
+
 /** The moka process id, read through the session's child (test only). */
 function pidOf(session: object): number {
   const child = (session as { child?: { pid?: number } }).child
   if (!child?.pid) throw new Error('no moka process')
   return child.pid
+}
+
+type FakeChild = ChildProcessWithoutNullStreams & {
+  stdout: PassThrough
+  stderr: PassThrough
+  stdin: PassThrough
+}
+
+function controlledSession(cwd: string): {
+  session: Session
+  children: FakeChild[]
+  spawn: ReturnType<typeof vi.spyOn>
+} {
+  const children: FakeChild[] = []
+  const moka = new Moka({ command: [process.execPath] })
+  vi.spyOn(moka, 'ready').mockImplementation(() => Promise.resolve())
+  const spawn = vi.spyOn(moka, 'spawn').mockImplementation(() => {
+    const child = fakeChild()
+    children.push(child)
+    return child
+  })
+  return { session: new Session({ moka, cwd }), children, spawn }
+}
+
+function fakeChild(): FakeChild {
+  return Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    stdin: new PassThrough(),
+    kill: vi.fn(),
+  }) as unknown as FakeChild
+}
+
+function line(message: unknown): string {
+  return JSON.stringify(message) + '\n'
+}
+
+function sendEvent(child: FakeChild, event: Record<string, unknown>): void {
+  child.stdout.write(line({ jsonrpc: '2.0', method: 'event', params: event }))
+}
+
+function ready(child: FakeChild): void {
+  sendEvent(child, { v: EVENT_SCHEMA, type: 'Ready', protocol: PROTOCOL, moka: 'fake' })
+}
+
+async function closeChild(session: Session, child: FakeChild): Promise<void> {
+  const closing = session.close()
+  child.emit('close', 0, null)
+  await closing
 }

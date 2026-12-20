@@ -55,7 +55,7 @@ export async function importMokaConfig(source: string, folder: string): Promise<
 
 /** An empty folder: moka fills it with its defaults when it first runs. */
 export async function freshMokaConfig(folder: string): Promise<void> {
-  await mkdir(folder, { recursive: true })
+  await mkdir(folder, { recursive: true, mode: 0o700 })
 }
 
 async function exists(path: string): Promise<boolean> {

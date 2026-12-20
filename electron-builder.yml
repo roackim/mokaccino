@@ -7,7 +7,9 @@ directories:
   buildResources: resources
   output: dist
 files:
-  - out/**
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
   # Everything is bundled by electron-vite (the main process too): no node_modules.
   - '!node_modules/**'
 extraResources:

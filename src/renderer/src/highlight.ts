@@ -23,8 +23,13 @@ function load(): Promise<HighlighterCore> {
   loading ??= createHighlighterCore({
     themes: [],
     langs: [],
-    engine: createJavaScriptRegexEngine(),
-  }).then((created) => (highlighter = created))
+    engine: createJavaScriptRegexEngine({ forgiving: true }),
+  })
+    .then((created) => (highlighter = created))
+    .catch((error: unknown) => {
+      loading = undefined
+      throw error
+    })
   return loading
 }
 
@@ -32,8 +37,15 @@ function load(): Promise<HighlighterCore> {
 function prepareTheme(name: CodeTheme): Promise<void> {
   let ready = themes.get(name)
   if (!ready) {
-    ready = load().then(async (loaded) => {
-      await loaded.loadTheme(bundledThemes[name]())
+    const importer = Object.hasOwn(bundledThemes, name) ? bundledThemes[name] : undefined
+    ready = (importer
+      ? load().then(async (loaded) => {
+          await loaded.loadTheme(importer())
+        })
+      : Promise.reject(new Error(`Unknown code theme: ${name}`))
+    ).catch((error: unknown) => {
+      themes.delete(name)
+      throw error
     })
     themes.set(name, ready)
   }
@@ -43,8 +55,8 @@ function prepareTheme(name: CodeTheme): Promise<void> {
 /** The language's name in Shiki, or undefined when Shiki has none. */
 function known(lang: string): string | undefined {
   const name = lang.toLowerCase()
-  if (name in bundledLanguages) return name
-  if (name in bundledLanguagesAlias) return name
+  if (Object.hasOwn(bundledLanguages, name)) return name
+  if (Object.hasOwn(bundledLanguagesAlias, name)) return name
   return undefined
 }
 
@@ -52,11 +64,20 @@ function known(lang: string): string | undefined {
 function prepare(lang: string): Promise<void> {
   let ready = languages.get(lang)
   if (!ready) {
-    const importer = (bundledLanguages as Record<string, () => Promise<unknown>>)[lang] ??
-      (bundledLanguagesAlias as Record<string, () => Promise<unknown>>)[lang]
-    ready = load().then(async (loaded) => {
-      const module = (await importer!()) as { default: Parameters<HighlighterCore['loadLanguage']>[0] }
-      await loaded.loadLanguage(module.default)
+    const importer = Object.hasOwn(bundledLanguages, lang)
+      ? (bundledLanguages as Record<string, () => Promise<unknown>>)[lang]
+      : Object.hasOwn(bundledLanguagesAlias, lang)
+        ? (bundledLanguagesAlias as Record<string, () => Promise<unknown>>)[lang]
+        : undefined
+    ready = (importer
+      ? load().then(async (loaded) => {
+          const module = (await importer()) as { default: Parameters<HighlighterCore['loadLanguage']>[0] }
+          await loaded.loadLanguage(module.default)
+        })
+      : Promise.reject(new Error(`Unknown language: ${lang}`))
+    ).catch((error: unknown) => {
+      languages.delete(lang)
+      throw error
     })
     languages.set(lang, ready)
   }
@@ -78,11 +99,21 @@ export function highlightIn(root: HTMLElement): void {
       highlighter?.getLoadedLanguages().includes(highlighter.resolveLangAlias(lang)) &&
       highlighter.getLoadedThemes().includes(name)
     ) {
-      paint(code, highlighter.codeToTokens(text, { lang, theme: name }).tokens)
+      try {
+        paint(code, highlighter.codeToTokens(text, { lang, theme: name }).tokens)
+        delete code.dataset['hlRetry']
+      } catch {
+        continue
+      }
     } else {
-      void Promise.all([prepare(lang), prepareTheme(name)]).then(() => {
-        if (code.isConnected && code.textContent === text) highlightIn(code.parentElement!)
-      })
+      void Promise.all([prepare(lang), prepareTheme(name)])
+        .then(() => {
+          if (code.isConnected && code.textContent === text && code.dataset['hlRetry'] !== '1') {
+            code.dataset['hlRetry'] = '1'
+            highlightIn(code.parentElement!)
+          }
+        })
+        .catch(() => undefined)
     }
   }
 }

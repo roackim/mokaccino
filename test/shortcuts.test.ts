@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { pressed, runShortcuts, type KeyPress } from '../src/renderer/src/shortcuts'
+import { pressed, runShortcuts, type KeyPress, type Shortcut } from '../src/renderer/src/shortcuts'
 
 const key = (key: string, more: Partial<KeyPress> = {}) =>
   ({ key, code: '', ctrlKey: true, shiftKey: false, preventDefault: vi.fn(), ...more })
@@ -19,6 +19,15 @@ describe('a shortcut', () => {
     expect(pressed(key('*', { code: 'Backslash' }), 'Ctrl+Any+[Backslash]')).toBe(true)
   })
 
+  it('does not let AltGr or Meta turn Ctrl shortcuts into AltGr typing', () => {
+    expect(pressed(key('0', { altKey: true }), 'Ctrl+0')).toBe(false)
+    expect(pressed(key('1', { altKey: true }), 'Ctrl+Any+1')).toBe(false)
+    expect(pressed(key('0', { metaKey: true }), 'Ctrl+0')).toBe(false)
+    expect(pressed(key('1', { metaKey: true }), 'Ctrl+Any+1')).toBe(false)
+    expect(pressed(key('0', { altKey: true }), 'Ctrl+Alt+0')).toBe(true)
+    expect(pressed(key('0', { metaKey: true }), 'Ctrl+Meta+0')).toBe(true)
+  })
+
   it('runs the first that matches, its default prevented unless it says it did not take the key', () => {
     const first = key('e')
     const ran: string[] = []
@@ -28,5 +37,19 @@ describe('a shortcut', () => {
     const second = key('1')
     expect(runShortcuts(second, [{ keys: 'Ctrl+Any+1', run: () => false }])).toBe(false)
     expect(second.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('tries later matches after one declines, unless the event was already handled', () => {
+    const event = key('1')
+    const ran: string[] = []
+    const table: Shortcut[] = [
+      { keys: 'Ctrl+Any+1', run: () => false },
+      { keys: 'Ctrl+1', run: () => void ran.push('second') },
+    ]
+    expect(runShortcuts(event, table)).toBe(true)
+    expect(ran).toEqual(['second'])
+    const prevented = key('1', { defaultPrevented: true })
+    expect(runShortcuts(prevented, table)).toBe(false)
+    expect(ran).toEqual(['second'])
   })
 })

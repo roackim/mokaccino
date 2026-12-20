@@ -67,10 +67,20 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
   const [open, setOpen] = createSignal<number>()
   const roles = () => drafts.roles ?? []
   // Opened on a role (from the right panel): that one unfolded, once the roles are there.
-  createEffect(on([() => props.focus, () => roles().length], ([focus]) => {
-    const index = focus ? roles().findIndex((role) => role.name === focus.name && role.project === focus.project) : -1
-    if (index >= 0) setOpen(index)
-  }))
+  let applied: ConfigFocus | undefined
+  createEffect(
+    on([() => props.focus, () => roles().length], ([focus]) => {
+      if (focus === applied) return
+      if (!focus) {
+        applied = undefined
+        return
+      }
+      const index = roles().findIndex((role) => role.name === focus.name && role.project === focus.project)
+      if (index < 0) return
+      applied = focus
+      setOpen(index)
+    }),
+  )
   /** The MCP servers a role can allow: those of mcp.toml, and any the role names. */
   const mcpNames = (role: RoleEntry) => [...new Set([...(drafts.mcp ?? []).map((server) => server.name), ...Object.keys(role.mcps)])]
   const about = (role: RoleEntry) => mokaProblems('roles').filter((problem) => problem.file === entryFile('roles', role))
@@ -147,6 +157,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                   </Field>
                   <Field
                     label="Color"
+                    group
                     note="Its name in the Mode picker, and the message box's outline. None: the accent."
                     wide
                   >
@@ -210,7 +221,7 @@ export function MokaRolesPage(props: { prefs: Prefs; onSaved: () => void; focus?
                     <Toggle on={role().preserve_thinking} label="Keep thinking" onChange={(preserve_thinking) => set({ preserve_thinking })} />
                   </Row>
                   <Row label="Command time limit" description="Seconds, when the model sets none; 0: no limit">
-                    <NumberInput label="Command time limit" value={role().tool_timeout} onChange={(tool_timeout) => set({ tool_timeout })} />
+                    <NumberInput label="Command time limit" value={role().tool_timeout} onChange={(tool_timeout) => set({ tool_timeout: Math.max(0, tool_timeout) })} />
                     <span class="text-small text-muted">s</span>
                   </Row>
                 </div>
@@ -240,6 +251,9 @@ function RoleColor(props: { prefs: Prefs; value: string; default: string; onChan
   /** "Your color" is open: chosen, or its hex being typed (not valid yet). */
   const [editing, setEditing] = createSignal(untrack(() => !!hex() && !preset()))
   const own = () => editing() || (!!hex() && !preset())
+  createEffect(() => {
+    if (!props.value || preset()) setEditing(false)
+  })
   /** The last own color, so that leaving and coming back to "your color" keeps it. */
   let last = untrack(() => (own() ? props.value : ACCENTS.custom))
   const pick = (color: string) => {
@@ -506,7 +520,7 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
                   <Field label="Name" note="Its tools are named <name>__<tool>.">
                     <Text label="MCP server name" mono value={server().name} onInput={(name) => set({ name })} />
                   </Field>
-                  <Field label="Kind">
+                  <Field label="Kind" group>
                     <Segmented
                       label="MCP server kind"
                       value={server().type}
@@ -514,7 +528,14 @@ export function MokaMcpPage(props: { onSaved: () => void }) {
                         { value: 'stdio', label: 'Local command' },
                         { value: 'http', label: 'Remote (HTTP)' },
                       ]}
-                      onChange={(type) => set({ type: type as McpEntry['type'] })}
+                      onChange={(type) => {
+                        const kind = type as McpEntry['type']
+                        set(
+                          kind === 'stdio'
+                            ? { type: kind, url: undefined, headers: undefined }
+                            : { type: kind, command: undefined, args: undefined, env: undefined },
+                        )
+                      }}
                     />
                   </Field>
                   <Show

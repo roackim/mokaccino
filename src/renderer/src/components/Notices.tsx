@@ -30,18 +30,18 @@ export function Notices() {
 }
 
 function Ask(props: { question: Question }) {
-  let yes!: HTMLButtonElement
-  onMount(() => yes.focus())
+  let cancel!: HTMLButtonElement
+  onMount(() => cancel.focus())
   return (
     <Modal role="alertdialog" labelledby="ask-question" class="w-[420px] gap-4" onClose={() => props.question.answer(false)}>
       <p id="ask-question" class="text-text">
         {props.question.text}
       </p>
       <div class="flex justify-end gap-2">
-        <button type="button" class="button" onClick={() => props.question.answer(false)}>
+        <button type="button" class="button" ref={cancel} onClick={() => props.question.answer(false)}>
           Cancel
         </button>
-        <button type="button" class="button-primary" ref={yes} onClick={() => props.question.answer(true)}>
+        <button type="button" class="button-primary" onClick={() => props.question.answer(true)}>
           {props.question.yes}
         </button>
       </div>

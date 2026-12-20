@@ -5,9 +5,8 @@
  * drift. Lockstep: the bundled moka.
  */
 import { execFileSync } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
-import { CONTEXT_KEYS, IMAGE_TYPES, ROLE_DEFAULTS, ROLE_TOOLS, SANDBOX_NAME, SANDBOX_TYPES, SERVER_TYPES } from '../src/shared'
-import { DEFAULT_IMAGE } from '../src/core/sandbox-view'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { buildStarter, CONTEXT_KEYS, IMAGE_TYPES, ROLE_DEFAULTS, ROLE_TOOLS, SANDBOX_NAME, SANDBOX_TYPES, SERVER_TYPES } from '../src/shared'
 import { MOKA_COMMAND } from './moka-env'
 
 interface Schema {
@@ -19,13 +18,12 @@ interface Schema {
   images: string[]
 }
 
-const schema = (): Schema => {
-  const [command, ...prefix] = MOKA_COMMAND!
-  return JSON.parse(execFileSync(command!, [...prefix, 'schema'], { encoding: 'utf8' })) as Schema
-}
-
-describe("moka's config, as mokaccino copies it", () => {
-  const moka = schema()
+describe.skipIf(!MOKA_COMMAND)("moka's config, as mokaccino copies it", () => {
+  let moka: Schema
+  beforeAll(() => {
+    const [command, ...prefix] = MOKA_COMMAND!
+    moka = JSON.parse(execFileSync(command!, [...prefix, 'schema'], { encoding: 'utf8' })) as Schema
+  })
 
   it('has the same server types, with their addresses', () => {
     const ours = SERVER_TYPES.map((one) => ({
@@ -49,7 +47,7 @@ describe("moka's config, as mokaccino copies it", () => {
   it("has moka's sandbox types, name pattern, default image, and image types", () => {
     expect([...SANDBOX_TYPES].sort()).toEqual([...moka.sandbox.types].sort())
     expect(SANDBOX_NAME.source).toBe(moka.sandbox.name)
-    expect(DEFAULT_IMAGE).toBe(moka.sandbox.image)
+    expect(buildStarter('box')).toContain(`FROM ${moka.sandbox.image}\n`)
     expect([...IMAGE_TYPES].sort()).toEqual([...moka.images].sort())
   })
 })

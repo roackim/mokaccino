@@ -1,7 +1,7 @@
 /**
  * `@path` mentions in the input, as moka's TUI has them: `@` opens a picker
  * of the project's files; the path goes in as `@path` (`@'path'` when it has
- * spaces); on send, each mention becomes the plain path (moka's `unmention`).
+ * spaces), and stays mentioned when sent.
  */
 
 /** The mention being typed at `cursor`: where its `@` is and what follows it. Null when none. */
@@ -32,6 +32,8 @@ export function insertMention(text: string, start: number, cursor: number, path:
 
 /** The MIME type of a project path dragged from the Files panel (a folder ends with `/`). */
 export const PATH_DRAG = 'application/x-mokaccino-path'
+/** The MIME type of a project file (not a folder) dragged from the Files panel, openable as a tab. */
+export const FILE_DRAG = 'application/x-mokaccino-file'
 
 /** `@path` put at `cursor` (a dropped file): a space before it when needed, one after a file. */
 export function dropMention(text: string, cursor: number, path: string): { text: string; cursor: number } {
@@ -45,9 +47,23 @@ export function dropMention(text: string, cursor: number, path: string): { text:
 // moka's MENTION_RE: `@'quoted path'`, `@"quoted path"` or `@plain\ path` (trailing punctuation is not part of it).
 const MENTION = /(?<!\S)@(?:'([^']+)'|"([^"]+)"|((?:\\ |\S)+?)(?=[.,;:!?)]*(?:\s|$)))/g
 
-/** The text as moka gets it: each `@path` made the plain path. */
-export function unmention(text: string): string {
-  return text.replace(MENTION, (mention) => mention.slice(1))
+/** The text split at its mentions: plain text, and complete `@path` spans. */
+export type MentionSegment = { text: string } | { text: string; mention: true }
+
+export function mentionSegments(text: string): MentionSegment[] {
+  const parts: MentionSegment[] = []
+  let last = 0
+  for (const match of text.matchAll(MENTION)) {
+    if (match.index > last) parts.push({ text: text.slice(last, match.index) })
+    parts.push({ text: match[0], mention: true })
+    last = match.index + match[0].length
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) })
+  return parts
+}
+
+export function hasMention(text: string): boolean {
+  return mentionSegments(text).some((part) => 'mention' in part)
 }
 
 /**
@@ -64,7 +80,7 @@ export function rank(paths: string[], query: string, limit = 50): string[] {
   }
   const scored: [string, number][] = []
   for (const path of paths) {
-    if (path === query) continue
+    if (path === query && path.endsWith('/')) continue
     const value = score(path, query)
     if (value !== null) scored.push([path, value])
   }

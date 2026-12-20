@@ -4,7 +4,7 @@
  * window. `npm run smoke` builds the app first. What the smoke files share;
  * split so a few apps run at once. `run` is a live binding: the test's own.
  */
-import { afterEach, beforeEach } from 'vitest'
+import { afterEach, beforeEach, expect } from 'vitest'
 import { headless } from '../../scripts/headless'
 
 type Run = Awaited<ReturnType<typeof headless>>
@@ -16,11 +16,24 @@ export let run: Run
 
 /** Each test of the file calling it: a fresh app folder, alpha its project. */
 export function useApp(): void {
+  const launched: Ui[] = []
   beforeEach(async () => {
     run = await headless({ projects: ['alpha'] })
+    const launch = run.launch
+    run.launch = async () => {
+      const ui = await launch()
+      launched.push(ui)
+      return ui
+    }
   })
   afterEach(async () => {
-    await run.dispose()
+    try {
+      // A test expecting a renderer error asserts it, then clears ui.errors to opt out.
+      for (const ui of launched) expect(ui.errors).toEqual([])
+    } finally {
+      launched.length = 0
+      await run.dispose()
+    }
   })
 }
 

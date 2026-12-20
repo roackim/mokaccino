@@ -24,6 +24,17 @@ export function callSummary(name: string, args: string): string {
   return JSON.stringify(parsed)
 }
 
+/** The bash command itself, without display annotations such as `(background)`. */
+export function bashCommand(args: string): string {
+  try {
+    const parsed: unknown = JSON.parse(args)
+    if (isRecord(parsed) && typeof parsed['command'] === 'string') return parsed['command']
+  } catch {
+    return args
+  }
+  return callSummary('bash', args)
+}
+
 /** `{ status: "exit 1", output }`: a result's status, and its output without the exit marker. */
 export function resultStatus(outcome: ToolOutcome, output: string): { status: string; output: string } {
   const code = outcome === 'completed' ? EXIT.exec(output) : null

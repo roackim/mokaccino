@@ -32,6 +32,35 @@ describe('commands', () => {
     expect(ids('s').at(-1)).toBe('session.stop')
   })
 
+  it('matches queries spanning the group, label, and other words', () => {
+    const commands = [
+      command('session.new', 'Session', 'New session', { also: 'chat' }),
+      command('git.history', 'Git', 'History', { also: 'log commits' }),
+    ]
+    expect(rankCommands(commands, 'new chat').map((one) => one.id)).toEqual(['session.new'])
+    expect(rankCommands(commands, 'git log').map((one) => one.id)).toEqual(['git.history'])
+  })
+
+  it('checks whether each command can run only once', () => {
+    let calls = 0
+    const commands = [
+      command('yes', 'Group', 'Yes', {
+        when: () => {
+          calls++
+          return true
+        },
+      }),
+      command('no', 'Group', 'No', {
+        when: () => {
+          calls++
+          return false
+        },
+      }),
+    ]
+    rankCommands(commands, '')
+    expect(calls).toBe(2)
+  })
+
   it('lists the ones used last first when nothing is typed', () => {
     expect(ids('')).toEqual(['panel.files', 'terminal.new', 'tour', 'settings.servers', 'session.stop'])
     expect(ids('', ['tour', 'settings.servers'])).toEqual(['tour', 'settings.servers', 'panel.files', 'terminal.new', 'session.stop'])

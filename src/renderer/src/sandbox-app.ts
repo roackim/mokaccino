@@ -4,33 +4,27 @@
  * through it, so each does a thing the same way.
  */
 import type { Project, SessionInfo } from '../../shared'
-import type { ChatApp } from './components/ChatPane'
 import type { SandboxControl } from './sandbox-control'
+import type { Transcript } from './transcript'
 
 export interface SandboxApp {
   control: SandboxControl
-  /** The chats' own: an agent's pane is a chat's. */
-  chat: ChatApp
+  /** A session's transcript, for finding an agent's build. */
+  transcriptOf: (id: string) => Transcript
   /** Every session, newest first. */
   ordered: () => SessionInfo[]
   /** The project on screen, if any. */
   project: () => Project | undefined
-  /** Every machine of the projects, `local` first. */
-  hosts: () => string[]
   /** A file of mokaccino's moka config (`sandboxes/gpu.Containerfile`), as a tab. */
   openFile: (path: string, keep?: boolean) => void
-  /** A chat, shown in its tab. */
-  openChat: (id: string) => void
-  /** A new sandbox: an agent's chat about it. */
-  newSandbox: () => void
-  /** Builds a sandbox's image on `host` (the project on screen's), out of sight. */
-  build: (id: string, host: string) => void
-  /** A build's terminal, as a tab. */
-  showBuild: (id: string, host: string) => void
+  /** Builds a sandbox's image on its project's host, out of sight. */
+  build: (project: Project, id: string) => void
+  /** A build's terminal, as a tab in its project. */
+  showBuild: (project: Project, id: string) => void
   /** A chat's bash call (the agent's build) in a tab. */
   openOutput: (session: string, call: string) => void
-  /** Sandbox `id`'s agent as a chat in a tab, `text` in its input. */
-  ask: (id: string, text: string) => void
+  /** Sandbox `id`'s agent in its project, as a chat in a tab, `text` in its input. */
+  ask: (project: Project, id: string, text: string) => void
   /** A terminal in the project on screen, in `sandbox`. */
   terminal: (sandbox: string) => void
   /** Opens a published port in the browser (a project on this machine). */

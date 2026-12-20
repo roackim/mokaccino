@@ -23,16 +23,27 @@ export function revealScrollbars(): () => void {
     near = element
     element?.setAttribute('data-scroll-near', '')
   }
-  /** The scroll area under the pointer whose bar it is near, nearest first. */
+  const scrollableNear = (element: Element, event: PointerEvent): boolean => {
+    const down = element.scrollHeight > element.clientHeight + 1
+    const across = element.scrollWidth > element.clientWidth + 1
+    if (!down && !across) return false
+    const style = getComputedStyle(element)
+    const box = element.getBoundingClientRect()
+    if (down && /auto|scroll/.test(style.overflowY) && event.clientX >= box.right - NEAR && event.clientX <= box.right + 12) return true
+    if (across && /auto|scroll/.test(style.overflowX) && event.clientY >= box.bottom - NEAR / 2 && event.clientY <= box.bottom + 12) return true
+    return false
+  }
+  /** The scroll area under the pointer whose bar it is near, nearest first (seeing through overlays like MessageMap). */
   const find = (event: PointerEvent): Element | undefined => {
     for (let element = event.target as Element | null; element && element !== document.documentElement; element = element.parentElement) {
-      const down = element.scrollHeight > element.clientHeight + 1
-      const across = element.scrollWidth > element.clientWidth + 1
-      if (!down && !across) continue
-      const style = getComputedStyle(element)
-      const box = element.getBoundingClientRect()
-      if (down && /auto|scroll/.test(style.overflowY) && event.clientX >= box.right - NEAR) return element
-      if (across && /auto|scroll/.test(style.overflowX) && event.clientY >= box.bottom - NEAR / 2) return element
+      if (scrollableNear(element, event)) return element
+    }
+    for (const x of [event.clientX, event.clientX - 10]) {
+      if (x < 0) continue
+      for (const element of document.elementsFromPoint(x, event.clientY)) {
+        if (element === document.documentElement) break
+        if (scrollableNear(element, event)) return element
+      }
     }
     return undefined
   }

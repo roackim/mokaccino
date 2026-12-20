@@ -1,9 +1,10 @@
 /** The core and sandboxes: a project's own, and the setup that makes one. */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Core } from '../src/core/core'
-import { SETUP_ROLE, writeSetupRole } from '../src/core/setup-role'
+import { SETUP_ROLE, setupRoleToml, writeSetupRole } from '../src/core/setup-role'
+import type { SandboxRun } from '../src/shared'
 import { MODEL } from './fake-model'
 import { env, open, settings, turnEnded, useCore } from './core-env'
 
@@ -56,9 +57,143 @@ describe("a project's sandboxes, running", () => {
     await expect(core.sandboxAct(project, 'nope', 'stop')).rejects.toThrow('unknown sandbox "nope"')
     await expect(core.sandboxAct(project, 'wrap', 'explode')).rejects.toThrow('bad action')
   })
+
+  it('auto-starts a stopped container sandbox before prompting and deduplicates concurrent starts', async () => {
+    const sandboxes = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes')
+    mkdirSync(sandboxes, { recursive: true })
+    writeFileSync(join(sandboxes, 'box.toml'), 'type = "bubblewrap"\n')
+    const core = await open()
+    await core.addProject(env.project)
+
+    // Pretend `box` is a podman sandbox so the container start path runs without requiring podman.
+    let containerUp = false
+    const statusSpy = vi.spyOn(env.moka, 'sandboxStatus').mockImplementation(
+      async (_root, name): Promise<SandboxRun[]> => [
+        {
+          name: name ?? 'box',
+          type: 'podman',
+          containers: containerUp ? [{ name: 'moka-box', running: true, current: true, started: '', ports: [] }] : [],
+        },
+      ],
+    )
+    let releaseStart!: () => void
+    const startReady = new Promise<void>((resolve) => (releaseStart = resolve))
+    const actSpy = vi.spyOn(env.moka, 'sandboxAct').mockImplementation(async (_root, _name, action) => {
+      if (action === 'start') {
+        await startReady
+        containerUp = true
+      }
+    })
+
+    env.model.script([{ text: 'one' }, { text: 'two' }, { text: 'three' }])
+    const first = await core.create(env.project, { ...settings, sandbox: 'box' })
+    const second = await core.create(env.project, { ...settings, sandbox: 'box' })
+    const statuses: string[] = []
+    core.on('session', (info) => {
+      if (info.id === first.id) statuses.push(info.status)
+    })
+
+    const endedFirst = turnEnded(core, first.id)
+    const endedSecond = turnEnded(core, second.id)
+    const p1 = core.prompt(first.id, 'hi')
+    const p2 = core.prompt(second.id, 'hey')
+    await vi.waitFor(() => expect(actSpy).toHaveBeenCalledTimes(1))
+    expect(statuses).toContain('starting')
+    releaseStart()
+    await Promise.all([p1, p2, endedFirst, endedSecond])
+
+    expect(statusSpy).toHaveBeenCalledWith(env.project, 'box')
+    expect(actSpy).toHaveBeenCalledTimes(1)
+    expect(actSpy).toHaveBeenCalledWith(env.project, 'box', 'start')
+
+    // Once running, another prompt does not start it again.
+    const endedAgain = turnEnded(core, first.id)
+    await core.prompt(first.id, 'again')
+    await endedAgain
+    expect(actSpy).toHaveBeenCalledTimes(1)
+
+    // Stopped externally while the session is idle: the next prompt starts it again.
+    containerUp = false
+    env.model.script([{ text: 'four' }])
+    const endedRestarted = turnEnded(core, first.id)
+    await core.prompt(first.id, 'after stop')
+    await endedRestarted
+    expect(actSpy).toHaveBeenCalledTimes(2)
+
+    statusSpy.mockRestore()
+    actSpy.mockRestore()
+  })
+
+  it('refuses a prompt when starting its container sandbox fails, without starting moka or cutting history', async () => {
+    const sandboxes = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes')
+    mkdirSync(sandboxes, { recursive: true })
+    writeFileSync(join(sandboxes, 'box.toml'), 'type = "bubblewrap"\n')
+    const core = await open()
+    await core.addProject(env.project)
+
+    const statusSpy = vi.spyOn(env.moka, 'sandboxStatus').mockResolvedValue([{ name: 'box', type: 'docker', containers: [] }])
+    const actSpy = vi.spyOn(env.moka, 'sandboxAct').mockRejectedValue(new Error('sandbox box: image not built'))
+    const spawnSpy = vi.spyOn(env.moka, 'spawn')
+
+    const { id } = await core.create(env.project, { ...settings, sandbox: 'box' })
+    await expect(core.prompt(id, 'hello')).rejects.toThrow('sandbox box: image not built')
+    expect(spawnSpy).not.toHaveBeenCalled()
+    expect(core.list().find((one) => one.id === id)?.status).toBe('stopped')
+    expect(existsSync(join(env.root, 'mokaccino', 'sessions', id, 'session.json'))).toBe(false)
+
+    // An existing conversation edited when its container fails to start keeps its history intact.
+    statusSpy.mockResolvedValueOnce([{ name: 'box', type: 'docker', containers: [{ name: 'moka-box', running: true, current: true, started: '', ports: [] }] }])
+    env.model.script([{ text: 'reply' }])
+    const ended = turnEnded(core, id)
+    await core.prompt(id, 'first message')
+    await ended
+    const userMsg = (await core.since(id, 0)).find(({ event }) => event.type === 'User')
+    expect(userMsg).toBeDefined()
+
+    statusSpy.mockResolvedValue([{ name: 'box', type: 'docker', containers: [] }])
+    await expect(core.edit(id, 'm-1', 'edited')).rejects.toThrow('sandbox box: image not built')
+    expect((await core.since(id, 0)).some(({ event }) => event.type === 'User' && event.text === 'first message')).toBe(true)
+
+    spawnSpy.mockRestore()
+    statusSpy.mockRestore()
+    actSpy.mockRestore()
+  })
+
+  it('leaves bubblewrap sandboxes and stale chats with a running outdated container alone', async () => {
+    const sandboxes = join(env.moka.env['MOKA_CONFIG_DIR']!, 'sandboxes')
+    mkdirSync(sandboxes, { recursive: true })
+    writeFileSync(join(sandboxes, 'wrap.toml'), 'type = "bubblewrap"\n')
+    const core = await open()
+    await core.addProject(env.project)
+
+    const actSpy = vi.spyOn(env.moka, 'sandboxAct')
+    env.model.script([{ text: 'ok' }, { text: 'still ok' }])
+    const { id } = await core.create(env.project, { ...settings, sandbox: 'wrap' })
+    const first = turnEnded(core, id)
+    await core.prompt(id, 'hi')
+    await first
+    expect(actSpy).not.toHaveBeenCalled()
+
+    // Mark the idle session stale and simulate an outdated running container: must not try to start a conflicting new one.
+    core.sandboxesChanged(['wrap'])
+    const statusSpy = vi.spyOn(env.moka, 'sandboxStatus').mockResolvedValue([
+      { name: 'wrap', type: 'podman', containers: [{ name: 'moka-old', running: true, current: false, started: '', ports: [] }] },
+    ])
+    const second = turnEnded(core, id)
+    await core.prompt(id, 'more')
+    await second
+    expect(actSpy).not.toHaveBeenCalled()
+
+    statusSpy.mockRestore()
+    actSpy.mockRestore()
+  })
 })
 
 describe('sandbox setup', () => {
+  it('documents base_args as an allowed sandbox key', () => {
+    expect(setupRoleToml('/config')).toContain('- `base_args`:')
+  })
+
   /** A core whose setup role goes in the test's moka config, as main writes it. */
   async function setupCore(): Promise<Core> {
     const folder = env.moka.env['MOKA_CONFIG_DIR']!

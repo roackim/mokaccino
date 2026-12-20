@@ -12,4 +12,12 @@ describe('the .deb', () => {
     const kept = [...filter.matchAll(/'([^']+)'/g)].map((match) => match[1]!)
     for (const name of made) expect(kept, `${name} is left out of the .deb`).toContain(name)
   })
+
+  it('ships only the electron-vite outputs, not broad out/** leftovers', () => {
+    const config = readFileSync('electron-builder.yml', 'utf8')
+    const block = /^files:\n([\s\S]*?)(?=^\S)/m.exec(config)![1]!
+    const files = [...block.matchAll(/^\s*-\s+['"]?([^'"\s]+)['"]?/gm)].map((match) => match[1]!)
+    expect(files).toEqual(expect.arrayContaining(['out/main/**', 'out/preload/**', 'out/renderer/**']))
+    expect(files).not.toContain('out/**')
+  })
 })

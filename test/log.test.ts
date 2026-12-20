@@ -25,6 +25,14 @@ describe("mokaccino's log", () => {
     expect(lines[2]).toMatch(/\[three\] 42$/)
   })
 
+  it('makes the parent folder on a fresh install', async () => {
+    folder = mkdtempSync(join(tmpdir(), 'mokaccino-log-'))
+    const file = join(folder, 'state', 'mokaccino', 'mokaccino.log')
+    logTo(file)
+    await log('startup', 'fresh')
+    expect(readFileSync(file, 'utf8')).toMatch(/^\S+ \[startup\] fresh\n$/)
+  })
+
   it('starts again past its size, the last kept as .old; nowhere set or unwritable: no failure', async () => {
     folder = mkdtempSync(join(tmpdir(), 'mokaccino-log-'))
     const file = join(folder, 'mokaccino.log')
@@ -33,7 +41,9 @@ describe("mokaccino's log", () => {
     await log('after', 'new')
     expect(readFileSync(file, 'utf8')).toMatch(/^\S+ \[after\] new\n$/)
     expect(existsSync(`${file}.old`)).toBe(true)
-    logTo(join(folder, 'missing', 'deeper', 'mokaccino.log'))
+    const blocked = join(folder, 'not-a-folder')
+    writeFileSync(blocked, 'x')
+    logTo(join(blocked, 'mokaccino.log'))
     await expect(log('x', 'y')).resolves.toBeUndefined()
     logTo(undefined)
     await expect(log('x', 'y')).resolves.toBeUndefined()

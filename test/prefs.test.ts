@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { DEFAULT_PREFS } from '../src/shared'
+import { DEFAULT_PREFS, modelKey } from '../src/shared'
 import { checkPrefs, PrefsStore } from '../src/core/prefs'
 
 const folders: string[] = []
@@ -51,6 +51,31 @@ describe('settings', () => {
       sidebarSessions: 8,
       notify: { ...DEFAULT_PREFS.notify, done: false },
     })
+  })
+
+  it('keep valid hidden model keys in order, without repeats, and fall back as a whole setting', () => {
+    expect(modelKey('mistral', 'codestral-2508')).toBe('mistral/codestral-2508')
+    const base = { ...DEFAULT_PREFS, hiddenModels: ['base/model'] }
+    expect(
+      checkPrefs(
+        {
+          hiddenModels: [
+            'mistral/codestral-2508',
+            'openrouter/deepseek/chat',
+            'mistral/codestral-2508',
+            '',
+            'missing-a-separator',
+            42,
+            null,
+          ],
+        },
+        base,
+      ).hiddenModels,
+    ).toEqual(['mistral/codestral-2508', 'openrouter/deepseek/chat'])
+    expect(checkPrefs({ hiddenModels: [] }, base).hiddenModels).toEqual([])
+    expect(checkPrefs({ hiddenModels: 'mistral/codestral-2508' }, base).hiddenModels).toEqual(['base/model'])
+    expect(checkPrefs({}, base).hiddenModels).toEqual(['base/model'])
+    expect(checkPrefs({}, base).hiddenModels).not.toBe(base.hiddenModels)
   })
 
   it('take a divider color and width and a side panels color, else the defaults', () => {

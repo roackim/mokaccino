@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addedDiff, diffRows, fileShape, languageOf, projectRelative, sizeText } from '../src/renderer/src/views'
+import { addedDiff, diffRows, diffStats, fileShape, languageOf, projectRelative, sizeText } from '../src/renderer/src/views'
 
 describe('views', () => {
   it('takes paths into the project or leaves them out', () => {
@@ -43,5 +43,11 @@ describe('diffRows', () => {
       { kind: 'same', old: 10, new: 10, text: 'j' },
       { kind: 'add', new: 11, text: 'k' },
     ])
+    expect(diffStats(diff)).toEqual({ added: 2, removed: 1 })
+  })
+
+  it('ignores file headers and counts only hunk additions and removals', () => {
+    expect(diffStats('')).toEqual({ added: 0, removed: 0 })
+    expect(diffStats(addedDiff('new.ts', 'a\nb\nc\n'))).toEqual({ added: 3, removed: 0 })
   })
 })

@@ -92,6 +92,7 @@ export interface OldImage {
 /** moka's server types (its `providers.REGISTRY`), as the form offers them. */
 export const SERVER_TYPES = [
   { type: 'deepseek', label: 'DeepSeek', fixedUrl: 'https://api.deepseek.com' },
+  { type: 'mistral', label: 'Mistral', fixedUrl: 'https://api.mistral.ai/v1' },
   { type: 'openrouter', label: 'OpenRouter', fixedUrl: 'https://openrouter.ai/api/v1' },
   { type: 'llamacpp', label: 'llama.cpp', defaultUrl: 'http://localhost:8080/v1' },
   { type: 'openai-compatible', label: 'OpenAI-compatible' },

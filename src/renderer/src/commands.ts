@@ -72,8 +72,10 @@ export const canRun = (command: Command): boolean => !command.when || command.wh
  * (`recent`, newest first), then in the table's order.
  */
 export function rankCommands(commands: Command[], query: string, recent: string[] = []): Command[] {
-  const ready = commands.filter(canRun)
-  return [...rank(ready, query, recent), ...rank(commands.filter((command) => !canRun(command)), query, recent)]
+  const ready: Command[] = []
+  const notReady: Command[] = []
+  for (const command of commands) (canRun(command) ? ready : notReady).push(command)
+  return [...rank(ready, query, recent), ...rank(notReady, query, recent)]
 }
 
 function rank(can: Command[], query: string, recent: string[]): Command[] {
@@ -88,7 +90,8 @@ function rank(can: Command[], query: string, recent: string[]): Command[] {
   can.forEach((command, index) => {
     const label = commandScore(`${command.group} ${command.label}`, query)
     const also = command.also ? commandScore(command.also, query) : null
-    const value = Math.max(label ?? -1, also === null ? -1 : also - 1)
+    const combined = command.also ? commandScore(`${command.group} ${command.label} ${command.also}`, query) : null
+    const value = Math.max(label ?? -1, also === null ? -1 : also - 1, combined === null ? -1 : combined - 2)
     if (value >= 0) scored.push({ command, value: value + (recent.includes(command.id) ? 1 : 0), index })
   })
   return scored.sort((a, b) => b.value - a.value || a.index - b.index).map(({ command }) => command)

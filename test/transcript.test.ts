@@ -155,6 +155,127 @@ describe('the transcript', () => {
   })
 })
 
+describe('transcript edge cases', () => {
+  it('updates an exact tool id without taking a trailing unnamed draft', () => {
+    const { items } = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'ToolCall', id: 'c1', name: 'bash', args: '{"command":"ls"}' },
+      { type: 'ToolCallDraft', id: '', name: 'bash', args: '{"command":"next' },
+      {
+        type: 'ToolResult',
+        id: 'c1',
+        name: 'bash',
+        outcome: 'completed',
+        output: 'done',
+        answer: null,
+        rule: '',
+        message: '',
+      },
+    )
+    const parts = items[0]!.kind === 'assistant' ? items[0]!.parts : []
+    expect(parts).toHaveLength(2)
+    expect(parts[0]).toMatchObject({ kind: 'tool', id: 'c1', state: 'done', output: 'done' })
+    expect(parts[1]).toMatchObject({ kind: 'tool', id: '', state: 'draft', args: '{"command":"next' })
+  })
+
+  it('ignores late output for an ended background call without opening a reply', () => {
+    const transcript = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'ToolCall', id: 'c1', name: 'bash', args: '{"command":"make","background":true}' },
+      {
+        type: 'ToolResult',
+        id: 'c1',
+        name: 'bash',
+        outcome: 'completed',
+        output: 'Started in the background as bg1. Its output comes in a later message when it ends.',
+        answer: null,
+        rule: '',
+        message: '',
+      },
+      { type: 'TurnEnded', outcome: 'done' },
+    )
+    fold(transcript, {
+      seq: 5,
+      at: 4000,
+      event: {
+        v: 1,
+        type: 'BackgroundEnded',
+        id: 'c1',
+        job: 'bg1',
+        outcome: 'done',
+        how: 'exited with code 0 after 1s',
+        seconds: 1,
+        code: 0,
+      },
+    })
+    fold(transcript, {
+      seq: 6,
+      at: 5000,
+      event: { v: 1, type: 'BackgroundDone', message_id: 'n1', label: 'bg1 exited with code 0 after 1s · done' },
+    })
+    fold(transcript, {
+      seq: 7,
+      at: 6000,
+      event: { v: 1, type: 'ToolOutput', id: 'c1', name: 'bash', stream: 'stdout', data: 'late\n' },
+    })
+    expect(transcript.items.map((item) => item.kind)).toEqual(['assistant', 'background'])
+    const parts = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts : []
+    expect(parts).toHaveLength(1)
+    expect(parts[0]).toMatchObject({ kind: 'tool', id: 'c1', state: 'done' })
+  })
+
+  it('does not bind Start to a user message that already failed or was answered', () => {
+    const failed = transcriptOf(
+      { type: 'User', text: 'failed' },
+      { type: 'Failure', message: 'could not start' },
+      { type: 'Start', role: 'user', message_id: 'u1' },
+    )
+    expect(failed.items[0]).not.toHaveProperty('id')
+    const answered = transcriptOf(
+      { type: 'User', text: 'answered' },
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'Start', role: 'user', message_id: 'u2' },
+    )
+    expect(answered.items[0]).not.toHaveProperty('id')
+    const sent = transcriptOf({ type: 'User', text: 'sent' }, { type: 'Start', role: 'user', message_id: 'u3' })
+    expect(sent.items[0]).toMatchObject({ kind: 'user', id: 'u3' })
+  })
+
+  it('only makes data URLs for supported tool image types', () => {
+    const result = (id: string, mime: string) =>
+      ({
+        type: 'ToolResult',
+        id,
+        name: 'read',
+        outcome: 'completed',
+        output: '',
+        answer: null,
+        rule: '',
+        message: '',
+        image: { name: id, mime, data: 'abc' },
+      }) as const
+    const { items } = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      result('c1', 'image/svg+xml'),
+      result('c2', 'image/png'),
+    )
+    const parts = items[0]!.kind === 'assistant' ? items[0]!.parts : []
+    expect(parts[0]).not.toHaveProperty('image')
+    expect(parts[1]).toMatchObject({ kind: 'tool', id: 'c2', image: { url: 'data:image/png;base64,abc' } })
+  })
+
+  it('ends earlier thinking when a notice intervenes and the turn ends', () => {
+    const { items } = transcriptOf(
+      { type: 'Start', role: 'assistant', message_id: 'a1' },
+      { type: 'Reasoning', text: 'thinking', seconds: null },
+      { type: 'Notice', level: 'info', message: 'background update' },
+      { type: 'TurnEnded', outcome: 'done' },
+    )
+    const part = items[0]!.kind === 'assistant' ? items[0]!.parts[0] : undefined
+    expect(part).toMatchObject({ kind: 'thinking', endedAt: 3000 })
+  })
+})
+
 describe('what waits for the user', () => {
   const ask = { type: 'PermissionRequest', id: 'c1', name: 'bash', args: '{"command": "rm x"}', prompt: '', auto: false, diff: '', rule: '' } as const
   const questions = {
@@ -199,6 +320,57 @@ describe('what waits for the user', () => {
     const parts = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts : []
     expect(parts).toMatchObject([{ kind: 'tool', outcome: 'stopped' }, { kind: 'questions', state: 'closed' }])
   })
+
+  it('keeps an approval waiting across background and notice items', () => {
+    const transcript = transcriptOf(start, ask)
+    fold(transcript, {
+      seq: 3,
+      at: 0,
+      event: { v: 1, type: 'BackgroundDone', message_id: 'n1', label: 'bg1 exited with code 0 after 1s · done' },
+    })
+    expect(waiting(transcript, 'approval')).toMatchObject({
+      kind: 'approval',
+      tool: { id: 'c1', name: 'bash', args: '{"command": "rm x"}', state: 'waiting' },
+    })
+    fold(transcript, { seq: 4, at: 0, event: { v: 1, type: 'Notice', level: 'info', message: 'update' } })
+    expect(waiting(transcript, 'approval')?.kind).toBe('approval')
+    fold(transcript, { seq: 5, at: 0, event: { v: 1, type: 'TurnEnded', outcome: 'stopped' } })
+    expect(waiting(transcript, 'approval')).toBeUndefined()
+    const parts = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts : []
+    expect(parts).toMatchObject([{ kind: 'tool', id: 'c1', state: 'done', outcome: 'stopped' }])
+  })
+
+  it('keeps questions waiting across a notice and closes them at turn end', () => {
+    const transcript = transcriptOf(start, questions, { type: 'Notice', level: 'info', message: 'update' })
+    expect(waiting(transcript, 'question')).toMatchObject({ kind: 'questions', form: { state: 'waiting' } })
+    fold(transcript, { seq: 4, at: 0, event: { v: 1, type: 'TurnEnded', outcome: 'stopped' } })
+    expect(waiting(transcript, 'question')).toBeUndefined()
+    const parts = transcript.items[0]!.kind === 'assistant' ? transcript.items[0]!.parts : []
+    expect(parts).toMatchObject([{ kind: 'questions', state: 'closed' }])
+  })
+
+  it('dismisses a question form when its result was not successful', () => {
+    const transcript = transcriptOf(start, { ...questions, items: [questions.items[0]!] })
+    fold(transcript, {
+      seq: 3,
+      at: 0,
+      event: {
+        v: 1,
+        type: 'ToolResult',
+        id: 'q1',
+        name: 'ask',
+        outcome: 'denied',
+        output: '',
+        answer: null,
+        rule: '',
+        message: '',
+      },
+    })
+    const item = transcript.items[0]
+    const form = item?.kind === 'assistant' ? item.parts.find((part) => part.kind === 'questions') : undefined
+    expect(form).toMatchObject({ state: 'dismissed', answers: { q1: null } })
+    expect(waiting(transcript, 'question')).toBeUndefined()
+  })
 })
 
 describe('messages sent while a turn runs', () => {
@@ -215,6 +387,25 @@ describe('messages sent while a turn runs', () => {
     expect(transcript.queued).toEqual([{ seq: 6, text: 'status?' }])
     expect(transcript.items.map((item) => item.kind)).toEqual(['user', 'assistant'])
     expect(waiting(transcript, 'approval')?.kind).toBe('approval')
+  })
+
+  it('clears held messages when moka is ready', () => {
+    const transcript = transcriptOf(
+      { type: 'User', text: 'held', queued: true },
+      {
+        type: 'Ready',
+        protocol: 1,
+        moka: 'test',
+        server: 'fake',
+        model: 'fake-model',
+        effort: null,
+        role: 'careful',
+        sandbox: null,
+        tools: [],
+        history: [],
+      },
+    )
+    expect(transcript.queued).toEqual([])
   })
 
   it('join the conversation when moka takes them, in order', () => {

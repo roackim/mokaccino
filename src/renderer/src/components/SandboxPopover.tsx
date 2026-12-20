@@ -40,7 +40,7 @@ export function SandboxPopover(props: { app: SandboxApp; project: Project; x: nu
       ref={box}
       role="dialog"
       aria-label="The project's sandbox"
-      class="pop fixed z-40 w-[360px] rounded-box border border-edge bg-panel p-3 shadow-xl shadow-black"
+      class="pop fixed z-40 max-h-[calc(100vh-16px)] w-[360px] overflow-y-auto rounded-box border border-edge bg-panel p-3 shadow-xl shadow-black"
     >
       <RunsIn app={props.app} project={props.project} onFile={() => props.onClose()} />
     </div>

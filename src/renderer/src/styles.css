@@ -26,7 +26,7 @@
   --color-bright: #f2f2f2;
   --color-muted: #808080;
   --color-done: #5fd38a;
-  --color-accent: var(--color-done);
+  --color-accent: var(--color-doing);
   --color-doing: #ff9f43;
   --color-running: var(--color-doing);
   --color-attention: #f5c84c;
@@ -75,7 +75,7 @@ body,
 html {
   color-scheme: dark;
   /* Code's line height (the setting, in App.tsx). */
-  --code-line: 1.25;
+  --code-line: 1.15;
 }
 
 body {
@@ -102,18 +102,21 @@ body {
  * shown while the pointer is near one or it scrolls (`scrollbars.ts`).
  * Hidden, they keep their room: nothing moves when one shows.
  */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  transition: scrollbar-color 0.3s;
-}
-[data-scroll-near],
-[data-scrolling] {
-  scrollbar-color: #393939 transparent;
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color 0.3s;
+  }
+  [data-scroll-near],
+  [data-scrolling] {
+    scrollbar-color: #393939 transparent;
+  }
 }
 
 /* -- replies: rendered markdown -- */
 
+@layer components {
 .markdown > :first-child {
   margin-top: 0;
 }
@@ -254,6 +257,7 @@ body {
   background: var(--color-panel);
   font-weight: 600;
 }
+}
 
 /*
  * The trail: consecutive thinking and tool lines are joined by a thin line
@@ -270,11 +274,11 @@ body {
   position: relative;
   z-index: 1;
   display: flex;
-  padding: 2px 0;
+  padding: 1px 0;
 }
 /*
  * The line is drawn on each line's header row (its first child): from the
- * row's top to 3 px above the icon, and from 3 px under it to the row's
+ * row's top to 2 px above the icon, and from 2 px under it to the row's
  * bottom (the icon's glyph is 14 px, in the row's middle). Over the row's
  * hover, never hidden behind a box around the icon. Expanded, the fold
  * (below) carries it on beside the details.
@@ -295,10 +299,10 @@ body {
 }
 .trail + .trail > :first-child::before {
   top: 0;
-  bottom: calc(50% + 10px);
+  bottom: calc(50% + 9px);
 }
 .trail:has(+ .trail) > :first-child:not([aria-expanded='true'])::after {
-  top: calc(50% + 10px);
+  top: calc(50% + 9px);
   bottom: 0;
 }
 /*
@@ -326,8 +330,8 @@ body {
   position: absolute;
   z-index: 1;
   left: -4px;
-  /* Under the header row's icon: the row is a line (1.55) and 8 px of padding. */
-  top: calc(var(--trail-size) * 0.775 + 13.5px);
+  /* Under the header row's icon: the row is a line (1.375) and 4 px of padding. */
+  top: calc(var(--trail-size) * 0.6875 + 11px);
   bottom: 6px;
   width: 22px;
   cursor: pointer;
@@ -497,8 +501,11 @@ body {
   .button-deny:focus-visible {
     background: color-mix(in srgb, var(--color-failed) 14%, transparent);
   }
+  .button-attention:disabled,
+  .button-approve:disabled,
   .button-deny:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
+    pointer-events: none;
   }
   /* Inside what waits for the user, the focus ring is theirs too. */
   [data-pending] :focus-visible {
@@ -539,11 +546,13 @@ body {
 }
 
 /* An expanded thinking: markdown, all in the muted voice. */
-.thinking .markdown :is(strong, h1, h2, h3, h4, a) {
-  color: inherit;
-}
-.thinking .markdown pre {
-  background: transparent;
+@layer components {
+  .thinking .markdown :is(strong, h1, h2, h3, h4, a) {
+    color: inherit;
+  }
+  .thinking .markdown pre {
+    background: transparent;
+  }
 }
 
 /*
@@ -566,20 +575,22 @@ body {
 .tab-view .code-view {
   --text-code-view: var(--file-size);
 }
-.code-view .markdown pre {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  margin: 0;
-  padding: 12px 16px 12px 0;
-  overflow: visible;
-}
-.code-view .markdown pre,
-.code-view .markdown code,
-.code-view .code-gutter {
-  font-family: var(--font-mono);
-  font-size: var(--text-code-view);
-  line-height: var(--code-line);
+@layer components {
+  .code-view .markdown pre {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    padding: 12px 16px 12px 0;
+    overflow: visible;
+  }
+  .code-view .markdown pre,
+  .code-view .markdown code,
+  .code-view .code-gutter {
+    font-family: var(--font-mono);
+    font-size: var(--text-code-view);
+    line-height: var(--code-line);
+  }
 }
 .code-view .code-gutter {
   padding-top: 12px;

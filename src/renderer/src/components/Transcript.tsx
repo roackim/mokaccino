@@ -30,7 +30,7 @@ export function Transcript(props: { transcript: Model; running: boolean; cut?: s
   const linkable = (code: HTMLElement) => (code.textContent ?? '').trim().replace(/:\d+(:\d+)?$/, '')
   return (
     <div
-      class="mx-auto flex chat-column flex-col gap-0.5 px-6 pt-8 pb-6"
+      class="mx-auto flex chat-column flex-col px-6 pt-8 pb-6"
       onMouseOver={(event) => {
         const code = pathIn(event.target)
         if (!code || code.dataset['file'] !== undefined || !actions?.isFile) return

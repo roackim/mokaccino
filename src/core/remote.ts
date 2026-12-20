@@ -11,7 +11,7 @@
  */
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -26,6 +26,8 @@ const SENT = ['servers.toml', 'context.toml', 'mcp.toml', 'roles', 'sandboxes'] 
 /** The files of moka's config that name environment variables (`$NAME`, `${NAME}`). */
 const NAMING = ['servers.toml', 'mcp.toml']
 const REFERENCE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g
+/** One reference, without `/g`: safe to test a string with. */
+const REFERENCE_ONE = new RegExp(REFERENCE.source)
 /** Variables that describe a machine, not the user's setup: the host has its own. */
 const MACHINE = new Set(['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'PWD', 'OLDPWD', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'TERM', 'DISPLAY', 'WAYLAND_DISPLAY', 'HOSTNAME'])
 const MACHINE_PREFIXES = ['XDG_', 'LC_', 'SSH_', 'DBUS_']
@@ -69,7 +71,8 @@ export class RemoteMoka extends Moka {
   readonly host: string
   private readonly bundle: string
   private readonly ssh: string[]
-  private readonly control: string
+  private control?: string
+  private controlPath?: string
   private readonly base?: Moka
   private master?: ChildProcess
   private connection?: Promise<void>
@@ -86,7 +89,6 @@ export class RemoteMoka extends Moka {
     this.bundle = options.bundle
     this.ssh = options.ssh?.length ? options.ssh : ['ssh']
     this.base = options.base
-    this.control = join(this.env['XDG_RUNTIME_DIR'] || tmpdir(), `mokaccino-ssh-${process.getuid?.() ?? 'user'}`)
   }
 
   /** The host's home folder, once reached. */
@@ -124,13 +126,15 @@ export class RemoteMoka extends Moka {
     if (sandbox === undefined) {
       await this.reached()
       const child = this.start()
+      child.stdin.on('error', () => {})
       child.stdin.write(JSON.stringify({ op: 'terminal', cwd, cols, rows }) + '\n')
       return child
     }
-    // In a sandbox: moka's, so its config there first; with moka's environment.
+    // In a sandbox: moka's, so its config there first; with the host's environment, never the API keys.
     await this.ready()
     const child = this.start()
-    const env = { ...this.hello?.env, ...this.keys }
+    child.stdin.on('error', () => {})
+    const env = this.hello?.env ?? {}
     child.stdin.write(JSON.stringify({ op: 'terminal', cwd, cols, rows, sandbox, env }) + '\n')
     return child
   }
@@ -147,6 +151,7 @@ export class RemoteMoka extends Moka {
 
   override spawn(args: string[], cwd: string): ChildProcessWithoutNullStreams {
     const child = this.start()
+    child.stdin.on('error', () => {})
     // The host's login environment, the keys over it.
     const env = { ...this.hello?.env, ...this.keys }
     child.stdin.write(JSON.stringify({ op: 'moka', cwd, args, env }) + '\n')
@@ -193,6 +198,7 @@ export class RemoteMoka extends Moka {
   }
 
   override async projectChange(root: string, change: FileChange): Promise<string> {
+    if (change.op === 'delete' && change.trash) throw new Error('no trash here')
     return this.read(await this.must({ op: 'change', root, change }), isMade, 'change').path
   }
 
@@ -200,6 +206,7 @@ export class RemoteMoka extends Moka {
   override async projectBring(root: string, into: string, full: string): Promise<string> {
     await this.ready()
     const child = this.start()
+    child.stdin.on('error', () => {})
     const name = basename(full)
     child.stdin.write(JSON.stringify({ op: 'receive', root, into: relativeInside(into), name }) + '\n')
     const tar = spawn('tar', ['-c', '-f', '-', '-C', dirname(full), '--', name], { stdio: ['ignore', 'pipe', 'pipe'] })
@@ -254,6 +261,11 @@ export class RemoteMoka extends Moka {
     this.master = undefined
     this.connection = undefined
     this.sending = undefined
+    if (this.control) {
+      rmSync(this.control, { recursive: true, force: true })
+      this.control = undefined
+      this.controlPath = undefined
+    }
   }
 
   /** One request to `start`, its output gathered. */
@@ -271,16 +283,19 @@ export class RemoteMoka extends Moka {
   /** `start` on the host, its first line still to send. */
   private start(): ChildProcessWithoutNullStreams {
     if (!this.version) throw new Error(`${this.host} is not reached yet`)
-    return this.remote(`python3 -I ~/.mokaccino-server/${this.version}/start`)
+    const child = this.remote(`python3 -I ~/.mokaccino-server/${this.version}/start`)
+    child.stdin.on('error', () => {})
+    return child
   }
 
   /** `command` run on the host by its shell (only mokaccino's own, fixed commands). */
   private remote(command: string, stdio: 'pipe' | 'master' = 'pipe'): ChildProcessWithoutNullStreams {
+    if (!this.controlPath) throw new Error(`${this.host} is not reached yet`)
     const [executable, ...prefix] = this.ssh
     const options = [
       '-T',
       '-o', 'BatchMode=yes',
-      '-o', `ControlPath=${join(this.control, '%C')}`,
+      '-o', `ControlPath=${this.controlPath}`,
       '-o', 'ServerAliveInterval=15',
       '-o', 'ServerAliveCountMax=3',
     ]
@@ -312,7 +327,12 @@ export class RemoteMoka extends Moka {
 
   private openMaster(): void {
     if (this.master) return
-    mkdirSync(this.control, { recursive: true, mode: 0o700 })
+    if (!this.control) {
+      // Unique and private, made only once the environment is settled: a shared host cannot pre-create it.
+      const base = this.env['XDG_RUNTIME_DIR'] || tmpdir()
+      this.control = mkdtempSync(join(base, 'mokaccino-ssh-'))
+      this.controlPath = join(this.control, createHash('sha256').update(this.host).digest('hex').slice(0, 16))
+    }
     const master = this.remote('', 'master')
     master.stdin.end()
     master.stdout.resume()
@@ -358,12 +378,19 @@ export class RemoteMoka extends Moka {
     if (there) files[`roles/${SETUP_ROLE}.toml`] = setupRoleToml(there, this.host)
     const keys: Record<string, string> = {}
     if (files['servers.toml']) files['servers.toml'] = withoutKeys(files['servers.toml'], keys)
+    if (files['mcp.toml']) files['mcp.toml'] = withoutMcpSecrets(files['mcp.toml'], keys)
+    const referenced = new Set<string>()
     for (const name of NAMING) {
-      for (const match of (files[name] ?? '').matchAll(REFERENCE)) {
-        const variable = (match[1] ?? match[2])!
-        const value = this.env[variable]
-        if (value !== undefined && !machine(variable)) keys[variable] = value
+      if (!files[name]) continue
+      try {
+        findReferences(parse(files[name]), referenced)
+      } catch {
+        // The file still cannot be parsed: nothing safe to forward from it.
       }
+    }
+    for (const variable of referenced) {
+      const value = this.env[variable]
+      if (value !== undefined && !machine(variable) && keys[variable] === undefined) keys[variable] = value
     }
     const sent = await this.run(this.start(), JSON.stringify({ op: 'config', files }) + '\n')
     if (sent.code !== 0) throw this.failure(sent.stderr, sent.code, 'could not send the config')
@@ -443,29 +470,85 @@ async function textFiles(folder: string, name: string): Promise<Record<string, s
   return files
 }
 
-/** `servers.toml` with each key written in it swapped for a variable, whose value goes in `keys`. */
+/** What is sent when a config file cannot be parsed: no raw text, so no plaintext secret leaves this machine. */
+const UNSENT = '# not sent: this file could not be read\n'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Keeps `value` under a unique variable name in `keys`; returns the variable. */
+function keepKey(keys: Record<string, string>, base: string, value: string): string {
+  let variable = base
+  while (keys[variable] !== undefined) variable += '_'
+  keys[variable] = value
+  return variable
+}
+
+/** `servers.toml` with each literal key swapped for a variable, whose value goes in `keys`. */
 function withoutKeys(text: string, keys: Record<string, string>): string {
   let data: Record<string, unknown>
   try {
     data = parse(text) as Record<string, unknown>
   } catch {
-    return text // moka says what is wrong with it, there as here
+    return UNSENT
   }
   const servers = data['servers']
-  if (typeof servers !== 'object' || servers === null) return text
+  if (servers === undefined) return text
+  if (!isRecord(servers)) return UNSENT
   let swapped = false
-  for (const [name, server] of Object.entries(servers as Record<string, unknown>)) {
-    if (typeof server !== 'object' || server === null) continue
-    const table = server as Record<string, unknown>
-    const key = table['api_key']
+  for (const [name, server] of Object.entries(servers)) {
+    if (!isRecord(server)) continue
+    const key = server['api_key']
     if (typeof key !== 'string' || !key || key.startsWith('$')) continue
-    let variable = `MOKACCINO_KEY_${name.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
-    while (keys[variable] !== undefined) variable += '_'
-    keys[variable] = key
-    table['api_key'] = `$${variable}`
+    const variable = keepKey(keys, `MOKACCINO_KEY_${name.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`, key)
+    server['api_key'] = `$${variable}`
     swapped = true
   }
   return swapped ? stringify(data) : text
+}
+
+/** `mcp.toml` with literal `env` and `headers` values swapped for variables, whose values go in `keys`. */
+function withoutMcpSecrets(text: string, keys: Record<string, string>): string {
+  let data: Record<string, unknown>
+  try {
+    data = parse(text) as Record<string, unknown>
+  } catch {
+    return UNSENT
+  }
+  const servers = data['servers']
+  if (servers === undefined) return text
+  if (!isRecord(servers)) return UNSENT
+  let swapped = false
+  for (const [name, server] of Object.entries(servers)) {
+    if (!isRecord(server)) continue
+    for (const section of ['env', 'headers'] as const) {
+      const values = server[section]
+      if (!isRecord(values)) continue
+      for (const [key, value] of Object.entries(values)) {
+        if (typeof value !== 'string' || !value || REFERENCE_ONE.test(value)) continue
+        const variable = keepKey(
+          keys,
+          `MOKACCINO_MCP_${name}_${section}_${key}`.toUpperCase().replace(/[^A-Z0-9]/g, '_'),
+          value,
+        )
+        values[key] = `$${variable}`
+        swapped = true
+      }
+    }
+  }
+  return swapped ? stringify(data) : text
+}
+
+/** `$VAR` and `${VAR}` references in parsed TOML strings, never in comments. */
+function findReferences(value: unknown, found: Set<string>): void {
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(REFERENCE)) found.add(match[1] ?? match[2]!)
+  } else if (Array.isArray(value)) {
+    for (const one of value) findReferences(one, found)
+  } else if (isRecord(value)) {
+    for (const one of Object.values(value)) findReferences(one, found)
+  }
 }
 
 function machine(variable: string): boolean {

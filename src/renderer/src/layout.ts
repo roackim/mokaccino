@@ -22,7 +22,6 @@ export type Tab =
   | { kind: 'compare'; base: string; compared: string; path?: string }
   /** moka's roles, edited as in the settings. */
   | { kind: 'config'; page: 'roles' }
-  /** One sandbox, edited (`sandbox-edits.ts`): its file in moka's config, or `new:<n>` before it is saved. */
   /**
    * A terminal (the core's id), its number in the project ("Terminal 2"),
    * the sandbox it runs in; `title`: what it does (a sandbox's build).
@@ -150,10 +149,6 @@ export function keepTab(layout: Layout, key: string): Layout {
   return next
 }
 
-/** Whether `key` is its group's preview. */
-export const isPreview = (layout: Layout | undefined, key: string): boolean =>
-  !!layout?.groups.some((group) => group.preview === key)
-
 /** Shows `key` in its group, which gets the focus. */
 export function showTab(layout: Layout, key: string): Layout {
   const found = findTab(layout, key)
@@ -231,6 +226,7 @@ function dropEmpty(layout: Layout, group: number): Layout {
 export function moveTab(layout: Layout, key: string, to: number, side: 'left' | 'right' | 'center', index?: number): Layout {
   const found = findTab(layout, key)
   if (!found || !layout.groups[to]) return layout
+  if (side !== 'center' && found.group === to && layout.groups[to]!.tabs.length === 1) return layout
   const next = copy(layout)
   const from = next.groups[found.group]!
   const [tab] = from.tabs.splice(found.index, 1)

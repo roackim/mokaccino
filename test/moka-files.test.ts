@@ -69,6 +69,12 @@ providers = ["p"]
     expect((await readServers(folder)).error).toMatch(/^servers\.toml: /)
   })
 
+  it('reports read errors other than a missing file', async () => {
+    const folder = temp()
+    mkdirSync(join(folder, 'servers.toml'))
+    expect((await readServers(folder)).error).toMatch(/^servers\.toml: /)
+  })
+
   it('is checked as the window sends it', () => {
     expect(checkServers([{ name: ' a ', type: 'deepseek', base_url: 'http://ignored', api_key: '$K', rest: {} }])).toEqual([
       { name: 'a', type: 'deepseek', api_key: '$K', rest: {} },
@@ -144,6 +150,15 @@ describe('roles', () => {
     expect(roleToml(roles[0]!)).toContain('future = 1')
   })
 
+  it('does not remove an unrelated unreadable role when saving', async () => {
+    const folder = temp()
+    mkdirSync(join(folder, 'roles'))
+    writeFileSync(join(folder, 'roles', 'broken.toml'), '[tools\n')
+    await writeRoles(folder, checkRoles([role('careful')]))
+    expect(readFileSync(join(folder, 'roles', 'broken.toml'), 'utf8')).toBe('[tools\n')
+    expect(() => readFileSync(join(folder, 'roles', 'broken.toml.removed'))).toThrow()
+  })
+
   it("leave moka's hidden ones alone (the sandbox setup role)", async () => {
     const folder = temp()
     await writeSetupRole(folder)
@@ -160,6 +175,9 @@ describe('roles', () => {
     expect(() => checkRoles([role('a', { tools: { read: 'maybe' } })])).toThrow(/tools/)
     expect(() => checkRoles([role('a', { color: 'red' })])).toThrow(/color/)
     expect(checkRoles([role('a', { bash_ask: [' git push ', ''] })])[0]!.bash_ask).toEqual(['git push'])
+    expect(() => checkRoles([role('a', { rest: { prompt: 'mine' } })])).toThrow(/rest/)
+    expect(() => checkRoles([role('a', { rest: { bash: { rules: {} } } })])).toThrow(/rest/)
+    expect(checkRoles([role('a', { rest: { bash: { timeout: 10 } } })])[0]!.rest).toEqual({ bash: { timeout: 10 } })
   })
 
   it.skipIf(!MOKA_COMMAND)('as written, are what moka reads', async () => {
@@ -230,6 +248,16 @@ describe('context.toml', () => {
     expect(text).toContain('sessions = 3')
   })
 
+  it('writes a corrected value over a mistyped known key', async () => {
+    const folder = temp()
+    writeFileSync(join(folder, 'context.toml'), 'compact_at = "bad"\nsessions = 3\n')
+    const { values, rest } = await readContext(folder)
+    writeFileSync(join(folder, 'context.toml'), contextToml(checkContext({ ...values, compact_at: 0.7 }), rest))
+    const read = await readContext(folder)
+    expect(read.values.compact_at).toBe(0.7)
+    expect(read.rest).toEqual({ sessions: 3 })
+  })
+
   it('is checked as the window sends it', () => {
     expect(() => checkContext({ compact_at: 1.5 })).toThrow(/share/)
     expect(checkContext({ compact_at_tokens: 400_000 }).compact_at_tokens).toBe(400_000)
@@ -251,6 +279,8 @@ describe('mcp.toml', () => {
     expect((await readMcp(folder)).servers).toEqual(servers)
     expect(() => checkMcp([{ name: 'x', type: 'stdio' }])).toThrow(/command/)
     expect(() => checkMcp([{ name: 'x', type: 'http', url: 'mcp.example.com' }])).toThrow(/address/)
+    expect(() => checkMcp([{ name: 'x', type: 'stdio', command: 'true', tool_timeout: Infinity, rest: {} }])).toThrow(/timeout/)
+    expect(() => checkMcp([{ name: 'x', type: 'stdio', command: 'true', rest: { command: 'other' } }])).toThrow(/rest/)
   })
 
   it.skipIf(!MOKA_COMMAND)('as written, is what moka reads', async () => {

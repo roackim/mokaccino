@@ -3,7 +3,7 @@
  * middle. Escape or a click beside it closes it (`onClose`; none: it stays
  * until answered). Its own Escape: the keys under it never see it.
  */
-import type { JSX } from 'solid-js'
+import { onCleanup, onMount, type JSX } from 'solid-js'
 
 export function Modal(props: {
   /** `alertdialog`: a question to answer. */
@@ -15,18 +15,26 @@ export function Modal(props: {
   onClose?: () => void
   children: JSX.Element
 }) {
+  let box!: HTMLDivElement
+  const before = document.activeElement as HTMLElement | null
+  const key = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    event.stopPropagation()
+    props.onClose?.()
+  }
+  onMount(() => document.addEventListener('keydown', key, true))
+  onCleanup(() => {
+    document.removeEventListener('keydown', key, true)
+    if (box.contains(document.activeElement)) before?.focus()
+  })
   return (
     <div
       class="pop fixed inset-0 z-40 flex items-center justify-center bg-bg/85 p-8 backdrop-blur-sm"
       onClick={(event) => event.target === event.currentTarget && props.onClose?.()}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !props.onClose) return
-        event.preventDefault()
-        event.stopPropagation()
-        props.onClose()
-      }}
     >
       <div
+        ref={box}
         role={props.role ?? 'dialog'}
         aria-modal="true"
         aria-labelledby={props.labelledby}

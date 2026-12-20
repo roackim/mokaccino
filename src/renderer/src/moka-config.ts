@@ -4,7 +4,7 @@
  * draft, kept while the pages change, saved over what was read only, then
  * checked by moka. Module state: the pages and panels share it.
  */
-import { createSignal } from 'solid-js'
+import { createSignal, untrack } from 'solid-js'
 import { createStore, reconcile, unwrap } from 'solid-js/store'
 import { CHANGED_ON_DISK, type ConfigProblem, type MokaConfig, type MokaParts, type RoleEntry, type SandboxEntry } from '../../shared'
 import { api } from './api'
@@ -27,13 +27,17 @@ export { drafts, loaded, saved, setDrafts, stale, status, unreadable }
 const [problems, setProblems] = createSignal<ConfigProblem[]>([])
 const [status, setStatus] = createStore<Partial<Record<MokaPart, { busy?: boolean; error?: string; done?: boolean }>>>({})
 let loading: Promise<void> | undefined
+let loadSeq = 0
 /** Per part: the files changed on disk under unsaved changes (the agent, a hand edit). */
 const [stale, setStale] = createStore<Partial<Record<MokaPart, boolean>>>({})
 /** Why moka's config could not be read (a page says so, rather than "Reading…" for ever). */
 const [unreadable, setUnreadable] = createSignal<string>()
 
 /** A deep copy, as plain data (a store's proxy unwrapped; `undefined` fields dropped, as saving does). */
-export const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(unwrap(value))) as T
+export const clone = <T,>(value: T): T => {
+  if (value === undefined) return undefined as T
+  return JSON.parse(JSON.stringify(unwrap(value))) as T
+}
 
 const PARTS: MokaPart[] = ['servers', 'roles', 'context', 'mcp', 'sandboxes']
 
@@ -45,8 +49,10 @@ const PARTS: MokaPart[] = ['servers', 'roles', 'context', 'mcp', 'sandboxes']
  */
 export function load(force = false): Promise<void> {
   if (loading && !force) return loading
+  const seq = ++loadSeq
   loading = api.mokaConfig().then(
     (config) => {
+      if (seq !== loadSeq) return
       setUnreadable(undefined)
       setLoaded(config)
       const parts: MokaParts = {
@@ -68,6 +74,7 @@ export function load(force = false): Promise<void> {
       setProblems(config.problems)
     },
     (error: unknown) => {
+      if (seq !== loadSeq) return
       // Not kept: the next page or change reads again.
       loading = undefined
       setUnreadable(errorText(error))
@@ -105,13 +112,26 @@ export function otherProblems(): ConfigProblem[] {
 
 /** Saves a part; refused when its files changed since read, unless `over` (the user's choice). */
 export async function save(part: MokaPart, onSaved: () => void, over = false): Promise<void> {
+  const value = clone(unwrap(drafts[part]!))
+  const base = over || saved[part] === undefined ? undefined : JSON.stringify(saved[part])
+  await savePart(part, value, base, onSaved, (now) => {
+    // The form takes what is on disk too, unless typed into meanwhile.
+    if (untrack(() => JSON.stringify(drafts[part]) === JSON.stringify(value))) setDrafts(part, reconcile(clone(now)) as never)
+  })
+}
+
+/** Saves an explicit value, applying its result to the form only after it succeeds. */
+async function savePart<P extends MokaPart>(
+  part: P,
+  value: MokaParts[P],
+  base: string | undefined,
+  onSaved: () => void,
+  apply: (now: MokaParts[P]) => void,
+): Promise<void> {
   setStatus(part, reconcile({ busy: true }))
   try {
-    const value = clone(unwrap(drafts[part]))
-    const base = over || saved[part] === undefined ? undefined : JSON.stringify(saved[part])
-    const { problems: found, part: now } = await api.saveMoka(part, value as never, base)
-    // What is on disk now: the base of the next save; the form too, unless typed into meanwhile.
-    if (JSON.stringify(drafts[part]) === JSON.stringify(value)) setDrafts(part, reconcile(clone(now)) as never)
+    const { problems: found, part: now } = await api.saveMoka(part, value, base)
+    apply(now)
     setSaved(part, reconcile(clone(now)) as never)
     setStale(part, false)
     setProblems(found)
@@ -136,10 +156,11 @@ export async function save(part: MokaPart, onSaved: () => void, over = false): P
  */
 export async function saveValue<P extends MokaPart>(part: P, value: MokaParts[P], onSaved: () => void): Promise<string | undefined> {
   const before = clone(drafts[part])
-  setDrafts(part, reconcile(clone(value)) as never)
-  await save(part, onSaved)
+  const base = saved[part] === undefined ? undefined : JSON.stringify(saved[part])
+  await savePart(part, clone(value), base, onSaved, (now) => {
+    if (untrack(() => JSON.stringify(drafts[part]) === JSON.stringify(before))) setDrafts(part, reconcile(clone(now)) as never)
+  })
   if (status[part]?.done) return undefined
-  setDrafts(part, reconcile(before) as never)
   if (!stale[part]) return status[part]?.error ?? 'Not saved.'
   // Changed on disk meanwhile: read again (nothing else is unsaved), then the user saves once more.
   setStale(part, false)
@@ -159,14 +180,19 @@ export async function copyToProject(
   project: { path: string; host: string },
   onSaved: () => void,
 ): Promise<ConfigFocus> {
+  if (drafts[part] === undefined) await load()
   const key = await api.mokaProject(project.path, project.host, true)
   const focus = { name: entry.name, project: key }
-  const list = (drafts[part] ?? []) as (RoleEntry | SandboxEntry)[]
-  if (list.some((one) => one.name === entry.name && one.project === key)) return focus
+  const list = drafts[part]
+  if (!Array.isArray(list)) throw new Error('The config has not been read.')
+  if (list.some((one: RoleEntry | SandboxEntry) => one.name === entry.name && one.project === key)) return focus
   const copy = { ...clone(unwrap(entry)), scope: 'local' as const, project: key }
   const dirty = mokaDirty(part)
   setDrafts(part, list.length, copy as never)
-  if (!dirty) await save(part, onSaved)
+  if (!dirty) {
+    await save(part, onSaved)
+    if (!status[part]?.done) throw new Error(status[part]?.error ?? 'Not saved.')
+  }
   return focus
 }
 

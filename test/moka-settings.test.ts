@@ -31,7 +31,7 @@ afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
 const server = (name: string): ServerEntry => ({ name, type: 'llamacpp', base_url: 'http://127.0.0.1:9/v1', rest: {} })
 
-describe("mokaccino's moka config, for the settings", () => {
+describe.skipIf(!MOKA_COMMAND)("mokaccino's moka config, for the settings", () => {
   it('saves a part over what was read, gives it back, and tells the sessions', async () => {
     const read = await settings.config()
     expect(read.folder).toBe(folder)
@@ -48,6 +48,20 @@ describe("mokaccino's moka config, for the settings", () => {
     await settings.save('servers', [server('mine')])
     expect(readFileSync(join(folder, 'servers.toml'), 'utf8')).toContain('[servers.mine]')
     await expect(settings.save('nothing', [])).rejects.toThrow('unknown part')
+  })
+
+  it('serializes saves so an old base cannot overwrite a newer one', async () => {
+    const read = await settings.config()
+    const base = JSON.stringify(read.servers)
+    const first = settings.save('servers', [server('one')], base)
+    const second = settings.save('servers', [server('two')], base)
+    const results = await Promise.allSettled([first, second])
+    expect(results[0].status).toBe('fulfilled')
+    expect(results[1].status).toBe('rejected')
+    if (results[1].status === 'rejected') expect((results[1].reason as Error).message).toBe(CHANGED_ON_DISK)
+    const text = readFileSync(join(folder, 'servers.toml'), 'utf8')
+    expect(text).toContain('[servers.one]')
+    expect(text).not.toContain('[servers.two]')
   })
 
   it("tells a server's problems by their section, not their words", async () => {

@@ -48,6 +48,7 @@ export function checkPrefs(value: unknown, base: Prefs = DEFAULT_PREFS): Prefs {
     ),
     sidebarSessions: whole(given['sidebarSessions'], 1, 50, base.sidebarSessions),
     recentSessions: whole(given['recentSessions'], 0, 20, base.recentSessions),
+    hiddenModels: hiddenModels(given['hiddenModels'], base.hiddenModels),
     fontUi: family(given['fontUi'], base.fontUi),
     fontMono: family(given['fontMono'], base.fontMono),
     terminalBold: bool(given['terminalBold'], base.terminalBold),
@@ -101,6 +102,11 @@ export class PrefsStore extends EventEmitter<{ change: [Prefs] }> {
     return structuredClone(this.prefs)
   }
 
+  /** Waits for every settings write already queued. */
+  flush(): Promise<void> {
+    return this.writing
+  }
+
   /**
    * Applies a change (any subset; `notify`, `sounds`, `accentColors`,
    * `terminalColors` and `textSizes` merged, a null color back to as it
@@ -152,6 +158,15 @@ function family(value: unknown, fallback: string): string {
 
 function whole(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : fallback
+}
+
+/** Model keys, in their given order, with malformed entries and repeats dropped. */
+function hiddenModels(value: unknown, fallback: readonly string[]): string[] {
+  if (!Array.isArray(value)) return [...fallback]
+  const valid = value.filter(
+    (key): key is string => typeof key === 'string' && key.trim().length > 0 && key.includes('/'),
+  )
+  return [...new Set(valid)]
 }
 
 /** A color as `#rrggbb` (lower case), else the default. */

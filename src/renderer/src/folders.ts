@@ -4,7 +4,7 @@
 export function splitTyped(typed: string): { dir: string; part: string } {
   const text = typed.trim() || '~/'
   const full = text.startsWith('/') || text === '~' || text.startsWith('~/') ? text : `~/${text}`
-  if (full === '~') return { dir: '~', part: '' }
+  if (full === '~') return { dir: '~/', part: '' }
   const cut = full.lastIndexOf('/')
   return { dir: full.slice(0, cut + 1) || '/', part: full.slice(cut + 1) }
 }
