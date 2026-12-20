@@ -30,8 +30,11 @@ end). **v1.4.0 (2026-12-14):** a project runs in a sandbox instead (one
 container, started, stopped, restarted from the app; instruction files
 per role). **v1.5.0 (2026-12-16):** the sandbox setup rethought instead
 (no sandbox tab: the panel, the files in the editor, agents as chats),
-git on the project's machine. **v1.6:** 11e, the user's check of phase
-12 and of what was only seen headless, the logo.
+git on the project's machine. **v1.6.0 (2026-12-20):** security
+hardening, Mistral (moka 1.8.0), fuzzy model search and hidden models,
+input history, smooth streamed markdown reveal, sandbox container
+auto-start on prompt, and stability fixes. **v1.7:** 11e, the user's
+check of phase 12 and of what was only seen headless, the logo.
 
 ## Why this order
 

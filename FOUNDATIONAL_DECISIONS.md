@@ -610,6 +610,21 @@ after them. "I need to be able to modify the sandboxes myself."
    read-write, scratch), the environment, the other flags; moka's own
    until the first change, "Back to moka's" after.
 
+## 2026-12-20 — v1.6.0
+
+**Decided**
+
+1. **This is v1.6.0**: since 1.5.0, security and packaging hardening
+   (IPC/shell argument validation, config and remote helper confinement,
+   remote secret scrubbing, isolated host git `GIT_DIR` shim), Mistral
+   server support (moka 4de5418 / 1.8.0), fuzzy model search and hidden
+   model preferences, input history preserving `@mentions`, smooth
+   streamed markdown reveal, auto-starting stopped podman/docker sandbox
+   containers before prompting, and a full stability pass across Core,
+   terminals, editor, and renderer.
+2. What v1.6 was to hold (11e, the user's checks, the logo) moves to
+   **v1.7**.
+
 ## 2026-12-16 — v1.5.0
 
 **Decided**

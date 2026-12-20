@@ -3,9 +3,19 @@
 Where the build stands and how to carry on. Read this first, then the docs
 it points to.
 
-## Where things stand (2026-12-16)
+## Where things stand (2026-12-20)
 
-- **v1.5.0 is released** (the `.deb`, from `main`; moka at 4ddf698, on
+- **v1.6.0 is released** (from `main`; moka at 4de5418 / 1.8.0: Mistral
+  server provider). In 1.6: security and packaging hardening (IPC/shell
+  validation, config/remote confinement, remote secret scrubbing,
+  isolated host git `GIT_DIR` shim), Mistral server support, fuzzy model
+  search and hidden model preferences, input history preserving
+  `@mentions`, smooth streamed markdown reveal, auto-starting stopped
+  podman/docker sandbox containers before prompting, and broad race and
+  lifecycle fixes across Core, terminals, editor, and renderer. Next is
+  v1.7: 11e (a dropped connection), the user's checks, the logo
+  (`PLAN.md`).
+- **v1.5.0** (moka at 4ddf698, on
   moka's dev, not on GitHub yet: image size and build time in its list,
   builds labelled, `moka sandbox prune`, compaction at a number of tokens
   too). In 1.5: no sandbox tab (a sandbox is its files in the editor; its
@@ -15,8 +25,7 @@ it points to.
   the project's machine, never through moka, its answers kept and read
   ahead; a long chat opens in 0.5 s, not ~2 s; a commit's message
   folded; Containerfiles highlighted; the shells bar counting the running
-  ones. Next is v1.6: 11e (a dropped connection), the user's checks, the
-  logo (`PLAN.md`).
+  ones.
 - **v1.4.0** (moka at f73800a, on
   moka's dev, not on GitHub yet: one container per sandbox and project,
   `moka sandbox status|start|stop|restart`, `moka shell --no-start`, a
